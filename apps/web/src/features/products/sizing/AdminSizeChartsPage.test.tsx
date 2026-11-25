@@ -68,8 +68,8 @@ describe('Admin size charts', () => {
     fireEvent.change(await screen.findByLabelText('Tìm sản phẩm để gán'), {
       target: { value: 'cotton' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Tìm', exact: true }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Gán bảng', exact: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tìm' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Gán bảng' }));
     const linked = within(screen.getByRole('region', { name: 'Sản phẩm dùng bảng' }));
     expect(await linked.findByRole('link', { name: product.name })).toHaveAttribute(
       'href',
