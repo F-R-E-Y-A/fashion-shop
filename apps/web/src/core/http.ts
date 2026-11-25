@@ -45,6 +45,10 @@ export function setAccessTokenGetter(getter: (() => string | null) | null): void
   accessTokenGetter = getter;
 }
 
+export function hasAccessToken(): boolean {
+  return Boolean(accessTokenGetter?.());
+}
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
   const token = options.accessToken ?? accessTokenGetter?.();
   const response = await fetch(`${BASE_URL}${path}`, {
