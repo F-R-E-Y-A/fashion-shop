@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-22
+updated: 2026-11-25
 status: đang làm
 owner: Bảo
 ---
@@ -52,7 +52,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 
 Sơ đồ, từng cột, ràng buộc và chỉ mục ở [erd.md](erd.md); lý do ở [ADR-007](LOG.md#adr-007). Tóm tắt: **biến thể là đơn vị bán**, mỗi biến thể một màu, một cỡ, một mã hàng, một giá; màu, cỡ, thương hiệu là bảng tra cứu; ảnh gắn với sản phẩm, có thể gắn với một màu; `products.price_from` giữ giá thấp nhất để sắp xếp theo giá. Giỏ hàng và tồn kho của Duy trỏ khoá ngoại vào `product_variants.id`.
 
-`prisma/seed/catalog.seed.ts#L51` chỉ upsert danh mục, thương hiệu, màu và cỡ; sản phẩm giả dành cho kiểm thử nằm trong `apps/api/test/fixtures/catalog-products.ts` và `apps/web/src/features/products/test-support/catalog-fixtures.ts`. Dữ liệu thật đi qua staging và `importProducts`, theo mục bên dưới. Không coi `npm run setup` là bước nạp sản phẩm.
+[Catalog seed](../../../apps/api/prisma/seed/catalog.seed.ts#L210) nạp danh mục, thương hiệu, màu và cỡ. Sản phẩm giả dành cho fixture của API và web. Để nạp sản phẩm đã chọn cho đồ án, chạy lệnh riêng ở mục bên dưới.
 
 ## API
 
@@ -69,6 +69,16 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 - Kiểm thử HTTP: `apps/api/test/catalog-search.http.spec.ts`.
 
 ## Nạp dữ liệu thật trên máy mới
+
+### Catalog FREYA cho đồ án (#92)
+
+Với PostgreSQL local và DB riêng đã migrate/seed, chạy thử bằng `npm run catalog:curated -w apps/api`, rồi ghi bằng `npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop_l9` (thay tên DB cho khớp `.env`). Lệnh lấy [tệp catalog đã chọn](../../../tools/crawler/curation/catalog.jsonl) và gọi [ProductsService.importProducts](../../../apps/api/src/modules/products/products.service.ts#L73) qua [script nạp](../../../apps/api/scripts/import-curated-catalog.ts). Các trường `fit`, `sizeSystem` và `weightGrams` nằm trong [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L74) để lane bảng cỡ và phí giao hàng dùng tiếp.
+
+Tài có thể dựng lại từ snapshot ngoài kho bằng `node tools/crawler/src/curate-cli.ts <thư-mục-run> --build <đường-dẫn-output>`. Đối chiếu [hạn mức và quy tắc](../../../tools/crawler/curation/rules.json), [nội dung theo ID nguồn](../../../tools/crawler/curation/content.jsonl) và SHA-256 lệnh in cuối. [ADR-155](LOG.md#adr-155) giữ quyết định chọn lọc.
+
+**Giới hạn sử dụng (#91).** Catalog phục vụ đồ án học thuật. Tiêu đề và mô tả đã biên tập lại. Ảnh đang hotlink từ YODY, URL nguồn có trong tệp catalog và được giữ theo màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm xuất hiện trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án. Bảo xác nhận quyền trước khi công bố rộng rãi hoặc thương mại hóa. Sau đó chuyển các ảnh được phép lên Cloudinary và thay ảnh còn lại bằng ảnh có quyền sử dụng. [ADR-156](LOG.md#adr-156) · [ND-20](../../TECH_DEBT.md)
+
+### Quy trình staging HT-03 trước đây
 
 `npm run setup` chỉ seed danh mục và các bảng tra cứu, nên bạn cùng nhóm clone về sẽ thấy cửa hàng **trống**. Muốn có 90 sản phẩm thật (87 hiển thị) như máy của Bảo, chạy từ thư mục gốc, theo thứ tự:
 
