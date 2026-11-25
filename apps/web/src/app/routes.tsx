@@ -25,6 +25,7 @@ import {
   OrdersPage,
 } from '@/features/checkout';
 import { AdminInventoryDetailPage, AdminInventoryPage } from '@/features/inventory';
+import { NotificationPage } from '@/features/notifications';
 import { AdminOverviewPage } from '@/features/overview';
 import {
   AdminCatalogDetailPage,
@@ -115,6 +116,7 @@ export function AppRoutes() {
             <Route path="gio-hang" element={<CartPage />} />
 
             <Route element={<RequireAuth />}>
+              <Route path="thong-bao" element={<NotificationPage />} />
               <Route path="thanh-toan" element={<CheckoutPage />} />
               <Route path="thanh-toan/ket-qua" element={<OrderPage />} />
               <Route path="don-hang" element={<Navigate to="/tai-khoan/don-hang" replace />} />
@@ -156,6 +158,7 @@ export function AppRoutes() {
           <Route path="quan-tri" element={<LegacyAdminRedirect />} />
           <Route path="admin" element={<RequireAdmin />}>
             <Route element={<AdminLayout />}>
+              <Route path="notifications" element={<NotificationPage isAdmin />} />
               <Route index element={<AdminOverviewPage />} />
               <Route path="reports" element={<AdminReportsPage />} />
               <Route path="inventory" element={<AdminInventoryPage />} />

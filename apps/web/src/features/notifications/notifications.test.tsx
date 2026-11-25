@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,10 +12,25 @@ import {
   notificationKeys,
 } from './api/notifications.api.js';
 import { NotificationBell } from './components/NotificationBell.js';
+import { openNotificationChannel } from './notification-updates.js';
+import { NotificationPage } from './pages/NotificationPage.js';
 
 const mockApiGet = vi.fn();
 const mockApiPatch = vi.fn();
 const mockApiPost = vi.fn();
+const mockRequest = vi.fn();
+type StreamConsumer = (body: ReadableStream<Uint8Array>) => Promise<void>;
+const mockStream =
+  vi.fn<
+    (
+      path: string,
+      options: { signal: AbortSignal; headers?: Record<string, string> },
+      consume: StreamConsumer,
+    ) => Promise<void>
+  >();
+const sessionEpoch = () => 1;
+let enableStream = false;
+let enableRequest = false;
 const mockUser = { id: 'u-1', email: 'user@example.test', roles: ['CUSTOMER'] };
 
 vi.mock('@/core', async (importOriginal) => {
@@ -31,6 +46,9 @@ vi.mock('@/core', async (importOriginal) => {
 vi.mock('@/features/account', () => ({
   useAuth: () => ({
     user: mockUser,
+    authenticatedRequest: enableRequest ? mockRequest : undefined,
+    authenticatedStream: enableStream ? mockStream : undefined,
+    getSessionEpoch: sessionEpoch,
   }),
 }));
 
@@ -53,10 +71,15 @@ describe('NotificationBell', () => {
     mockApiGet.mockReset();
     mockApiPatch.mockReset();
     mockApiPost.mockReset();
+    mockStream.mockReset();
+    mockRequest.mockReset();
+    enableStream = false;
+    enableRequest = false;
   });
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -264,20 +287,156 @@ describe('NotificationBell', () => {
     // Khi mở hộp, focus chuyển vào nút đầu tiên trong dialog
     expect(markAllBtn).toHaveFocus();
 
-    // Tab chuyển sang mục thông báo, Tab tiếp quay vòng về nút đầu
+    const inbox = screen.getByRole('link', { name: 'Xem tất cả thông báo' });
+    expect(inbox).toHaveAttribute('href', '/thong-bao');
     await user.tab();
     expect(itemBtn).toHaveFocus();
+    await user.tab();
+    expect(inbox).toHaveFocus();
     await user.tab();
     expect(markAllBtn).toHaveFocus();
 
-    // Shift+Tab quay ngược về nút cuối
     await user.tab({ shift: true });
-    expect(itemBtn).toHaveFocus();
+    expect(inbox).toHaveFocus();
 
     // Bấm Escape đóng hộp và trả focus về nút chuông
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(bellBtn).toHaveFocus();
+  });
+
+  it('UC-15.1/AC2 nhận SSE theo chunk, hiện toast và reconnect với Last-Event-ID', async () => {
+    enableStream = true;
+    const controllers: ReadableStreamDefaultController<Uint8Array>[] = [];
+    const encoder = new TextEncoder();
+    mockStream.mockImplementation((_path, { signal }, consume) =>
+      consume(
+        new ReadableStream({
+          start(controller) {
+            controllers.push(controller);
+            signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+          },
+        }),
+      ),
+    );
+    const item = {
+      id: 'live-1',
+      type: 'ORDER_CREATED',
+      title: 'Đơn hàng mới nhất',
+      message: 'Đã tạo đơn',
+      link: '/don-hang/1',
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    };
+    mockApiGet.mockResolvedValue({ items: [], unreadCount: 0 });
+    renderWithClient(<NotificationBell />);
+    await waitFor(() => expect(controllers).toHaveLength(1));
+    mockApiGet.mockResolvedValue({ items: [item], unreadCount: 1 });
+    const frame = `id: 42\nevent: notification\ndata: ${JSON.stringify(item)}\n\n`;
+    const transport = controllers[0]!;
+    act(() => {
+      transport.enqueue(encoder.encode('id: 41\nevent: checkpoint\ndata: null\n\n'));
+      transport.enqueue(encoder.encode('event: availability\ndata: {"available":true}\n\n'));
+      transport.enqueue(encoder.encode(frame.slice(0, 29)));
+      transport.enqueue(encoder.encode(frame.slice(29)));
+    });
+    expect(await screen.findByText('Thông báo mới')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Thông báo (1 chưa đọc)' }),
+    ).toBeInTheDocument();
+    act(() => transport.close());
+    await waitFor(
+      () =>
+        expect(mockStream).toHaveBeenLastCalledWith(
+          '/notifications/stream',
+          expect.objectContaining({ headers: { 'Last-Event-ID': '42' } }),
+          expect.any(Function),
+        ),
+      { timeout: 2_500 },
+    );
+  });
+
+  it('UC-15.1/AC2 polling sau 30 giây nếu chưa có luồng và đồng bộ đã đọc từ tab khác', async () => {
+    vi.useFakeTimers();
+    mockApiGet.mockResolvedValue({ items: [], unreadCount: 0 });
+    renderWithClient(<NotificationBell />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(mockApiGet).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(mockApiGet).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    const otherTab = openNotificationChannel(mockUser.id, false);
+    expect(otherTab).toBeDefined();
+    try {
+      otherTab!.postMessage('read');
+      await waitFor(() => expect(mockApiGet).toHaveBeenCalledTimes(3));
+    } finally {
+      otherTab?.close();
+    }
+  });
+
+  it('UC-15.1/AC3, UC-15.1/AC5 đổi loại, phân trang, đánh dấu đã đọc và tắt một loại', async () => {
+    enableRequest = true;
+    const item = {
+      id: 'row-1',
+      type: 'REVIEW_APPROVED',
+      title: 'Đã duyệt đánh giá',
+      message: 'Đã kiểm duyệt',
+      link: '/tai-khoan/danh-gia',
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    };
+    mockRequest.mockImplementation(
+      async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/notifications/preferences')
+          return [{ type: 'REVIEW_APPROVED', enabled: true }];
+        if (path === '/notifications/preferences/REVIEW_APPROVED')
+          return { type: 'REVIEW_APPROVED', enabled: false };
+        if (path.includes('/read') && options?.method === 'PATCH') return { ...item, isRead: true };
+        return { items: [item], total: 21, unreadCount: 1, page: 1, pageSize: 20 };
+      },
+    );
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    try {
+      const user = userEvent.setup();
+      renderWithClient(<NotificationPage />);
+      expect(await screen.findByRole('link', { name: item.title })).toHaveAttribute(
+        'href',
+        item.link,
+      );
+      await user.click(screen.getByRole('button', { name: 'Đánh giá được duyệt' }));
+      await waitFor(() =>
+        expect(mockRequest).toHaveBeenCalledWith(
+          '/notifications?page=1&pageSize=20&type=REVIEW_APPROVED',
+          expect.anything(),
+        ),
+      );
+      await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+      await waitFor(() =>
+        expect(mockRequest).toHaveBeenCalledWith(
+          '/notifications?page=2&pageSize=20&type=REVIEW_APPROVED',
+          expect.anything(),
+        ),
+      );
+      await user.click(
+        await screen.findByRole('button', { name: `Đánh dấu đã đọc: ${item.title}` }),
+      );
+      expect(mockRequest).toHaveBeenCalledWith('/notifications/row-1/read', { method: 'PATCH' });
+      await user.click(screen.getByText('Cài đặt thông báo trong ứng dụng'));
+      const toggle = screen.getByRole('checkbox', { name: 'Đánh giá được duyệt' });
+      await user.click(toggle);
+      await waitFor(() => expect(toggle).not.toBeChecked());
+      expect(mockRequest).toHaveBeenCalledWith('/notifications/preferences/REVIEW_APPROVED', {
+        method: 'PATCH',
+        body: { enabled: false },
+      });
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it('gắn khóa cache dưới gốc session và xóa dữ liệu admin của actor khi nhận 403', async () => {

@@ -13,6 +13,7 @@ import {
   ApiError,
   apiRequest,
   type ApiRequestOptions,
+  apiStream,
   sessionQueryKeys,
   setAccessTokenGetter,
 } from '@/core';
@@ -54,6 +55,11 @@ interface AuthContextValue {
     path: string,
     options?: Omit<ApiRequestOptions, 'accessToken'>,
   ): Promise<T>;
+  authenticatedStream(
+    path: string,
+    options: Pick<ApiRequestOptions, 'headers' | 'signal'>,
+    consume: (body: ReadableStream<Uint8Array>) => Promise<void>,
+  ): Promise<void>;
   /**
    * So hieu phien hien tai trong tab. Doi khi dang nhap, dang xuat, het phien, ke ca cung nguoi dung
    * dang nhap lai; refresh cung phien thi khong doi. Ket qua chi ghi khi so hieu con nguyen.
@@ -268,8 +274,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback((credentials: Credentials) => registerRequest(credentials), []);
 
-  const authenticatedRequest = useCallback(
-    async <T,>(path: string, options: Omit<ApiRequestOptions, 'accessToken'> = {}): Promise<T> => {
+  const withAuthenticatedSession = useCallback(
+    async <T,>(
+      options: Omit<ApiRequestOptions, 'accessToken'>,
+      request: (options: ApiRequestOptions) => Promise<T>,
+    ): Promise<T> => {
       const epoch = epochRef.current;
       const userId = userRef.current?.id;
       const token = accessTokenRef.current;
@@ -280,7 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const send = async (bearer: string): Promise<T> => {
         const linked = linkAbortSignals([options.signal, sessionSignal]);
         try {
-          const result = await apiRequest<T>(path, {
+          const result = await request({
             ...options,
             signal: linked.signal,
             accessToken: bearer,
@@ -322,6 +331,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     [refreshSession],
+  );
+
+  const authenticatedRequest = useCallback(
+    <T,>(path: string, options: Omit<ApiRequestOptions, 'accessToken'> = {}) =>
+      withAuthenticatedSession(options, (requestOptions) => apiRequest<T>(path, requestOptions)),
+    [withAuthenticatedSession],
+  );
+
+  const authenticatedStream = useCallback<AuthContextValue['authenticatedStream']>(
+    (path, options, consume) =>
+      withAuthenticatedSession(options, (requestOptions) =>
+        apiStream(path, requestOptions, consume),
+      ),
+    [withAuthenticatedSession],
   );
 
   const changePassword = useCallback(
@@ -383,6 +406,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     changePassword,
     authenticatedRequest,
+    authenticatedStream,
     getSessionEpoch,
   };
 

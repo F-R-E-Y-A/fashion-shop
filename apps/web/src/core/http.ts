@@ -45,7 +45,7 @@ export function setAccessTokenGetter(getter: (() => string | null) | null): void
   accessTokenGetter = getter;
 }
 
-export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+async function requestResponse(path: string, options: ApiRequestOptions): Promise<Response> {
   const token = options.accessToken ?? accessTokenGetter?.();
   const response = await fetch(`${BASE_URL}${path}`, {
     method: options.method ?? 'GET',
@@ -73,8 +73,30 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     );
   }
 
+  return response;
+}
+
+export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  const response = await requestResponse(path, options);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
+}
+
+export async function apiStream(
+  path: string,
+  options: ApiRequestOptions,
+  consume: (body: ReadableStream<Uint8Array>) => Promise<void>,
+): Promise<void> {
+  const response = await requestResponse(path, {
+    ...options,
+    credentials: 'omit',
+    headers: { ...options.headers, Accept: 'text/event-stream' },
+  });
+  if (!response.body || !response.headers.get('content-type')?.startsWith('text/event-stream')) {
+    await response.body?.cancel();
+    throw new Error('Máy chủ không trả về luồng SSE.');
+  }
+  await consume(response.body);
 }
 
 /** Tuy chon rieng cua GET: huy yeu cau dang bay va header phu (vd x-guest-token cua gio hang). */

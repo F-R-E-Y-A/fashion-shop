@@ -18,6 +18,7 @@ vi.mock('@/features/cart', () => ({
 }));
 vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
+  NotificationPage: () => null,
 }));
 
 import { AuthProvider, useAuth } from './AuthProvider.js';
