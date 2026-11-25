@@ -1,0 +1,137 @@
+{
+  "seed": "freya-ht03-20261125-v1",
+  "count": 300,
+  "minImagesPerColor": 2,
+  "categoryRules": [
+    { "source": "^ao-polo(?:-|$)", "category": "ao-thun", "style": "polo" },
+    { "source": "^ao-thun(?:-|$)", "category": "ao-thun", "style": "thun" },
+    { "source": "^ao-so-mi(?:-|$)", "category": "ao-so-mi", "style": "so-mi" },
+    {
+      "source": "^ao-(?:khoac|gio|phao|chong-nang)(?:-|$)",
+      "category": "ao-khoac",
+      "style": "khoac"
+    },
+    { "source": "^quan-jeans?(?:-|$)", "category": "quan-dai", "style": "jeans" },
+    { "source": "^quan-au(?:-|$)", "category": "quan-dai", "style": "quan-tay" },
+    { "source": "^quan-kaki(?:-|$)", "category": "quan-dai", "style": "kaki" },
+    { "source": "^quan-(?:dai|ni|the-thao)(?:-|$)", "category": "quan-dai", "style": "quan-dai" },
+    { "source": "^quan-short(?:-|$)", "category": "quan-short", "style": "short" },
+    { "source": "^mu(?:-|$)", "category": "mu", "style": "mu" },
+    { "source": "^that-lung(?:-|$)", "category": "that-lung", "style": "that-lung" }
+  ],
+  "titleRules": [
+    {
+      "catalog": "quan-dai",
+      "title": "^quan shorts?\\b",
+      "category": "quan-short",
+      "style": "short"
+    },
+    { "catalog": "ao-thun", "title": "^ao ba lo\\b", "category": "ao-thun", "style": "ba-lo" }
+  ],
+  "categoryDefaults": {
+    "ao-thun": { "weightGrams": 220, "demoPrice": 149000, "minPrice": 79000 },
+    "ao-so-mi": { "weightGrams": 280, "demoPrice": 229000, "minPrice": 99000 },
+    "ao-khoac": { "weightGrams": 550, "demoPrice": 349000, "minPrice": 149000 },
+    "quan-dai": { "weightGrams": 480, "demoPrice": 269000, "minPrice": 149000 },
+    "quan-short": { "weightGrams": 260, "demoPrice": 169000, "minPrice": 79000 },
+    "mu": { "weightGrams": 100, "demoPrice": 99000, "minPrice": 39000 },
+    "that-lung": { "weightGrams": 180, "demoPrice": 149000, "minPrice": 69000 }
+  },
+  "quotas": {
+    "ao-thun/nam": { "target": 61, "max": 72 },
+    "ao-thun/nu": { "target": 59, "max": 72 },
+    "ao-so-mi/nam": { "target": 24, "max": 29 },
+    "ao-so-mi/nu": { "target": 30, "max": 38 },
+    "ao-khoac/nam": { "target": 2, "max": 3 },
+    "ao-khoac/nu": { "target": 10, "max": 13 },
+    "quan-dai/nam": { "target": 39, "max": 53 },
+    "quan-dai/nu": { "target": 39, "max": 53 },
+    "quan-short/nam": { "target": 23, "max": 34 },
+    "quan-short/nu": { "target": 10, "max": 11 },
+    "mu/nam": { "target": 2, "max": 5 },
+    "that-lung/nam": { "target": 1, "max": 1 }
+  },
+  "sizes": {
+    "alpha": ["XS", "S", "M", "L", "XL", "2XL", "3XL", "4XL", "5XL"],
+    "aliases": {
+      "F": "FREE",
+      "FREE SIZE": "FREE",
+      "FREESIZE": "FREE",
+      "XXL": "2XL",
+      "XXXL": "3XL"
+    },
+    "waistCategories": ["quan-dai", "quan-short"],
+    "waistMin": 24,
+    "waistMax": 44,
+    "singleSizeCategories": ["mu", "that-lung"],
+    "emptySizeMeansFree": ["mu"]
+  },
+  "images": {
+    "hosts": ["buggy.yodycdn.com"],
+    "extensions": "\\.(?:webp|jpe?g|png|avif)$"
+  },
+  "fits": [
+    [
+      "OVERSIZE",
+      "\\b(?:oversize(?:d)?|over size|loose fit|phom rong|form rong|dang rong|rong rai|relaxed fit)\\b"
+    ],
+    ["SLIM", "\\b(?:slim(?: fit)?|skinny|om body|body fit|phom om|form om|dang om)\\b"],
+    [
+      "REGULAR",
+      "\\b(?:regular(?: fit)?|standard fit|phom vua|form vua|dang vua|dang co ban|dang suong|ong dung)\\b"
+    ]
+  ],
+  "materials": [
+    ["Cotton", "\\b(?:cotton|soi bong|vai bong)\\b"],
+    ["Polyester", "\\b(?:polyester|polyeste)\\b"],
+    ["Elastane", "\\b(?:spandex|elastane|lycra)\\b"],
+    ["Viscose", "\\b(?:viscose|rayon)\\b"],
+    ["Nylon", "\\b(?:nylon|polyamide)\\b"],
+    ["Modal", "\\bmodal\\b"],
+    ["Linen", "\\b(?:linen|vai lanh)\\b"],
+    ["Lyocell", "\\b(?:lyocell|tencel)\\b"],
+    ["Sợi tre", "\\b(?:bamboo|soi tre)\\b"],
+    ["Sợi cà phê", "\\b(?:soi (?:cafe|ca phe)|coffee fiber|coffee yarn|vai ca phe)\\b"],
+    ["Denim", "\\b(?:denim|vai jeans?)\\b"],
+    ["Da", "\\b(?:da bo|da that|da tu nhien)\\b"],
+    ["Da tổng hợp", "\\b(?:da tong hop|da nhan tao|da pu)\\b"]
+  ],
+  "occasions": [
+    ["THE_THAO", "\\b(?:the thao|tap luyen|chay bo|pickleball|gym|tennis)\\b"],
+    ["CONG_SO", "\\b(?:cong so|van phong|di lam)\\b"],
+    ["HANG_NGAY", "\\b(?:hang ngay|mac thuong ngay|everyday|daily wear|di choi|dao pho)\\b"],
+    ["DU_LICH", "\\b(?:du lich|da ngoai|di bien)\\b"]
+  ],
+  "styleDetails": [
+    ["TRON", "\\b(?:(?<!co )tron|solid)\\b"],
+    ["SOC", "\\b(?:ke soc|soc ngang|soc doc|ke ngang|ke doc|ke caro|ke ca ro|caro)\\b"],
+    ["IN_HOA_TIET", "\\b(?:in hinh|in hoa tiet|in nguc|graphic)\\b"],
+    ["DAI_TAY", "\\b(?:dai tay|tay dai)\\b"],
+    ["NGAN_TAY", "\\b(?:ngan tay|tay ngan|coc tay)\\b"],
+    ["CO_TRON", "\\bco tron\\b"],
+    ["CO_V", "\\b(?:co chu v|co v|co tim)\\b"],
+    ["ONG_RONG", "\\bong rong\\b"],
+    ["ONG_DUNG", "\\bong dung\\b"],
+    ["ONG_LOE", "\\bong loe\\b"],
+    ["LUNG_CAO", "\\b(?:lung cao|cap cao|eo cao)\\b"]
+  ],
+  "colorFamilies": [
+    ["navy", "^(?:xanh den|xanh tim than|xanh navy|tim than|navy)\\b"],
+    ["xanh-ngoc", "^(?:xanh ngoc|xanh mint|xanh co vit|co vit|ngoc lam|mint)\\b"],
+    [
+      "xanh-la",
+      "^(?:xanh la|xanh luc|xanh vo do|xanh reu|xanh oliu|xanh com|o liu|oliu|reu|olive)\\b"
+    ],
+    ["xanh-duong", "^(?:xanh|blue|cham)\\b"],
+    ["den", "^(?:den|black)\\b"],
+    ["trang", "^(?:trang|white)\\b"],
+    ["hong", "^(?:hong|pink|vo do)\\b"],
+    ["nau", "^(?:nau|cafe|ca phe|brown)\\b"],
+    ["be", "^(?:be|bee|kem|beige|cream)\\b"],
+    ["vang", "^(?:vang|yellow)\\b"],
+    ["xam", "^(?:xam|ghi|gray|grey|than chi|chi)\\b"],
+    ["cam", "^(?:cam|orange)\\b"],
+    ["do", "^(?:do|red)\\b"],
+    ["tim", "^(?:tim|purple)\\b"]
+  ]
+}
