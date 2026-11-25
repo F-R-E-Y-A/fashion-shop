@@ -19,6 +19,7 @@ import {
   imagesForColor,
   isDefaultOnly,
 } from '../lib/variants.js';
+import { ProductSizing } from '../sizing/ProductSizing.js';
 import styles from './ProductDetailPage.module.css';
 
 /** Tran so luong khi bien the chua theo doi ton kho (availableQuantity null): chi la gioi han UI. */
@@ -245,6 +246,18 @@ export function ProductDetailPage() {
               ))}
             </fieldset>
           )}
+          {data.sizeChart && (
+            <ProductSizing
+              productId={data.id}
+              chart={data.sizeChart}
+              colorCode={color}
+              onChoose={(code) => {
+                if (!sizesForColor.has(code)) return;
+                setChosenSize(code);
+                writeVariantUrl(color, code);
+              }}
+            />
+          )}
           <div className={styles.buy}>
             {/* aria-disabled thay disabled: bam toi gioi han bang ban phim thi focus o lai nut,
                 khong roi ve body. */}
@@ -287,11 +300,7 @@ export function ProductDetailPage() {
             )}
           </div>
           <details className={styles.policyDetails}>
-            <summary>Hướng dẫn chọn cỡ &amp; chính sách đổi trả 15 ngày</summary>
-            <p>
-              Bảng cỡ tham khảo: XS (42–48 kg) · S (48–55 kg) · M (55–63 kg) · L (63–72 kg) · XL
-              (72–82 kg); chọn tăng 1 cỡ nếu thích mặc rộng rãi.
-            </p>
+            <summary>Chính sách đổi trả 15 ngày</summary>
             <p>
               Miễn phí vận chuyển cho đơn từ 500.000 ₫. Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ
               khi nhận nếu sản phẩm còn nguyên tem mác.
