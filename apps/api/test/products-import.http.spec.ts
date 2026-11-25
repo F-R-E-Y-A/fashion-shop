@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { importCuratedCatalog, readCuratedCatalog } from '../scripts/import-curated-catalog.js';
 import type { ImportProductRow } from '../src/modules/products/index.js';
 import { ProductsService } from '../src/modules/products/index.js';
 import { PRODUCTS, skuOf } from './fixtures/catalog-products.js';
@@ -37,6 +38,50 @@ describe('ProductsService.importProducts — M2', () => {
   });
   afterAll(async () => {
     await t.close();
+  });
+
+  it('UC-03.4/AC7 nạp và nạp lại dữ liệu đã chọn, giữ SKU và ảnh đúng màu trên HTTP', async () => {
+    const catalog = await readCuratedCatalog();
+    const row = catalog.find((item) => item.variants.some((variant) => variant.sizeCode === '2XL'));
+    if (!row) throw new Error('Fixture thiếu sản phẩm cỡ 2XL');
+    await expect(importCuratedCatalog(t.prisma, service, [row], false)).resolves.toMatchObject({
+      mode: 'dry-run',
+      existingSkus: 0,
+    });
+    const sku = row.variants[0]!.sku;
+    expect(await t.prisma.productVariant.findUnique({ where: { sku } })).toBeNull();
+    const expected = {
+      products: 1,
+      active: 1,
+      variants: row.variants.length,
+      images: row.images.length,
+    };
+    await expect(importCuratedCatalog(t.prisma, service, [row], true)).resolves.toMatchObject({
+      created: 1,
+      persisted: expected,
+    });
+    const before = await t.prisma.productVariant.findUniqueOrThrow({
+      where: { sku },
+      include: { product: true },
+    });
+    expect(before.product.attributes).toMatchObject(row.attributes);
+    await expect(importCuratedCatalog(t.prisma, service, [row], true)).resolves.toMatchObject({
+      updated: 1,
+      persisted: expected,
+    });
+    expect(await t.prisma.productVariant.findUnique({ where: { sku } })).toMatchObject({
+      id: before.id,
+      productId: before.productId,
+    });
+    const detail = await t.http.get('/api/products/' + before.product.slug).expect(200);
+    expect(detail.body).toMatchObject({
+      name: row.name,
+      description: row.description,
+      material: row.material ?? null,
+      images: row.images,
+    });
+    expect(detail.body.variants).toHaveLength(row.variants.length);
+    expect(detail.body.variants).toContainEqual(expect.objectContaining({ sizeCode: '2XL' }));
   });
 
   it('chạy lại cùng SKU: created rồi updated, giữ id và slug', async () => {
