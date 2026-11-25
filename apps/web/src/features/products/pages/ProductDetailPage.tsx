@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiError, formatPrice, pageTitle } from '@/core';
 import { AddToCartButton } from '@/features/cart';
-import { ProductReviews, RatingBadge } from '@/features/reviews';
+import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
 import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 
 import { getProductDetail, getRelatedProducts, productKeys } from '../api/index.js';
@@ -258,6 +258,7 @@ export function ProductDetailPage() {
               }}
             />
           )}
+          <FitFeedbackBar slug={slug} />
           <div className={styles.buy}>
             {/* aria-disabled thay disabled: bam toi gioi han bang ban phim thi focus o lai nut,
                 khong roi ve body. */}
