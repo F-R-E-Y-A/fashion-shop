@@ -74,6 +74,8 @@ const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
  * Buoc chuyen hop le cua don. Caller van tu kiem nghiep vu; day la chot cuoi o tang du lieu de
  * khong ai nhay trang thai (vd don da huy thanh CONFIRMED). Tien ve bat thuong o bat ky dau
  * cung vao PAYMENT_REVIEW, nen settlement khong bao gio bi chan va IPN khong phai gui lai mai.
+ * Duong ra khoi PAYMENT_REVIEW ve lai don dang chay khong nam trong bang nay ma o resumeAfterReview
+ * (ADR-165), de transition() cua phan he khac khong keo duoc don ra khi khoan thua chua hoan.
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING_PAYMENT: ['CONFIRMED', 'PAYMENT_REVIEW', 'CANCELLED'],
@@ -95,6 +97,22 @@ export function statusesLeadingTo(status: OrderStatus): OrderStatus[] {
   return (Object.keys(ORDER_TRANSITIONS) as OrderStatus[]).filter((from) =>
     ORDER_TRANSITIONS[from].includes(status),
   );
+}
+
+/** Don da chot hang, chua toi tay khach: tro lai duoc sau khi xet thanh toan (ADR-165). */
+const RESUMABLE_AFTER_REVIEW: readonly OrderStatus[] = ['CONFIRMED', 'PROCESSING', 'SHIPPED'];
+
+/**
+ * Trang thai ngay truoc lan vao PAYMENT_REVIEW gan nhat, neu tu do don tro lai duoc (ADR-165).
+ * `history` tang dan nhu OrderDetails nap. DELIVERED khong tro lai: reviews tinh cua so danh gia
+ * tu dong DELIVERED duy nhat cua don.
+ */
+export function statusBeforeReview(
+  history: readonly { status: OrderStatus }[],
+): OrderStatus | null {
+  const previous = history.at(-2)?.status;
+  if (history.at(-1)?.status !== 'PAYMENT_REVIEW' || !previous) return null;
+  return RESUMABLE_AFTER_REVIEW.includes(previous) ? previous : null;
 }
 
 /** Ma doc duoc qua dien thoai: FR + yymmdd (gio VN) + 8 ky tu base32 Crockford; cot unique chan trung. */
@@ -274,8 +292,34 @@ export class OrdersService {
   }
 
   /** Update co dieu kien trang thai nguon: buoc khong hop le thi 409, khong ghi lich su. */
-  async transition(
+  transition(
     id: string,
+    status: OrderStatus,
+    tx: Prisma.TransactionClient,
+    actorUserId?: string,
+    notificationContext?: OrderStatusNotificationContext,
+  ): Promise<PostCommitHook | null> {
+    return this.move(id, statusesLeadingTo(status), status, tx, actorUserId, notificationContext);
+  }
+
+  /**
+   * Don PAYMENT_REVIEW vi thu thua tren hang da chot tro ve `status` (lay tu statusBeforeReview) sau
+   * khi khoan thua da hoan (ADR-165). Chi luong hoan tien cua checkout goi; khong qua ORDER_TRANSITIONS.
+   */
+  async resumeAfterReview(
+    id: string,
+    status: OrderStatus,
+    tx: Prisma.TransactionClient,
+    actorUserId?: string,
+  ): Promise<PostCommitHook | null> {
+    if (!RESUMABLE_AFTER_REVIEW.includes(status))
+      throw new ConflictException(`Đơn không thể trở lại ${status} sau khi đối soát.`);
+    return this.move(id, ['PAYMENT_REVIEW'], status, tx, actorUserId);
+  }
+
+  private async move(
+    id: string,
+    from: readonly OrderStatus[],
     status: OrderStatus,
     tx: Prisma.TransactionClient,
     actorUserId?: string,
@@ -323,7 +367,7 @@ export class OrdersService {
     }
 
     const changed = await tx.order.updateMany({
-      where: { id, status: { in: statusesLeadingTo(status) } },
+      where: { id, status: { in: [...from] } },
       data: { status },
     });
     if (changed.count !== 1)

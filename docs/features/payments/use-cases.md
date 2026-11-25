@@ -1,6 +1,6 @@
 ---
 title: UC-08 Thanh toán và UC-14.3 Hoàn tiền — đặc tả use case
-updated: 2026-11-22
+updated: 2026-11-25
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -93,7 +93,7 @@ Là **cổng thanh toán**, tôi gửi **IPN báo kết quả giao dịch**, đ�
 | Mã | Quy tắc |
 |---|---|
 | BR1 | Idempotent theo payment: nhận lặp không thu hay trừ kho thêm (T-M2) |
-| BR2 | Tiền về sau khi nhả hàng, hoặc hai lượt cùng thu: ghi đủ giao dịch, đơn `PAYMENT_REVIEW`, không trừ kho thêm |
+| BR2 | Tiền về sau khi nhả hàng, hoặc hai lượt cùng thu: ghi đủ giao dịch, đơn `PAYMENT_REVIEW`, không trừ kho thêm; đơn rời `PAYMENT_REVIEW` theo UC-14.3/BR5 |
 | BR3 | Lỗi khi chốt: rollback toàn bộ, trả lỗi để cổng gửi lại; không lộ chi tiết lỗi ra log công khai |
 | BR4 | VNPAY QueryDR cách ít nhất 305 giây; lỗi đường truyền lùi 30 giây. `ResponseCode=00` chỉ là query thành công, `TransactionStatus=00` mới là thu tiền |
 | BR5 | Worker xử lý từng mục riêng: một mục lỗi không chặn mục khác; hết 20 giây thì để tick sau |
@@ -134,6 +134,8 @@ Là một **quản trị viên**, tôi muốn **hoàn toàn bộ hoặc một ph
 | BR2 | Tổng đã hoàn không vượt số đã thu; hoàn đủ thì lệnh tiếp trả 409 |
 | BR3 | Hoàn tiền không tự trả kho, trừ khi hủy đơn còn `CONFIRMED` (hàng chưa rời kho) |
 | BR4 | VNPAY loại `02` chỉ khi hoàn trọn ngay lần đầu, còn lại `03`; MoMo hoàn theo `transId` lúc thu, mỗi lệnh một `orderId` mới |
+| BR5 | Đơn `PAYMENT_REVIEW` vì thu thêm tiền khi hàng đã chốt (`CONFIRMED`, `PROCESSING`, `SHIPPED`): còn giữ vượt tổng đơn thì ở lại; số còn giữ vừa bằng tổng đơn và không còn lệnh hoàn chờ đối soát thì đơn trở lại trạng thái trước đó, kho không đổi ([LOG#adr-165](LOG.md#adr-165)) |
+| BR6 | Đơn `REFUNDED` khi không lượt nào còn giữ tiền; còn lượt giữ tiền thì `PARTIALLY_REFUNDED` |
 
 ### Tiêu chí chấp nhận
 - **AC1** (biên) Hai lần bấm hoàn song song: cổng nhận đúng một lệnh, đơn `REFUNDED` một lần (T-M3)
@@ -145,3 +147,7 @@ Là một **quản trị viên**, tôi muốn **hoàn toàn bộ hoặc một ph
 - **AC7** (thuận) Quản trị viên hủy và hoàn đơn `CONFIRMED`: hàng về kho, đơn `REFUNDED`
 - **AC8** (thuận) Lệnh hoàn ký đúng đặc tả cổng; phản hồi sai mã, sai chữ ký, lệch lệnh hoặc thiếu `transId` bị coi là chưa rõ
 - **AC9** (âm) Hoàn gặp lỗi 5xx: web báo chưa xác định kết quả, không in lỗi thô, đọc lại đơn trước khi cho thao tác tiếp
+- **AC10** (thuận) Hai lượt cùng thu trên đơn đã chốt: trang quản trị báo số đang giữ thừa; hoàn trọn một lượt (tay hoặc qua cổng) thì đơn trở lại `CONFIRMED`, kho không đổi, xử lý tiếp được
+- **AC11** (biên) Hoàn chưa hết khoản thừa, hoặc còn lệnh hoàn chờ đối soát: đơn ở lại `PAYMENT_REVIEW`; hoàn nốt và chốt lệnh xong thì đơn đi tiếp
+- **AC12** (biên) Đơn đã trở lại: hủy và hoàn nhắm lượt còn giữ tiền, hàng về kho; đơn đang `PROCESSING` nhận thêm tiền trở lại đúng `PROCESSING`
+- **AC13** (biên) Hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là `PARTIALLY_REFUNDED`, hoàn nốt lượt kia mới `REFUNDED`, kho không đổi

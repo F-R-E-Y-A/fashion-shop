@@ -36,10 +36,12 @@ import { mapGhnStatus, ShippingService } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
 import {
   humanizeGatewayError,
+  paymentsHoldingMoney,
   REFUND_IN_FLIGHT_MS,
   REFUND_INTENT,
   refundedAmountOf,
   refundSummary,
+  reviewSurplus,
 } from './refund-ledger.js';
 
 const HOLD_MINUTES = 15;
@@ -641,15 +643,16 @@ export class CheckoutService {
 
   /**
    * Thanh toan online da thu tien, chua hoan dong nao, cong hoan duoc tu dong: khach tu huy don
-   * CONFIRMED (shop chua bat dau xu ly) va nhan hoan tu dong (ADR-038).
+   * CONFIRMED (shop chua bat dau xu ly) va nhan hoan tu dong (ADR-038). Don tung thu thua con mot
+   * luot da hoan het (ADR-165): chi xet luot con giu tien, va chi khi con dung mot luot.
    */
   selfRefundablePayment(order: OrderDetails) {
     if (order.status !== 'CONFIRMED') return null;
     // Khi đơn đang giữ chỗ khởi tạo hoặc chờ đối soát vận đơn (`order.shipment` đã tồn tại),
     // tạm khóa tự hủy/hoàn tiền để tránh đua với yêu cầu tạo vận đơn GHN đang chạy.
     if (order.shipment) return null;
-    const payment = order.payments.find((row) => row.status === 'SUCCEEDED');
-    if (!payment?.gateway || !this.autoRefund(payment.gateway)) return null;
+    const [payment, ...others] = paymentsHoldingMoney(order.payments);
+    if (others.length || !payment?.gateway || !this.autoRefund(payment.gateway)) return null;
     const ledger = refundSummary(payment.transactions);
     return ledger.refunded.isZero() && !ledger.pending ? payment : null;
   }
@@ -1063,6 +1066,8 @@ export class CheckoutService {
           },
         });
         if (changed.count !== 1) throw new ConflictException('Lệnh hoàn đã được chốt.');
+        // Lenh treo vua dong co the la thu cuoi cung giu don thu thua o lai PAYMENT_REVIEW (ADR-165).
+        await this.balanceReview(await this.orders.get(order.id, undefined, tx), tx, actor);
       });
     return this.view(await this.orders.get(order.id, userId));
   }
@@ -1187,21 +1192,10 @@ export class CheckoutService {
         where: { id: intent.id },
         data: { status: 'PROCESSED' },
       });
-      const payment = await tx.payment.findUniqueOrThrow({ where: { id: intent.paymentId } });
-      const { refunded } = await this.refundLedger(payment.id, tx);
-      await this.orders.transition(
-        current.id,
-        refunded.gte(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
-        tx,
-        actor,
-        {
-          refundedAmount: claim.amount,
-          ...(claim.reason ? { reason: claim.reason } : {}),
-        },
-      );
+      await this.closeRefund(current.id, tx, actor, claim.amount, claim.reason);
       const event = {
         intentId,
-        paymentId: payment.id,
+        paymentId: intent.paymentId,
         orderId: current.id,
         receipt: result.receipt,
       };
@@ -1303,13 +1297,45 @@ export class CheckoutService {
         },
       },
     });
+    await this.closeRefund(order.id, tx, actor, amount.toFixed(2), input.reason);
+    return receipt;
+  }
+
+  /**
+   * Trang thai don sau khi mot lan hoan da ghi so, dung chung cho hoan qua cong va hoan tay. Don
+   * dang xet vi thu thua di theo balanceReview (ADR-165); con lai REFUNDED khi khong luot nao con
+   * giu tien, PARTIALLY_REFUNDED khi con (don hai luot cung thu: hoan het mot luot chua la het).
+   */
+  private async closeRefund(
+    orderId: string,
+    tx: Prisma.TransactionClient,
+    actor: string,
+    refundedAmount: string,
+    reason: string | null,
+  ) {
+    const order = await this.orders.get(orderId, undefined, tx);
+    if (await this.balanceReview(order, tx, actor)) return;
     await this.orders.transition(
-      order.id,
-      ledger.refunded.plus(amount).gte(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
+      orderId,
+      paymentsHoldingMoney(order.payments).length ? 'PARTIALLY_REFUNDED' : 'REFUNDED',
       tx,
       actor,
+      { refundedAmount, ...(reason ? { reason } : {}) },
     );
-    return receipt;
+  }
+
+  /**
+   * Don PAYMENT_REVIEW vi thu thua tren hang da chot (ADR-165): so dang giu vua bang tong don va
+   * khong con lenh hoan nao chua ro ket qua thi don tro ve trang thai truoc khi xet. Tra true khi
+   * don thuoc truong hop nay va chua hoan qua tay: o lai cho hoan tiep, hoac vua tro ve.
+   */
+  private async balanceReview(order: OrderDetails, tx: Prisma.TransactionClient, actor: string) {
+    const review = reviewSurplus(order);
+    if (!review || review.surplus.isNegative()) return false;
+    const pending = order.payments.some((row) => refundSummary(row.transactions).pending);
+    if (review.surplus.isZero() && !pending)
+      await this.orders.resumeAfterReview(order.id, review.resume, tx, actor);
+    return true;
   }
 
   async retry(id: string, userId: string, key: string, ip: string) {

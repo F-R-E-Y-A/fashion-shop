@@ -11,6 +11,7 @@ import {
   type PostCommitHook,
   registerPostCommitHook,
   runPostCommitHooks,
+  statusBeforeReview,
   statusesLeadingTo,
 } from './orders.service.js';
 
@@ -83,6 +84,43 @@ describe('buoc chuyen trang thai don', () => {
       new OrdersService({} as never).transition('o1', 'CONFIRMED', tx),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('ADR-165 trang thai truoc khi xet: chi don da chot hang, chua toi tay khach moi tro lai duoc', () => {
+    const history = (...statuses: OrderStatus[]) => statuses.map((status) => ({ status }));
+    expect(statusBeforeReview(history('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_REVIEW'))).toBe(
+      'CONFIRMED',
+    );
+    expect(statusBeforeReview(history('PROCESSING', 'SHIPPED', 'PAYMENT_REVIEW'))).toBe('SHIPPED');
+    // Tien ve sau khi het han, sau khi huy, sau khi giao: khong co don dang chay de tro lai.
+    expect(statusBeforeReview(history('PENDING_PAYMENT', 'PAYMENT_REVIEW'))).toBeNull();
+    expect(statusBeforeReview(history('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW'))).toBeNull();
+    expect(statusBeforeReview(history('PROCESSING', 'DELIVERED', 'PAYMENT_REVIEW'))).toBeNull();
+    // Don da roi PAYMENT_REVIEW thi khong con gi de tro lai.
+    expect(statusBeforeReview(history('CONFIRMED', 'PAYMENT_REVIEW', 'CONFIRMED'))).toBeNull();
+    expect(statusBeforeReview([])).toBeNull();
+  });
+
+  it('ADR-165 resumeAfterReview chi nhan don dang PAYMENT_REVIEW; bang chuyen chung khong mo duong nay', async () => {
+    const { tx, updateMany, create } = fakeTx(1);
+    const service = new OrdersService({} as never);
+    await service.resumeAfterReview('o1', 'PROCESSING', tx, 'admin-1');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'o1', status: { in: ['PAYMENT_REVIEW'] } },
+      data: { status: 'PROCESSING' },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: { orderId: 'o1', status: 'PROCESSING', actorUserId: 'admin-1' },
+    });
+    await expect(service.resumeAfterReview('o1', 'DELIVERED', tx)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(create).toHaveBeenCalledTimes(1);
+    // transition() cua phan he khac (van chuyen) khong keo duoc don ra khoi PAYMENT_REVIEW.
+    expect([...ORDER_TRANSITIONS.PAYMENT_REVIEW].sort()).toEqual([
+      'PARTIALLY_REFUNDED',
+      'REFUNDED',
+    ]);
   });
 });
 

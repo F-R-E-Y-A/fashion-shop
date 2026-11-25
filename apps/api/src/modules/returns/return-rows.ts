@@ -1,5 +1,5 @@
 import type { Prisma } from '../../generated/prisma/client.js';
-import { REFUND_INTENT } from '../checkout/index.js';
+import { type PaidRow, paymentsHoldingMoney, REFUND_INTENT } from '../checkout/index.js';
 import type { RefundMethod, ReturnLineResponse, ReturnResponse } from './dto/return.response.js';
 import type { AdminReturnResponse } from './dto/return.response.js';
 import { isShopFault, refundBreakdown, type ReturnReasonCode } from './return-policy.js';
@@ -21,28 +21,42 @@ export const returnInclude = {
       items: {
         select: { id: true, quantity: true, unitPrice: true, productSnapshot: true },
       },
+      // Moi luot da thu kem so hoan: don tung thu thua co hai luot SUCCEEDED (ADR-165), xem paymentOf.
       payments: {
         where: { status: 'SUCCEEDED' as const },
+        orderBy: { createdAt: 'desc' as const },
         select: {
           id: true,
           gateway: true,
-          // Lenh hoan con cho cong: cung dieu kien voi `pending` cua so hoan (refundSummary).
+          status: true,
+          amount: true,
           transactions: {
             where: {
-              status: 'RECEIVED' as const,
-              externalTransactionId: { startsWith: REFUND_INTENT },
+              OR: [
+                { externalTransactionId: { startsWith: 'REFUND:' } },
+                {
+                  status: 'RECEIVED' as const,
+                  externalTransactionId: { startsWith: REFUND_INTENT },
+                },
+              ],
             },
-            select: { id: true },
-            take: 1,
+            select: { externalTransactionId: true, payload: true },
           },
         },
-        take: 1,
       },
     },
   },
 } satisfies Prisma.ReturnInclude;
 
 export type ReturnRow = Prisma.ReturnGetPayload<{ include: typeof returnInclude }>;
+
+/**
+ * Luot thanh toan ma tien hoan cua yeu cau di ra: luot con giu tien. Don tung thu thua giu ca luot
+ * da hoan het o SUCCEEDED (ADR-165), lay theo vi tri thi lenh hoan bi tu choi "da hoan du".
+ */
+export function paymentOf(row: ReturnRow) {
+  return paymentsHoldingMoney(row.order.payments)[0] ?? row.order.payments[0];
+}
 
 const text = (value: unknown): string | null =>
   typeof value === 'string' && value.trim() !== '' ? value : null;
@@ -62,10 +76,11 @@ export type AutoRefund = (gateway: string | null) => boolean;
 
 /** COD va cong tat hoan tu dong: shop chuyen khoan roi nhap ma giao dich (ADR-111). */
 export function refundMethodOf(
-  payments: { gateway: string | null }[],
+  payments: readonly (PaidRow & { gateway: string | null })[],
   autoRefund: AutoRefund,
 ): RefundMethod {
-  const gateway = payments[0]?.gateway ?? null;
+  // Cung luot voi paymentOf: luot con giu tien quyet dinh cach hoan (ADR-165).
+  const gateway = (paymentsHoldingMoney(payments)[0] ?? payments[0])?.gateway ?? null;
   return gateway === 'COD' || !autoRefund(gateway) ? 'BANK_TRANSFER' : 'GATEWAY';
 }
 
@@ -138,8 +153,10 @@ export function toAdminReturnResponse(row: ReturnRow, autoRefund: AutoRefund): A
           reference: refund.status === 'SUCCEEDED' ? refund.externalRefundId : null,
         }
       : null,
-    paymentGateway: row.order.payments[0]?.gateway ?? null,
-    refundPending: (row.order.payments[0]?.transactions.length ?? 0) > 0,
+    paymentGateway: paymentOf(row)?.gateway ?? null,
+    refundPending: !!paymentOf(row)?.transactions.some((t) =>
+      t.externalTransactionId.startsWith(REFUND_INTENT),
+    ),
   };
 }
 

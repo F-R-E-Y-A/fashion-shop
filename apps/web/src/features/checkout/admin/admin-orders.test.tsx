@@ -8,6 +8,7 @@ import { ApiError } from '@/core';
 import { adminOrderKeys, formatPendingRefundError } from './admin-orders.api.js';
 import { AdminOrderDetailPage } from './AdminOrderDetailPage.js';
 import { AdminOrdersPage } from './AdminOrdersPage.js';
+import { RefundQueuePage } from './RefundQueuePage.js';
 import { base } from './test-support/order-fixture.js';
 
 const { request, epoch } = vi.hoisted(() => ({ request: vi.fn(), epoch: { value: 1 } }));
@@ -45,6 +46,7 @@ function show(path: string) {
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
+          <Route path="/admin/refunds" element={<RefundQueuePage />} />
           <Route path="/admin/orders" element={<AdminOrdersPage />} />
           <Route path="/admin/orders/:id" element={<AdminOrderDetailPage />} />
         </Routes>
@@ -58,6 +60,29 @@ const apiError = (statusCode: number, message: string) =>
   new ApiError({ statusCode, code: 'TEST', message, path: '/x', timestamp: '' });
 
 describe('PH-11 quản trị đơn hàng (ADR-038)', () => {
+  it('UC-14.3/AC14 hàng đợi hiển thị cả đơn cần đối soát và tiền trả hàng', async () => {
+    request.mockImplementation(async (path: string) => ({
+      items: path.startsWith('/admin/returns')
+        ? [
+            {
+              id: 'r1',
+              orderCode: 'FRRETURN',
+              refundAmount: '120000',
+              refundMethod: 'BANK_TRANSFER',
+            },
+          ]
+        : [{ id: 'o1', orderCode: 'FRREVIEW', gateway: 'VNPAY', reviewAmount: '230000' }],
+      totalPages: 1,
+    }));
+    show('/admin/refunds');
+    expect(await screen.findByText('FRRETURN')).toBeInTheDocument();
+    expect(await screen.findByText('FRREVIEW')).toBeInTheDocument();
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Xử lý hoàn tiền' })
+        .map((link) => link.getAttribute('href')),
+    ).toEqual(['/admin/orders/o1', '/admin/returns/r1']);
+  });
   it('UC-12.1/AC7 mặc định tab Cần xử lý; đổi tab gửi bộ lọc trạng thái và hiện từng dòng', async () => {
     request.mockResolvedValue({
       items: [
@@ -326,6 +351,16 @@ describe('PH-11 quản trị đơn hàng (ADR-038)', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
       'Đang có lệnh hoàn chờ kết quả. Hãy kiểm tra lại trạng thái đơn.',
     );
+  });
+
+  it('UC-14.3/AC10 đơn thu thừa: báo số đang giữ thừa; đơn không thừa thì không có dòng này', async () => {
+    request.mockResolvedValue({ ...base, status: 'PAYMENT_REVIEW', surplusAmount: '230000.00' });
+    const client = show('/admin/orders/o1');
+    expect(await screen.findByText(/Đơn đang giữ thừa 230\.000/u)).toBeInTheDocument();
+
+    request.mockResolvedValue(base);
+    await act(() => client.invalidateQueries());
+    await waitFor(() => expect(screen.queryByText(/Đơn đang giữ thừa/u)).not.toBeInTheDocument());
   });
 });
 

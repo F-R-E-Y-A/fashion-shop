@@ -1,6 +1,7 @@
 import { Decimal } from 'decimal.js';
 
-import type { OrderDetails } from '../orders/index.js';
+import type { OrderStatus } from '../../generated/prisma/client.js';
+import { type OrderDetails, statusBeforeReview } from '../orders/index.js';
 
 export const REFUND_INTENT = 'REFUND-INTENT:';
 /** Lon hon timeout goi Refund API (8 giay) de lenh treo do sap process van chot duoc. */
@@ -47,6 +48,45 @@ export function refundedAmountOf(row: Pick<LedgerRow, 'payload'>) {
   return payload?.refundedAmount
     ? new Decimal(payload.refundedAmount)
     : new Decimal(payload?.vnp_Amount ?? '0').div(100);
+}
+
+export type PaidRow = {
+  status: string;
+  amount: Decimal.Value;
+  transactions: readonly Pick<LedgerRow, 'externalTransactionId' | 'payload'>[];
+};
+
+/** So tien mot luot thanh toan con giu: da thu tru cac dong REFUND:* da xac nhan. */
+function heldAmountOf(payment: PaidRow) {
+  return payment.transactions
+    .filter((row) => row.externalTransactionId.startsWith('REFUND:'))
+    .reduce((left, row) => left.minus(refundedAmountOf(row)), new Decimal(payment.amount));
+}
+
+/**
+ * Cac luot da thu va con tien chua hoan. Don tung thu thua (ADR-165) giu luot da hoan het o
+ * SUCCEEDED, nen noi can "luot thanh toan cua don" chon theo tien con giu, khong theo vi tri.
+ */
+export function paymentsHoldingMoney<T extends PaidRow>(payments: readonly T[]): T[] {
+  return payments.filter((row) => row.status === 'SUCCEEDED' && heldAmountOf(row).gt(0));
+}
+
+/**
+ * Don PAYMENT_REVIEW vi nhan them tien tren hang da chot (ADR-165): `resume` la trang thai don se
+ * tro lai, `surplus` la so dang giu vuot tong don (am: da hoan qua tay). Don xet vi ly do khac
+ * (tien ve sau khi huy hay het han) tra null va di theo so hoan cua tung luot nhu cu.
+ */
+export function reviewSurplus(
+  order: Pick<OrderDetails, 'status' | 'statusHistory' | 'totalAmount' | 'payments'>,
+): { resume: OrderStatus; surplus: Decimal } | null {
+  if (order.status !== 'PAYMENT_REVIEW') return null;
+  const resume = statusBeforeReview(order.statusHistory);
+  if (!resume) return null;
+  const held = paymentsHoldingMoney(order.payments).reduce(
+    (sum, row) => sum.plus(heldAmountOf(row)),
+    new Decimal(0),
+  );
+  return { resume, surplus: held.minus(order.totalAmount) };
 }
 
 /**

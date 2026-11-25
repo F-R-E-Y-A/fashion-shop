@@ -13,6 +13,7 @@ export interface AdminOrderSummary {
   itemCount: number;
   gateway: string | null;
   paymentStatus: string | null;
+  reviewAmount?: string;
   refundedAmount: string;
   refundPending: boolean;
 }
@@ -49,6 +50,8 @@ export interface AdminOrder extends OrderView {
   customerEmail: string;
   history: { status: string; at: string; actorUserId: string | null }[];
   ledgers: PaymentLedger[];
+  /** Don dang doi soat vi thu thua tren hang da chot: hoan dung so nay thi don di tiep (ADR-165). */
+  surplusAmount: string | null;
   actions: {
     confirmCod: boolean;
     startProcessing: boolean;

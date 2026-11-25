@@ -366,6 +366,13 @@ function AdminOrderDetail() {
                 </dl>
               </section>
 
+              {order.surplusAmount && (
+                <p className={styles.notice} data-tone="warning" role="status">
+                  Đơn đang giữ thừa {formatPrice(order.surplusAmount)} vì khách trả hai lượt. Hoàn
+                  đúng số này thì đơn trở lại trạng thái trước khi đối soát và xử lý tiếp được.
+                </p>
+              )}
+
               {order.ledgers.map((ledger) => (
                 <section
                   key={ledger.paymentId}

@@ -18,3 +18,5 @@ export const AdminReturnsPage = lazy(() =>
 export const AdminReturnDetailPage = lazy(() =>
   import('./AdminReturnDetailPage.js').then((m) => ({ default: m.AdminReturnDetailPage })),
 );
+
+export { type AdminReturnPage, adminReturnPath, returnKeys } from './returns.api.js';

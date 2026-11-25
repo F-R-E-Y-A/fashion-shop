@@ -22,6 +22,7 @@ import {
 } from './return-errors.js';
 import {
   type AutoRefund,
+  paymentOf,
   refundMethodOf,
   refundOf,
   returnInclude,
@@ -154,7 +155,7 @@ export class AdminReturnsService implements OnModuleInit {
   async refund(id: string, actor: string, input: RefundReturnRequest) {
     const row = await this.load(id);
     if (row.status !== 'RECEIVED') throw wrongReturnState('Chỉ hoàn tiền khi đã nhận hàng trả về.');
-    const payment = row.order.payments[0];
+    const payment = paymentOf(row);
     if (!payment) throw wrongReturnState('Đơn không có thanh toán thành công để hoàn.');
     const breakdown = refundOf(row);
     const amount = breakdown.total.toFixed(2);

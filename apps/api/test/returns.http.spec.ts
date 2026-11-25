@@ -591,6 +591,53 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect((refunded[0]!.payload as { refundedAmount: string }).refundedAmount).toBe('200000.00');
   });
 
+  it('UC-14.2/AC15 don tung thu thua: tien hoan mon tra di ra tu luot con giu tien, khong tu luot da hoan het', async () => {
+    await w.deliveredItem();
+    const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();
+    // Luot thu thua da hoan het (ADR-165) van SUCCEEDED va moi hon luot dang giu tien.
+    const holding = await t.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const spent = await t.prisma.payment.create({
+      data: {
+        orderId,
+        method: holding.method,
+        status: 'SUCCEEDED',
+        amount: holding.amount,
+        gateway: 'VNPAY',
+        reference: `SURPLUS-${randomUUID().slice(0, 8)}`,
+        createdAt: new Date(holding.createdAt.getTime() + 60_000),
+      },
+    });
+    await t.prisma.paymentTransaction.create({
+      data: {
+        paymentId: spent.id,
+        gateway: 'VNPAY',
+        externalTransactionId: 'REFUND:MANUAL:FT26112204',
+        status: 'PROCESSED',
+        payload: { refundedAmount: holding.amount.toFixed(2), manual: true },
+      },
+    });
+    const created = await submit(w.buyer, orderId, {
+      items: [{ orderItemId, quantity: 1 }],
+      reasonCode: 'NOT_AS_EXPECTED',
+    }).expect(201);
+    await admin(`${created.body.id}/approve`).expect(200);
+    await admin(`${created.body.id}/receive`).expect(200);
+    const done = await admin(`${created.body.id}/refund`).expect(200);
+    expect(done.body).toMatchObject({
+      status: 'COMPLETED',
+      refund: { status: 'SUCCEEDED', amount: '200000.00' },
+    });
+    const refunds = (id: string) =>
+      t.prisma.paymentTransaction.count({
+        where: { paymentId: id, externalTransactionId: { startsWith: 'REFUND:' } },
+      });
+    expect(await refunds(paymentId)).toBe(1);
+    expect(await refunds(spent.id)).toBe(1);
+    expect((await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe(
+      'PARTIALLY_REFUNDED',
+    );
+  });
+
   it('UC-14.2/E3 cong mat ket noi: giu RECEIVED; chot FAILED o trang don roi bam lai thi hoan bang lenh moi', async () => {
     await w.deliveredItem();
     const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();

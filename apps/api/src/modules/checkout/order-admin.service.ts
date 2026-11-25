@@ -12,7 +12,7 @@ import {
   REFUNDABLE,
   shipmentView,
 } from './checkout.service.js';
-import { refundSummary } from './refund-ledger.js';
+import { refundSummary, reviewSurplus } from './refund-ledger.js';
 
 const IN_DELIVERY: OrderStatus[] = ['PROCESSING', 'SHIPPED'];
 
@@ -174,6 +174,7 @@ export class OrderAdminService {
     const cod = codPayment(order);
     const realCarrier = hasRealCarrierShipment(order);
     const cancelledBeforePickup = isCancelledRealCarrierBeforePickup(order);
+    const review = reviewSurplus(order);
     return {
       ...this.checkout.view(order),
       // Admin can ma GHN va ghi chu goc de doi soat; ban cho khach da loc o view() (ADR-122).
@@ -186,6 +187,7 @@ export class OrderAdminService {
         actorUserId: row.actorUserId,
       })),
       ledgers,
+      surplusAmount: review?.surplus.gt(0) ? review.surplus.toFixed(2) : null,
       actions: {
         confirmCod: order.status === 'PENDING_CONFIRMATION' && cod?.status === 'PENDING',
         startProcessing:
@@ -240,6 +242,16 @@ function summary(order: OrderDetails) {
     itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
     gateway: latest?.gateway ?? null,
     paymentStatus: latest?.status ?? null,
+    reviewAmount: (
+      reviewSurplus(order)?.surplus ??
+      order.payments.reduce(
+        (sum, payment, i) =>
+          payment.status === 'SUCCEEDED'
+            ? sum.plus(payment.amount).minus(ledgers[i]!.refunded)
+            : sum,
+        new Decimal(0),
+      )
+    ).toFixed(2),
     refundedAmount: ledgers
       .reduce((sum, ledger) => sum.plus(ledger.refunded), new Decimal(0))
       .toFixed(2),

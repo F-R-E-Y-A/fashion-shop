@@ -1,6 +1,6 @@
 ---
 title: Payments — VNPAY và MoMo PH-11
-updated: 2026-11-22
+updated: 2026-11-25
 status: VNPAY đã thử PAY và QueryDR sandbox, MoMo để sau
 owner: Bảo
 ---
@@ -27,4 +27,4 @@ QueryDR ResponseCode=00 chỉ xác nhận API query thành công. TransactionSta
 
 Đã thử VNPAY PAY → thẻ NCB/OTP test → return HTTPS → QueryDR chữ ký hợp lệ → CONFIRMED/SUCCEEDED trên DB fixture riêng. Replay payload VNPAY ký thật vào IPN không bán/trừ kho lặp; sửa số tiền bị từ chối. Không coi replay là bằng chứng VNPAY chủ động gửi IPN: phần đó còn cần đăng ký endpoint bên nhà cung cấp. Lệnh/output/SHA lưu ngoài repo theo quy ước.
 
-`PAYMENT_REVIEW`, lệnh hoàn chưa chốt và đơn hủy đã thu tiền hiện ở tab "Cần xử lý" của `/admin/orders`; ADMIN hoàn hoặc chốt lệnh ngay trên trang chi tiết đơn. Chưa tự hoàn đơn `PAYMENT_REVIEW`, chưa có SOAP. MoMo chưa thử cổng thật. Không có fallback giả lập trong app sử dụng.
+`PAYMENT_REVIEW`, lệnh hoàn chưa chốt và đơn hủy đã thu tiền hiện ở tab "Cần xử lý" của `/admin/orders`; ADMIN hoàn hoặc chốt lệnh ngay trên trang chi tiết đơn. Đơn thu thừa trên hàng đã chốt hiện số đang giữ thừa; hoàn đúng số đó thì đơn trở lại trạng thái trước khi đối soát ([LOG#adr-165](LOG.md#adr-165)). Chưa tự hoàn đơn `PAYMENT_REVIEW`, chưa có SOAP. MoMo chưa thử cổng thật. Không có fallback giả lập trong app sử dụng.

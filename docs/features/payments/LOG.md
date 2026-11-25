@@ -208,3 +208,55 @@ Thực tế: <điền sau>.
 
 ### Điều kiện xem lại
 Đọc được tài liệu gốc MoMo về refund/query và bảng mã phía hoàn; refund/query sandbox trả khác dạng giả định; cần tự động tra lệnh chờ (worker).
+
+<a id="adr-165"></a>
+## 2026-11-21 · ADR-165 — Đơn thu thừa trên hàng đã chốt trở lại trạng thái trước khi đối soát ngay khi khoản thừa được hoàn
+
+**Loại:** quyết định · **Phạm vi:** Checkout (sổ hoàn, hủy và hoàn, trang quản trị đơn), Orders (bước chuyển trạng thái, module của Duy), Returns (chọn lượt thanh toán để hoàn) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Tại `e5eef49`, lượt thanh toán thứ hai về tiền trên đơn đã chốt hàng đưa đơn vào `PAYMENT_REVIEW` ([settlement.service.ts:105](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/settlement.service.ts#L105)), và từ `PAYMENT_REVIEW` đơn chỉ đi được tới `PARTIALLY_REFUNDED` hoặc `REFUNDED` ([orders.service.ts:79](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/orders/orders.service.ts#L79)). Shop hoàn đúng khoản thừa thì đơn dừng ở một trong hai trạng thái đó; "Bắt đầu xử lý" chỉ nhận đơn `CONFIRMED` ([order-admin.service.ts:50](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/order-admin.service.ts#L50)), nên món hàng khách đã trả đủ tiền không giao được nữa. `UC-08.2/AC7` chỉ kiểm tới lúc đơn vào `PAYMENT_REVIEW`.
+- Trạng thái đơn sau một lệnh hoàn tính trên riêng lượt vừa hoàn: lượt đó hết tiền là đơn `REFUNDED` ([checkout.service.ts:824](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/checkout.service.ts#L824), [:905](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/checkout.service.ts#L905)). `REFUNDED` không nằm trong các trạng thái hoàn được ([checkout.service.ts:50](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/checkout.service.ts#L50)), nên đơn có hai lượt cùng giữ tiền hoàn hết lượt đầu là lượt thứ hai không hoàn được qua hệ thống (suy luận từ mã, chưa dựng lại trên `e5eef49`).
+- "Hủy và hoàn" và trả hàng lấy lượt `SUCCEEDED` theo vị trí ([checkout.service.ts:423](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/checkout/checkout.service.ts#L423), [return-rows.ts:26](https://github.com/F-R-E-Y-A/fashion-shop/blob/e5eef49/apps/api/src/modules/returns/return-rows.ts#L26)). Khi một lượt đã hoàn hết mà vẫn `SUCCEEDED`, lệnh hoàn kế tiếp có thể nhắm đúng lượt đó và bị từ chối. Đo ngày 20/11: trả `paymentOf` về `payments[0]` thì bài `UC-14.2/AC9` rớt với `expected 200 "OK", got 409 "Conflict"`.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lượt thứ hai về tiền thì giữ đơn `CONFIRMED`, gắn cờ thừa tiền | Đơn không bị dừng | Shop có thể giao hàng khi chưa ai nhìn khoản thừa; cần cột mới và mọi chỗ đọc trạng thái phải biết cờ; đổi hành vi settlement đang có bài kiểm thử | Khó: có migration |
+| **B. Giữ `PAYMENT_REVIEW`; sổ cân thì đơn tự trở lại trạng thái trước đó (chọn)** | Không migration, settlement không đổi; đơn dừng đúng lúc cần người xem và đi tiếp ngay khi khoản thừa đã hoàn | Thêm một cửa chuyển trạng thái riêng; trạng thái trở lại đọc từ lịch sử đơn | Có: bỏ `resumeAfterReview` là về như cũ |
+| C. Nút "Đưa đơn trở lại xử lý" cho ADMIN | Người quyết, mã ít | Thêm một thao tác tay dễ quên; muốn an toàn vẫn phải kiểm sổ như B | Có |
+| Ghi là hạn chế, không sửa | Không tốn công | Đơn thu thừa kẹt hẳn: shop phải hoàn cả hai lượt và nhờ khách đặt lại | — |
+
+**Chọn B** (AI đề xuất khi làm PH-11; Bảo chưa chọn giữa sửa và "ghi là hạn chế"). Cách làm:
+
+- **Đơn nào trở lại được.** Đơn đang `PAYMENT_REVIEW` mà dòng lịch sử ngay trước là `CONFIRMED`, `PROCESSING` hoặc `SHIPPED` ([orders.service.ts:107](../../../apps/api/src/modules/orders/orders.service.ts#L107)). Chỗ duy nhất trong `apps/api/src` đưa đơn vào `PAYMENT_REVIEW` là lúc một lượt thanh toán được ghi thành công ([settlement.service.ts:105](../../../apps/api/src/modules/checkout/settlement.service.ts#L105); quét `grep -rn "'PAYMENT_REVIEW'" apps/api/src` ngày 21/11), nên lịch sử như vậy nghĩa là có thêm tiền về trên hàng đã trừ kho và chưa quay về. Trở lại vì thế không đụng kho (khớp `UC-14.3/AC10`: tồn giữ 9, một dòng `SALE`). Tiền về sau khi hết hạn, sau khi hủy hoặc sau khi giao không trở lại: không còn đơn đang chạy, hoặc (đã giao) module đánh giá tính cửa sổ theo một dòng `DELIVERED`.
+- **Khi nào trở lại.** Sau mỗi lệnh hoàn (qua cổng, hoàn tay, chốt lệnh `SUCCEEDED`) và sau khi chốt một lệnh `FAILED`, hệ thống cộng số các lượt `SUCCEEDED` còn giữ rồi trừ tổng đơn ([refund-ledger.ts:53](../../../apps/api/src/modules/checkout/refund-ledger.ts#L53)). Còn dương: đơn ở lại `PAYMENT_REVIEW`. Bằng 0 và không lượt nào còn lệnh hoàn chờ đối soát: đơn trở lại ([checkout.service.ts:926](../../../apps/api/src/modules/checkout/checkout.service.ts#L926)). Âm (shop hoàn quá khoản thừa): đi theo sổ hoàn như cũ.
+- **Cửa riêng.** Bước trở lại nằm ở `OrdersService.resumeAfterReview` ([orders.service.ts:305](../../../apps/api/src/modules/orders/orders.service.ts#L305)), không thêm vào `ORDER_TRANSITIONS`, để `transition()` của phân hệ khác (vận chuyển) không kéo được đơn ra khỏi `PAYMENT_REVIEW` khi khoản thừa chưa hoàn.
+- **`REFUNDED` tính trên cả đơn.** Đơn `REFUNDED` khi không lượt nào còn giữ tiền, còn thì `PARTIALLY_REFUNDED` ([checkout.service.ts:910](../../../apps/api/src/modules/checkout/checkout.service.ts#L910)). Đơn một lượt thanh toán cho kết quả y như công thức cũ. **Đổi hành vi** ở đơn có hai lượt cùng giữ tiền: hoàn hết lượt đầu nay là `PARTIALLY_REFUNDED`, lượt thứ hai vẫn hoàn được.
+- **Chọn lượt theo tiền còn giữ.** "Hủy và hoàn" chỉ mở khi đúng một lượt còn giữ tiền và lượt đó chưa hoàn đồng nào ([checkout.service.ts:424](../../../apps/api/src/modules/checkout/checkout.service.ts#L424)); trả hàng hoàn từ lượt còn giữ tiền và chọn cách hoàn theo cổng của lượt đó ([return-rows.ts:49](../../../apps/api/src/modules/returns/return-rows.ts#L49), [:70](../../../apps/api/src/modules/returns/return-rows.ts#L70)).
+- **Trang quản trị.** Chi tiết đơn trả thêm `surplusAmount` ([order-admin.service.ts:161](../../../apps/api/src/modules/checkout/order-admin.service.ts#L161)) và hiện một dòng báo số đang giữ thừa ([AdminOrderDetailPage.tsx:312](../../../apps/web/src/features/checkout/admin/AdminOrderDetailPage.tsx#L312)); hình dạng đầy đủ ở Swagger.
+
+Trade-off chấp nhận:
+- Hoàn quá khoản thừa thì đơn không trở lại được và hệ thống không cảnh báo trước; dòng báo số thừa là chỗ duy nhất nhắc shop hoàn đúng số.
+- Chia khoản thừa ra hai lượt thì đơn vẫn trở lại, nhưng còn hai lượt cùng giữ tiền: "Hủy và hoàn" không mở, và một lệnh hoàn trả hàng lớn hơn phần còn lại của lượt được chọn sẽ bị từ chối; khi đó hoàn tay từng lượt ở trang đơn (suy luận từ mã, chưa có bài kiểm thử).
+- Trạng thái trở lại đọc từ hai dòng cuối của lịch sử, sắp theo thời gian. Hai dòng cùng mili giây (ghi trong một transaction) có thể đảo thứ tự (suy luận, chưa gặp trong kiểm thử).
+- Đơn trở lại ghi một dòng lịch sử mới qua cùng `move()` với mọi bước chuyển, nên hook thông báo chạy lại ([orders.service.ts:368](../../../apps/api/src/modules/orders/orders.service.ts#L368)). Hook không xét trạng thái trước đó ([notifications.service.ts:203](../../../apps/api/src/modules/notifications/notifications.service.ts#L203)): khách nhận thêm một thông báo của trạng thái trở lại, và đơn về `CONFIRMED` tạo thêm một thông báo quản trị loại đơn mới ([:222](../../../apps/api/src/modules/notifications/notifications.service.ts#L222)). Chưa sửa vì là module của Duy.
+- Đơn COD đã chốt mà nhận tiền online muộn cũng vào `PAYMENT_REVIEW` với số thừa bằng 0 (suy luận, chưa dựng được ca này): trang không hiện dòng báo thừa, đơn không tự trở lại, xử lý như trước quyết định này.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Fable 5.2: trở lại tự động theo sổ thay vì thêm nút tay, và đặt bước trở lại ngoài `ORDER_TRANSITIONS` | chờ Bảo |
+| AI sai | Claude Fable 5.2: bản đầu để `REFUNDED` theo riêng lượt vừa hoàn, làm lượt còn lại không hoàn được | AI tự bắt khi viết ca hai lượt về sau hết hạn; sửa thành quy tắc trên cả đơn (`UC-14.3/AC13`) |
+| Câu hỏi phản biện | Còn lệnh hoàn chờ đối soát ở lượt kia thì sổ có "cân" không? | Không trở lại cho tới khi lệnh được chốt (`UC-14.3/AC11`) |
+| Câu hỏi phản biện | Đơn vào `PAYMENT_REVIEW` vì lý do khác rồi được chốt một lệnh `FAILED` có bị kéo ra nhầm không? | Không còn đường nào khác vào `PAYMENT_REVIEW` ngoài tiền về (xem "Đơn nào trở lại được"); thêm chỗ ghi mới thì phải xét lại |
+
+**Kết luận:** đơn thu thừa trên hàng đã chốt dừng ở `PAYMENT_REVIEW` cho tới khi khoản thừa hoàn xong, rồi tự trở lại đúng trạng thái trước đó; chờ Bảo chốt giữa phương án này và "ghi là hạn chế".
+**Bằng chứng:** ngày 20–21/11, mã chưa commit trên `e5eef49` (nhánh local `task/ph-11-surplus-payment`), CSDL kiểm thử riêng, mỗi tệp chạy riêng bằng `npm exec -w apps/api -- vitest run --project http test/<tệp>`: `checkout-refund.http.spec.ts` → `Tests 20 passed (20)`, gồm năm bài mới `UC-14.3/AC10`–`AC13` ([checkout-refund.http.spec.ts:495](../../../apps/api/test/checkout-refund.http.spec.ts#L495)) đi qua IPN ký bằng khoá của bộ kiểm thử; `returns.http.spec.ts` → `Tests 15 passed (15)`, gồm `UC-14.2/AC9`; `checkout-payment.http.spec.ts` → `Tests 33 passed (33)`, không sửa bài nào. `npm run check` ngày 21/11 → exit 0: ESLint 0 lỗi (9 cảnh báo `no-console` trong `apps/api/scripts`), Prettier sạch, API unit `Tests 759 passed (759)`, web `Tests 820 passed (820)`. Chưa chạy E2E trình duyệt, chưa thử trên staging, chưa thử với MoMo.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên staging, một đơn VNPAY nhận hai lượt tiền sau khi đã `CONFIRMED` hiện dòng "Đơn đang giữ thừa"; hoàn tay đúng số đó thì đơn trở lại `CONFIRMED` và bấm được "Bắt đầu xử lý". Kiểm trong ngày triển khai.
+Thực tế: <điền sau>.
+
+### Điều kiện xem lại
+Có đơn thật bị hoàn quá khoản thừa hoặc bị chia khoản thừa ra hai lượt; thêm chỗ thứ hai đưa đơn vào `PAYMENT_REVIEW`; module thông báo cần phân biệt "đơn trở lại" với "đơn mới xác nhận"; đổi mô hình sang một đơn nhiều lượt thanh toán hợp lệ (trả góp, trả thiếu rồi trả thêm).

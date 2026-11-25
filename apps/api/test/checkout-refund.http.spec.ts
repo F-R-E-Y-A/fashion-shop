@@ -11,6 +11,7 @@ import { InventoryService } from '../src/modules/inventory/index.js';
 import {
   hmac,
   pipeString,
+  queryString,
   refundResponseFields,
   type VnpParams,
 } from '../src/modules/payments/vnpay-signature.js';
@@ -488,6 +489,180 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         expect(await orderStatus(orderId)).toBe('CONFIRMED');
         expect(sent).toHaveLength(0);
       });
+    });
+  });
+
+  describe('ADR-165: hai lượt cùng thu tiền trên một đơn', () => {
+    type Placed = {
+      id: string;
+      totalAmount: string;
+      payments: { id: string; reference: string }[];
+    };
+    const ipn = (order: Placed, success: boolean, receipt = '0') => {
+      const params: VnpParams = {
+        vnp_TmnCode: merchant,
+        vnp_TxnRef: order.payments[0]!.reference,
+        vnp_Amount: String(Number(order.totalAmount) * 100),
+        vnp_ResponseCode: success ? '00' : '24',
+        vnp_TransactionStatus: success ? '00' : '02',
+        vnp_TransactionNo: receipt,
+      };
+      return t.http
+        .get('/api/payments/vnpay/ipn')
+        .query({ ...params, vnp_SecureHash: hmac(secret, queryString(params)) })
+        .expect(200);
+    };
+    /** Luot dau that bai, khach mo luot hai: hai luot cua cung mot don, chua luot nao thu tien. */
+    async function twoAttempts() {
+      const quote = (
+        await t.http.post('/api/checkout/preview').set(as(token)).send({ addressId }).expect(201)
+      ).body;
+      const first = (
+        await t.http
+          .post('/api/checkout/orders')
+          .set(as(token))
+          .send({ addressId, fingerprint: quote.fingerprint, idempotencyKey: randomUUID() })
+          .expect(201)
+      ).body as Placed;
+      await ipn(first, false);
+      const second = (
+        await t.http
+          .post(`/api/orders/${first.id}/payments`)
+          .set(as(token))
+          .send({ idempotencyKey: randomUUID() })
+          .expect(201)
+      ).body as Placed;
+      return {
+        orderId: first.id,
+        first,
+        second,
+        older: first.payments[0]!.id,
+        newer: second.payments[0]!.id,
+      };
+    }
+    /** IPN co chu ky nhu that: luot hai chot don va tru kho, luot dau ve tien muon (UC-08.2/AC7). */
+    async function overpaidOrder() {
+      const order = await twoAttempts();
+      expect(order.newer).not.toBe(order.older);
+      await ipn(order.second, true, '22222222');
+      expect(await orderStatus(order.orderId)).toBe('CONFIRMED');
+      await ipn(order.first, true, '11111111');
+      expect(await orderStatus(order.orderId)).toBe('PAYMENT_REVIEW');
+      return order;
+    }
+    const detail = async (orderId: string) =>
+      (await t.http.get(`/api/admin/orders/${orderId}`).set(as(adminToken)).expect(200)).body;
+    const adminStep = (orderId: string, path: string, body: object = {}) =>
+      t.http.post(`/api/admin/orders/${orderId}/${path}`).set(as(adminToken)).send(body);
+    const manual = (paymentId: string, body: Record<string, string>) =>
+      t.http.post(`/api/admin/payments/${paymentId}/refund`).set(as(adminToken)).send(body);
+    const onHand = async () => (await t.prisma.inventory.findFirstOrThrow()).quantityOnHand;
+
+    it('UC-14.3/AC10 hoàn tay trọn lượt về muộn: đơn trở lại CONFIRMED, kho không đổi, xử lý tiếp được', async () => {
+      const { orderId, older } = await overpaidOrder();
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: '230000.00',
+        actions: { startProcessing: false },
+      });
+      await manual(older, { transferReference: 'FT26112201' }).expect(201);
+      const after = await detail(orderId);
+      expect(after).toMatchObject({
+        status: 'CONFIRMED',
+        surplusAmount: null,
+        actions: { startProcessing: true, cancelRefund: true },
+      });
+      expect(after.history.map((row: { status: string }) => row.status).slice(-3)).toEqual([
+        'CONFIRMED',
+        'PAYMENT_REVIEW',
+        'CONFIRMED',
+      ]);
+      expect(await t.prisma.stockMovement.count()).toBe(1);
+      expect(await onHand()).toBe(9);
+      await adminStep(orderId, 'start-processing').expect(201);
+      expect(await orderStatus(orderId)).toBe('PROCESSING');
+      expect(sent).toHaveLength(0);
+    });
+
+    it('UC-14.3/AC11 hoàn chưa hết khoản thừa hoặc còn lệnh hoàn chờ đối soát: đơn ở lại PAYMENT_REVIEW', async () => {
+      const { orderId, older, newer } = await overpaidOrder();
+      await manual(older, { amount: '100000', transferReference: 'FT26112202' }).expect(201);
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: '130000.00',
+      });
+      // Lenh hoan qua cong cua luot kia treo: tien co the da ra hoac chua, don chua duoc di tiep.
+      mode = 'drop';
+      await refund(newer, { amount: '130000' }).expect(503);
+      await manual(older, { transferReference: 'FT26112203' }).expect(201);
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: null,
+      });
+      await resolve(newer, 'FAILED').expect(201);
+      expect(await orderStatus(orderId)).toBe('CONFIRMED');
+      expect(await onHand()).toBe(9);
+    });
+
+    it('UC-14.3/AC12 hoàn qua cổng lượt đã chốt đơn rồi hủy và hoàn: lệnh sau đi vào lượt còn giữ tiền', async () => {
+      const { orderId, first, second, newer } = await overpaidOrder();
+      await refund(newer).expect(201);
+      expect(await orderStatus(orderId)).toBe('CONFIRMED');
+      expect(
+        (await t.http.get(`/api/orders/${orderId}`).set(as(token)).expect(200)).body,
+      ).toMatchObject({ canCancel: true, cancelRefunds: true });
+      const after = (
+        await adminStep(orderId, 'cancel-refund', { reason: 'Khách gọi báo hủy' }).expect(201)
+      ).body;
+      expect(after).toMatchObject({ status: 'REFUNDED', actions: { cancelRefund: false } });
+      expect(sent.map((row) => row.vnp_TxnRef)).toEqual([
+        second.payments[0]!.reference,
+        first.payments[0]!.reference,
+      ]);
+      expect(await onHand()).toBe(10);
+    });
+
+    it('UC-14.3/AC12 đơn đang xử lý nhận thêm tiền: hoàn khoản thừa thì trở lại PROCESSING và giao tiếp được', async () => {
+      const { orderId, first, second, older } = await twoAttempts();
+      await ipn(second, true, '22222222');
+      await adminStep(orderId, 'start-processing').expect(201);
+      await ipn(first, true, '11111111');
+      expect(await orderStatus(orderId)).toBe('PAYMENT_REVIEW');
+      await refund(older).expect(201);
+      expect(await orderStatus(orderId)).toBe('PROCESSING');
+      await adminStep(orderId, 'delivered').expect(201);
+      expect(await orderStatus(orderId)).toBe('DELIVERED');
+      expect(
+        await t.prisma.orderStatusHistory.count({ where: { orderId, status: 'DELIVERED' } }),
+      ).toBe(1);
+      expect(await onHand()).toBe(9);
+    });
+
+    it('UC-14.3/AC13 hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là PARTIALLY_REFUNDED, hoàn nốt mới REFUNDED', async () => {
+      const { orderId, first, second, older, newer } = await twoAttempts();
+      const past = new Date(Date.now() - 1000);
+      await t.prisma.order.update({ where: { id: orderId }, data: { paymentDueAt: past } });
+      await t.prisma.inventoryReservation.updateMany({
+        where: { orderId },
+        data: { expiresAt: past, createdAt: new Date(past.getTime() - 15 * 60_000) },
+      });
+      await ipn(second, true, '22222222');
+      await ipn(first, true, '11111111');
+      // Hang da nha, khong co don dang chay de tro lai: ca hai luot deu phai hoan.
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: null,
+      });
+      await refund(older).expect(201);
+      const partly = await detail(orderId);
+      expect(partly.status).toBe('PARTIALLY_REFUNDED');
+      expect(
+        partly.ledgers.find((row: { paymentId: string }) => row.paymentId === newer),
+      ).toMatchObject({ refundableAmount: '230000.00' });
+      await refund(newer).expect(201);
+      expect(await orderStatus(orderId)).toBe('REFUNDED');
+      expect(await t.prisma.stockMovement.count()).toBe(0);
+      expect(await onHand()).toBe(10);
     });
   });
 });

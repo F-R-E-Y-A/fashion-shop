@@ -1,6 +1,6 @@
 ---
 title: Orders — snapshot và vòng đời thanh toán
-updated: 2026-11-09
+updated: 2026-11-21
 status: phục vụ checkout PH-11, chưa có quản trị giao vận
 owner: Duy
 ---
@@ -15,7 +15,7 @@ OrdersService sở hữu Order, OrderItem, OrderStatusHistory; public contract �
 | PENDING_PAYMENT | Chờ cổng xác nhận; deadline cố định |
 | CONFIRMED | Có tiền và đã chốt kho bằng hold hợp lệ |
 | CANCELLED | Hủy hoặc hết hạn; giữ dòng hàng trong giỏ |
-| PAYMENT_REVIEW | Có tiền nhưng hold không còn hợp lệ hoặc trả nhiều lần; cần shop xử lý |
+| PAYMENT_REVIEW | Có tiền nhưng hold không còn hợp lệ hoặc trả nhiều lần; cần shop xử lý. Thu thừa trên đơn đã chốt hàng: hoàn xong khoản thừa thì đơn trở lại trạng thái trước đó ([payments LOG#adr-165](../payments/LOG.md#adr-165)) |
 | PENDING_CONFIRMATION | COD chờ shop gọi xác nhận; giữ hàng 3 ngày |
 | PROCESSING | Shop đang chuẩn bị/giao; COD đã chốt kho, chưa thu tiền; khách hết tự hủy |
 | DELIVERED | Đã giao; COD ghi tiền mặt lúc này |

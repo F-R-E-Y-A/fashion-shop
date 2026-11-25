@@ -23,6 +23,7 @@ import {
   CheckoutPage,
   OrderPage,
   OrdersPage,
+  RefundQueuePage,
 } from '@/features/checkout';
 import { AdminInventoryDetailPage, AdminInventoryPage } from '@/features/inventory';
 import { AdminOverviewPage } from '@/features/overview';
@@ -175,6 +176,7 @@ export function AppRoutes() {
               <Route path="users" element={<AdminUsersPage />} />
               <Route path="users/:id" element={<AdminUserDetailPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
+              <Route path="refunds" element={<RefundQueuePage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
               <Route path="returns" element={<AdminReturnsPage />} />
