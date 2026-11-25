@@ -29,6 +29,11 @@ export class CartItemDto {
   @IsOptional()
   categorySlug?: string;
 
+  @ApiPropertyOptional({ description: 'Slug danh mục cha của sản phẩm' })
+  @IsString()
+  @IsOptional()
+  parentCategorySlug?: string;
+
   @ApiProperty({
     description: 'Đơn giá của sản phẩm tại thời điểm mua (VNĐ)',
     example: '250000',

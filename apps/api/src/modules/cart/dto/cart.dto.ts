@@ -1,4 +1,16 @@
-import { IsBoolean, IsInt, IsUUID, Max, Min, ValidateIf } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsUUID,
+  Matches,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 
 export class AddToCartDto {
   @IsUUID()
@@ -25,4 +37,24 @@ export class UpdateCartItemDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsUUID()
   toVariantId?: string;
+
+  @ApiPropertyOptional({ description: 'Giá mới khách đã xem và xác nhận', example: '329000' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @Matches(/^\d+(\.\d{1,2})?$/)
+  acknowledgePrice?: string;
+}
+
+export class CartSelectionDto {
+  @ApiProperty()
+  @IsBoolean()
+  isSelected!: boolean;
+}
+
+export class RemoveCartItemsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayNotEmpty()
+  @ArrayUnique()
+  @IsUUID(undefined, { each: true })
+  variantIds!: string[];
 }

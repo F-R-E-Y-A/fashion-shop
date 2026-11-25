@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DiscountType } from '../../generated/prisma/enums.js';
+import type { CartService } from '../cart/index.js';
 import { PromotionsController } from './promotions.controller.js';
 import type { PromotionsService } from './promotions.service.js';
 
@@ -20,7 +21,10 @@ describe('PromotionsController (Storefront - UC-07.2)', () => {
       getActivePromotions: vi.fn(),
       evaluateCart: vi.fn(),
     };
-    controller = new PromotionsController(service as unknown as PromotionsService);
+    controller = new PromotionsController(
+      service as unknown as PromotionsService,
+      {} as CartService,
+    );
   });
 
   it('gọi service.validateVoucher với đúng tham số khi áp dụng mã', async () => {

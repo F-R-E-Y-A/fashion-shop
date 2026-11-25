@@ -99,3 +99,31 @@ Theo kế hoạch MVP Issue #88:
 3. **Ranh giới chiến dịch đơn giản và phức tạp**: Màn hình quản trị admin chỉ hỗ trợ tạo/sửa chiến dịch đơn giản (`conditions = null` hoặc object rỗng). Các chiến dịch có `conditions` phức tạp được hiển thị ở chế độ Chỉ xem (Read-Only) kèm cảnh báo giải thích và JSON viewer; vô hiệu hóa các thao tác sửa/bật-ngừng/xóa trên giao diện để tránh làm hỏng cấu hình engine của Duy.
 4. **Mặc định trạng thái form mới**: Form tạo chiến dịch mới mặc định ở trạng thái `INACTIVE`.
 5. **An toàn API admin**: Kiểm tra vai trò `ADMIN`, header `Cache-Control: no-store`, phân trang nghiêm ngặt (`strictInteger`), sắp xếp phá hòa `{ createdAt: 'desc', id: 'desc' }` trong transaction RepeatableRead.
+
+<a id="adr-160"></a>
+
+## 2026-11-25 · ADR-160 — Báo giá theo dòng đang chọn và dùng chung bộ tính ưu đãi
+
+**Loại:** quyết định · **Phạm vi:** Cart, Promotions, Checkout · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+Cart cung cấp các dòng đang chọn và trạng thái mua được. Promotions đánh giá voucher và khuyến mãi từ các dòng đó. [cart.service.ts:190](../../../apps/api/src/modules/cart/cart.service.ts#L190), [promotions.controller.ts:82](../../../apps/api/src/modules/promotions/promotions.controller.ts#L82)
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+| --- | --- | --- | --- |
+| A. Tính điều kiện ở trình duyệt | Ít request | Lặp luật và thiếu ngữ cảnh khách | Có |
+| **B. Báo giá bằng dữ liệu Cart, dùng chung bộ tính** | Cùng điều kiện và số tiền ở giỏ, preview và đơn | Thêm lượt đọc khi tập chọn đổi | Có |
+
+**Chọn B.** Giỏ giữ giá trị của một ưu đãi mỗi đơn. Mã chọn tay hợp lệ được ưu tiên. Tự động dùng mức giảm lớn nhất, ưu tiên voucher khi bằng tiền. Voucher gắn danh mục cần ít nhất một món ở danh mục đó hoặc danh mục con trực tiếp. Đơn tối thiểu và tiền giảm tính trên tổng món đã chọn.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `checkout-voucher.http.spec.ts` đối chiếu kết quả báo giá và đặt đơn.
+Thực tế: xem báo cáo nghiệm thu lane L11.
+
+### Điều kiện xem lại
+
+Khi bổ sung cộng dồn ưu đãi, hoặc mã cần tính giảm riêng cho các dòng thuộc danh mục.

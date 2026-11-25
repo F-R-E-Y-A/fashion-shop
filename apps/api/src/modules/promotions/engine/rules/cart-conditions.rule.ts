@@ -55,8 +55,10 @@ export class CategoryRule implements PromotionRule {
       return { passed: true };
     }
 
-    const hasMatchingCategory = context.items.some(
-      (item) => item.categorySlug && this.allowedCategorySlugs.has(item.categorySlug.toLowerCase()),
+    const hasMatchingCategory = context.items.some(({ categorySlug, parentCategorySlug }) =>
+      [categorySlug, parentCategorySlug].some((slug) =>
+        slug ? this.allowedCategorySlugs.has(slug.toLowerCase()) : false,
+      ),
     );
 
     if (!hasMatchingCategory) {

@@ -121,12 +121,13 @@ describe('PH-02 regression: Cart ownership (HTTP, mocked persistence)', () => {
         },
       ),
       deleteMany: vi.fn(
-        async ({ where }: { where: { cartId: string; productVariantId?: string } }) => {
+        async ({ where }: { where: { cartId: string; productVariantId?: { in: string[] } } }) => {
           items = items.filter(
             (item) =>
               !(
                 item.cartId === where.cartId &&
-                (!where.productVariantId || item.productVariantId === where.productVariantId)
+                (!where.productVariantId ||
+                  where.productVariantId.in.includes(item.productVariantId))
               ),
           );
         },
