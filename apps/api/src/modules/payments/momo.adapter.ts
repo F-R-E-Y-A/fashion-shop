@@ -21,6 +21,17 @@ import type {
   RefundStatus,
 } from './payment-gateway.js';
 
+// Collection Link shows a numeric duration. The sandbox contract assumes whole minutes.
+const MOMO_MAX_LINK_MINUTES = 12;
+const MINUTE_MS = 60_000;
+
+function linkMinutes(expiresAt: Date) {
+  const remaining = expiresAt.getTime() - Date.now();
+  if (remaining < MINUTE_MS)
+    throw new ServiceUnavailableException('Liên kết MoMo đã hết thời gian tạo.');
+  return Math.min(MOMO_MAX_LINK_MINUTES, Math.ceil(remaining / MINUTE_MS));
+}
+
 const finalFailures = new Set([
   '98',
   '99',
@@ -145,11 +156,21 @@ export class MomoAdapter implements PaymentGateway {
         'requestType',
       ]),
     );
-    return { ...data, amount: Number(data.amount), signature, autoCapture: true, lang: 'vi' };
+    return {
+      ...data,
+      amount: Number(data.amount),
+      signature,
+      orderExpireTime: linkMinutes(input.expiresAt),
+      autoCapture: true,
+      lang: 'vi',
+    };
   }
   async createRemote(input: PaymentInput, request: GatewayRequest = this.request(input)) {
     const { partner, access, secret } = this.credentials();
-    const result = await this.post('create', request);
+    const result = await this.post('create', {
+      ...request,
+      orderExpireTime: linkMinutes(input.expiresAt),
+    });
     if (
       !result ||
       result.resultCode !== '0' ||
