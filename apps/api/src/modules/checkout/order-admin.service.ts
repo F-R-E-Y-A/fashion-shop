@@ -203,11 +203,20 @@ export class OrderAdminService {
   }
 }
 
-const hasPendingOrProcessedRefund = (order: OrderDetails) =>
-  order.payments.some((payment) => {
-    const ledger = refundSummary(payment.transactions);
-    return Boolean(ledger.pending) || !ledger.refunded.isZero();
-  });
+function hasPendingOrProcessedRefund(order: OrderDetails) {
+  const ledgers = order.payments.map((p) => refundSummary(p.transactions));
+  if (ledgers.some((l) => l.pending)) return true;
+  if (!ledgers.some((l) => l.refunded.gt(0))) return false;
+  const net = order.payments.reduce(
+    (sum, p, i) =>
+      p.status === 'SUCCEEDED' ? sum.plus(p.amount).minus(ledgers[i]!.refunded) : sum,
+    new Decimal(0),
+  );
+  return (
+    !net.eq(order.totalAmount) ||
+    !order.statusHistory.some((row) => row.status === 'PAYMENT_REVIEW')
+  );
+}
 
 const codPayment = (order: OrderDetails) =>
   order.payments.find((payment) => payment.gateway === 'COD');
