@@ -44,6 +44,7 @@ import {
   reviewSurplus,
 } from './refund-ledger.js';
 
+export const AUTO_REFUND_ACTOR = 'SYSTEM';
 const HOLD_MINUTES = 15;
 /** COD khong co han thanh toan: giu hang cho cua so van hanh, qua han nay worker tu huy. */
 const COD_HOLD_DAYS = 3;
@@ -1319,7 +1320,7 @@ export class CheckoutService {
       orderId,
       paymentsHoldingMoney(order.payments).length ? 'PARTIALLY_REFUNDED' : 'REFUNDED',
       tx,
-      actor,
+      actor === AUTO_REFUND_ACTOR ? undefined : actor,
       { refundedAmount, ...(reason ? { reason } : {}) },
     );
   }

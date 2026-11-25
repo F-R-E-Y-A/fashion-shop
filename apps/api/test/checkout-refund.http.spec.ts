@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { JwtService } from '@nestjs/jwt';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
 import type { Env } from '../src/infra/config/env.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
+import { CheckoutService } from '../src/modules/checkout/index.js';
 import { InventoryService } from '../src/modules/inventory/index.js';
 import {
   hmac,
@@ -638,8 +639,25 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       expect(await onHand()).toBe(9);
     });
 
+    it.each(['ok', 'reject'] as const)(
+      'UC-08.2/AC11 hủy khi link sống, IPN lặp, hoàn qua cổng %s đúng một lần',
+      async (outcome) => {
+        const { first, orderId } = await twoAttempts();
+        await t.http.post(`/api/orders/${orderId}/cancel`).set(as(token)).expect(201);
+        mode = outcome;
+        expect((await ipn(first, true, '11111111')).body.RspCode).toBe('00');
+        expect((await ipn(first, true, '11111111')).body.RspCode).toBe('02');
+        expect(sent).toHaveLength(1);
+        expect(await orderStatus(orderId)).toBe(outcome === 'ok' ? 'REFUNDED' : 'PAYMENT_REVIEW');
+        expect(await intents(outcome === 'ok' ? 'PROCESSED' : 'RECEIVED')).toHaveLength(1);
+        expect(await ledger()).toHaveLength(outcome === 'ok' ? 1 : 0);
+        expect(await t.prisma.stockMovement.count()).toBe(0);
+      },
+    );
+
     it('UC-14.3/AC13 hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là PARTIALLY_REFUNDED, hoàn nốt mới REFUNDED', async () => {
       const { orderId, first, second, older, newer } = await twoAttempts();
+      const auto = vi.spyOn(t.app.get(CheckoutService), 'autoRefund').mockReturnValue(false);
       const past = new Date(Date.now() - 1000);
       await t.prisma.order.update({ where: { id: orderId }, data: { paymentDueAt: past } });
       await t.prisma.inventoryReservation.updateMany({
@@ -648,6 +666,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       });
       await ipn(second, true, '22222222');
       await ipn(first, true, '11111111');
+      auto.mockRestore();
       // Hang da nha, khong co don dang chay de tro lai: ca hai luot deu phai hoan.
       expect(await detail(orderId)).toMatchObject({
         status: 'PAYMENT_REVIEW',

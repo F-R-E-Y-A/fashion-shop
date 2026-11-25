@@ -9,7 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import { type GatewayCode, gatewayCodes, type PaymentEvent } from '../payments/index.js';
-import { CheckoutService } from './checkout.service.js';
+import { AUTO_REFUND_ACTOR, CheckoutService, type RefundClaim } from './checkout.service.js';
 
 /** Nho hon chu ky 30 giay de tick sau khong phai doi; viec con lai sang tick sau. */
 const TICK_BUDGET_MS = 20_000;
@@ -84,28 +84,70 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
       return 'MISMATCH';
     const initial = await orders.get(payment.orderId);
     if (!initial.userId) return 'UNKNOWN';
-    return this.checkout.withOrder(initial.id, initial.userId, async (order, tx) => {
-      const current = await payments.byReference(event.reference, tx);
-      if (current!.status === 'SUCCEEDED') return 'DUPLICATE';
-      if (event.state === 'PENDING') return 'PROCESSED';
-      const success = event.state === 'SUCCEEDED';
-      if (success && !/^[1-9]\d{0,19}$/u.test(event.receipt)) return 'RETRY';
-      const recorded = await payments.record(payment.id, event.state, event.receipt, event.raw, tx);
-      if (!recorded) return 'DUPLICATE';
-      if (!success) return 'PROCESSED';
-      const items = this.checkout.stockItems(order);
-      const validHold =
-        order.status === 'PENDING_PAYMENT' && order.paymentDueAt && order.paymentDueAt > new Date();
-      if (validHold && (await inventory.commit(order.id, items, tx))) {
-        await orders.transition(order.id, 'CONFIRMED', tx);
-        await cart.consumePurchased(order.userId!, items, tx);
-      } else {
-        await inventory.release(order.id, items, tx);
-        if (order.status !== 'PAYMENT_REVIEW')
-          await orders.transition(order.id, 'PAYMENT_REVIEW', tx);
-      }
-      return 'PROCESSED';
-    });
+    const result = await this.checkout.withOrder<Result | RefundClaim>(
+      initial.id,
+      initial.userId,
+      async (order, tx) => {
+        const current = await payments.byReference(event.reference, tx);
+        if (current!.status === 'SUCCEEDED') return 'DUPLICATE';
+        if (event.state === 'PENDING') return 'PROCESSED';
+        const success = event.state === 'SUCCEEDED';
+        if (success && !/^[1-9]\d{0,19}$/u.test(event.receipt)) return 'RETRY';
+        const recorded = await payments.record(
+          payment.id,
+          event.state,
+          event.receipt,
+          event.raw,
+          tx,
+        );
+        if (!recorded) return 'DUPLICATE';
+        if (!success) return 'PROCESSED';
+        const items = this.checkout.stockItems(order);
+        const validHold =
+          order.status === 'PENDING_PAYMENT' &&
+          order.paymentDueAt &&
+          order.paymentDueAt > new Date();
+        if (validHold && (await inventory.commit(order.id, items, tx))) {
+          await orders.transition(order.id, 'CONFIRMED', tx);
+          await cart.consumePurchased(order.userId!, items, tx);
+        } else {
+          await inventory.release(order.id, items, tx);
+          if (order.status !== 'PAYMENT_REVIEW')
+            await orders.transition(order.id, 'PAYMENT_REVIEW', tx);
+          const cancelled =
+            order.status === 'CANCELLED' ||
+            order.statusHistory.some((row) => row.status === 'CANCELLED');
+          const expiredBeforeSale =
+            order.paymentDueAt &&
+            order.paymentDueAt <= new Date() &&
+            !order.statusHistory.some((row) => row.status === 'CONFIRMED');
+          if (
+            (cancelled || expiredBeforeSale) &&
+            !order.shipment &&
+            this.checkout.autoRefund(payment.gateway)
+          ) {
+            return this.checkout.claimRefund(
+              payment.id,
+              AUTO_REFUND_ACTOR,
+              {
+                intentId: 'REFUND-INTENT:late-' + payment.id,
+                reason: 'Tiền đến sau khi hủy đơn hoặc hết hạn giữ hàng',
+              },
+              tx,
+            );
+          }
+        }
+        return 'PROCESSED';
+      },
+    );
+    if (typeof result === 'string') return result;
+    // The receipt and unique intent are durable before contacting the gateway.
+    try {
+      await this.checkout.sendRefund(result);
+    } catch {
+      this.logger.warn(`Hoàn tiền chờ đối soát cho lệnh ${result.intentId}.`);
+    }
+    return 'PROCESSED';
   }
 
   /**
