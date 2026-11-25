@@ -558,7 +558,7 @@ export class ProductsService {
     for (const { id, sizeId } of row.variants) {
       const quantity = quantities.get(id);
       const previous = stockBySize.get(sizeId);
-      const inStock = quantity === undefined ? null : quantity > 0;
+      const inStock = quantity === undefined || quantity === null ? null : quantity > 0;
       stockBySize.set(
         sizeId,
         previous === true || inStock === true
