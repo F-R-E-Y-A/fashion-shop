@@ -559,7 +559,7 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
     expect((await t.prisma.inventory.findFirstOrThrow()).quantityOnHand).toBe(9);
   });
 
-  it('UC-08.1/AC4 link cổng hết hạn trước hold 3 phút; retry sát hạn bị từ chối, không mở attempt', async () => {
+  it('UC-08.1/AC4 link cổng hết hạn trước hold 3 phút; UC-08.1/AC14 retry dùng thời gian giữ còn lại', async () => {
     const order = await place();
     const payment = order.payments[0]!;
     const gatewayDeadline = new Date(Date.parse(order.paymentDueAt) - 3 * 60_000);
@@ -580,8 +580,13 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
       .post(`/api/orders/${order.id}/payments`)
       .set(auth())
       .send({ idempotencyKey: randomUUID() })
-      .expect(409);
-    expect(await t.prisma.payment.count()).toBe(1);
+      .expect(201);
+    expect(await t.prisma.payment.count()).toBe(2);
+    const retry = await t.prisma.payment.findFirstOrThrow({
+      where: { orderId: order.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(retry.expiresAt).toEqual(soon);
   });
 
   it('UC-07.1/AC6 mỗi khách một đơn chờ: đơn khác nội dung bị chặn, preview chỉ ra đơn chờ; hủy rồi đặt được', async () => {
@@ -700,7 +705,7 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
       },
     );
 
-    it('UC-08.1/AC6 return có chữ ký vẫn chốt đơn khi query tắt', async () => {
+    it('UC-08.1/AC6 return có chữ ký vẫn chờ IPN khi query tắt', async () => {
       only('MOMO,MOMO_ATM');
       const order = await place();
       const view = await t.http
@@ -708,7 +713,7 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
         .set(auth())
         .send({ params: signed(order) })
         .expect(201);
-      expect(view.body.status).toBe('CONFIRMED');
+      expect(view.body.status).toBe('PENDING_PAYMENT');
       expect(queryRequests).toBe(0);
     });
 
@@ -721,11 +726,6 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
     });
   });
 
-  /**
-   * Trang ket qua gui lai toan bo tham so return URL cua cong (settlement.service.ts returnNotice).
-   * Day la du lieu khach cam trong tay nen chi tin khi chu ky, merchant, ma tham chieu va so tien
-   * deu khop; sai mot thu thi bo qua, de IPN/query quyet dinh nhu cu.
-   */
   describe('return URL có chữ ký: POST /orders/:id/reconcile kèm params', () => {
     const back = (order: View, params: VnpParams) =>
       t.http.post(`/api/orders/${order.id}/reconcile`).set(auth()).send({ params }).expect(201);
@@ -735,20 +735,29 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
       moves: await t.prisma.stockMovement.count(),
     });
 
-    it('UC-08.1/AC6 UC-08.2/AC3 chữ ký đúng, thành công: chốt đơn ngay; gửi lại return hoặc IPN không trừ kho lần hai', async () => {
+    it('UC-08.1/AC6 UC-08.2/AC3 return thành công giữ nguyên đơn tới khi IPN xác nhận', async () => {
       const order = await place();
-      expect((await back(order, signed(order))).body.status).toBe('CONFIRMED');
-      expect(await state(order)).toEqual({ order: 'CONFIRMED', payment: 'SUCCEEDED', moves: 1 });
+      expect((await back(order, signed(order))).body.status).toBe('PENDING_PAYMENT');
+      expect(await state(order)).toEqual({
+        order: 'PENDING_PAYMENT',
+        payment: 'PENDING',
+        moves: 0,
+      });
 
       await back(order, signed(order));
+      expect((await ipn(signed(order))).body.RspCode).toBe('00');
       expect((await ipn(signed(order))).body.RspCode).toBe('02');
       expect(await state(order)).toEqual({ order: 'CONFIRMED', payment: 'SUCCEEDED', moves: 1 });
     });
 
-    it('UC-08.1/AC7 khách hủy trên cổng (mã 24) có chữ ký: đóng lượt thanh toán, đơn vẫn giữ để thử lại', async () => {
+    it('UC-08.1/AC7 return mã 24 chỉ kích đối soát', async () => {
       const order = await place();
       await back(order, signed(order, false));
-      expect(await state(order)).toEqual({ order: 'PENDING_PAYMENT', payment: 'FAILED', moves: 0 });
+      expect(await state(order)).toEqual({
+        order: 'PENDING_PAYMENT',
+        payment: 'PENDING',
+        moves: 0,
+      });
     });
 
     it.each<[string, (order: View) => VnpParams]>([
@@ -759,7 +768,6 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
         (order) => signed(order, true, { vnp_TxnRef: 'GIAO-DICH-KHAC' }),
       ],
       ['ký đúng nhưng merchant khác', (order) => signed(order, true, { vnp_TmnCode: 'KHAC' })],
-      // Nhanh that bai khong di qua settle(), nen chi buoc matches() cua returnNotice chan duoc.
       [
         'hủy trên cổng, ký đúng nhưng số tiền khác đơn',
         (order) => signed(order, false, { vnp_Amount: '100' }),

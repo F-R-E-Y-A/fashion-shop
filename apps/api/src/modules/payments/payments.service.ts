@@ -35,6 +35,7 @@ export class PaymentsService {
     ip: string,
     tx: Prisma.TransactionClient,
     code: GatewayCode = 'VNPAY',
+    retry = false,
   ) {
     const previous = await tx.payment.findUnique({ where: { requestKey } });
     if (previous) {
@@ -46,7 +47,11 @@ export class PaymentsService {
     const cod = code === 'COD';
     const expiresAt = cod
       ? null
-      : new Date(holdUntil.getTime() - SETTLEMENT_BUFFER_MINUTES * 60_000);
+      : new Date(
+          retry
+            ? Math.min(holdUntil.getTime(), Date.now() + 12 * 60_000)
+            : holdUntil.getTime() - SETTLEMENT_BUFFER_MINUTES * 60_000,
+        );
     if (!cod && expiresAt!.getTime() - Date.now() < MIN_PAYMENT_WINDOW_MS)
       throw new ConflictException(
         'Không còn đủ thời gian thanh toán an toàn cho đơn này. Hủy đơn và đặt lại.',

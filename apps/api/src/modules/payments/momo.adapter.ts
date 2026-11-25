@@ -29,7 +29,7 @@ function linkMinutes(expiresAt: Date) {
   const remaining = expiresAt.getTime() - Date.now();
   if (remaining < MINUTE_MS)
     throw new ServiceUnavailableException('Liên kết MoMo đã hết thời gian tạo.');
-  return Math.min(MOMO_MAX_LINK_MINUTES, Math.ceil(remaining / MINUTE_MS));
+  return Math.min(MOMO_MAX_LINK_MINUTES, Math.floor((remaining + 999) / MINUTE_MS));
 }
 
 const finalFailures = new Set([

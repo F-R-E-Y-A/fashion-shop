@@ -38,7 +38,6 @@ import {
 import {
   CreateCheckoutDto,
   PreviewDto,
-  ReconcileDto,
   RefundDto,
   ResolveRefundDto,
   RetryPaymentDto,
@@ -142,19 +141,10 @@ export class OrdersController {
   @ApiCreatedResponse({ type: OrderResponse })
   @Post(':id/reconcile')
   @Header('Cache-Control', 'no-store')
-  async reconcile(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() notice: ReconcileDto = {},
-  ) {
+  async reconcile(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     const order = await this.checkout.orders.get(id, user.id);
     for (const payment of order.payments)
-      if (payment.reference) {
-        const concluded = notice.params
-          ? await this.settlement.returnNotice(payment.reference, notice.params)
-          : false;
-        if (!concluded) await this.settlement.reconcile(payment.reference);
-      }
+      if (payment.reference) await this.settlement.reconcile(payment.reference);
     return this.checkout.withProductLink(
       this.checkout.view(await this.checkout.orders.get(id, user.id)),
     );

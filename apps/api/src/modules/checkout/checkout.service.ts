@@ -1349,7 +1349,11 @@ export class CheckoutService {
         throw new ConflictException('Đơn không còn trong thời hạn thanh toán.');
       const current = await this.payments.latest(id, tx);
       // An uncertain/pending attempt must be reused, never start a second charge after a timeout.
-      if (!current || current.status === 'FAILED')
+      if (
+        !current ||
+        current.status === 'FAILED' ||
+        (current.expiresAt && current.expiresAt <= new Date())
+      )
         await this.payments.create(
           id,
           key,
@@ -1358,6 +1362,7 @@ export class CheckoutService {
           ip,
           tx,
           (current?.gateway ?? 'VNPAY') as GatewayCode,
+          true,
         );
       return this.view(await this.orders.get(id, userId, tx));
     });

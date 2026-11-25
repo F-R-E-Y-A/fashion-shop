@@ -58,14 +58,10 @@ export function OrderPage() {
       forgetCheckout(user!.id, order.checkoutFingerprint);
   }, [order, user]);
   const action = useMutation({
-    mutationFn: (
-      input:
-        { name: 'payments' | 'cancel' } | { name: 'reconcile'; params?: Record<string, string> },
-    ) =>
+    mutationFn: (input: { name: 'payments' | 'cancel' | 'reconcile' }) =>
       request<OrderView>(`/orders/${order!.id}/${input.name}`, {
         method: 'POST',
         ...(input.name === 'payments' ? { body: { idempotencyKey: crypto.randomUUID() } } : {}),
-        ...(input.name === 'reconcile' && input.params ? { body: { params: input.params } } : {}),
       }),
     onSuccess: (data) => {
       client.setQueryData(key, data);
@@ -73,16 +69,13 @@ export function OrderPage() {
     },
   });
   const reconcile = action.mutate;
-  // Cong tra kem tham so return da ky: gui len server de xac thuc chu ky va ghi ngay
-  // ket qua (huy cua khach, thanh cong), khong cho query interval cua cong.
-  const returnParams = Object.fromEntries(params.entries());
+  const returnOrderId = reference ? order?.id : undefined;
   useEffect(() => {
-    if (reference && order?.status === 'PENDING_PAYMENT' && reconciledReturn.current !== order.id) {
-      reconciledReturn.current = order.id;
-      reconcile({ name: 'reconcile', params: returnParams });
+    if (returnOrderId && reconciledReturn.current !== reference) {
+      reconciledReturn.current = reference!;
+      reconcile({ name: 'reconcile' });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reference, order?.id, order?.status, reconcile]);
+  }, [reference, returnOrderId, reconcile]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -91,20 +84,16 @@ export function OrderPage() {
     if (order?.status === 'CONFIRMED') void client.invalidateQueries({ queryKey: cartKeys.all });
   }, [order?.status, client]);
   const latestPayment = order?.payments[0];
-  // Dem nguoc theo han link cong (som hon hold); thieu thi dung han giu hang.
-  const deadline = latestPayment?.expiresAt ?? order?.paymentDueAt;
+  const deadline = order?.paymentDueAt;
+  const linkActive = !latestPayment?.expiresAt || Date.parse(latestPayment.expiresAt) > now;
+  const canRetry = deadline && Date.parse(deadline) - now >= 60_000;
   const seconds = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : 0;
   const pending = order?.status === 'PENDING_PAYMENT';
   const codPending = order?.status === 'PENDING_CONFIRMATION';
   // Đối soát là việc của hệ thống: chạy ngầm khi khách quay về từ cổng, worker nền lo phần còn lại.
   // Khách không bao giờ phải tự bấm "kiểm tra thanh toán" — chuẩn Stripe/Shopee.
   const verifying = action.isPending && action.variables?.name === 'reconcile';
-  // Cổng báo khách đã hủy ngay trên trang của nó (VNPAY 24; MoMo resultCode khác thành công).
-  const gatewayCancelled =
-    pending &&
-    !verifying &&
-    (params.get('vnp_ResponseCode') === '24' ||
-      (params.has('resultCode') && !['0', '7000', '9000'].includes(params.get('resultCode')!)));
+  const gatewayCancelled = pending && !verifying && latestPayment?.status === 'FAILED';
   const paymentUrl =
     latestPayment && ['PENDING', 'PROCESSING'].includes(latestPayment.status)
       ? latestPayment.checkoutUrl
@@ -168,7 +157,7 @@ export function OrderPage() {
               {pending &&
                 (seconds ? (
                   <p className={styles.countdown} role="timer">
-                    Thời gian thanh toán còn{' '}
+                    Thời gian giữ hàng còn{' '}
                     <strong>
                       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
                     </strong>
@@ -180,7 +169,7 @@ export function OrderPage() {
                     ? `Đang xác nhận thanh toán với ${gatewayLabel}… Trang sẽ tự cập nhật, bạn không cần làm gì thêm.`
                     : seconds
                       ? 'Hệ thống đang chờ xác nhận từ cổng thanh toán.'
-                      : 'Đã hết thời gian thanh toán. Hàng còn giữ thêm ít phút để chờ cổng xác nhận.'}
+                      : 'Đã hết hạn giữ hàng. Hệ thống đang đối soát kết quả.'}
                 </p>
               )}
               {order.status === 'CONFIRMED' && (
@@ -238,8 +227,8 @@ export function OrderPage() {
               )}
               {gatewayCancelled && (
                 <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                  Bạn đã hủy thanh toán trên cổng. Đơn vẫn còn giữ đến hết hạn — bấm "Thử lại thanh
-                  toán" để dùng phương thức khác, hoặc "Hủy đơn".
+                  Bạn đã hủy thanh toán trên cổng. Đơn vẫn còn giữ đến hết hạn — bấm "Thanh toán
+                  lại" khi còn đủ thời gian, hoặc "Hủy đơn".
                 </p>
               )}
               {order.status === 'CANCELLED' && isCod && latestPayment?.status === 'FAILED' && (
@@ -440,18 +429,18 @@ export function OrderPage() {
               </p>
             )}
             <div className={styles.actions}>
-              {pending && seconds > 0 && paymentUrl && (
+              {pending && seconds > 0 && linkActive && paymentUrl && (
                 <a className={styles.cta} href={paymentUrl}>
                   Tiếp tục thanh toán {gatewayLabel}
                 </a>
               )}
-              {pending && seconds > 0 && !paymentUrl && (
+              {pending && canRetry && !paymentUrl && (
                 <button
                   className={styles.cta}
                   disabled={action.isPending}
                   onClick={() => action.mutate({ name: 'payments' })}
                 >
-                  Thử lại thanh toán
+                  Thanh toán lại
                 </button>
               )}
               {order.status === 'CANCELLED' &&

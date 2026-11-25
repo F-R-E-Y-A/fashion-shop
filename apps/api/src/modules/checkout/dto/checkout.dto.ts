@@ -5,7 +5,6 @@ import {
   IsArray,
   IsIn,
   IsInt,
-  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -56,13 +55,6 @@ export class CreateCheckoutDto extends PreviewDto {
 }
 export class RetryPaymentDto {
   @ApiProperty() @IsUUID('4') idempotencyKey!: string;
-}
-export class ReconcileDto {
-  /** Toan bo tham so return URL cua cong (kem chu ky); server xac thuc chu ky truoc khi tin. */
-  @ApiProperty({ type: Object, required: false })
-  @IsOptional()
-  @IsObject()
-  params?: Record<string, string>;
 }
 export class RefundDto {
   @ApiProperty({ required: false, example: '100000.00' })

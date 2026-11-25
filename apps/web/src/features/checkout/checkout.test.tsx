@@ -204,7 +204,7 @@ describe('PH-11 checkout UI', () => {
     expect(screen.getByText(/trong 12\s+phút; hàng được giữ 15 phút/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeDisabled();
   });
-  it('UC-07.3/AC4 đếm ngược theo hạn link cổng, sớm hơn hạn giữ hàng', async () => {
+  it('UC-07.3/AC4 UC-08.1/AC14 đếm ngược theo hạn giữ hàng', async () => {
     const pending = order();
     pending.payments = [
       {
@@ -217,7 +217,7 @@ describe('PH-11 checkout UI', () => {
     ];
     request.mockResolvedValue(pending);
     show('/don-hang/o1');
-    expect(await screen.findByRole('timer')).toHaveTextContent(/Thời gian thanh toán còn 1[12]:/);
+    expect(await screen.findByRole('timer')).toHaveTextContent(/Thời gian giữ hàng còn 1[45]:/);
   });
   it('UC-08.1/AC3 attempt thất bại phải tạo attempt mới, không mở lại URL VNPAY đã thất bại', async () => {
     const failed = order();
@@ -243,7 +243,7 @@ describe('PH-11 checkout UI', () => {
       path.endsWith('/payments') ? retried : failed,
     );
     show('/don-hang/o1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Thử lại thanh toán' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Thanh toán lại' }));
     expect(await screen.findByRole('link', { name: 'Tiếp tục thanh toán VNPAY' })).toHaveAttribute(
       'href',
       'https://sandbox.vnpayment.vn/new',
@@ -494,7 +494,6 @@ describe('PH-11 checkout UI', () => {
     ).toBeInTheDocument();
     expect(request).toHaveBeenCalledWith('/orders/o1/reconcile', {
       method: 'POST',
-      body: { params: { vnp_TxnRef: 'REF1', vnp_ResponseCode: '24' } },
     });
     expect(request.mock.calls.filter(([path]) => path.endsWith('/reconcile'))).toHaveLength(1);
   });
@@ -511,7 +510,6 @@ describe('PH-11 checkout UI', () => {
     expect(request).toHaveBeenCalledWith('/orders/by-payment/REF1');
     expect(request).toHaveBeenCalledWith('/orders/o1/reconcile', {
       method: 'POST',
-      body: { params: { vnp_TxnRef: 'REF1' } },
     });
     expect(screen.queryByRole('button', { name: 'Hủy đơn' })).not.toBeInTheDocument();
     await waitFor(() =>
@@ -522,7 +520,7 @@ describe('PH-11 checkout UI', () => {
     request.mockResolvedValue(order('PAYMENT_REVIEW'));
     show('/don-hang/o1');
     expect(await screen.findByRole('alert')).toHaveTextContent('Không thanh toán lại');
-    expect(screen.queryByRole('button', { name: 'Thử lại thanh toán' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thanh toán lại' })).not.toBeInTheDocument();
   });
   it('UC-07.1/AC6 đơn chờ giữ đơn vị cuối: preview chỉ sang đơn đang chờ, không bảo khách chọn lại giỏ', async () => {
     request.mockRejectedValue(
