@@ -71,13 +71,27 @@ afterEach(() => {
 
 /** Fetch gia co trang thai: PATCH thanh cong thi GET sau do tra gio moi (nhu may chu that). */
 function setup(patch: { status: number; body: unknown }) {
-  let cart: unknown = cartWith(line('v-m', 'Đen / M'));
+  let cart = cartWith(line('v-m', 'Đen / M'));
   const request = vi.fn(async (url: string, options: RequestInit = {}) => {
     if (String(url).includes('/products/ao-thu')) {
       return { ok: true, status: 200, json: async () => product } as Response;
     }
+    if (String(url).endsWith('/promotions/vouchers/available')) {
+      return new Response(
+        JSON.stringify({
+          cartId: cart.cartId,
+          selectionKey: cart.items
+            .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
+            .join('|'),
+          subtotal: cart.total,
+          offers: [],
+          automaticPromotion: null,
+          requestedVoucher: null,
+        }),
+      );
+    }
     if (options.method === 'PATCH') {
-      if (patch.status === 200) cart = patch.body;
+      if (patch.status === 200) cart = patch.body as Cart;
       return {
         ok: patch.status === 200,
         status: patch.status,
@@ -99,13 +113,15 @@ function setup(patch: { status: number; body: unknown }) {
 }
 
 describe('PH-02 doi phan loai trong gio', () => {
-  it('bam phan loai, chon co khac, xac nhan thi gui toVariantId va dong cap nhat', async () => {
+  it('UC-05.3/AC4 xem tồn từng cỡ, đổi cỡ còn hàng và cập nhật dòng giỏ', async () => {
     const request = setup({ status: 200, body: cartWith(line('v-l', 'Đen / L')) });
     const toggle = await screen.findByRole('button', { name: /Phân loại Đen \/ M/ });
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     expect(await screen.findByRole('button', { name: 'XL, hết hàng' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'L' })).toHaveAccessibleDescription('Còn 4');
+    expect(screen.getByRole('button', { name: 'M' })).toHaveAccessibleDescription('Còn 10');
     fireEvent.click(screen.getByRole('button', { name: 'L' }));
     fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
 

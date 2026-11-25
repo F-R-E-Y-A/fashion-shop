@@ -45,6 +45,7 @@ Là một **khách hàng**, tôi muốn **xem danh sách các sản phẩm đã 
 ### Tiêu chí chấp nhận
 - [ ] **AC1** `GET /api/cart` kèm định danh hợp lệ trả 200 kèm danh sách sản phẩm và tổng tiền chính xác
 - [ ] **AC2** Không có header định danh trả 400
+- **UC-05.1/AC3** Món hết hàng hoặc có giá vừa đổi nằm trong nhóm chưa thể mua. Sau khi xác nhận giá mới, khách có thể chọn lại nếu đủ tồn.
 
 ---
 
@@ -76,6 +77,8 @@ Là một **khách hàng**, tôi muốn **tăng, giảm số lượng hoặc xó
 ### Tiêu chí chấp nhận
 - [ ] **AC1** `PATCH /api/cart/items/:variantId` cập nhật số lượng mới và tính lại tổng tiền
 - [ ] **AC2** `DELETE /api/cart/items/:variantId` xóa hoàn toàn dòng sản phẩm đó khỏi giỏ
+- **UC-05.3/AC3** Chọn tất cả chỉ chọn món đủ điều kiện. Xóa nhiều món chỉ xóa các dòng được yêu cầu trong giỏ hiện tại.
+- **UC-05.3/AC4** Khi đổi phân loại, khách xem tồn của từng cỡ theo màu đang chọn. Cỡ hết hàng bị khóa. Máy chủ kiểm lại tồn sau khi gộp số lượng.
 
 ---
 
