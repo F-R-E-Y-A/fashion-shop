@@ -101,6 +101,13 @@ test('UC-03.4/AC7 chuẩn hoá cỡ, chất liệu, phom, màu và giá', () => 
     },
   );
   assert.equal(extractAttributes({ name: 'Áo trơn' }).fit, null);
+  assert.deepEqual(
+    extractAttributes({
+      name: 'Quần Denimlike Slimfit',
+      description: '<p>Vải chính 98% cotton và 2% spandex.</p>',
+    }),
+    { materials: ['Cotton', 'Elastane'], fit: 'SLIM', occasions: [], styleDetails: [] },
+  );
   assert.deepEqual(cleanPrice(49000, 49000, 'ao-thun'), {
     listPrice: '149000',
     priceRule: 'category-demo',

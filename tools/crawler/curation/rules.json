@@ -75,7 +75,7 @@
       "OVERSIZE",
       "\\b(?:oversize(?:d)?|over size|loose fit|phom rong|form rong|dang rong|rong rai|relaxed fit)\\b"
     ],
-    ["SLIM", "\\b(?:slim(?: fit)?|skinny|om body|body fit|phom om|form om|dang om)\\b"],
+    ["SLIM", "\\b(?:slim(?: ?fit)?|skinny|om body|body fit|phom om|form om|dang om)\\b"],
     [
       "REGULAR",
       "\\b(?:regular(?: fit)?|standard fit|phom vua|form vua|dang vua|dang co ban|dang suong|ong dung)\\b"

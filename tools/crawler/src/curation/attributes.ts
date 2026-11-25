@@ -15,7 +15,7 @@ export function object(value: unknown): JsonObject | null {
 }
 
 export function objects(value: unknown): JsonObject[] {
-  return Array.isArray(value) ? value.flatMap((entry) => object(entry) ?? []) : [];
+  return Array.isArray(value) ? value.map(object).filter((entry) => entry !== null) : [];
 }
 
 export function words(value: unknown): string {
@@ -99,6 +99,9 @@ export function normalizeSize(size: JsonObject | null, category: string) {
 
 export function extractAttributes(product: JsonObject) {
   const name = words(product.name);
+  const denimLook = /\bdenim\s*like\b/u.test(name);
+  const materialLabels = (value: unknown) =>
+    matches(materials, words(value)).filter((material) => material !== 'Denim' || !denimLook);
   const materialFields = object(product.material);
   const description = [
     product.description,
@@ -114,11 +117,11 @@ export function extractAttributes(product: JsonObject) {
       (line) =>
         /\b(?:thanh phan|chat lieu|det tu|may tu)\b|\b\d{1,3}\s+(?:cotton|polyester|viscose|spandex)\b/u.test(
           line,
-        ) && matches(materials, line).length,
+        ) && materialLabels(line).length,
     );
   const material =
     [materialFields?.component, materialFields?.name, name, explicit]
-      .map((source) => matches(materials, words(source)))
+      .map(materialLabels)
       .find((labels) => labels.length) ?? [];
 
   // Title takes precedence. Prose only counts an explicit fit phrase and skips styling suggestions.

@@ -215,8 +215,8 @@ export function selectCatalog(
       throw new Error('Duplicate raw identity: ' + raw.sourceProductId);
     ids.add(raw.sourceProductId);
     const entry = prepare(raw, seed);
-    if ('reason' in entry && entry.reason) increment(rejected, entry.reason);
-    else if (entry.candidate) candidates.push(entry.candidate);
+    if ('reason' in entry) increment(rejected, entry.reason);
+    else candidates.push(entry.candidate);
   }
   candidates.sort(
     (a, b) =>
