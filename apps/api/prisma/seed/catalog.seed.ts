@@ -3,6 +3,7 @@
  * San pham mau chi duoc tao trong test fixtures, khong duoc nap vao storefront dev.
  */
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
+import { sizeSystemOf } from './sizing-data.js';
 
 interface SeedLockedCategory {
   id: string;
@@ -220,10 +221,11 @@ export async function seedCatalog(
     });
   }
   for (const s of SIZES) {
+    const system = sizeSystemOf(s.code);
     await prisma.size.upsert({
       where: { code: s.code },
-      update: { sortOrder: s.sortOrder },
-      create: s,
+      update: { sortOrder: s.sortOrder, system },
+      create: { ...s, system },
     });
   }
 
