@@ -10,6 +10,7 @@ import {
   familyFor,
   normalizeSize,
 } from '../src/curation/attributes.ts';
+import { curateColorPalette } from '../src/curation/color-palette.ts';
 import { selectCatalog } from '../src/curation/select.ts';
 
 function product(id: number, audience = 'nam', model = id): RawProductEnvelope {
@@ -131,6 +132,45 @@ test('UC-03.4/AC7 chuẩn hoá cỡ, chất liệu, phom, màu và giá', () => 
   });
 });
 
+test('UC-03.4/AC7 tên màu tiếng Việt, sắc độ và màu nền ổn định theo mã nguồn', () => {
+  const gray = { code: 'ghi', name: 'Ghi 1', hex: '#CCCCCC' };
+  const dark = { code: 'ghi-dam', name: 'Ghi Đậm', hex: '#CCCCCC' };
+  const light = { code: 'ghi-nhat', name: 'Ghi nhạt', hex: '#CCCCCC' };
+  const grayAgain = { code: 'grey', name: 'Grey', hex: '#CCCCCC' };
+  const labels = [
+    ['Đỏ 069', 'Đỏ'],
+    ['XANH TRỜI 026', 'Xanh trời'],
+    ['White 004', 'Trắng'],
+    ['DEN 016', 'Đen'],
+    ['BEE 004', 'Be'],
+    ['BLUE STRIPES 095', 'Kẻ sọc xanh'],
+    ['Hoạ Tiết Hồng 066', 'Họa tiết hồng'],
+    ['Navy 024', 'Xanh hải quân'],
+  ] as const;
+  const labelGroups = labels.map(([name], index) => [{ code: 'label-' + index, name, hex: null }]);
+  const patterned = { code: 'kem', name: 'KEM KẺ TÍM', hex: '#800080' };
+  const groups = [[gray, dark, light, grayAgain], [dark], [patterned], ...labelGroups];
+  const palette = curateColorPalette(groups);
+  assert.deepEqual(
+    palette,
+    curateColorPalette(groups.toReversed().map((group) => group.toReversed())),
+  );
+  for (const [index, [, name]] of labels.entries()) {
+    assert.equal(palette.get('label-' + index)?.name, name);
+  }
+  assert.equal(palette.get(patterned.code)?.hex, '#FFF3DB');
+  assert.equal(palette.get(grayAgain.code)?.name, 'Ghi');
+  assert.equal(palette.get(gray.code)?.name, 'Ghi 2');
+  assert.equal(palette.get(dark.code)?.name, 'Ghi đậm');
+  assert.equal(palette.get(light.code)?.name, 'Ghi nhạt');
+  assert.ok(palette.get(dark.code)!.hex < palette.get(grayAgain.code)!.hex);
+  assert.ok(palette.get(light.code)!.hex > palette.get(grayAgain.code)!.hex);
+  assert.equal(
+    new Set(groups[0]!.map(({ code }) => palette.get(code)!.hex)).size,
+    groups[0]!.length,
+  );
+});
+
 test('UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và hotlink theo màu', () => {
   const rows = readFileSync(new URL('../curation/catalog.jsonl', import.meta.url), 'utf8')
     .trim()
@@ -143,6 +183,8 @@ test('UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và h
   const contentByKey = new Map(copy.map((row) => ['YODY:' + row.sourceProductId, row]));
   const groupCounts = new Map<string, number>();
   const skus = new Set<string>();
+  const sharedColors = new Map<string, { name: string; hex: string }>();
+  const neighborsByCode = new Map<string, Set<string>>();
   assert.equal(rows.length, rules.count);
   assert.equal(contentByKey.size, rules.count);
   assert.equal(new Set(rows.map((row) => row.sourceKey)).size, rules.count);
@@ -166,7 +208,31 @@ test('UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và h
       row.variants.length,
     );
     for (const size of sizes) assert.equal(size.system, sizeSystem);
+    const names = new Set<string>();
+    const hexes = new Set<string>();
     for (const color of colors) {
+      assert.match(color.name, /^\p{Lu}[\p{Ll}\p{M}]*(?: [\p{Ll}\p{M}]+)*(?: [2-9]| [1-9]\d+)?$/u);
+      assert.doesNotMatch(
+        color.name,
+        /\b(?:black|blue|gray|grey|melanger|mint|navy|pink|red|stripes|white|yellow)\b/iu,
+      );
+      assert.match(color.hex, /^#[\dA-F]{6}$/u);
+      assert.ok(!names.has(color.name), row.sourceKey + ' trùng tên ' + color.name);
+      assert.ok(!hexes.has(color.hex), row.sourceKey + ' trùng hex ' + color.hex);
+      names.add(color.name);
+      hexes.add(color.hex);
+      const appearance = { name: color.name, hex: color.hex };
+      if (sharedColors.has(color.code)) assert.deepEqual(sharedColors.get(color.code), appearance);
+      sharedColors.set(color.code, appearance);
+      const neighbors = neighborsByCode.get(color.code) ?? new Set<string>();
+      for (const other of colors) if (other.code !== color.code) neighbors.add(other.name);
+      neighborsByCode.set(color.code, neighbors);
+      assert.ok(
+        row.attributes.originalValues.colors.some(
+          (original: { code: string; name: string }) =>
+            original.code === color.code && original.name.trim(),
+        ),
+      );
       assert.ok(
         row.images.filter((image: { colorCode: string }) => image.colorCode === color.code)
           .length >= rules.minImagesPerColor,
@@ -174,10 +240,22 @@ test('UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và h
     }
     for (const { url } of row.images) assert.equal(new URL(url).hostname, 'buggy.yodycdn.com');
     for (const variant of row.variants) {
+      const { code, ...appearance } = variant.color;
+      assert.deepEqual(appearance, sharedColors.get(code));
       assert.ok(!skus.has(variant.sku));
       skus.add(variant.sku);
       assert.match(variant.listPrice, /^[1-9]\d*$/u);
       if (variant.salePrice) assert.ok(Number(variant.salePrice) < Number(variant.listPrice));
+    }
+  }
+  for (const [code, { name }] of sharedColors) {
+    const suffix = /^(.*) (\d+)$/u.exec(name);
+    if (!suffix) continue;
+    const neighbors = neighborsByCode.get(code)!;
+    const ordinal = Number(suffix[2]);
+    assert.ok(ordinal <= neighbors.size + 1, name + ' dùng mã số nguồn');
+    for (let index = 1; index < ordinal; index += 1) {
+      assert.ok(neighbors.has(index === 1 ? suffix[1]! : suffix[1] + ' ' + index));
     }
   }
   for (const [group, quota] of Object.entries(rules.quotas)) {

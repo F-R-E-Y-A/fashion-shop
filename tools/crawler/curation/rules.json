@@ -115,12 +115,75 @@
     ["ONG_LOE", "\\bong loe\\b"],
     ["LUNG_CAO", "\\b(?:lung cao|cap cao|eo cao)\\b"]
   ],
+  "colorPresentation": {
+    "aliases": {
+      "bee": "Be",
+      "black": "Đen",
+      "blue": "Xanh",
+      "blue stripes": "Kẻ sọc xanh",
+      "co vit": "Xanh cổ vịt",
+      "den": "Đen",
+      "gray": "Ghi",
+      "grey": "Ghi",
+      "hoa tiet navy": "Họa tiết xanh hải quân",
+      "ke xanh": "Kẻ sọc xanh",
+      "navy": "Xanh hải quân",
+      "o liu": "Xanh ô liu",
+      "oliu": "Xanh ô liu",
+      "reu": "Rêu",
+      "trang phoi navy": "Trắng phối xanh hải quân",
+      "vo do": "Hồng vỏ đỗ",
+      "white": "Trắng",
+      "xam melanger": "Xám pha",
+      "xanh blue": "Xanh dương",
+      "xanh mint": "Xanh bạc hà",
+      "yellow": "Vàng",
+      "yellow stripes": "Kẻ sọc vàng"
+    },
+    "baseHex": {
+      "be": "#F5F5DC",
+      "cam": "#F36B26",
+      "den": "#000000",
+      "do": "#E7352B",
+      "hong": "#F0728F",
+      "khac": "#A0A0A0",
+      "nau": "#825D41",
+      "navy": "#000080",
+      "tim": "#8D429F",
+      "trang": "#FFFFFF",
+      "vang": "#FED533",
+      "xam": "#CCCCCC",
+      "xanh-duong": "#1790C8",
+      "xanh-la": "#7BBA3C",
+      "xanh-ngoc": "#67F0E5"
+    },
+    "backgroundHex": {
+      "be": "#F5F5DC",
+      "kem": "#FFF3DB",
+      "than chi": "#46464C",
+      "xanh bac ha": "#91D4B5",
+      "xanh co vit": "#287C75",
+      "xanh da": "#53788C",
+      "xanh ghi": "#72919C",
+      "xanh o liu": "#636B2F",
+      "xanh than": "#273E57",
+      "xanh xam": "#6A8794"
+    },
+    "sourceHexOverrides": { "yody-navy-137": "#000080" },
+    "tones": [
+      ["\\b(?:dam|do do)\\b", -0.28],
+      ["\\b(?:nhat|sang)\\b", 0.3],
+      ["\\blo\\b", 0.18],
+      ["\\b(?:khoi|den chi)\\b", 0.12]
+    ],
+    "collisionTones": [-0.08, 0.08, -0.16, 0.16, -0.24, 0.24, -0.32, 0.32, -0.4, 0.4, -0.48, 0.48]
+  },
   "colorFamilies": [
-    ["navy", "^(?:xanh den|xanh tim than|xanh navy|tim than|navy)\\b"],
-    ["xanh-ngoc", "^(?:xanh ngoc|xanh mint|xanh co vit|co vit|ngoc lam|mint)\\b"],
+    ["navy", "^(?:xanh den|xanh tim than|xanh navy|xanh hai quan|tim than|navy)\\b"],
+    ["xanh-ngoc", "^(?:xanh ngoc|xanh mint|xanh bac ha|xanh co vit|co vit|ngoc lam|mint)\\b"],
     [
       "xanh-la",
-      "^(?:xanh la|xanh luc|xanh vo do|xanh reu|xanh oliu|xanh com|o liu|oliu|reu|olive)\\b"
+      "^(?:xanh la|xanh luc|xanh vo do|xanh reu|xanh o liu|xanh oliu|xanh com|o liu|oliu|reu|olive)\\b"
     ],
     ["xanh-duong", "^(?:xanh|blue|cham)\\b"],
     ["den", "^(?:den|black)\\b"],

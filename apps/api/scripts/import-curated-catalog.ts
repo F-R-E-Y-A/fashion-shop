@@ -64,6 +64,7 @@ export async function importCuratedCatalog(
   apply: boolean,
 ) {
   const sizes = new Map<string, number>();
+  const colors = new Map<string, { name: string; hex: string }>();
   const sourcesBySku = new Map<string, string>();
   for (const row of rows) {
     for (const { code, sortOrder } of row.attributes.sizes) {
@@ -72,7 +73,32 @@ export async function importCuratedCatalog(
       }
       sizes.set(code, sortOrder);
     }
-    for (const { sku } of row.variants) sourcesBySku.set(sku, row.attributes.source.productId);
+    const colorCodes = new Set<string>();
+    for (const { sku, color } of row.variants) {
+      if (
+        !color?.code.startsWith('yody-') ||
+        !color.name ||
+        !color.hex ||
+        !/^#[0-9A-F]{6}$/u.test(color.hex)
+      ) {
+        throw new Error('Màu catalog không hợp lệ: ' + sku);
+      }
+      const { code, name, hex } = color;
+      const previous = colors.get(code);
+      if (previous && (previous.name !== name || previous.hex !== hex)) {
+        throw new Error('Thông tin không nhất quán cho mã màu: ' + code);
+      }
+      colors.set(code, { name, hex });
+      colorCodes.add(code);
+      sourcesBySku.set(sku, row.attributes.source.productId);
+    }
+    const productColors = [...colorCodes].map((code) => colors.get(code)!);
+    if (
+      new Set(productColors.map(({ name }) => name)).size !== colorCodes.size ||
+      new Set(productColors.map(({ hex }) => hex)).size !== colorCodes.size
+    ) {
+      throw new Error('Tên hoặc mã hex bị trùng trong sản phẩm: ' + row.sourceKey);
+    }
   }
 
   const categorySlugs = [...new Set(rows.map((row) => row.categorySlug))];
@@ -114,6 +140,19 @@ export async function importCuratedCatalog(
   for (const [code, sortOrder] of sizes) {
     await prisma.size.upsert({ where: { code }, create: { code, sortOrder }, update: {} });
   }
+  // The ordinary catalog import preserves existing lookup labels. Refresh the curated palette in
+  // place before calling it so product, variant, and image color foreign keys stay the same.
+  await prisma.$transaction(
+    [...colors]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([code, appearance]) =>
+        prisma.color.upsert({
+          where: { code },
+          create: { code, ...appearance },
+          update: appearance,
+        }),
+      ),
+  );
   const results = await products.importProducts(rows);
   const failed = results.filter((row) => row.status === 'failed');
   if (failed.length) throw new Error('Import có dòng lỗi: ' + JSON.stringify(failed));

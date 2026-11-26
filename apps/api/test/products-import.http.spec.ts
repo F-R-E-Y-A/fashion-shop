@@ -42,7 +42,11 @@ describe('ProductsService.importProducts — M2', () => {
 
   it('UC-03.4/AC7 nạp và nạp lại dữ liệu đã chọn, giữ SKU và ảnh đúng màu trên HTTP', async () => {
     const catalog = await readCuratedCatalog();
-    const row = catalog.find((item) => item.variants.some((variant) => variant.sizeCode === '2XL'));
+    const row = catalog.find(
+      (item) =>
+        item.variants.some((variant) => variant.sizeCode === '2XL') &&
+        new Set(item.variants.map((variant) => variant.color?.code)).size > 1,
+    );
     if (!row) throw new Error('Fixture thiếu sản phẩm cỡ 2XL');
     await expect(importCuratedCatalog(t.prisma, service, [row], false)).resolves.toMatchObject({
       mode: 'dry-run',
@@ -65,6 +69,12 @@ describe('ProductsService.importProducts — M2', () => {
       include: { product: true },
     });
     expect(before.product.attributes).toMatchObject(row.attributes);
+    const colors = [...new Map(row.variants.map(({ color }) => [color!.code, color!])).values()];
+    const [firstColor, otherColor] = colors;
+    await t.prisma.color.update({
+      where: { code: firstColor!.code },
+      data: { name: 'White 004', hex: otherColor!.hex },
+    });
     await expect(importCuratedCatalog(t.prisma, service, [row], true)).resolves.toMatchObject({
       updated: 1,
       persisted: expected,
@@ -82,6 +92,13 @@ describe('ProductsService.importProducts — M2', () => {
     });
     expect(detail.body.variants).toHaveLength(row.variants.length);
     expect(detail.body.variants).toContainEqual(expect.objectContaining({ sizeCode: '2XL' }));
+    expect(detail.body.colors).toHaveLength(colors.length);
+    expect(detail.body.colors).toEqual(expect.arrayContaining(colors));
+    expect(await t.prisma.color.findUnique({ where: { code: firstColor!.code } })).toMatchObject({
+      id: before.colorId,
+      name: firstColor!.name,
+      hex: firstColor!.hex,
+    });
   });
 
   it('chạy lại cùng SKU: created rồi updated, giữ id và slug', async () => {

@@ -10,7 +10,6 @@ import {
   cleanPrice,
   compare,
   extractAttributes,
-  familyFor,
   normalizeSize,
   object,
   objects,
@@ -48,7 +47,9 @@ function imageIdentity(value: unknown): string | null {
 
 function readVariant(variant: JsonObject, categorySlug: string, sourceId: string) {
   if (variant.currency !== 'VND') return null;
-  const { color } = normalizeYodyColor(variant.color, 'color');
+  const colorSource = object(variant.color);
+  const { color } = normalizeYodyColor(colorSource, 'color');
+  const originalName = colorSource?.name;
   const size = normalizeSize(object(variant.size), categorySlug);
   const { sku, usedFallback, sourceSku } = normalizeSku({
     sourceSku: variant.sku,
@@ -56,9 +57,10 @@ function readVariant(variant: JsonObject, categorySlug: string, sourceId: string
     colorCode: color?.code ?? null,
     sizeCode: size?.code ?? null,
   });
-  if (!size || !color || !sku || usedFallback || !sourceSku) return null;
+  if (!size || !color || typeof originalName !== 'string' || !sku || usedFallback || !sourceSku)
+    return null;
   const price = cleanPrice(variant.original_price, variant.sale_price, categorySlug);
-  return { sku, sourceSku, size, color, ...price };
+  return { sku, sourceSku, size, color, originalName, ...price };
 }
 
 function prepare(raw: RawProductEnvelope, seed: string) {
@@ -75,7 +77,7 @@ function prepare(raw: RawProductEnvelope, seed: string) {
   const variants = [];
   const colors = new Map<
     string,
-    { code: string; name: string; hex: string | null; family: string }
+    { code: string; name: string; hex: string | null; originalName: string }
   >();
   const sizes = new Map<string, NonNullable<ReturnType<typeof normalizeSize>>>();
   const imageOptions = new Map<
@@ -87,7 +89,7 @@ function prepare(raw: RawProductEnvelope, seed: string) {
   for (const sourceVariant of sourceVariants) {
     const variant = readVariant(sourceVariant, categorySlug, sourceProductId);
     if (!variant) return reject('invalid-size-color-sku-or-currency');
-    const { color, size, sku } = variant;
+    const { color, originalName, size, sku } = variant;
     const pair = color.code + '/' + size.code;
     if (pairs.has(pair) || skus.has(sku)) return reject('duplicate-variant');
     pairs.add(pair);
@@ -97,7 +99,13 @@ function prepare(raw: RawProductEnvelope, seed: string) {
     if (previousColor && (previousColor.name !== color.name || previousColor.hex !== color.hex)) {
       return reject('conflicting-color');
     }
-    colors.set(color.code, { ...color, family: familyFor(color.name) });
+    colors.set(color.code, {
+      ...color,
+      originalName:
+        previousColor && compare(previousColor.originalName, originalName) < 0
+          ? previousColor.originalName
+          : originalName,
+    });
     sizes.set(size.code, size);
 
     for (const image of objects(sourceVariant.images)) {

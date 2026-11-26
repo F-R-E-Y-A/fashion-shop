@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import rules from '../curation/rules.json' with { type: 'json' };
 import { payloadChecksum, type RawProductEnvelope } from './contracts/raw-product.ts';
 import { words } from './curation/attributes.ts';
+import { curateColorPalette } from './curation/color-palette.ts';
 import { type CuratedCandidate, selectCatalog } from './curation/select.ts';
 import { cleanDescriptionHtml } from './normalization/html-description.ts';
 
@@ -30,7 +31,12 @@ async function readJsonLines<T>(path: string): Promise<T[]> {
     });
 }
 
-function importRow(candidate: CuratedCandidate, copy: EditorialCopy, runId: string) {
+function importRow(
+  candidate: CuratedCandidate,
+  copy: EditorialCopy,
+  runId: string,
+  palette: ReturnType<typeof curateColorPalette>,
+) {
   const firstSize = candidate.sizes[0]!;
   return {
     sourceKey: 'YODY:' + candidate.sourceProductId,
@@ -47,6 +53,7 @@ function importRow(candidate: CuratedCandidate, copy: EditorialCopy, runId: stri
       },
       originalValues: {
         category: { slug: candidate.sourceCategorySlug, name: candidate.sourceCategoryName },
+        colors: candidate.colors.map(({ code, originalName }) => ({ code, name: originalName })),
       },
       audience: candidate.audience,
       fit: candidate.fit,
@@ -54,7 +61,7 @@ function importRow(candidate: CuratedCandidate, copy: EditorialCopy, runId: stri
       occasions: candidate.occasions,
       style: candidate.style,
       styleDetails: candidate.styleDetails,
-      colors: candidate.colors,
+      colors: candidate.colors.map(({ code }) => palette.get(code)!),
       sizeSystem: firstSize.system,
       sizes: candidate.sizes,
       weightGrams: candidate.weightGrams,
@@ -66,15 +73,18 @@ function importRow(candidate: CuratedCandidate, copy: EditorialCopy, runId: stri
     images: candidate.images.map(({ url, colorCode }) => ({
       url,
       colorCode,
-      alt: copy.name + ' – ' + candidate.colors.find(({ code }) => code === colorCode)!.name,
+      alt: copy.name + ' – ' + palette.get(colorCode)!.name,
     })),
-    variants: candidate.variants.map(({ sku, color, size, listPrice, salePrice }) => ({
-      sku,
-      color: { code: color.code, name: color.name, ...(color.hex ? { hex: color.hex } : {}) },
-      sizeCode: size.code,
-      listPrice,
-      ...(salePrice ? { salePrice } : {}),
-    })),
+    variants: candidate.variants.map(({ sku, color, size, listPrice, salePrice }) => {
+      const { code, name, hex } = palette.get(color.code)!;
+      return {
+        sku,
+        color: { code, name, hex },
+        sizeCode: size.code,
+        listPrice,
+        ...(salePrice ? { salePrice } : {}),
+      };
+    }),
   };
 }
 
@@ -168,6 +178,7 @@ async function main() {
     throw new Error('Tệp biên tập phải có đúng một dòng cho mỗi sản phẩm được chọn.');
   }
   const rawById = new Map(raw.map((record) => [record.sourceProductId, record]));
+  const palette = curateColorPalette(products.map((product) => product.colors));
   const names = new Set<string>();
   const descriptions = new Set<string>();
   const rows = products.map((product) => {
@@ -188,7 +199,7 @@ async function main() {
     }
     names.add(name);
     descriptions.add(description);
-    return importRow(product, entry, sourceRun.runId);
+    return importRow(product, entry, sourceRun.runId, palette);
   });
   const counts = (predicate: (entry: CuratedCandidate) => boolean) =>
     products.filter(predicate).length;
@@ -210,9 +221,11 @@ async function main() {
           occasion: counts((entry) => !entry.occasions.length),
           style: counts((entry) => !entry.style),
           styleDetail: counts((entry) => !entry.styleDetails.length),
-          colorName: counts((entry) => entry.colors.some(({ name }) => !name)),
-          colorFamily: counts((entry) => entry.colors.some(({ family }) => family === 'khac')),
-          colorHex: counts((entry) => entry.colors.some(({ hex }) => !hex)),
+          colorName: rows.filter((row) => row.attributes.colors.some(({ name }) => !name)).length,
+          colorFamily: rows.filter((row) =>
+            row.attributes.colors.some(({ family }) => family === 'khac'),
+          ).length,
+          colorHex: rows.filter((row) => row.attributes.colors.some(({ hex }) => !hex)).length,
           size: counts((entry) => !entry.sizes.length),
           sizeSystem: counts((entry) => !entry.sizes[0]?.system),
           category: counts((entry) => !entry.categorySlug),
