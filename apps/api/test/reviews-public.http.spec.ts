@@ -106,10 +106,10 @@ describe('UC-11.3 xem, binh chon va bao cao danh gia (PostgreSQL)', () => {
       await measured.review({ rating: 5, fitFeedback });
     }
     await t.resetRateLimits();
-    const hidden = await measured.review({ rating: 5, fitFeedback: 'TOO_LARGE' });
+    const rejected = await measured.review({ rating: 5, fitFeedback: 'TOO_LARGE' });
     await t.prisma.review.update({
-      where: { id: hidden.id },
-      data: { moderationStatus: 'HIDDEN' },
+      where: { id: rejected.id },
+      data: { moderationStatus: 'REJECTED' },
     });
     const deleted = await measured.review({ rating: 5, fitFeedback: 'TOO_LARGE' });
     await t.prisma.review.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
