@@ -60,6 +60,7 @@ function mount(path = '/admin/users') {
               <Route path="users" element={<h1>Danh sách hiện có</h1>} />
               <Route path="products" element={<h1>Danh sách sản phẩm</h1>} />
               <Route path="products/:id" element={<h1>Chi tiết sản phẩm</h1>} />
+              <Route path="size-charts" element={<h1>Bảng cỡ</h1>} />
               <Route path="promotions" element={<h1>Danh sách khuyến mãi</h1>} />
               <Route path="vouchers" element={<h1>Danh sách mã giảm giá</h1>} />
               <Route path="vouchers/:id" element={<h1>Chi tiết mã giảm giá</h1>} />
@@ -176,6 +177,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
   );
   it.each([
     ['/admin/reports', 'Báo cáo', 'Báo cáo bán hàng'],
+    ['/admin/size-charts', 'Bảng cỡ', 'Bảng cỡ'],
     ['/admin/reviews', 'Đánh giá', 'Kiểm duyệt đánh giá'],
     ['/admin/returns', 'Trả hàng', 'Duyệt trả hàng'],
   ])('UC-02.1/AC9 tích hợp %s giữ route, menu active và breadcrumb', (path, label, heading) => {
@@ -201,6 +203,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/inventory',
       '/admin/categories',
       '/admin/products',
+      '/admin/size-charts',
       '/admin/promotions',
       '/admin/vouchers',
       '/admin/users',
