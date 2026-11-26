@@ -309,6 +309,7 @@ model Voucher {
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   usages VoucherUsage[]
+  refunds Refund[]
 
   @@map("vouchers")
   @@schema("public")

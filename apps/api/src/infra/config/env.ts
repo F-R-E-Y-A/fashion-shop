@@ -109,6 +109,7 @@ export const envSchema = z
      * Cong duoc goi API hoan tu dong (ADR-111, de xuat), phay ngan cach, vd `MOMO,MOMO_ATM`. Bo trong:
      * moi cong co refund; `none`: tat het. Cong bi tat thi hoan tay bang ma chuyen khoan nhu COD.
      */
+    REFUND_ACCOUNT_KEY: z.string().optional(),
     REFUND_GATEWAYS: gatewayList,
     /**
      * Cong duoc goi API truy van ket qua (VNPAY QueryDR, MoMo query) tu worker doi soat va
