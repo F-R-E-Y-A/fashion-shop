@@ -883,7 +883,11 @@ describe('ShippingService', () => {
 
       const mockOrders = { lock: vi.fn().mockResolvedValue(undefined) } as unknown as OrdersService;
       const mockNotifications = {
-        notifyShipmentCreated: vi.fn().mockImplementation(async () => void events.push('notify')),
+        notifyShipmentCreated: vi.fn().mockImplementation(async () => {
+          events.push('persist');
+          return ['customer'];
+        }),
+        publish: vi.fn().mockImplementation(async () => void events.push('publish')),
       } as unknown as NotificationsService;
       const mockGhn = {
         configured: vi.fn().mockReturnValue(true),
@@ -916,7 +920,15 @@ describe('ShippingService', () => {
       expect(res.carrierStatus).toBe('ready_to_pick');
       expect(res.fallbackUsed).toBeUndefined();
       // Pha 1 khóa đơn + ghi intent trước, gọi GHN ngoài lock, rồi Pha 2 mới commit mã thật + gửi thông báo
-      expect(events).toEqual(['tx1Start', 'tx1End', 'ghnCreate', 'tx2Start', 'tx2End', 'notify']);
+      expect(events).toEqual([
+        'tx1Start',
+        'tx1End',
+        'ghnCreate',
+        'tx2Start',
+        'persist',
+        'tx2End',
+        'publish',
+      ]);
       expect(mockOrders.lock).toHaveBeenCalledTimes(2);
       expect(mockNotifications.notifyShipmentCreated).toHaveBeenCalledTimes(1);
     });
@@ -1257,7 +1269,8 @@ describe('ShippingService', () => {
       const mockInventory = { restock: vi.fn() } as unknown as InventoryService;
       const mockPayments = { record: vi.fn() } as unknown as PaymentsService;
       const mockNotifications = {
-        notifyShipmentFailed: vi.fn().mockResolvedValue(undefined),
+        notifyShipmentFailed: vi.fn().mockResolvedValue(['customer']),
+        publish: vi.fn().mockResolvedValue(undefined),
       } as unknown as NotificationsService;
       const mockPrisma = {
         shipment: { findFirst: vi.fn().mockResolvedValue(currentShipment) },
@@ -1503,7 +1516,8 @@ describe('ShippingService', () => {
       } as unknown as PrismaService;
 
       const mockNotifications = {
-        notifyShipmentFailed: vi.fn().mockResolvedValue(undefined),
+        notifyShipmentFailed: vi.fn().mockResolvedValue(['customer']),
+        publish: vi.fn().mockResolvedValue(undefined),
       } as unknown as NotificationsService;
       const mockGhn = {
         configured: vi.fn().mockReturnValue(true),
@@ -1533,6 +1547,7 @@ describe('ShippingService', () => {
           orderCode: 'FR2611160001',
           note: 'Khách hẹn giao lại ngày mai',
         }),
+        expect.objectContaining({ shipment: expect.any(Object) }),
       );
     });
 

@@ -168,6 +168,25 @@ export class InventoryService {
     );
   }
 
+  listLowStock(db: Prisma.TransactionClient, threshold: number, now: Date) {
+    return db.$queryRaw<{ id: string; sku: string; available: number }[]>`
+      SELECT pv.id, pv.sku,
+        GREATEST(0, i.quantity_on_hand - COALESCE(holds.quantity, 0))::int AS available
+      FROM public.inventory i
+      JOIN public.product_variants pv ON pv.id = i.product_variant_id
+      JOIN public.products p ON p.id = pv.product_id
+      LEFT JOIN (
+        SELECT product_variant_id, SUM(quantity) AS quantity
+        FROM public.inventory_reservations
+        WHERE released_at IS NULL AND expires_at > ${now}
+        GROUP BY product_variant_id
+      ) holds ON holds.product_variant_id = pv.id
+      WHERE pv.is_active AND p.is_active
+        AND i.quantity_on_hand - COALESCE(holds.quantity, 0) <= ${threshold}
+      ORDER BY available, pv.id
+    `;
+  }
+
   /**
    * Chi cong bo revision, khong cong bo order hay du lieu giu hang. Ghi vao inventory hoac
    * inventory_reservations tang inventory_revision_seq (ADR-037); giu hang het han khong sinh ghi

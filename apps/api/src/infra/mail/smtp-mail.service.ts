@@ -27,6 +27,9 @@ export class SmtpMailService extends MailService {
       host: config.get('SMTP_HOST', { infer: true }),
       port: config.get('SMTP_PORT', { infer: true }),
       secure: config.get('SMTP_SECURE', { infer: true }),
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 30_000,
       auth: user && pass ? { user, pass } : undefined,
     });
   }

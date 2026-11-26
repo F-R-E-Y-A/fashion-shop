@@ -1,23 +1,40 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
+  Headers,
   Param,
+  ParseEnumPipe,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
-  Sse,
+  Res,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 
 import { AuthGuard, CurrentUser, type CurrentUserType } from '../auth/index.js';
 import {
+  CUSTOMER_NOTIFICATION_TYPES,
   ListNotificationsQuery,
   NotificationListResponse,
+  NotificationPreferenceResponse,
   NotificationResponse,
+  NotificationType,
+  UpdateNotificationPreference,
 } from './dto/notification.dto.js';
+import { NotificationStream } from './notification-stream.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 @ApiTags('Notifications')
@@ -25,7 +42,10 @@ import { NotificationsService } from './notifications.service.js';
 @Controller('notifications')
 @UseGuards(AuthGuard)
 export class NotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly streams: NotificationStream,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -63,9 +83,38 @@ export class NotificationsController {
     return this.notifications.markAllAsRead(user.id, false);
   }
 
-  @Sse('stream')
+  @Get('preferences')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Lấy cài đặt thông báo trong ứng dụng' })
+  @ApiOkResponse({ type: [NotificationPreferenceResponse] })
+  getPreferences(@CurrentUser() user: CurrentUserType) {
+    return this.notifications.getPreferences(user.id);
+  }
+
+  @Patch('preferences/:type')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Bật hoặc tắt một loại thông báo trong ứng dụng' })
+  @ApiOkResponse({ type: NotificationPreferenceResponse })
+  setPreference(
+    @CurrentUser() user: CurrentUserType,
+    @Param('type', new ParseEnumPipe(NotificationType)) type: NotificationType,
+    @Body() input: UpdateNotificationPreference,
+  ) {
+    if (!CUSTOMER_NOTIFICATION_TYPES.some((candidate) => candidate === type)) {
+      throw new BadRequestException('Loại thông báo này chỉ dành cho quản trị viên.');
+    }
+    return this.notifications.setPreference(user.id, type, input.enabled);
+  }
+
+  @Get('stream')
+  @ApiProduces('text/event-stream')
+  @ApiHeader({ name: 'Last-Event-ID', required: false })
   @ApiOperation({ summary: 'Theo dõi thông báo thời gian thực qua Server-Sent Events (SSE)' })
-  stream(@CurrentUser() user: CurrentUserType) {
-    return this.notifications.userStream(user.id);
+  stream(
+    @CurrentUser() user: CurrentUserType,
+    @Headers('last-event-id') lastEventId: string | undefined,
+    @Res() response: Response,
+  ) {
+    return this.streams.open(response, user.id, false, lastEventId);
   }
 }
