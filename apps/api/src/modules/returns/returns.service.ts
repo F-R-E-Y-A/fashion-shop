@@ -4,6 +4,7 @@ import type { PageQuery } from '../../common/pagination/page.query.js';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CheckoutService } from '../checkout/index.js';
+import { NotificationsService } from '../notifications/index.js';
 import type { OrderDetails } from '../orders/index.js';
 import { type ResolvedMedia, UploadsService } from '../uploads/index.js';
 import type {
@@ -55,6 +56,7 @@ export class ReturnsService {
     private readonly prisma: PrismaService,
     private readonly checkout: CheckoutService,
     private readonly uploads: UploadsService,
+    private readonly notifications: NotificationsService,
   ) {}
   private readonly autoRefund: AutoRefund = (gateway) => this.checkout.autoRefund(gateway);
 
@@ -104,7 +106,7 @@ export class ReturnsService {
     // Hoi kho anh truoc, ngoai khoa don: N anh kiem song song, khong giu khoa trong luc cho mang.
     const media: ResolvedMedia[] = await this.uploads.resolveMedia(userId, 'return', keys);
 
-    const id = await this.checkout.withOrder(orderId, userId, async (order, tx) => {
+    const { id, recipients } = await this.checkout.withOrder(orderId, userId, async (order, tx) => {
       const active = await tx.return.findFirst({
         where: { orderId, status: { in: [...ACTIVE_RETURN_STATUSES] } },
         select: { id: true },
@@ -156,8 +158,22 @@ export class ReturnsService {
         },
         select: { id: true },
       });
-      return created.id;
+      const recipients = await this.notifications.deliver(
+        [
+          {
+            forAdmin: true,
+            type: 'RETURN_REQUESTED',
+            title: `Đơn hàng ${order.orderCode} có yêu cầu trả hàng`,
+            message: 'Mở yêu cầu trả hàng để xem các món được chọn và lý do khách gửi.',
+            link: `/admin/returns/${created.id}`,
+            orderId,
+          },
+        ],
+        tx,
+      );
+      return { id: created.id, recipients };
     });
+    await this.notifications.publish(recipients);
     return this.get(id, userId);
   }
 

@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/index.js';
 import { CheckoutModule } from '../checkout/index.js';
+import { NotificationsModule } from '../notifications/index.js';
 import { UploadsModule } from '../uploads/index.js';
 import { AdminReturnsController } from './admin-returns.controller.js';
 import { AdminReturnsService } from './admin-returns.service.js';
@@ -13,7 +14,7 @@ import { ReturnsService } from './returns.service.js';
  * checkout (khoa don, hoan tien, kho) va uploads (anh); khong phan he nao import nguoc lai.
  */
 @Module({
-  imports: [AuthModule, CheckoutModule, UploadsModule],
+  imports: [AuthModule, CheckoutModule, UploadsModule, NotificationsModule],
   controllers: [OrderReturnsController, ReturnsController, AdminReturnsController],
   providers: [ReturnsService, AdminReturnsService],
 })

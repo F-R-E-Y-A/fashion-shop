@@ -415,7 +415,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect(late.body.code).toBe('RETURN_STATE_CHANGED');
   });
 
-  it('UC-14.2/AC1, AC3, AC4, AC6 COD: duyet, nhan hang song song chi cong kho mot lan, hoan tay xoa tai khoan', async () => {
+  it('UC-14.2/AC1, AC3, AC4, AC6, UC-15.1/AC4, UC-15.1/AC5 duyệt COD có thông báo, nhận và hoàn hàng đúng một lần', async () => {
     const { orderId, orderItemId, returnId } = await approvedCodReturn(2);
     const approved = await t.http
       .get(`/api/admin/returns/${returnId}`)
@@ -427,6 +427,22 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       customerEmail: w.buyer.email,
       refundAccount: { accountNumber: '0123456789' },
       paymentGateway: 'COD',
+    });
+    const adminInbox = await t.http
+      .get('/api/admin/notifications?type=RETURN_REQUESTED')
+      .set(w.admin.auth)
+      .expect(200);
+    expect(adminInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/admin/returns/${returnId}` }],
+    });
+    const customerInbox = await t.http
+      .get('/api/notifications?type=RETURN_APPROVED')
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(customerInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/tai-khoan/tra-hang/${returnId}` }],
     });
     const stock = await onHand(orderItemId);
 
