@@ -7,6 +7,7 @@ import { isForbiddenError, type NotificationItem } from './api/notifications.api
 
 const STALE_STREAM_MS = 40_000;
 const MAX_BACKOFF_MS = 30_000;
+const STABLE_STREAM_MS = 25_000;
 
 export function useNotificationRealtime(
   userId: string,
@@ -35,6 +36,7 @@ export function useNotificationRealtime(
       if (!current()) return;
       const controller = new AbortController();
       active = controller;
+      let availableSince: number | undefined;
       const renewDeadline = () => {
         window.clearTimeout(deadline);
         deadline = window.setTimeout(() => controller.abort(), STALE_STREAM_MS);
@@ -53,7 +55,7 @@ export function useNotificationRealtime(
               } else if (event === 'availability') {
                 const available = (JSON.parse(data) as { available: boolean }).available;
                 setLive(available);
-                if (available) retryDelay = 1_000;
+                availableSince = available ? Date.now() : undefined;
               } else if (event === 'notification' && id) {
                 onNotification(JSON.parse(data) as NotificationItem);
                 cursor = id;
@@ -71,6 +73,9 @@ export function useNotificationRealtime(
         if (current()) setLive(false);
       }
       if (current()) {
+        if (availableSince !== undefined && Date.now() - availableSince >= STABLE_STREAM_MS) {
+          retryDelay = 1_000;
+        }
         retryTimer = window.setTimeout(() => void connect(), retryDelay);
         retryDelay = Math.min(retryDelay * 2, MAX_BACKOFF_MS);
       }

@@ -354,6 +354,18 @@ describe('NotificationBell', () => {
         ),
       { timeout: 2_500 },
     );
+    const timers = vi.spyOn(window, 'setTimeout');
+    try {
+      act(() => {
+        controllers[1]!.enqueue(
+          encoder.encode('event: availability\ndata: {"available":true}\n\n'),
+        );
+        controllers[1]!.close();
+      });
+      await waitFor(() => expect(timers).toHaveBeenCalledWith(expect.any(Function), 2_000));
+    } finally {
+      timers.mockRestore();
+    }
   });
 
   it('UC-15.1/AC2 polling sau 30 giây nếu chưa có luồng và đồng bộ đã đọc từ tab khác', async () => {
