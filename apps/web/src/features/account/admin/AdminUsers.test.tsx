@@ -122,6 +122,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Tồn kho',
       'Danh mục',
       'Sản phẩm',
+      'Bảng cỡ',
       'Khuyến mãi',
       'Mã giảm giá',
       'Người dùng',
