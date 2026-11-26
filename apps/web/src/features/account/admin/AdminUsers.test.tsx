@@ -127,6 +127,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Đơn hàng',
       'Đánh giá',
       'Trả hàng',
+      'Hoàn tiền',
     ]);
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Cửa hàng' })).toHaveAttribute('href', '/');
