@@ -260,3 +260,41 @@ Thực tế: <điền sau>.
 
 ### Điều kiện xem lại
 Có đơn thật bị hoàn quá khoản thừa hoặc bị chia khoản thừa ra hai lượt; thêm chỗ thứ hai đưa đơn vào `PAYMENT_REVIEW`; module thông báo cần phân biệt "đơn trở lại" với "đơn mới xác nhận"; đổi mô hình sang một đơn nhiều lượt thanh toán hợp lệ (trả góp, trả thiếu rồi trả thêm).
+
+## <a id="adr-166"></a>2026-11-25 · ADR-166 — Hạn link MoMo bám thời gian giữ hàng
+
+**Loại:** quyết định · **Phạm vi:** PH-11 · **Trạng thái:** đề xuất · **Người quyết:** Bảo
+
+### Hiện trạng
+MoMo ký yêu cầu trước khi gọi mạng. [Adapter:163](../../../apps/api/src/modules/payments/momo.adapter.ts#L163)
+
+### Phương án
+Để cổng đặt hạn mặc định, hoặc gửi thời lượng còn lại mỗi lần tạo link. Chọn gửi thời lượng để link đầu tối đa 12 phút trong hạn giữ 15 phút.
+
+### Phản biện
+Ví dụ Collection Link có trường số nhưng tài liệu captureWallet chưa nêu đơn vị và khoảng hợp lệ. Phút nguyên là giả định sandbox.
+
+### Kết quả mong đợi → thực tế
+Adapter gửi hạn cho ví và ATM. [Bài hợp đồng](../../../apps/api/src/modules/payments/momo.adapter.spec.ts) · [MoMo Collection Link](https://developers.momo.vn/v3/vi/docs/payment/api/collection-link/).
+
+### Điều kiện xem lại
+Kiểm lại khi MoMo cung cấp giới hạn chính thức cho merchant sandbox.
+
+## <a id="adr-167"></a>2026-11-25 · ADR-167 — Cho hủy khi link còn sống và tự hoàn tiền về muộn
+
+**Loại:** quyết định · **Phạm vi:** PH-11 · **Trạng thái:** đề xuất · **Người quyết:** Bảo
+
+### Hiện trạng
+IPN và query dùng chung giao dịch settlement theo khóa đơn. [Settlement:70](../../../apps/api/src/modules/checkout/settlement.service.ts#L70)
+
+### Phương án
+Chặn hủy đến hết hạn link hoặc cho hủy ngay và xử lý khoản thu muộn. Chọn cho hủy ngay theo vòng 21.
+
+### Phản biện
+Cổng timeout có thể đã chuyển tiền. Hàng đợi giữ lệnh tới khi admin xác minh, IPN lặp không gửi lệnh thứ hai.
+
+### Kết quả mong đợi → thực tế
+Trang return kích query; trạng thái đã thu lấy từ IPN hoặc query. [Bài HTTP](../../../apps/api/test/checkout-payment.http.spec.ts) · [Hoàn tiền sau hủy](../../../apps/api/test/checkout-refund.http.spec.ts).
+
+### Điều kiện xem lại
+Xem lại khi cổng hỗ trợ hủy link ngay tại merchant.

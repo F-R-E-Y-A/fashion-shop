@@ -36,8 +36,8 @@ Là một **khách hàng**, tôi muốn **trả tiền đơn qua VNPAY hoặc Mo
 |---|---|---|
 | 1 | Bấm thanh toán trên đơn | Tạo lượt thanh toán (attempt); commit giữ hàng **trước** khi gọi mạng; trả link cổng hết hạn sớm hơn hold 3 phút |
 | 2 | Trả tiền trên trang cổng | |
-| 3 | Được cổng đưa về `/thanh-toan/ket-qua` | Web gửi tham số return về máy chủ để đối soát; chỉ tin kết quả máy chủ |
-| 4 | | Return có chữ ký hợp lệ và khớp đơn thì chốt như IPN (UC-08.2); không thì chỉ đọc trạng thái |
+| 3 | Được cổng đưa về `/thanh-toan/ket-qua` | Web tra mã tham chiếu trong phiên của khách rồi kích đối soát; chỉ tin kết quả máy chủ |
+| 4 | | IPN hoặc truy vấn cổng xác nhận mới chốt đơn (UC-08.2) |
 
 ### Luồng phụ và ngoại lệ
 | Mã | Tình huống | Hệ thống xử lý |
@@ -58,21 +58,23 @@ Là một **khách hàng**, tôi muốn **trả tiền đơn qua VNPAY hoặc Mo
 | BR4 | Chỉ đi tới `payUrl` thuộc host tin cậy, kể cả khi cổng báo thành công |
 
 ### Đường dẫn API
-`POST /api/orders/:id/payments`, `POST /api/orders/:id/reconcile` (kèm `params` của return), `GET /api/orders/by-payment/:reference`.
+`POST /api/orders/:id/payments`, `POST /api/orders/:id/reconcile`, `GET /api/orders/by-payment/:reference`.
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) Tạo lượt thanh toán commit giữ hàng trước khi gọi cổng; gửi lại cùng yêu cầu dùng lại cùng đơn và mã yêu cầu
 - **AC2** (âm) Cổng chưa cấu hình: trang chỉ hiện cổng đã có khoá; cố tạo lượt trả 503, rollback đơn và hold, không giả lập
-- **AC3** (biên) Lượt thất bại cho thử lại cùng hạn giữ hàng; lượt chưa rõ kết quả không mở lượt mới
-- **AC4** (biên) Link cổng hết hạn trước hold 3 phút; thử lại sát hạn bị từ chối, không mở lượt
+- **AC3** (biên) Lượt thất bại cho thử lại cùng hạn giữ hàng; lượt chưa rõ kết quả và còn hạn link dùng lại lượt hiện tại
+- **AC4** (biên) Link đầu tối đa 12 phút trong hạn giữ 15 phút. Lượt mới kết thúc muộn nhất tại hạn giữ.
 - **AC5** (âm) Return không chữ ký hoặc báo thành công giả chỉ đọc trạng thái; web vẫn hiện "đang chờ" tới khi máy chủ xác nhận
-- **AC6** (thuận) Return có chữ ký đúng, thành công: đơn chốt ngay; gửi lại return hoặc IPN không trừ kho lần hai
+- **AC6** (thuận) Return báo thành công vẫn chờ IPN hoặc query xác thực; IPN lặp chỉ trừ kho một lần
 - **AC7** (thuận) Khách hủy trên cổng (VNPAY mã 24, QueryDR trạng thái 11): đóng lượt, đơn giữ để thử lại, không trừ kho
 - **AC8** (âm) Return hoặc query bị sửa tiền, sai mã tham chiếu, sai merchant, ký bằng khoá khác: không nhận tiền, không trừ kho, đơn giữ nguyên
 - **AC9** (thuận) MoMo tạo lượt không rõ kết quả: lần sau gửi lại payload đã lưu, kể cả khi cấu hình callback đã đổi
 - **AC10** (thuận) Chữ ký đúng đặc tả cổng: VNPAY HMAC-SHA512 khớp RFC 4231, MoMo ký đúng trường cho cả ví và thẻ ATM
 - **AC11** (âm) Không đi tới `payUrl` lạ dù cổng báo thành công; chọn MoMo không dùng lại mã idempotency của VNPAY
 - **AC12** (thuận) Quay về từ cổng: web tự đối soát qua máy chủ và đơn chuyển sang đã thanh toán, khách không phải thao tác
+- **AC13** MoMo ví và ATM gửi thời lượng link còn lại, tối đa 12 phút. [Adapter:28](../../../apps/api/src/modules/payments/momo.adapter.ts#L28)
+- **AC14** Trang chờ đếm ngược tới hạn giữ, dùng lại lượt còn hiệu lực và cho tạo link mới khi lượt thất bại hoặc đã hết hạn, còn ít nhất một phút. [Trang đơn:88](../../../apps/web/src/features/checkout/OrderPage.tsx#L88)
 
 ---
 
@@ -109,6 +111,7 @@ Là **cổng thanh toán**, tôi gửi **IPN báo kết quả giao dịch**, đ�
 - **AC8** (thuận) Bảng mã VNPAY: chỉ `TransactionStatus=00` sau khi kiểm chữ ký mới là thu tiền
 - **AC9** (biên) Worker vét nhiều lô trong ngân sách thời gian; mục lỗi không chặn mục sau, hết ngân sách để tick sau
 - **AC10** (biên) Worker hết hạn và IPN cùng lúc trên đơn quá hạn: thứ tự nào cũng `PAYMENT_REVIEW`, nhả hàng một lần, không bán
+- **AC11** IPN thu tiền sau hủy hoặc hết giữ tạo một lệnh hoàn về nguồn khi cổng hỗ trợ. Lệnh lỗi giữ trong hàng đợi để admin đối chiếu trước khi chuyển tiền khác kênh. [Settlement:129](../../../apps/api/src/modules/checkout/settlement.service.ts#L129)
 
 ---
 
@@ -151,3 +154,7 @@ Là một **quản trị viên**, tôi muốn **hoàn toàn bộ hoặc một ph
 - **AC11** (biên) Hoàn chưa hết khoản thừa, hoặc còn lệnh hoàn chờ đối soát: đơn ở lại `PAYMENT_REVIEW`; hoàn nốt và chốt lệnh xong thì đơn đi tiếp
 - **AC12** (biên) Đơn đã trở lại: hủy và hoàn nhắm lượt còn giữ tiền, hàng về kho; đơn đang `PROCESSING` nhận thêm tiền trở lại đúng `PROCESSING`
 - **AC13** (biên) Hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là `PARTIALLY_REFUNDED`, hoàn nốt lượt kia mới `REFUNDED`, kho không đổi
+- **AC14** Admin thấy đơn cần đối soát và trả hàng chờ hoàn trên cùng màn, với số tiền, kênh và liên kết xử lý. [Hàng đợi:18](../../../apps/web/src/features/checkout/admin/RefundQueuePage.tsx#L18)
+- **AC15** Chuyển khoản cần đồng ý riêng. Số tài khoản mã hóa AES-256-GCM; thiếu khóa thì tắt thu tài khoản. Mở số đầy đủ ghi audit, xác nhận chuyển tiền cần mã giao dịch và biên lai. [Tài khoản hoàn:100](../../../apps/api/src/modules/returns/refund-account.service.ts#L100)
+- **AC16** Voucher chỉ dành cho chủ đơn, dùng một lần, mệnh giá bằng số hoàn. Phát mã và ghi sổ trong cùng giao dịch. [Phát voucher:65](../../../apps/api/src/modules/promotions/promotions.service.ts#L65)
+- **AC17** Tiền muộn chưa hoàn qua nguồn cho phép chủ đơn chọn kênh dự phòng sau đối soát. Admin hoàn đúng số dư một lần. [Luồng dự phòng](../../../apps/api/src/modules/returns/payment-refunds.service.ts).
