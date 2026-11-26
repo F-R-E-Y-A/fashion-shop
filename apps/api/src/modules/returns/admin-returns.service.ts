@@ -6,6 +6,7 @@ import { type Page, skipOf, toPage } from '../../common/pagination/page.response
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CheckoutService, REFUND_INTENT, type RefundSettled } from '../checkout/index.js';
+import { UploadsService } from '../uploads/index.js';
 import type { AdminReturnResponse } from './dto/return.response.js';
 import type {
   ApproveReturnRequest,
@@ -13,6 +14,7 @@ import type {
   RefundReturnRequest,
   RejectReturnRequest,
 } from './dto/return-input.dto.js';
+import { eraseDate, RefundAccountService, wipeAccount } from './refund-account.service.js';
 import {
   refundAwaitingGateway,
   returnNotFound,
@@ -45,6 +47,8 @@ export class AdminReturnsService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly checkout: CheckoutService,
+    private readonly uploads: UploadsService,
+    private readonly accounts: RefundAccountService,
   ) {}
   private readonly autoRefund: AutoRefund = (gateway) => this.checkout.autoRefund(gateway);
 
@@ -60,6 +64,12 @@ export class AdminReturnsService implements OnModuleInit {
         select: { id: true },
       });
       if (open) throw returnOpenOnOrder();
+      if (
+        await tx.refund.count({
+          where: { payment: { orderId }, returnId: null, status: 'PENDING' },
+        })
+      )
+        throw wrongReturnState('Hoàn qua kênh khách đã chọn.');
     });
   }
 
@@ -116,6 +126,10 @@ export class AdminReturnsService implements OnModuleInit {
         },
       });
       if (changed.count !== 1) throw wrongReturnState('Chỉ từ chối yêu cầu đang chờ duyệt.');
+      await tx.refund.updateMany({
+        where: { returnId: id, status: 'PENDING' },
+        data: { ...wipeAccount, status: 'CANCELLED' },
+      });
     });
     return this.detail(id);
   }
@@ -161,42 +175,58 @@ export class AdminReturnsService implements OnModuleInit {
     const amount = breakdown.total.toFixed(2);
     const reason = `Trả hàng ${row.order.orderCode}`;
 
-    // Tra truoc co ma chuyen khoan cung hoan tay (ADR-111): cong treo/tu choi, ADMIN da chot FAILED.
+    const voucher = row.refunds[0]?.channel === 'VOUCHER';
     if (
-      refundMethodOf(row.order.payments, this.autoRefund) === 'BANK_TRANSFER' ||
-      input.transferReference
+      voucher ||
+      row.refunds[0]?.channel === 'BANK_TRANSFER' ||
+      input.transferReference ||
+      refundMethodOf(row.order.payments, this.autoRefund) === 'BANK_TRANSFER'
     ) {
-      if (!input.transferReference) throw transferReferenceRequired();
-      const reference = input.transferReference;
+      if (!voucher && !this.accounts.enabled) throw wrongReturnState('Kênh chuyển khoản đang tắt.');
+      if (!voucher && !input.transferReference) throw transferReferenceRequired();
+      if (!voucher && !input.receiptKey) throw wrongReturnState('Cần tải biên lai chuyển khoản.');
+      if (voucher && (input.transferReference || input.receiptKey))
+        throw wrongReturnState('Khách đã chọn voucher.');
+      const keys = input.receiptKey ? [input.receiptKey] : [];
+      await this.uploads.resolveMedia(actor, 'return', keys);
       await this.step(id, async (current, tx) => {
-        if (current.status !== 'RECEIVED')
-          throw wrongReturnState('Chỉ hoàn tiền khi đã nhận hàng trả về.');
+        if (
+          current.status !== 'RECEIVED' ||
+          current.refunds[0]?.channel !== row.refunds[0]?.channel
+        )
+          throw wrongReturnState('Yêu cầu hoàn đã thay đổi.');
+        const voucherCode = voucher
+          ? await this.checkout.promotions.issueRefundVoucher(amount, tx)
+          : null;
         const receipt = await this.checkout.recordManualRefund(
           payment.id,
           actor,
-          { amount, reference, reason },
+          { amount, reference: voucherCode ?? input.transferReference!, reason },
           tx,
         );
-        // Lan hoan qua cong truoc do da de lai dong PROCESSING; recordManualRefund chan khi lenh con cho.
-        const existing = await tx.refund.findUnique({ where: { idempotencyKey: refundKey(id) } });
-        if (existing)
-          await tx.refund.update({
-            where: { id: existing.id },
-            data: { status: 'SUCCEEDED', externalRefundId: receipt },
-          });
-        else
-          await tx.refund.create({
-            data: {
-              returnId: id,
-              paymentId: payment.id,
-              amount,
-              status: 'SUCCEEDED',
-              idempotencyKey: refundKey(id),
-              externalRefundId: receipt,
-              reason,
-              items: { create: this.refundItems(current, breakdown.items) },
-            },
-          });
+        await this.uploads.attach(actor, keys, tx);
+        const details = {
+          channel: voucher ? ('VOUCHER' as const) : ('BANK_TRANSFER' as const),
+          status: 'SUCCEEDED' as const,
+          externalRefundId: receipt,
+          voucherCode,
+          transferReference: input.transferReference,
+          receiptKey: input.receiptKey,
+          ...(current.refunds[0]?.accountCipher ? { eraseAfter: eraseDate() } : {}),
+        };
+        await tx.refund.upsert({
+          where: { idempotencyKey: refundKey(id) },
+          update: details,
+          create: {
+            ...details,
+            returnId: id,
+            paymentId: payment.id,
+            amount,
+            idempotencyKey: refundKey(id),
+            reason,
+            items: { create: this.refundItems(current, breakdown.items) },
+          },
+        });
         if (!(await this.complete(id, tx))) throw wrongReturnState('Yêu cầu đã được hoàn tiền.');
       });
       return this.detail(id);
@@ -206,7 +236,9 @@ export class AdminReturnsService implements OnModuleInit {
       if (current.status !== 'RECEIVED')
         throw wrongReturnState('Chỉ hoàn tiền khi đã nhận hàng trả về.');
       const existing = await tx.refund.findUnique({ where: { idempotencyKey: refundKey(id) } });
-      if (existing) {
+      if (current.refunds[0]?.channel && current.refunds[0].channel !== 'ORIGINAL')
+        throw wrongReturnState('Khách đã đổi kênh nhận hoàn.');
+      if (existing?.externalRefundId) {
         const state = await this.checkout.refundIntentState(
           payment.id,
           existing.externalRefundId!,
@@ -265,7 +297,7 @@ export class AdminReturnsService implements OnModuleInit {
       data: { status: 'SUCCEEDED', externalRefundId: event.receipt },
     });
     // Khong nem loi o day: tien da ra khoi cong, so hoan phai duoc ghi du yeu cau dang o dau.
-    if (!(await this.complete(refund.returnId, tx)))
+    if (refund.returnId && !(await this.complete(refund.returnId, tx)))
       this.logger.error(`Return ${refund.returnId}: refunded by gateway but not in RECEIVED.`);
   }
 

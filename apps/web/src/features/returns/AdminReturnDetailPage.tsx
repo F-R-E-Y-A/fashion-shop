@@ -22,6 +22,7 @@ import {
   STATUS_TONES,
   TRANSFER_REFERENCE,
 } from './returns.api.js';
+import { useUploadReturnPhoto } from './use-returns.js';
 
 type ActionKind = 'approve' | 'reject' | 'receive' | 'refund';
 
@@ -110,6 +111,10 @@ function CopyRow({ label, value }: { label: string; value: string }) {
 }
 
 function AdminReturnDetail() {
+  const upload = useUploadReturnPhoto();
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [revealed, setRevealed] = useState<{ accountNumber: string; qrUrl: string } | null>(null);
+  const [sending, setSending] = useState(false);
   const { id = '' } = useParams();
   const location = useLocation();
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
@@ -196,9 +201,10 @@ function AdminReturnDetail() {
     setText('');
     setProblem('');
     action.reset();
+    setReceipt(null);
     setDialog(kind);
   };
-  const confirm = () => {
+  const confirm = async () => {
     if (!dialog || !data) return;
     const note = text.trim();
     let body: object = {};
@@ -217,7 +223,19 @@ function AdminReturnDetail() {
         );
         return;
       }
-      body = { transferReference: note };
+      if (!receipt) {
+        setProblem('Chọn ảnh biên lai chuyển khoản.');
+        return;
+      }
+      setSending(true);
+      try {
+        body = { transferReference: note, receiptKey: await upload(receipt) };
+      } catch {
+        setProblem('Không tải được biên lai. Vui lòng thử lại.');
+        return;
+      } finally {
+        setSending(false);
+      }
     }
     setProblem('');
     action.mutate({
@@ -273,18 +291,24 @@ function AdminReturnDetail() {
           ? data.refundAccount
             ? [
                 `Chuyển khoản ${formatPrice(data.refundAmount)} vào tài khoản khách đã nhập, rồi điền mã giao dịch.`,
-                'Số tài khoản của khách bị xoá khi yêu cầu hoàn tất.',
+                'Thông tin tài khoản sẽ được xóa sau hạn khiếu nại.',
               ]
             : [
                 // Yeu cau tao luc cong con hoan tu dong nen khach chua nhap tai khoan (review PR #158).
                 `Khách chưa nhập tài khoản nhận hoàn: liên hệ khách lấy số tài khoản, chuyển khoản ${formatPrice(data.refundAmount)}, rồi điền mã giao dịch.`,
               ]
-          : [
-              `Hoàn ${formatPrice(data.refundAmount)} về ${GATEWAY_NAMES[data.paymentGateway ?? ''] ?? 'cổng đã thanh toán'}; thời gian tiền về tuỳ ngân hàng hoặc ví.`,
-              'Không hoàn tác được.',
-            ]
+          : data.refundMethod === 'VOUCHER'
+            ? [`Phát voucher bằng ${formatPrice(data.refundAmount)} cho khách.`]
+            : [
+                `Hoàn ${formatPrice(data.refundAmount)} về ${GATEWAY_NAMES[data.paymentGateway ?? ''] ?? 'cổng đã thanh toán'}; thời gian tiền về tuỳ ngân hàng hoặc ví.`,
+                'Không hoàn tác được.',
+              ]
         : [],
-      confirm: 'Hoàn tiền',
+      confirm: bank
+        ? 'Đã hoàn tay'
+        : data?.refundMethod === 'VOUCHER'
+          ? 'Phát voucher'
+          : 'Hoàn tiền',
       pending: 'Đang hoàn…',
       danger: true,
     },
@@ -477,9 +501,40 @@ function AdminReturnDetail() {
                   <h2 id="ret-account" className={styles.panelTitle}>
                     Tài khoản nhận tiền
                   </h2>
+                  {data.status === 'RECEIVED' && data.refundId && !data.refundPending && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          setRevealed(
+                            await request('/admin/returns/refunds/' + data.refundId + '/account', {
+                              method: 'POST',
+                            }),
+                          );
+                        } catch {
+                          setMessage({
+                            text: 'Không đọc được tài khoản nhận hoàn.',
+                            warning: true,
+                          });
+                        }
+                      }}
+                    >
+                      Xem tài khoản và VietQR
+                    </button>
+                  )}
+                  {revealed && (
+                    <img
+                      alt="VietQR chuyển khoản hoàn tiền"
+                      referrerPolicy="no-referrer"
+                      src={revealed.qrUrl}
+                    />
+                  )}
                   <dl className={styles.account}>
                     <CopyRow label="Ngân hàng" value={data.refundAccount.bankName} />
-                    <CopyRow label="Số tài khoản" value={data.refundAccount.accountNumber} />
+                    <CopyRow
+                      label="Số tài khoản"
+                      value={revealed?.accountNumber ?? data.refundAccount.accountNumber}
+                    />
                     <CopyRow label="Chủ tài khoản" value={data.refundAccount.accountHolder} />
                   </dl>
                 </section>
@@ -580,11 +635,21 @@ function AdminReturnDetail() {
           confirmLabel={config.confirm}
           pendingLabel={config.pending}
           tone={config.danger ? 'danger' : 'primary'}
-          pending={action.isPending}
+          pending={action.isPending || sending}
           returnFocusRef={opener}
           onClose={() => setDialog(null)}
           onConfirm={confirm}
         >
+          {dialog === 'refund' && bank && (
+            <label className={styles.field}>
+              Ảnh biên lai
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => setReceipt(e.target.files?.[0] ?? null)}
+              />
+            </label>
+          )}
           {needsText && (
             <label className={styles.field}>
               <span>

@@ -5,7 +5,7 @@ export type ReturnStatus =
   'REQUESTED' | 'APPROVED' | 'REJECTED' | 'RECEIVED' | 'COMPLETED' | 'CANCELLED';
 export type ReturnReason =
   'SIZE_MISMATCH' | 'NOT_AS_EXPECTED' | 'DEFECTIVE' | 'WRONG_ITEM' | 'CHANGED_MIND';
-export type RefundMethod = 'GATEWAY' | 'BANK_TRANSFER';
+export type RefundMethod = 'GATEWAY' | 'BANK_TRANSFER' | 'VOUCHER';
 export type ReturnBlocker = 'NOT_DELIVERED' | 'WINDOW_CLOSED' | 'RETURN_EXISTS' | 'NOT_PAID';
 
 export interface EligibleItem {
@@ -23,6 +23,7 @@ export interface ReturnEligibility {
   existingReturnId: string | null;
   refundMethod: RefundMethod;
   uploadsEnabled: boolean;
+  banks?: { bin: string; name: string }[];
   windowDays: number;
   mediaMax: number;
   items: EligibleItem[];
@@ -45,6 +46,8 @@ export interface ReturnRequest {
   refundMethod: RefundMethod;
   shopPaysReturnShipping: boolean;
   hasRefundAccount: boolean;
+  voucherCode?: string | null;
+  refundId?: string | null;
   canCancel: boolean;
   createdAt: string;
   decidedAt: string | null;
@@ -79,7 +82,8 @@ export interface ReturnInput {
   reasonCode: ReturnReason;
   description?: string;
   mediaKeys?: string[];
-  refundAccount?: RefundAccount;
+  refundAccount?: RefundAccount & { consent: true };
+  channel?: 'ORIGINAL' | 'BANK_TRANSFER' | 'VOUCHER';
 }
 
 export type ReturnPage = Page<ReturnRequest>;
@@ -154,6 +158,7 @@ export function refundAmountLabel(status: ReturnStatus): string | null {
 export const SHIPPING_POLICY =
   'Shop chịu phí gửi trả khi hàng lỗi hoặc giao sai; lý do khác khách chịu phí gửi trả.';
 export const REFUND_METHOD_TEXT: Record<RefundMethod, string> = {
+  VOUCHER: 'Nhận mã giảm giá riêng bằng số tiền hoàn.',
   GATEWAY: 'Tiền hoàn về đúng phương thức đã thanh toán.',
   BANK_TRANSFER: 'Shop chuyển khoản vào tài khoản bạn nhập.',
 };

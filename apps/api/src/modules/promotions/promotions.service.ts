@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   BadRequestException,
   ConflictException,
@@ -60,6 +62,35 @@ export class PromotionsService {
     private readonly evaluator: PromotionEvaluatorService = new PromotionEvaluatorService(),
   ) {}
 
+  async issueRefundVoucher(amount: string, tx: Prisma.TransactionClient) {
+    const code = 'HT-' + randomBytes(12).toString('hex').toUpperCase();
+    await tx.voucher.create({
+      data: {
+        code,
+        status: 'ACTIVE',
+        discountType: 'FIXED_AMOUNT',
+        discountValue: amount,
+        usageLimit: 1,
+        perUserLimit: 1,
+      },
+    });
+    return code;
+  }
+
+  private async checkRefundOwner(
+    code: string,
+    userId: string | undefined,
+    db: Prisma.TransactionClient,
+  ) {
+    const owned =
+      userId &&
+      (await db.refund.findFirst({
+        where: { voucherCode: code, payment: { order: { userId } } },
+        select: { id: true },
+      }));
+    if (!owned) throw new NotFoundException('Mã hoàn tiền không thuộc tài khoản này.');
+  }
+
   /**
    * Tinh toan so tien giam va kiem tra tinh hop le cua voucher (UC-07.2).
    */
@@ -79,7 +110,7 @@ export class PromotionsService {
       where: { code: normalizedCode },
       include: {
         _count: {
-          select: { usages: true },
+          select: { usages: true, refunds: true },
         },
       },
     });
@@ -88,6 +119,11 @@ export class PromotionsService {
       throw new NotFoundException('Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt');
     }
 
+    if (voucher._count.refunds) {
+      await this.checkRefundOwner(normalizedCode, userId, this.prisma);
+      if (subtotal.lt(voucher.discountValue))
+        throw new BadRequestException('Giá trị đơn phải đủ để dùng hết voucher hoàn tiền.');
+    }
     const now = new Date();
     if (voucher.startsAt && now < voucher.startsAt) {
       throw new BadRequestException('Mã giảm giá chưa đến ngày bắt đầu có hiệu lực');
@@ -199,6 +235,7 @@ export class PromotionsService {
     const vouchers = await this.prisma.voucher.findMany({
       where: {
         status: VoucherStatus.ACTIVE,
+        refunds: { none: {} },
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
       },
@@ -252,6 +289,8 @@ export class PromotionsService {
         Array<{
           id: string;
           code: string;
+          refundVoucher: boolean;
+          discountValue: string;
           status: string;
           usageLimit: number | null;
           perUserLimit: number | null;
@@ -262,6 +301,8 @@ export class PromotionsService {
         SELECT
           "id"::text AS "id",
           "code",
+          EXISTS (SELECT 1 FROM refunds r WHERE r.voucher_code = vouchers.code) AS "refundVoucher",
+          discount_value::text AS "discountValue",
           "status"::text AS "status",
           "usage_limit" AS "usageLimit",
           "per_user_limit" AS "perUserLimit",
@@ -277,6 +318,11 @@ export class PromotionsService {
         throw new NotFoundException('Không tìm thấy mã giảm giá');
       }
 
+      if (voucher.refundVoucher) {
+        await this.checkRefundOwner(voucher.code, params.userId, db);
+        if (!new Decimal(params.discountAmount).eq(voucher.discountValue))
+          throw new BadRequestException('Cần dùng hết giá trị voucher hoàn tiền.');
+      }
       if (voucher.status !== 'ACTIVE') {
         throw new BadRequestException('Mã giảm giá hiện không khả dụng');
       }

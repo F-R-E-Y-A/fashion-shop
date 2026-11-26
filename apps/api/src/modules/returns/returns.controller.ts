@@ -6,6 +6,7 @@ import {
   HttpCode,
   HttpStatus,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -28,7 +29,8 @@ import {
   ReturnListResponse,
   ReturnResponse,
 } from './dto/return.response.js';
-import { CreateReturnRequest, ReturnIdParam } from './dto/return-input.dto.js';
+import { CreateReturnRequest, FallbackChoiceDto, ReturnIdParam } from './dto/return-input.dto.js';
+import { PaymentRefundsService } from './payment-refunds.service.js';
 import { ReturnsService } from './returns.service.js';
 
 /** Gui yeu cau tu trang don; than chua thong tin don cua khach nen moi duong dan deu no-store. */
@@ -38,7 +40,27 @@ import { ReturnsService } from './returns.service.js';
 @ApiUnauthorizedResponse({ description: 'Chua dang nhap' })
 @ApiBadRequestResponse({ description: 'Than hoac tham so khong hop le' })
 export class OrderReturnsController {
-  constructor(private readonly returns: ReturnsService) {}
+  constructor(
+    private readonly returns: ReturnsService,
+    private readonly refunds: PaymentRefundsService,
+  ) {}
+
+  @Get('refund-options')
+  @Header('Cache-Control', 'no-store')
+  options(@Param() { id }: ReturnIdParam, @CurrentUser() user: CurrentUserType) {
+    return this.refunds.options(id, user.id);
+  }
+
+  @Post('refund-options/:paymentId')
+  @Header('Cache-Control', 'no-store')
+  choose(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @CurrentUser() user: CurrentUserType,
+    @Body() input: FallbackChoiceDto,
+  ) {
+    return this.refunds.choose(id, paymentId, user.id, input);
+  }
 
   @Get('eligibility')
   @Header('Cache-Control', 'no-store')
@@ -76,7 +98,20 @@ export class OrderReturnsController {
 @ApiUnauthorizedResponse({ description: 'Chua dang nhap' })
 @ApiBadRequestResponse({ description: 'Tham so khong hop le' })
 export class ReturnsController {
-  constructor(private readonly returns: ReturnsService) {}
+  constructor(
+    private readonly returns: ReturnsService,
+    private readonly refunds: PaymentRefundsService,
+  ) {}
+
+  @Post(':id/refund-choice')
+  @Header('Cache-Control', 'no-store')
+  choose(
+    @Param() { id }: ReturnIdParam,
+    @CurrentUser() user: CurrentUserType,
+    @Body() input: FallbackChoiceDto,
+  ) {
+    return this.refunds.chooseForReturn(id, user.id, input);
+  }
 
   @Get()
   @Header('Cache-Control', 'no-store')

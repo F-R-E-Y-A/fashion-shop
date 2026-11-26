@@ -27,7 +27,11 @@ export class OrderAdminService {
 
   async list(query: AdminOrderQuery) {
     const { items, total } = await this.checkout.orders.adminList(query);
-    return toPage(items.map(summary), total, query);
+    const rows = items.map((order) => ({
+      ...summary(order),
+      refundChannel: order.payments.flatMap((payment) => payment.refunds)[0]?.channel ?? null,
+    }));
+    return toPage(rows, total, query);
   }
 
   async detail(id: string) {

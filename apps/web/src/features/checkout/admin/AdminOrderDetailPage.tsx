@@ -11,6 +11,7 @@ import {
   useAdminForbidden,
   useAuth,
 } from '@/features/account';
+import { RefundOptions, useUploadReturnPhoto } from '@/features/returns';
 import { ConfirmDialog, ErrorNote, Loading } from '@/ui';
 
 import { orderBadges, orderStatuses } from '../types.js';
@@ -80,6 +81,8 @@ function AdminOrderDetail() {
   const ghnConfigured = Boolean(shippingConfig.data?.ghnConfigured);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [amount, setAmount] = useState('');
+  const uploadReceipt = useUploadReturnPhoto();
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [reference, setReference] = useState('');
   const [text, setText] = useState('');
   const [outcome, setOutcome] = useState<'SUCCEEDED' | 'FAILED'>('FAILED');
@@ -173,7 +176,10 @@ function AdminOrderDetail() {
               ...(amount.trim() ? { amount: amount.trim() } : {}),
               ...(text.trim() ? { reason: text.trim() } : {}),
               ...(current.ledger.refundMode === 'MANUAL'
-                ? { transferReference: reference.trim() }
+                ? {
+                    transferReference: reference.trim(),
+                    receiptKey: await uploadReceipt(receiptFile!),
+                  }
                 : {}),
             });
           case 'resolve':
@@ -252,6 +258,7 @@ function AdminOrderDetail() {
     setText('');
     setOutcome('FAILED');
     setReference('');
+    setReceiptFile(null);
     setAmount(next.kind === 'refund' ? (next.ledger.refundableAmount ?? '') : '');
     setDialog(next);
   };
@@ -262,7 +269,7 @@ function AdminOrderDetail() {
     dialog?.kind === 'cancelRefund'
       ? !text.trim()
       : dialog?.kind === 'refund' && dialog.ledger.refundMode === 'MANUAL'
-        ? !TRANSFER_REFERENCE.test(reference.trim())
+        ? !TRANSFER_REFERENCE.test(reference.trim()) || !receiptFile
         : false;
 
   if (forbidden) return <AdminForbidden />;
@@ -315,6 +322,15 @@ function AdminOrderDetail() {
               {formatDateTime(order.createdAt)}
             </p>
           </header>
+          {(['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
+            Number(order.refundedAmount) > 0) && (
+            <RefundOptions
+              admin
+              key={order.id}
+              orderId={order.id}
+              onChange={() => void result.refetch()}
+            />
+          )}
           {notice && (
             <p className={styles.notice} role="status">
               {notice}
@@ -769,6 +785,16 @@ function AdminOrderDetail() {
                     inputMode="decimal"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value)}
+                  />
+                </label>
+              )}
+              {dialog.kind === 'refund' && dialog.ledger.refundMode === 'MANUAL' && (
+                <label className={styles.field}>
+                  Ảnh biên lai
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setReceiptFile(e.target.files?.[0] ?? null)}
                   />
                 </label>
               )}

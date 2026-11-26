@@ -3,7 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RETURN_REASONS, type ReturnReasonCode } from '../return-policy.js';
 import { RETURN_STATUSES, type ReturnStatusCode } from './return-input.dto.js';
 
-export const REFUND_METHODS = ['GATEWAY', 'BANK_TRANSFER'] as const;
+export const REFUND_METHODS = ['GATEWAY', 'BANK_TRANSFER', 'VOUCHER'] as const;
 export type RefundMethod = (typeof REFUND_METHODS)[number];
 
 export class ReturnLineResponse {
@@ -42,6 +42,8 @@ export class ReturnResponse {
   shopPaysReturnShipping!: boolean;
   @ApiProperty({ description: 'Don COD da luu tai khoan nhan tien (khong tra lai so)' })
   hasRefundAccount!: boolean;
+  @ApiPropertyOptional({ nullable: true, type: String }) voucherCode?: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) refundId?: string | null;
   @ApiProperty() canCancel!: boolean;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiPropertyOptional({ nullable: true, type: String, format: 'date-time' })
@@ -126,6 +128,7 @@ export class ReturnEligibilityResponse {
   @ApiProperty({ enum: REFUND_METHODS }) refundMethod!: RefundMethod;
   @ApiProperty({ description: 'false: may chu chua bat kho anh, anh khong bat buoc' })
   uploadsEnabled!: boolean;
+  @ApiPropertyOptional() banks?: { bin: string; name: string }[];
   @ApiProperty() windowDays!: number;
   @ApiProperty() mediaMax!: number;
   @ApiProperty({ type: [ReturnableLineResponse] }) items!: ReturnableLineResponse[];

@@ -18,6 +18,10 @@ vi.mock('@/features/account', async (importOriginal) => ({
   }),
 }));
 
+vi.mock('./use-returns.js', async (original) => ({
+  ...(await original<typeof import('./use-returns.js')>()),
+  useUploadReturnPhoto: () => async () => 'receipt-key',
+}));
 beforeAll(stubBrowser);
 beforeEach(() => {
   request.mockReset();
@@ -193,7 +197,10 @@ describe('UC-14.2 quản trị viên duyệt và xử lý trả hàng', () => {
     expect(account).toHaveTextContent('0123456789');
     expect(within(account).getAllByRole('button', { name: /Sao chép/ })).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'Hoàn tiền' }));
-    const { dialog, confirm } = await dialogConfirm('Hoàn tiền');
+    const { dialog, confirm } = await dialogConfirm('Đã hoàn tay');
+    fireEvent.change(within(dialog).getByLabelText('Ảnh biên lai'), {
+      target: { files: [new File(['receipt'], 'receipt.png', { type: 'image/png' })] },
+    });
     confirm();
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Mã giao dịch gồm 4 đến 64');
     fireEvent.change(within(dialog).getByLabelText('Mã giao dịch chuyển khoản'), {
@@ -209,6 +216,7 @@ describe('UC-14.2 quản trị viên duyệt và xử lý trả hàng', () => {
     expect(await screen.findByText('Đã hoàn tiền; yêu cầu hoàn tất.')).toBeInTheDocument();
     expect(calls('POST', '/admin/returns/r1/refund')[0]![1].body).toEqual({
       transferReference: 'FT26318.0001',
+      receiptKey: 'receipt-key',
     });
     // Sau khi hoan tat tai khoan bi xoa o may chu: trang khong con hien so tai khoan.
     expect(screen.queryByText('0123456789')).not.toBeInTheDocument();

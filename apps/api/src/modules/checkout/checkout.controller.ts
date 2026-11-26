@@ -38,7 +38,6 @@ import {
 import {
   CreateCheckoutDto,
   PreviewDto,
-  RefundDto,
   ResolveRefundDto,
   RetryPaymentDto,
 } from './dto/checkout.dto.js';
@@ -183,19 +182,6 @@ export class MomoController {
 @Controller('admin/payments')
 export class AdminPaymentsController {
   constructor(private readonly checkout: CheckoutService) {}
-  @ApiCreatedResponse({ type: OrderResponse })
-  @Post(':id/refund')
-  @Header('Cache-Control', 'no-store')
-  refund(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: RefundDto,
-  ) {
-    const { transferReference, ...rest } = input;
-    return transferReference
-      ? this.checkout.refundManually(id, user.id, { ...rest, transferReference })
-      : this.checkout.refundPayment(id, user.id, rest);
-  }
   @ApiCreatedResponse({ type: OrderResponse })
   @Post(':id/refund/resolve')
   @Header('Cache-Control', 'no-store')

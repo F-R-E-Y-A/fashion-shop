@@ -77,6 +77,11 @@ export class RefundDto {
     message: 'Mã giao dịch gồm 4-64 ký tự chữ, số, dấu chấm, gạch',
   })
   transferReference?: string;
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9/_-]{0,250}$/)
+  receiptKey?: string;
 }
 /** Admin chot lenh hoan chua ro ket qua sau khi doi chieu tren cong (merchant portal). */
 export class ResolveRefundDto {

@@ -13,6 +13,7 @@ export interface AdminOrderSummary {
   itemCount: number;
   gateway: string | null;
   paymentStatus: string | null;
+  refundChannel?: 'BANK_TRANSFER' | 'ORIGINAL' | 'VOUCHER' | null;
   reviewAmount?: string;
   refundedAmount: string;
   refundPending: boolean;

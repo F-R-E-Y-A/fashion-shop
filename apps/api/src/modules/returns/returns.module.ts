@@ -3,8 +3,10 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/index.js';
 import { CheckoutModule } from '../checkout/index.js';
 import { UploadsModule } from '../uploads/index.js';
-import { AdminReturnsController } from './admin-returns.controller.js';
+import { AdminRefundsController, AdminReturnsController } from './admin-returns.controller.js';
 import { AdminReturnsService } from './admin-returns.service.js';
+import { PaymentRefundsService } from './payment-refunds.service.js';
+import { RefundAccountService } from './refund-account.service.js';
 import { OrderReturnsController, ReturnsController } from './returns.controller.js';
 import { ReturnsService } from './returns.service.js';
 
@@ -14,7 +16,12 @@ import { ReturnsService } from './returns.service.js';
  */
 @Module({
   imports: [AuthModule, CheckoutModule, UploadsModule],
-  controllers: [OrderReturnsController, ReturnsController, AdminReturnsController],
-  providers: [ReturnsService, AdminReturnsService],
+  controllers: [
+    AdminRefundsController,
+    OrderReturnsController,
+    ReturnsController,
+    AdminReturnsController,
+  ],
+  providers: [PaymentRefundsService, RefundAccountService, ReturnsService, AdminReturnsService],
 })
 export class ReturnsModule {}

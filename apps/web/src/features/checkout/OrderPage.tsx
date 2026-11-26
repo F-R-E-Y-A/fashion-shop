@@ -5,7 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { formatDateTime, formatPrice } from '@/core';
 import { useAuth } from '@/features/account';
 import { cartKeys } from '@/features/cart';
-import { ReturnOrderPrompt } from '@/features/returns';
+import { RefundOptions, ReturnOrderPrompt } from '@/features/returns';
 import { ReviewOrderPrompt } from '@/features/reviews';
 import { ConfirmDialog } from '@/ui';
 
@@ -194,8 +194,8 @@ export function OrderPage() {
               )}
               {(order.status === 'REFUNDED' || order.status === 'PARTIALLY_REFUNDED') && (
                 <p className={styles.statusText}>
-                  Shop đã hoàn {formatPrice(String(refunded))} về {gatewayLabel}. Thời gian tiền về
-                  tài khoản tùy ngân hàng hoặc ví.
+                  Shop đã hoàn {formatPrice(String(refunded))}. Bạn có thể xem kênh nhận hoàn bên
+                  dưới.
                 </p>
               )}
               {(order.status === 'DELIVERED' || order.status === 'PARTIALLY_REFUNDED') && (
@@ -254,6 +254,15 @@ export function OrderPage() {
                 )}
             </section>
 
+            {['PAYMENT_REVIEW', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.status) ||
+            refundOwed ||
+            refunded > 0 ? (
+              <RefundOptions
+                key={order.id}
+                orderId={order.id}
+                onChange={() => void result.refetch()}
+              />
+            ) : null}
             <OrderTimeline order={order} />
 
             {order.shipment && (

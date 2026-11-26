@@ -44,7 +44,12 @@ export function RefundQueuePage() {
         id: row.id,
         code: row.orderCode,
         amount: row.reviewAmount,
-        channel: gatewayLabel(row.gateway),
+        channel:
+          row.refundChannel === 'VOUCHER'
+            ? 'Voucher'
+            : row.refundChannel === 'BANK_TRANSFER'
+              ? 'Chuyển khoản'
+              : gatewayLabel(row.gateway),
         href: '/admin/orders/' + row.id,
       })),
       result: orders,
@@ -58,7 +63,11 @@ export function RefundQueuePage() {
         code: row.orderCode,
         amount: row.refundAmount,
         channel:
-          row.refundMethod === 'BANK_TRANSFER' ? 'Chuyển khoản' : gatewayLabel(row.paymentGateway),
+          row.refundMethod === 'VOUCHER'
+            ? 'Voucher'
+            : row.refundMethod === 'BANK_TRANSFER'
+              ? 'Chuyển khoản'
+              : gatewayLabel(row.paymentGateway),
         href: '/admin/returns/' + row.id,
       })),
       result: returns,

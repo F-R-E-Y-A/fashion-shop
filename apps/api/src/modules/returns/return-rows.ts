@@ -121,9 +121,16 @@ export function toReturnResponse(row: ReturnRow, autoRefund: AutoRefund): Return
     media: row.media.map((media) => ({ url: media.url })),
     refundAmount: breakdown.total.toFixed(2),
     refundShipping: breakdown.shipping.toFixed(2),
-    refundMethod: refundMethodOf(row.order.payments, autoRefund),
+    refundMethod:
+      row.refunds[0]?.channel === 'VOUCHER'
+        ? 'VOUCHER'
+        : row.refunds[0]?.channel === 'BANK_TRANSFER'
+          ? 'BANK_TRANSFER'
+          : refundMethodOf(row.order.payments, autoRefund),
+    refundId: row.refunds[0]?.id ?? null,
+    voucherCode: row.refunds[0]?.voucherCode ?? null,
     shopPaysReturnShipping: isShopFault(reasonCode),
-    hasRefundAccount: row.refundAccountNumber !== null,
+    hasRefundAccount: !!row.refunds[0]?.accountLast4 || row.refundAccountNumber !== null,
     canCancel: row.status === 'REQUESTED',
     createdAt: row.createdAt.toISOString(),
     decidedAt: iso(row.decidedAt),
@@ -139,11 +146,12 @@ export function toAdminReturnResponse(row: ReturnRow, autoRefund: AutoRefund): A
     canCancel: false,
     customerEmail: row.order.customerEmail,
     refundAccount:
-      row.refundAccountNumber !== null
+      ['REQUESTED', 'APPROVED', 'RECEIVED'].includes(row.status) &&
+      (refund?.accountLast4 || row.refundAccountNumber)
         ? {
-            bankName: row.refundBankName ?? '',
-            accountNumber: row.refundAccountNumber,
-            accountHolder: row.refundAccountHolder ?? '',
+            bankName: refund?.bankBin ?? row.refundBankName ?? '',
+            accountNumber: '••••' + (refund?.accountLast4 ?? row.refundAccountNumber!.slice(-4)),
+            accountHolder: refund?.accountHolder ?? row.refundAccountHolder ?? '',
           }
         : null,
     refund: refund

@@ -80,6 +80,7 @@ export class AdminOrderSummaryResponse {
   @ApiProperty() itemCount!: number;
   @ApiProperty({ type: String, nullable: true }) gateway!: string | null;
   @ApiProperty({ type: String, nullable: true }) paymentStatus!: string | null;
+  @ApiProperty({ type: String, nullable: true }) refundChannel!: string | null;
   @ApiProperty() reviewAmount!: string;
   @ApiProperty() refundedAmount!: string;
   @ApiProperty() refundPending!: boolean;

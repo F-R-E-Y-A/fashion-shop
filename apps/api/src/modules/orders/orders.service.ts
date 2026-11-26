@@ -225,7 +225,19 @@ export class OrdersService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
-        include: details,
+        include: {
+          ...details,
+          payments: {
+            ...details.payments,
+            include: {
+              ...details.payments.include,
+              refunds: {
+                where: { returnId: null, status: 'PENDING' },
+                select: { channel: true },
+              },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip: skipOf(query),
         take: query.pageSize,

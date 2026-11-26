@@ -19,4 +19,6 @@ export const AdminReturnDetailPage = lazy(() =>
   import('./AdminReturnDetailPage.js').then((m) => ({ default: m.AdminReturnDetailPage })),
 );
 
+export { RefundOptions } from './RefundOptions.js';
 export { type AdminReturnPage, adminReturnPath, returnKeys } from './returns.api.js';
+export { useUploadReturnPhoto } from './use-returns.js';

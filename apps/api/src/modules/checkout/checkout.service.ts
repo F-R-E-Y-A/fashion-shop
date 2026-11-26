@@ -994,6 +994,7 @@ export class CheckoutService {
     paymentId: string,
     actor: string,
     input: { amount?: string; reason?: string; transferReference: string },
+    recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
     const { order, userId, adapter } = await this.refundTarget(paymentId);
     // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
@@ -1009,16 +1010,18 @@ export class CheckoutService {
       const ledger = await this.refundLedger(paymentId, tx);
       const remaining = payment.amount.minus(ledger.refunded);
       if (remaining.lte(0)) throw new ConflictException('Thanh toán đã được hoàn đủ.');
-      await this.recordManualRefund(
+      const amount = input.amount ?? remaining.toFixed(2);
+      const receipt = await this.recordManualRefund(
         paymentId,
         actor,
         {
-          amount: input.amount ?? remaining.toFixed(2),
+          amount,
           reference: input.transferReference,
           reason: input.reason ?? 'Hoàn tay bằng chuyển khoản',
         },
         tx,
       );
+      await recordProof(tx, amount, receipt);
     });
     return this.view(await this.orders.get(order.id, userId));
   }

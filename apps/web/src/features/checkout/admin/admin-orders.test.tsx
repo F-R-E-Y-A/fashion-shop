@@ -22,6 +22,10 @@ vi.mock('@/features/account', async (importOriginal) => ({
 }));
 
 /** jsdom chua co HTMLDialogElement.showModal: stub toi thieu, khong chung minh top layer. */
+vi.mock('@/features/returns', async (original) => ({
+  ...(await original<typeof import('@/features/returns')>()),
+  useUploadReturnPhoto: () => async () => 'receipt-key',
+}));
 beforeAll(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal(): void };
   if (typeof proto.showModal === 'function') return;
@@ -71,12 +75,21 @@ describe('PH-11 quản trị đơn hàng (ADR-038)', () => {
               refundMethod: 'BANK_TRANSFER',
             },
           ]
-        : [{ id: 'o1', orderCode: 'FRREVIEW', gateway: 'VNPAY', reviewAmount: '230000' }],
+        : [
+            {
+              id: 'o1',
+              orderCode: 'FRREVIEW',
+              gateway: 'VNPAY',
+              refundChannel: 'VOUCHER',
+              reviewAmount: '230000',
+            },
+          ],
       totalPages: 1,
     }));
     show('/admin/refunds');
     expect(await screen.findByText('FRRETURN')).toBeInTheDocument();
     expect(await screen.findByText('FRREVIEW')).toBeInTheDocument();
+    expect(screen.getByText('Voucher')).toBeInTheDocument();
     expect(
       screen
         .getAllByRole('link', { name: 'Xử lý hoàn tiền' })
@@ -161,13 +174,16 @@ describe('PH-11 quản trị đơn hàng (ADR-038)', () => {
     expect(within(dialog).getByText('Nhập nội dung trước khi xác nhận.')).toBeInTheDocument();
     expect(request).not.toHaveBeenCalledWith('/admin/payments/p1/refund', expect.anything());
     fireEvent.change(reference, { target: { value: 'FT26112001' } });
+    fireEvent.change(within(dialog).getByLabelText('Ảnh biên lai'), {
+      target: { files: [new File(['receipt'], 'receipt.png')] },
+    });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Hoàn tiền' }));
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith(
         '/admin/payments/p1/refund',
         expect.objectContaining({
           method: 'POST',
-          body: { amount: '230000.00', transferReference: 'FT26112001' },
+          body: { amount: '230000.00', transferReference: 'FT26112001', receiptKey: 'receipt-key' },
         }),
       ),
     );
