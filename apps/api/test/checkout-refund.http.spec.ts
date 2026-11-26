@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { JwtService } from '@nestjs/jwt';
@@ -18,12 +18,23 @@ import {
 } from '../src/modules/payments/vnpay-signature.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { FakeImageStorage } from './helpers/fake-image-storage.js';
 
 const secret = 'isolated-test-secret-not-a-merchant-credential';
 const merchant = 'TESTONLY';
 type Mode = 'ok' | 'drop' | 'reject';
 
 describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (PostgreSQL + cổng VNPAY giả)', () => {
+  const storage = new FakeImageStorage();
+  async function proof() {
+    const ticket = await t.http
+      .post('/api/uploads/tickets')
+      .set(as(adminToken))
+      .send({ purpose: 'return' })
+      .expect(200);
+    storage.put(ticket.body.key, {});
+    return ticket.body.key as string;
+  }
   let t: TestApp;
   let server: Server;
   let token: string;
@@ -113,7 +124,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     const port = (server.address() as { port: number }).port;
     t = await createTestApp({
+      imageStorage: storage,
       config: {
+        REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
         VNPAY_TMN_CODE: merchant,
         VNPAY_HASH_SECRET: secret,
         VNPAY_REFUND_URL: `http://127.0.0.1:${port}/refund`,
@@ -397,11 +410,17 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       await delivered(orderId);
       mode = 'drop';
       await refund(paymentId).expect(503);
-      const blocked = await manual(t.http, paymentId, { transferReference: 'FT26112001' });
+      const blocked = await manual(t.http, paymentId, {
+        transferReference: 'FT26112001',
+        receiptKey: await proof(),
+      });
       expect(blocked.status).toBe(409);
       expect(blocked.body.code).toBe('REFUND_PENDING');
       await resolve(paymentId, 'FAILED').expect(201);
-      await manual(t.http, paymentId, { transferReference: 'FT26112001' }).expect(201);
+      await manual(t.http, paymentId, {
+        transferReference: 'FT26112001',
+        receiptKey: await proof(),
+      }).expect(201);
       expect(await orderStatus(orderId)).toBe('REFUNDED');
       expect(sent).toHaveLength(1);
       const [row] = await ledger();
@@ -412,7 +431,10 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     it('mã chuyển khoản sai dạng 400; đơn CONFIRMED (hàng chưa rời kho) 409', async () => {
       const { orderId, paymentId } = await paidOrder();
       await manual(t.http, paymentId, { transferReference: 'x y' }).expect(400);
-      await manual(t.http, paymentId, { transferReference: 'FT26112009' }).expect(409);
+      await manual(t.http, paymentId, {
+        transferReference: 'FT26112009',
+        receiptKey: await proof(),
+      }).expect(409);
       expect(await orderStatus(orderId)).toBe('CONFIRMED');
       expect(await ledger()).toHaveLength(0);
     });
@@ -422,8 +444,12 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       await delivered(orderId);
       await t.prisma.payment.update({ where: { id: paymentId }, data: { gateway: 'COD' } });
       expect(
-        (await manual(t.http, paymentId, { transferReference: 'FT26112010' }).expect(409)).body
-          .message,
+        (
+          await manual(t.http, paymentId, {
+            transferReference: 'FT26112010',
+            receiptKey: await proof(),
+          }).expect(409)
+        ).body.message,
       ).toContain('trả hàng');
       expect(await ledger()).toHaveLength(0);
     });
@@ -432,7 +458,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       let off: TestApp;
       beforeAll(async () => {
         off = await createTestApp({
+          imageStorage: storage,
           config: {
+            REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
             VNPAY_TMN_CODE: merchant,
             VNPAY_HASH_SECRET: secret,
             VNPAY_REFUND_URL: 'http://127.0.0.1:9/refund',
@@ -460,10 +488,17 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         await manual(off.http, paymentId, {
           amount: '100000',
           transferReference: 'FT26112101',
+          receiptKey: await proof(),
         }).expect(201);
         expect(await orderStatus(orderId)).toBe('PARTIALLY_REFUNDED');
-        await manual(off.http, paymentId, { transferReference: 'FT26112101' }).expect(409);
-        await manual(off.http, paymentId, { transferReference: 'FT26112102' }).expect(201);
+        await manual(off.http, paymentId, {
+          transferReference: 'FT26112101',
+          receiptKey: await proof(),
+        }).expect(409);
+        await manual(off.http, paymentId, {
+          transferReference: 'FT26112102',
+          receiptKey: await proof(),
+        }).expect(201);
         expect(await orderStatus(orderId)).toBe('REFUNDED');
         expect(
           (await ledger())
@@ -566,7 +601,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         surplusAmount: '230000.00',
         actions: { startProcessing: false },
       });
-      await manual(older, { transferReference: 'FT26112201' }).expect(201);
+      await manual(older, { transferReference: 'FT26112201', receiptKey: await proof() }).expect(
+        201,
+      );
       const after = await detail(orderId);
       expect(after).toMatchObject({
         status: 'CONFIRMED',
@@ -587,7 +624,11 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
 
     it('UC-14.3/AC11 hoàn chưa hết khoản thừa hoặc còn lệnh hoàn chờ đối soát: đơn ở lại PAYMENT_REVIEW', async () => {
       const { orderId, older, newer } = await overpaidOrder();
-      await manual(older, { amount: '100000', transferReference: 'FT26112202' }).expect(201);
+      await manual(older, {
+        amount: '100000',
+        transferReference: 'FT26112202',
+        receiptKey: await proof(),
+      }).expect(201);
       expect(await detail(orderId)).toMatchObject({
         status: 'PAYMENT_REVIEW',
         surplusAmount: '130000.00',
@@ -595,7 +636,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       // Lenh hoan qua cong cua luot kia treo: tien co the da ra hoac chua, don chua duoc di tiep.
       mode = 'drop';
       await refund(newer, { amount: '130000' }).expect(503);
-      await manual(older, { transferReference: 'FT26112203' }).expect(201);
+      await manual(older, { transferReference: 'FT26112203', receiptKey: await proof() }).expect(
+        201,
+      );
       expect(await detail(orderId)).toMatchObject({
         status: 'PAYMENT_REVIEW',
         surplusAmount: null,
@@ -655,6 +698,41 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       },
     );
 
+    it('UC-14.3/AC17 hoàn dự phòng sau hủy: chỉ chủ đơn chọn kênh, chỉ admin phát voucher một lần', async () => {
+      const { first, orderId, older } = await twoAttempts();
+      await t.http
+        .post('/api/orders/' + orderId + '/cancel')
+        .set(as(token))
+        .expect(201);
+      mode = 'reject';
+      await ipn(first, true, '32111111');
+      const url = '/api/orders/' + orderId + '/returns/refund-options/' + older;
+      await t.http.post(url).set(as(token)).send({ channel: 'VOUCHER' }).expect(409);
+      await resolve(older, 'FAILED').expect(201);
+      await t.http.post(url).set(as(adminToken)).send({ channel: 'VOUCHER' }).expect(404);
+      const selected = await t.http
+        .post(url)
+        .set(as(token))
+        .send({ channel: 'VOUCHER' })
+        .expect(201);
+      const queue = await t.http
+        .get('/api/admin/orders?attention=true')
+        .set(as(adminToken))
+        .expect(200);
+      expect(
+        queue.body.items.find((row: { id: string }) => row.id === orderId)?.refundChannel,
+      ).toBe('VOUCHER');
+      const instruction = selected.body.items.find(
+        (i: { paymentId: string }) => i.paymentId === older,
+      ).instruction;
+      const finish = '/api/admin/returns/refunds/' + instruction.id + '/complete';
+      await t.http.post(finish).set(as(token)).send({}).expect(403);
+      const completed = await t.http.post(finish).set(as(adminToken)).send({}).expect(201);
+      expect(completed.body.items[0].instruction.voucherCode).toMatch(/^HT-/);
+      await t.http.post(finish).set(as(adminToken)).send({}).expect(409);
+      expect((await ledger()).length).toBe(1);
+      expect(await orderStatus(orderId)).toBe('REFUNDED');
+    });
     it('UC-14.3/AC13 hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là PARTIALLY_REFUNDED, hoàn nốt mới REFUNDED', async () => {
       const { orderId, first, second, older, newer } = await twoAttempts();
       const auto = vi.spyOn(t.app.get(CheckoutService), 'autoRefund').mockReturnValue(false);
