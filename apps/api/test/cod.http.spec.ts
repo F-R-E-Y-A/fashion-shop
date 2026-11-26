@@ -321,6 +321,13 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
       where: { id: variantId },
       data: { listPrice: '1500000' },
     });
+    // Gio chan thanh toan khi gia doi (QUOTE_CHANGED, ADR-161): khach xac nhan gia moi
+    // (dong bi bo chon) roi chon lai.
+    const cart = (await t.http.get('/api/cart').set(auth()).expect(200)).body;
+    const item = (body: object) =>
+      t.http.patch(`/api/cart/items/${variantId}`).set(auth()).send(body).expect(200);
+    await item({ acknowledgePrice: cart.items[0].price });
+    await item({ isSelected: true });
     const cod = await codGateway();
     expect(cod).toMatchObject({ configured: false });
     expect(cod.unavailableReason).toContain('2.000.000');
