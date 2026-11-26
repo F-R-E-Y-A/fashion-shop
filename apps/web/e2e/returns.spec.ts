@@ -4,9 +4,11 @@ import { fixture, login } from './fixture.js';
 
 /**
  * E2E-09 (PH-11, viec 57): tra hang di het mot vong qua giao dien that. Khach dat COD, admin giao;
- * khach gui yeu cau tu trang don (hop vua khung 360 px); admin duyet, nhan hang, hoan chuyen khoan
- * kem ma giao dich; khach thay da hoan. Luat tung buoc (han 15 ngay, so luong, chay dua, cong VNPAY)
- * co bai HTTP o apps/api/test/returns.http.spec.ts; bai nay kiem cac tang noi voi nhau.
+ * khach gui yeu cau tu trang don (hop vua khung 360 px) va chon kenh voucher; admin duyet, nhan
+ * hang, phat voucher; khach thay da hoan kem ma voucher. Luat tung buoc (han 15 ngay, so luong, chay
+ * dua, cong VNPAY) co bai HTTP o apps/api/test/returns.http.spec.ts; bai nay kiem cac tang noi voi
+ * nhau. Hoan chuyen khoan can REFUND_ACCOUNT_KEY va kho anh cho bien lai (admin-returns.service.ts),
+ * API cua luot E2E khong bat kho anh, nen nhanh do chi kiem o bai HTTP.
  */
 
 async function expectFits(page: Page, region: Locator) {
@@ -17,14 +19,13 @@ async function expectFits(page: Page, region: Locator) {
   expect(box!.x + box!.width).toBeLessThanOrEqual(width);
 }
 
-test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đã giao, admin duyệt, nhận hàng, hoàn chuyển khoản', async ({
+test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đã giao, admin duyệt, nhận hàng, phát voucher hoàn', async ({
   browser,
 }, testInfo) => {
   const fx = fixture();
   const { slug, color, size } = fx.product;
   const token = `ma${Date.now().toString(36)}`;
   const description = `Áo hơi chật vai, còn tem (${token}).`;
-  const transfer = `FT${Date.now()}`;
 
   // 1. Khach dat COD, admin xac nhan roi ghi da giao (nhu E2E-07, E2E-08).
   const customerContext = await browser.newContext();
@@ -66,9 +67,9 @@ test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đ
   await form.getByRole('checkbox').first().check();
   await form.getByRole('radio', { name: 'Cỡ không vừa' }).check();
   await form.getByPlaceholder('Tình trạng hàng, chỗ bị lỗi, cỡ bạn thường mặc…').fill(description);
-  await form.getByLabel('Ngân hàng').fill('Ngân hàng Thử Nghiệm');
-  await form.getByLabel('Số tài khoản').fill('0123 4567 89');
-  await form.getByLabel('Tên chủ tài khoản').fill('KHACH E2E');
+  // Chon ro kenh voucher de bai khong phu thuoc .env co bat chuyen khoan hay khong.
+  await form.getByLabel('Kênh nhận hoàn').selectOption('VOUCHER');
+  await expect(form.getByLabel('Số tài khoản')).toHaveCount(0);
   await testInfo.attach('hop-tra-hang-360', {
     body: await customer.screenshot(),
     contentType: 'image/png',
@@ -93,7 +94,8 @@ test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đ
   await admin.goto('/admin/returns');
   await admin.getByRole('link', { name: orderCode }).click();
   await expect(admin).toHaveURL(new RegExp(`/admin/returns/${returnId}`, 'u'));
-  await expect(admin.getByText('0123456789')).toBeVisible();
+  // Voucher khong thu tai khoan ngan hang (use-cases UC-14.1 buoc 4).
+  await expect(admin.getByRole('heading', { name: 'Tài khoản nhận tiền' })).toHaveCount(0);
   await admin.getByRole('button', { name: 'Duyệt', exact: true }).click();
   const approve = admin.getByRole('dialog', { name: 'Duyệt yêu cầu trả hàng' });
   await approve.getByRole('textbox').fill('Gửi về kho, ghi mã đơn ngoài gói.');
@@ -112,23 +114,20 @@ test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đ
     admin.getByRole('status').filter({ hasText: 'Đã ghi nhận hàng về kho' }),
   ).toBeVisible();
 
-  // 5. Hoan COD: thieu ma giao dich thi chan, co ma thi hoan tat.
+  // 5. Khach chon voucher: admin phat voucher, khong can ma giao dich hay bien lai.
   await admin.getByRole('button', { name: 'Hoàn tiền' }).click();
   const refund = admin.getByRole('dialog', { name: 'Hoàn tiền cho khách' });
-  await refund.getByRole('button', { name: 'Hoàn tiền' }).click();
-  await expect(refund.getByText(/Mã giao dịch gồm 4 đến 64 ký tự/u)).toBeVisible();
-  await refund.getByLabel('Mã giao dịch chuyển khoản').fill(transfer);
-  await refund.getByRole('button', { name: 'Hoàn tiền' }).click();
+  await expect(refund).toContainText('Phát voucher bằng');
+  await expect(refund.getByLabel('Mã giao dịch chuyển khoản')).toHaveCount(0);
+  await refund.getByRole('button', { name: 'Phát voucher' }).click();
   await expect(
     admin.getByRole('status').filter({ hasText: 'Đã hoàn tiền; yêu cầu hoàn tất.' }),
   ).toBeVisible();
-  await expect(admin.getByText(`REFUND:MANUAL:${transfer}`)).toBeVisible();
-  // So tai khoan khach xoa khi yeu cau ket thuc (ADR-067 luat 5).
-  await expect(admin.getByText('0123456789')).toHaveCount(0);
 
-  // 6. Khach thay da hoan o chi tiet va danh sach.
+  // 6. Khach thay da hoan va ma voucher o chi tiet, trang thai o danh sach.
   await customer.goto(`/tai-khoan/tra-hang/${returnId}`);
   await expect(customer.getByText('Đã hoàn tiền').first()).toBeVisible();
+  await expect(customer.getByText(/Mã voucher của bạn: \S+/u)).toBeVisible();
   await customer.goto('/tai-khoan/tra-hang');
   const card = customer.getByRole('listitem').filter({ hasText: orderCode });
   await expect(card).toContainText('Đã hoàn tiền');
