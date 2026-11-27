@@ -150,6 +150,8 @@ Thêm dịp mặc mà không sửa mã: chèn một dòng vào `search_configura
 
 `RecentlyViewedService` và `recently-viewed.controller.ts` không xuất qua `index.ts`: phân hệ khác không đọc hay ghi `recently_viewed`. Service lấy `productId` bằng `storefrontProductId(slug)` nên sản phẩm ẩn trả 404 như trang chi tiết, lọc danh sách bằng `storefrontProductWhere()` và lấy tồn qua `InventoryService` như mọi thẻ sản phẩm. Lý do và giới hạn: [ADR-117](../../../../../docs/features/products/LOG.md#adr-117).
 
+Mỗi lần ghi chạy thêm một câu `DELETE` riêng, sau câu ghi, giữ `RECENTLY_VIEWED_KEEP` (50) dòng mới nhất của khách; câu này đếm trên bảng, không theo điều kiện hiển thị. `clear()` xoá mọi dòng của khách, kể cả của sản phẩm đang ẩn. Lý do: [ADR-193](../../../../../docs/features/products/LOG.md#adr-193).
+
 ## Đọc quản trị — Issue #63
 
 AdminProductsService là nội bộ module, không xuất qua index. Controller riêng kiểm ADMIN qua

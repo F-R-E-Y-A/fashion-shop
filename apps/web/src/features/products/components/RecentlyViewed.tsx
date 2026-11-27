@@ -1,8 +1,9 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
 
 import { type ApiRequestOptions, sessionQueryKeys, shouldRetryRequest } from '@/core';
 import { useOptionalAuth } from '@/features/account';
+import { ConfirmDialog } from '@/ui';
 
 import type { Product } from '../api/index.js';
 import { ProductGrid } from './ProductGrid.js';
@@ -21,8 +22,9 @@ const recentlyViewedKey = (viewerId: string) =>
   [...sessionQueryKeys.scope('recently-viewed'), viewerId] as const;
 
 /**
- * "Da xem gan day" tren trang chi tiet (UC-03.4/AC8-AC10, ADR-117): ghi luot xem cua san pham dang
- * mo roi hien cac san pham da xem truoc do. Khach vang lai khong goi API va khong thay muc nay.
+ * "Da xem gan day" tren trang chi tiet (UC-03.4/AC8-AC12, ADR-117, ADR-193): ghi luot xem cua san
+ * pham dang mo roi hien cac san pham da xem truoc do; khach tu xoa duoc lich su. Khach vang lai
+ * khong goi API va khong thay muc nay.
  */
 export function RecentlyViewed({ slug, className }: { slug: string; className?: string }) {
   const auth = useOptionalAuth();
@@ -76,13 +78,61 @@ function ViewerRecentlyViewed({
     retry: shouldRetryRequest,
   });
 
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const clear = useMutation({
+    mutationFn: () => request<void>('/recently-viewed', { method: 'DELETE' }),
+    onSuccess: async () => {
+      // An ngay; tai lai de mot lan tai dang do (vd focus lai cua so) khong dem hang cu ve.
+      queryClient.setQueryData(recentlyViewedKey(viewerId), []);
+      await queryClient.invalidateQueries({ queryKey: recentlyViewedKey(viewerId) });
+    },
+  });
+
   const products = (list.data ?? []).filter((product) => product.slug !== slug).slice(0, SHOWN);
   // Muc phu: dang tai, loi hay chua xem gi khac deu khong chiem cho tren trang.
   if (products.length === 0) return null;
   return (
     <section className={className}>
-      <SectionHeader title="ĐÃ XEM GẦN ĐÂY" />
+      <SectionHeader
+        title="ĐÃ XEM GẦN ĐÂY"
+        action={
+          <button
+            ref={clearButton}
+            type="button"
+            onClick={() => {
+              clear.reset();
+              setConfirmingClear(true);
+            }}
+          >
+            XÓA LỊCH SỬ
+          </button>
+        }
+      />
+      {clear.isError && (
+        <p className="state state--error" role="alert">
+          Không xóa được lịch sử xem. Vui lòng thử lại.
+        </p>
+      )}
       <ProductGrid products={products} showBrand />
+      {confirmingClear && (
+        <ConfirmDialog
+          open
+          title="Xóa lịch sử xem?"
+          subject="Đã xem gần đây"
+          impacts={[
+            'Mọi sản phẩm bạn đã xem sẽ không còn hiện ở mục này.',
+            'Không khôi phục được sau khi xóa.',
+          ]}
+          confirmLabel="Xóa lịch sử"
+          pendingLabel="Đang xóa…"
+          tone="danger"
+          pending={clear.isPending}
+          onConfirm={() => clear.mutate(undefined, { onSettled: () => setConfirmingClear(false) })}
+          onClose={() => setConfirmingClear(false)}
+          returnFocusRef={clearButton}
+        />
+      )}
     </section>
   );
 }

@@ -190,7 +190,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 | GET | `/api/products/:slug/related?limit=4` | Sản phẩm liên quan cùng danh mục, trừ chính nó | 404 |
 
 ### Dữ liệu
-Đọc `products`, `product_variants`, `product_images`, `colors`, `sizes`, `brands`, `categories`. Người đã đăng nhập: `GET` và `POST /api/recently-viewed` đọc và ghi `recently_viewed` (AC8–AC10, [ADR-117](LOG.md#adr-117); hình dạng ở Swagger).
+Đọc `products`, `product_variants`, `product_images`, `colors`, `sizes`, `brands`, `categories`. Người đã đăng nhập: `GET`, `POST` và `DELETE /api/recently-viewed` đọc, ghi và xoá các dòng `recently_viewed` của chính mình (AC8–AC12, [ADR-117](LOG.md#adr-117), [ADR-193](LOG.md#adr-193); hình dạng ở Swagger).
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) `GET /api/products/:slug` trả tên, mô tả, chất liệu, thương hiệu, danh mục, ảnh (kèm màu), biến thể (màu, cỡ, mã hàng, giá)
@@ -203,6 +203,8 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 - **AC8** (thuận) Người đã đăng nhập mở trang chi tiết: lượt xem được ghi; mục "Đã xem gần đây" hiện tối đa 4 sản phẩm còn bán đã xem trước đó, mới nhất trước, không gồm sản phẩm đang mở
 - **AC9** (âm) Khách vãng lai không gọi API và không thấy mục này; gọi khi chưa đăng nhập trả 401, sản phẩm ẩn hoặc không có trả 404 và không ghi, tham số sai trả 400; ghi hoặc tải lỗi thì trang chi tiết vẫn dùng được
 - **AC10** (biên) Xem lại một sản phẩm, kể cả nhiều yêu cầu cùng lúc, vẫn chỉ một dòng cho mỗi người và mỗi sản phẩm; sản phẩm đó lên đầu danh sách
+- **AC11** (biên) Mỗi khách giữ tối đa 50 lượt xem mới nhất, tính cả sản phẩm đang ẩn: xem lại một sản phẩm đã có không bỏ dòng nào; đã đủ 50 mà xem sản phẩm mới thì bỏ lượt xem cũ nhất; lịch sử của khách khác không đổi
+- **AC12** (thuận) Người đã đăng nhập bấm "Xóa lịch sử" ở mục "Đã xem gần đây" và xác nhận: mọi lượt xem của mình bị xoá, kể cả của sản phẩm đang ẩn, rồi mục ẩn đi. Bấm Hủy thì không xoá; xoá lỗi thì giữ mục và báo lỗi. `DELETE` khi chưa đăng nhập trả 401 và không xoá gì; gọi lại khi đã trống vẫn trả 204
 
 ---
 

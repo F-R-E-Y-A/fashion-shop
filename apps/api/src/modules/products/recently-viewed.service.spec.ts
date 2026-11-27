@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type { InventoryService } from '../inventory/index.js';
 import type { ProductsService } from './products.service.js';
-import { RecentlyViewedService } from './recently-viewed.service.js';
+import { RECENTLY_VIEWED_KEEP, RecentlyViewedService } from './recently-viewed.service.js';
 import { storefrontProductInclude, storefrontProductWhere } from './storefront.js';
 
 const product = (id: string, slug: string) => ({
@@ -21,7 +21,7 @@ const product = (id: string, slug: string) => ({
 
 function makeService() {
   const prisma = {
-    recentlyViewed: { findMany: vi.fn() },
+    recentlyViewed: { findMany: vi.fn(), deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     $executeRaw: vi.fn().mockResolvedValue(1),
   };
   const products = { storefrontProductId: vi.fn() };
@@ -69,10 +69,33 @@ describe('UC-03.4 RecentlyViewedService', () => {
     await service.record('u-1', 'ao-thun');
 
     expect(products.storefrontProductId).toHaveBeenCalledWith('ao-thun');
-    expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     const [sql, ...values] = prisma.$executeRaw.mock.calls[0] as [string[], ...unknown[]];
     expect(sql.join('?')).toContain('ON CONFLICT (user_id, product_id) DO UPDATE');
     expect(values).toEqual(['u-1', 'p-1']);
+  });
+
+  it('UC-03.4/AC11 ghi xong thi cat con 50 dong moi nhat cua dung khach, cau rieng sau cau ghi', async () => {
+    const { service, prisma, products } = makeService();
+    products.storefrontProductId.mockResolvedValue('p-1');
+
+    await service.record('u-1', 'ao-thun');
+
+    expect(RECENTLY_VIEWED_KEEP).toBe(50);
+    expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+    const [sql, ...values] = prisma.$executeRaw.mock.calls[1] as [string[], ...unknown[]];
+    const text = sql.join('?').replace(/\s+/g, ' ');
+    expect(text).toContain('DELETE FROM recently_viewed');
+    expect(text).toContain('ORDER BY viewed_at DESC, id DESC OFFSET ?');
+    expect(values).toEqual(['u-1', RECENTLY_VIEWED_KEEP]);
+  });
+
+  it('UC-03.4/AC12 xoa lich su: xoa moi dong cua khach, khong loc dieu kien hien thi', async () => {
+    const { service, prisma } = makeService();
+
+    await service.clear('u-1');
+
+    expect(prisma.recentlyViewed.deleteMany).toHaveBeenCalledWith({ where: { userId: 'u-1' } });
+    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('UC-03.4/AC9 san pham da an hoac khong ton tai: 404, khong ghi dong nao', async () => {

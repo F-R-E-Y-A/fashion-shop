@@ -158,4 +158,89 @@ describe('UC-03.4 Đã xem gần đây (HTTP)', () => {
 
     expect(await t.prisma.recentlyViewed.count()).toBe(0);
   });
+
+  it('UC-03.4/AC11 giữ 50 lượt xem mới nhất: xem lại không cắt, xem món mới thì bỏ món cũ nhất', async () => {
+    // Fixture it hon 50 san pham: them san pham tran (khong bien the, khong anh: an khoi cua hang)
+    // cho du 50 dong, chua lai san pham dau tien de ghi sau. Dong cua san pham an van tinh vao 50.
+    const { categoryId } = await t.prisma.product.findFirstOrThrow({
+      select: { categoryId: true },
+    });
+    const bare = Array.from(
+      { length: 50 - (SLUGS.length - 1) },
+      (_, i) => `rv-cap-${String(i).padStart(2, '0')}`,
+    );
+    await t.prisma.product.createMany({
+      data: bare.map((slug) => ({ categoryId, name: slug, slug, priceFrom: 100000 })),
+    });
+    try {
+      const rows = await t.prisma.product.findMany({
+        where: { slug: { in: bare } },
+        select: { id: true, slug: true },
+      });
+      const ids = new Map([...productId, ...rows.map((row) => [row.slug, row.id] as const)]);
+      const history = [...SLUGS.slice(1), ...bare];
+      expect(history).toHaveLength(50);
+      await t.prisma.recentlyViewed.createMany({
+        data: history.map((slug, i) => ({
+          userId: alice.id,
+          productId: ids.get(slug)!,
+          viewedAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+        })),
+      });
+      await seen(bob, SLUGS[1], '2026-01-01T00:00:00.000Z');
+      const [oldest, secondOldest] = history;
+      const has = (slug: string) =>
+        t.prisma.recentlyViewed.count({ where: { userId: alice.id, productId: ids.get(slug)! } });
+
+      await record(alice, secondOldest).expect(204);
+      expect(await t.prisma.recentlyViewed.count({ where: { userId: alice.id } })).toBe(50);
+      expect(await has(oldest)).toBe(1);
+
+      await record(alice, A).expect(204);
+      expect(await t.prisma.recentlyViewed.count({ where: { userId: alice.id } })).toBe(50);
+      expect(await has(oldest)).toBe(0);
+      expect(await has(A)).toBe(1);
+      expect(await t.prisma.recentlyViewed.count({ where: { userId: bob.id } })).toBe(1);
+
+      // Hai lan ghi sat nhau co the trung mili giay: chi kiem tap hai cai dau, khong kiem thu tu.
+      const top = await listed(alice, { limit: 3 });
+      expect(new Set(top.slice(0, 2))).toEqual(new Set([A, secondOldest]));
+      // Dong moi nhat con lai la san pham tran (an): danh sach bo qua, lay fixture moi nhat.
+      expect(top[2]).toBe(SLUGS.at(-1));
+    } finally {
+      await t.prisma.product.deleteMany({ where: { slug: { in: bare } } });
+    }
+  });
+
+  it('UC-03.4/AC12 xoá lịch sử: 204, chỉ dòng của mình, gọi lại vẫn 204; chưa đăng nhập 401', async () => {
+    await seen(alice, A, '2026-11-01T08:00:00.000Z');
+    await seen(alice, B, '2026-11-02T08:00:00.000Z');
+    await seen(bob, A, '2026-11-01T08:00:00.000Z');
+
+    await t.http.delete('/api/recently-viewed').expect(401);
+    expect(await t.prisma.recentlyViewed.count()).toBe(3);
+
+    const res = await t.http.delete('/api/recently-viewed').set(alice.auth).expect(204);
+    expect(res.body).toEqual({});
+    expect(await listed(alice)).toEqual([]);
+    expect(await t.prisma.recentlyViewed.count({ where: { userId: alice.id } })).toBe(0);
+    expect(await listed(bob)).toEqual([A]);
+
+    await t.http.delete('/api/recently-viewed').set(alice.auth).expect(204);
+  });
+
+  it('UC-03.4/AC12 xoá lịch sử gồm cả sản phẩm đang ẩn: mở bán lại cũng không hiện lại', async () => {
+    await seen(alice, A, '2026-11-01T08:00:00.000Z');
+    await seen(alice, B, '2026-11-02T08:00:00.000Z');
+    const hidden = productId.get(A)!;
+    await t.prisma.product.update({ where: { id: hidden }, data: { isActive: false } });
+    try {
+      await t.http.delete('/api/recently-viewed').set(alice.auth).expect(204);
+    } finally {
+      await t.prisma.product.update({ where: { id: hidden }, data: { isActive: true } });
+    }
+
+    expect(await listed(alice)).toEqual([]);
+    expect(await t.prisma.recentlyViewed.count({ where: { userId: alice.id } })).toBe(0);
+  });
 });

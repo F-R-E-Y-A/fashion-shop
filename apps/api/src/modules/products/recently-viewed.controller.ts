@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -56,5 +57,13 @@ export class RecentlyViewedController {
   @ApiNotFoundResponse({ description: 'San pham khong ton tai hoac khong con hien thi' })
   record(@CurrentUser() user: CurrentUserType, @Body() body: RecordProductViewDto): Promise<void> {
     return this.recentlyViewed.record(user.id, body.slug);
+  }
+
+  @Delete()
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Xoa toan bo lich su xem cua minh; chua co gi thi van 204' })
+  @ApiNoContentResponse({ description: 'Da xoa' })
+  clear(@CurrentUser() user: CurrentUserType): Promise<void> {
+    return this.recentlyViewed.clear(user.id);
   }
 }

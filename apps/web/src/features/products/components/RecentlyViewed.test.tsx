@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/core';
 
@@ -35,14 +35,20 @@ const product = (slug: string): Product => ({
 const signIn = (id = 'u1') => {
   session.auth = { user: { id }, authenticatedRequest: request };
 };
-/** Tra loi theo phuong thuc: POST la ghi luot xem, GET la danh sach. */
+/**
+ * Tra loi theo phuong thuc: POST la ghi luot xem, DELETE la xoa lich su, GET la danh sach. DELETE
+ * khong khai bao thi tu choi, de bai khong mong xoa ma lai xoa se do.
+ */
 const serve = (
   list: () => Product[] | Promise<Product[]>,
   record: () => Promise<void> = async () => {},
+  clear: () => Promise<void> = () => Promise.reject(new Error('DELETE khong mong doi')),
 ) =>
-  request.mockImplementation((_path: string, options?: { method?: string }) =>
-    options?.method === 'POST' ? record() : Promise.resolve(list()),
-  );
+  request.mockImplementation((_path: string, options?: { method?: string }) => {
+    if (options?.method === 'POST') return record();
+    if (options?.method === 'DELETE') return clear();
+    return Promise.resolve(list());
+  });
 const calls = () =>
   request.mock.calls.map(([path, options]) => {
     const { method = 'GET', body } = (options ?? {}) as { method?: string; body?: unknown };
@@ -72,6 +78,17 @@ function renderSection(slug: string) {
 }
 
 describe('RecentlyViewed (UC-03.4)', () => {
+  beforeAll(() => {
+    // jsdom chua co showModal: stub toi thieu cho ConfirmDialog, khong chung minh top layer.
+    HTMLDialogElement.prototype.showModal = function () {
+      this.setAttribute('open', '');
+    };
+    HTMLDialogElement.prototype.close = function () {
+      if (!this.open) return;
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
+  });
   beforeEach(() => {
     request.mockReset();
     session.auth = null;
@@ -192,5 +209,70 @@ describe('RecentlyViewed (UC-03.4)', () => {
       'POST /recently-viewed {"slug":"thu-hai"}',
       'GET /recently-viewed?limit=5',
     ]);
+  });
+
+  const openClearDialog = async () => {
+    await screen.findByRole('heading', { name: 'ĐÃ XEM GẦN ĐÂY' });
+    fireEvent.click(screen.getByRole('button', { name: 'XÓA LỊCH SỬ' }));
+    return screen.findByRole('dialog', { name: 'Xóa lịch sử xem?' });
+  };
+
+  it('UC-03.4/AC12 xóa lịch sử: hỏi xác nhận, gọi DELETE một lần, mục ẩn đi', async () => {
+    signIn();
+    let cleared = false;
+    serve(
+      () => (cleared ? [] : ['a', 'b'].map(product)),
+      async () => {},
+      async () => {
+        cleared = true;
+      },
+    );
+    const { container, settled } = renderSection('dang-mo');
+
+    const dialog = await openClearDialog();
+    expect(calls()).not.toContain('DELETE /recently-viewed');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa lịch sử' }));
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+    await settled();
+    // Tai lai sau khi xoa: mot lan tai cu dang do khong dem hang da xoa ve.
+    expect(calls()).toEqual([
+      'POST /recently-viewed {"slug":"dang-mo"}',
+      'GET /recently-viewed?limit=5',
+      'DELETE /recently-viewed',
+      'GET /recently-viewed?limit=5',
+    ]);
+  });
+
+  it('UC-03.4/AC12 bấm Hủy trong hộp xác nhận: không gọi DELETE, danh sách giữ nguyên', async () => {
+    signIn();
+    serve(() => ['a', 'b'].map(product));
+    renderSection('dang-mo');
+
+    const dialog = await openClearDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(names()).toEqual(['Áo a', 'Áo b']);
+    expect(calls()).not.toContain('DELETE /recently-viewed');
+  });
+
+  it('UC-03.4/AC12 xóa lỗi: đóng hộp, giữ danh sách, báo lỗi', async () => {
+    signIn();
+    serve(
+      () => ['a', 'b'].map(product),
+      async () => {},
+      () => Promise.reject(new TypeError('Failed to fetch')),
+    );
+    renderSection('dang-mo');
+
+    const dialog = await openClearDialog();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xóa lịch sử' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không xóa được lịch sử xem. Vui lòng thử lại.',
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(names()).toEqual(['Áo a', 'Áo b']);
   });
 });
