@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -384,5 +384,24 @@ describe('ProductDetailPage (UC-03.4)', () => {
     );
     renderDetail();
     expect(await screen.findByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
+  });
+
+  it('UC-03.4/AC9 khách vãng lai mở trang chi tiết: không gọi /recently-viewed, không có mục Đã xem', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      return response(url.pathname.endsWith('/related') ? [] : detail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    // Cho trang goi xong cac API cong khai cua no roi moi ket luan la khong co loi goi nao khac.
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/related'))).toBe(true),
+    );
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain(
+      'recently-viewed',
+    );
+    expect(screen.queryByRole('heading', { name: 'ĐÃ XEM GẦN ĐÂY' })).toBeNull();
   });
 });

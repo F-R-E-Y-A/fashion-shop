@@ -10,6 +10,7 @@ import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 import { getProductDetail, getRelatedProducts, productKeys } from '../api/index.js';
 import { Breadcrumb } from '../components/Breadcrumb.js';
 import { ProductGrid } from '../components/ProductGrid.js';
+import { RecentlyViewed } from '../components/RecentlyViewed.js';
 import { SectionHeader } from '../components/SectionHeader.js';
 import { ArcGallery } from '../detail/ArcGallery.js';
 import {
@@ -324,6 +325,7 @@ export function ProductDetailPage() {
           <ProductGrid products={related.data} showBrand />
         </section>
       )}
+      <RecentlyViewed slug={slug} className={styles.related} />
       {isLightboxOpen && currentImage && !currentImageFailed && (
         <Lightbox
           images={gallery.map((image) => ({ url: image.url, alt: image.alt ?? data.name }))}

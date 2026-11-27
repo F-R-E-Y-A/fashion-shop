@@ -808,3 +808,52 @@ Chưa kiểm:
 - Bảo không duyệt giao diện;
 - thêm bảng cỡ hoặc dòng giao hàng làm nút mua rơi khỏi màn hình đầu ở 1280×585;
 - người dùng laptop cảm ứng thấy dải dọc khó kéo.
+
+---
+
+<a id="adr-117"></a>
+## 2026-11-21 · ADR-117 — "Đã xem gần đây" lưu ở máy chủ trong bảng `recently_viewed`, chỉ cho người đã đăng nhập
+
+**Loại:** quyết định · **Phạm vi:** trang chi tiết sản phẩm (web), module `products` (API), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `recently_viewed` có từ migration nền ([migration.sql:215](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/migrations/20260924184146_ht02_final_baseline/migration.sql#L215)), khoá duy nhất `(user_id, product_id)` ở dòng 789 cùng tệp, model ở [catalog.prisma:217](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/schema/catalog.prisma#L217). Tại `363148c` không có mã nào đọc hay ghi bảng này: `git grep -n -i "recentlyViewed\|recently_viewed" 363148c -- apps/api/src apps/web/src apps/api/test | grep -v src/generated | wc -l` → `0`.
+- Tài liệu trả lời khác: "lưu ở trình duyệt, không cần bảng" ([use-cases.md:239](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/use-cases.md#L239), [README.md:193](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/README.md#L193)). Câu trả lời đó chưa được cài (lệnh `git grep` trên cũng không thấy mã phía web).
+- `GET /api/products/:slug` là đường công khai, không có guard ([products.controller.ts:59](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/src/modules/products/products.controller.ts#L59)). Web coi mọi query là còn mới trong 30 giây ([queryClient.ts:21](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/web/src/core/queryClient.ts#L21)), nên mở lại một sản phẩm trong 30 giây không gọi lại đường này.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lưu ở trình duyệt (`localStorage`), câu trả lời cũ | Không thêm API; khách vãng lai cũng có | Không theo tài khoản qua thiết bị; máy dùng chung để lại lịch sử cho người sau; phải lưu bản chụp thẻ sản phẩm (giá và ảnh cũ, sản phẩm đã ẩn vẫn hiện) hoặc thêm một đường đọc theo danh sách slug; bảng có sẵn tiếp tục bỏ không | Có |
+| **B. Lưu ở máy chủ, chỉ người đã đăng nhập; ghi bằng một lời gọi riêng (chọn)** | Dùng bảng và khoá duy nhất có sẵn, không cần migration; theo tài khoản qua thiết bị; danh sách đi qua cùng bộ lọc hiển thị và tồn kho như mọi thẻ sản phẩm | Khách vãng lai không có mục này; mỗi lần mở trang chi tiết thêm hai lời gọi có đăng nhập | Có: gỡ controller và component, không phân hệ nào khác đọc bảng |
+| C. Ghi ngay trong `GET /api/products/:slug` khi có token | Không thêm lời gọi | Đường GET công khai có tác dụng phụ và phải đọc token tuỳ chọn; mở lại trong 30 giây không gọi GET nên sót lượt xem; bot và tải trước cũng thành lượt xem | Có |
+| Không làm gì | Không tốn công | Bảng bỏ không; phần "đã xem gần đây" của UC-03.4 tiếp tục treo | — |
+
+**Chọn B** vì bảng và khoá duy nhất đã có, danh sách luôn theo giá, tồn và trạng thái hiển thị hiện tại, và lượt xem chỉ được ghi khi giao diện thật sự mở trang. Trade-off chấp nhận: khách vãng lai không có mục này; chưa giới hạn tần suất ghi.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Ghi bằng một câu `INSERT … ON CONFLICT (user_id, product_id) DO UPDATE` ([recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts)): nhiều tab cùng mở một sản phẩm vẫn một dòng, không cần khoá hay đọc trước. Sản phẩm ẩn hoặc không có trả 404 qua `storefrontProductId`, không ghi.
+2. Danh sách lọc `storefrontProductWhere()` ngay trong `where`, nên giới hạn đếm trên sản phẩm còn hiện: sản phẩm đã ẩn không chiếm chỗ.
+3. Web ([RecentlyViewed.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.tsx)) ghi xong mới tải danh sách, xin dư một sản phẩm để bù cho sản phẩm đang mở, hiện tối đa 4. Ghi lỗi thì bỏ qua; đang tải, lỗi hoặc rỗng thì không hiện mục. Khoá cache nằm dưới `sessionQueryKeys` nên đổi phiên thì dữ liệu bị xoá cùng dữ liệu riêng khác.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Fable 5.2: đổi câu trả lời cũ sang lưu ở máy chủ; tách lời gọi ghi khỏi GET chi tiết | chờ Bảo |
+| AI sai | Claude Fable 5.2: bài kiểm web bản đầu vẫn xanh 6 trên 6 khi bỏ điều kiện "ghi xong mới tải" (`enabled: true`), vì react-query dùng lại lần tải đang chạy. Chưa có mã `H-NN` | Tự bắt bằng kiểm đỏ; bài AC7 đổi sang lời gọi ghi treo, kiểm đỏ lại ra 1 trượt, 5 đạt |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất lưu "đã xem gần đây" ở máy chủ cho người đã đăng nhập; chờ Bảo chốt vì đổi câu trả lời đã ghi trong đặc tả.
+**Bằng chứng:** [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [recently-viewed.service.spec.ts](../../../apps/api/src/modules/products/recently-viewed.service.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài kiểm UC-03.4/AC8–AC10 xanh và `npm run check` exit 0 trước khi mở pull request; trên staging, người đã đăng nhập mở hai sản phẩm liên tiếp thì thấy sản phẩm trước trong mục "Đã xem gần đây".
+Thực tế: 2026-11-21, chưa commit, đo trên `363148c` cộng thay đổi này. `npm exec -w apps/api -- vitest run --project unit src/modules/products/recently-viewed.service.spec.ts` → `Tests 3 passed (3)`. `npm exec -w apps/api -- vitest run --project http test/recently-viewed.http.spec.ts` trên database kiểm thử riêng → `Tests 7 passed (7)`. `npm exec -w apps/web -- vitest run` trên ba tệp `RecentlyViewed.test.tsx`, `ProductDetailPage.test.tsx`, `ProductDetailPage.recently-viewed.test.tsx` → `Tests 16 passed (16)`. Kiểm đỏ: bỏ bộ lọc hiển thị và đổi sang `DO NOTHING` thì 2 trên 7 bài HTTP trượt; bỏ `<RecentlyViewed>` khỏi trang thì bài của trang trượt (1 trượt, 6 đạt trên hai tệp). `npm run check` → `check exit 0` (API `Tests 760 passed (760)`, web `Tests 826 passed (826)`). `npm exec -w apps/api -- vitest run --project http` toàn bộ trên database kiểm thử riêng → `Test Files 46 passed (46)`, `Tests 720 passed (720)`. Chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+Thực tế: 2026-11-27, áp lên `76e7791` ở nhánh local `task/l4-return-visits`; số tiêu chí dời thành AC8–AC10 vì UC-03.4/AC7 đã có. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run` trên ba tệp kể trên → `Tests 20 passed (20)`.
+
+### Điều kiện xem lại
+- Cần mục này cho khách vãng lai: thêm lưu ở trình duyệt và hợp nhất khi đăng nhập.
+- Chưa giới hạn tần suất `POST /api/recently-viewed`. Mỗi dòng là một cặp người và sản phẩm, nên một tài khoản không tạo được nhiều dòng hơn số sản phẩm của Catalog; nếu log cho thấy bị gọi dồn thì thêm giới hạn như `search/suggest-rate-limit.service.ts`.
+- Không dọn dòng cũ và không có chỉ mục `(user_id, viewed_at)`: xem lại khi Catalog vượt vài nghìn sản phẩm hoặc truy vấn danh sách chậm.
+- Yêu thích (model `Wishlist`) không làm cùng mục này: kế hoạch production 26/11 bỏ trang yêu thích riêng, giỏ đóng vai danh sách lưu món. Làm lại yêu thích thì quyết định riêng.

@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module products
-updated: 2026-11-19
+updated: 2026-11-21
 status: đang dùng; trạng thái admin chờ review
 owner: Bảo
 ---
@@ -8,7 +8,7 @@ owner: Bảo
 
 **Chức năng:** Giữ cửa công bố và luật import/đọc Catalog cho các phân hệ gọi ProductsService.
 
-**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
+**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md); thêm `recently_viewed` (cùng tệp lược đồ, từ điển ở [data-model.md](../../../../../docs/shared/data-model.md)) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
 
 Đây là module MẪU. Làm phân hệ mới thì chép cả thư mục này, đổi tên, giữ đúng bốn tầng:
 
@@ -145,6 +145,10 @@ Thêm dịp mặc mà không sửa mã: chèn một dòng vào `search_configura
 - `terms`: các từ cần thấy trong tên, danh mục, màu hoặc mô tả sản phẩm; một dịp là HOẶC giữa các `terms`.
 - Kiểm thử: [catalog-search.http.spec.ts](../../../test/catalog-search.http.spec.ts) bài "dip mac them trong search_configurations".
 
+
+## Đã xem gần đây — nội bộ module
+
+`RecentlyViewedService` và `recently-viewed.controller.ts` không xuất qua `index.ts`: phân hệ khác không đọc hay ghi `recently_viewed`. Service lấy `productId` bằng `storefrontProductId(slug)` nên sản phẩm ẩn trả 404 như trang chi tiết, lọc danh sách bằng `storefrontProductWhere()` và lấy tồn qua `InventoryService` như mọi thẻ sản phẩm. Lý do và giới hạn: [ADR-117](../../../../../docs/features/products/LOG.md#adr-117).
 
 ## Đọc quản trị — Issue #63
 

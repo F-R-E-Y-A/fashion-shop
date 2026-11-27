@@ -248,6 +248,10 @@
 .related {
   padding-block: 88px;
 }
+/* Hai muc lien nhau (Co the ban se thich, Da xem gan day): chi giu mot khoang 88px o giua. */
+.related + .related {
+  padding-top: 0;
+}
 /* Desktop: cot anh rong vua khung 3:4 cao --fit-h cong day doc 72px va khe 12px; cot mua toi da
    520px; ca hai can giua trong khung 1200px. Khong dinh (sticky): cot mua thap hon cot anh. */
 @media (min-width: 900px) {
