@@ -58,6 +58,12 @@ export interface VariantForCart {
   isActive: boolean;
 }
 
+/** VariantForCart kem ma mau va ma co de dung lien ket mo dung bien the tren trang san pham. */
+export interface VariantForAlert extends VariantForCart {
+  colorCode: string;
+  sizeCode: string;
+}
+
 type ImportSuccess = Extract<ImportRowResult, { status: 'created' | 'updated' }>;
 
 /**
@@ -593,6 +599,20 @@ export class ProductsService {
       const variant = byId.get(id);
       return variant ? [this.toVariantForCart(variant)] : [];
     });
+  }
+
+  /** Bao khi co hang (UC-13.4): nhu getVariantsForCart, them ma mau/co; thu tu khong theo dau vao. */
+  async getVariantsForAlert(variantIds: string[]): Promise<VariantForAlert[]> {
+    if (variantIds.length === 0) return [];
+    const variants = await this.prisma.productVariant.findMany({
+      where: { id: { in: variantIds } },
+      include: cartVariantInclude,
+    });
+    return variants.map((variant) => ({
+      ...this.toVariantForCart(variant),
+      colorCode: variant.color.code,
+      sizeCode: variant.size.code,
+    }));
   }
 
   private toVariantForCart(variant: CartVariant): VariantForCart {

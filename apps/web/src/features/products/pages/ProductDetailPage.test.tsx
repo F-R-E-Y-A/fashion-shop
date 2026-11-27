@@ -226,6 +226,34 @@ describe('ProductDetailPage (UC-03.4)', () => {
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ variantId: 'v1', quantity: 2 });
   });
 
+  it('UC-13.4 biến thể hết hàng thay nút mua bằng báo có hàng; chọn cỡ còn hàng thì về nút mua', async () => {
+    const stocked = {
+      ...detail,
+      variants: [
+        { ...detail.variants[0], availableQuantity: 0 },
+        { ...detail.variants[1], availableQuantity: 2 },
+        detail.variants[2],
+      ],
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(url.pathname.endsWith('/related') ? [] : stocked);
+      }),
+    );
+    renderDetail('/san-pham/mau-thu?color=den&size=S');
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('link', { name: 'Đăng nhập để nhận báo có hàng' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ|Hết hàng/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    expect(screen.getByRole('button', { name: 'Thêm vào giỏ' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: /báo có hàng/ })).not.toBeInTheDocument();
+  });
+
   it('mô tả, chất liệu nằm ở mục Chi tiết sản phẩm bên dưới vùng mua', async () => {
     vi.stubGlobal(
       'fetch',

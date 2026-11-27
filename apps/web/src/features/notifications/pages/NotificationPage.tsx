@@ -27,6 +27,7 @@ const TYPE_LABELS: Record<string, string> = {
   RETURN_APPROVED: 'Trả hàng được duyệt',
   REVIEW_APPROVED: 'Đánh giá được duyệt',
   VOUCHER_EXPIRING: 'Mã giảm giá sắp hết hạn',
+  BACK_IN_STOCK: 'Báo có hàng',
   RETURN_REQUESTED: 'Yêu cầu trả hàng',
   LOW_STOCK: 'Tồn kho thấp',
   PAYMENT_REVIEW: 'Đối soát thanh toán',
@@ -40,6 +41,7 @@ const CUSTOMER_TYPES = [
   'RETURN_APPROVED',
   'REVIEW_APPROVED',
   'VOUCHER_EXPIRING',
+  'BACK_IN_STOCK',
   'SYSTEM',
 ];
 const ADMIN_TYPES = [

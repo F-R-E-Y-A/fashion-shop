@@ -1,8 +1,14 @@
+---
+title: Hợp đồng module notifications
+updated: 2026-11-27
+status: đang dùng
+owner: Duy
+---
 # Phân hệ Thông báo
 
 **Chức năng:** Hợp đồng để các phân hệ nghiệp vụ ghi thông báo và email giao dịch cùng transaction.
 
-Nhập qua [index.ts](index.ts). Khi truyền transaction, caller nhận danh sách tài khoản có dữ liệu mới và gọi `publish` sau commit. Nếu `deliver` tự mở transaction, service đảm nhận cả việc publish. [notifications.service.ts:92](notifications.service.ts#L92)
+Nhập qua [index.ts](index.ts). Khi truyền transaction, caller nhận danh sách tài khoản có dữ liệu mới và gọi `publish` sau commit. Nếu `deliver` tự mở transaction, service đảm nhận cả việc publish. [notifications.service.ts:93](notifications.service.ts#L93)
 
 | Hàm | Mục đích | Caller |
 |---|---|---|

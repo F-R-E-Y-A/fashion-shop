@@ -1,10 +1,18 @@
+---
+title: Hợp đồng module inventory
+updated: 2026-11-27
+status: đang dùng
+owner: Duy
+---
 # Phân hệ Inventory — hợp đồng tồn và giữ hàng
 
-Phân hệ khác import qua `index.ts`. Cart/Catalog chỉ đọc; Checkout dùng các hàm ghi trong transaction chung. Quyết định: [ADR-031](../../../../../docs/LOG.md#adr-031), [ADR-032](../../../../../docs/LOG.md#adr-032).
+**Chức năng:** Hàm đọc tồn, giữ hàng và chốt kho mà phân hệ khác được gọi qua `index.ts`.
+
+Phân hệ khác import qua `index.ts`. Cart, Catalog và Notifications chỉ đọc; Checkout dùng các hàm ghi trong transaction chung. Quyết định: [ADR-031](../../../../../docs/LOG.md#adr-031), [ADR-032](../../../../../docs/LOG.md#adr-032).
 
 - `getAvailableQuantities(variantIds, transaction?)`: ton vat ly tru reservation chua release va chua het han, toi thieu 0. Khong co dong inventory thi tra `null` (chua biet), khong gia dinh het hang hoac tu sinh ton.
 - `getStockStatuses(groups)`: tong hop cac bien the dang ban thanh `IN_STOCK`, `OUT_OF_STOCK`, `UNKNOWN`.
-- `getAvailabilityRevision()`: hash của tồn khả dụng để Catalog phát hiện thay đổi; không công bố thông tin đơn hay reservation.
+- `getAvailabilityRevision()`: hash của tồn khả dụng để Catalog và worker báo có hàng ([ADR-194](../../../../../docs/features/inventory/LOG.md#adr-194)) phát hiện thay đổi; không công bố thông tin đơn hay reservation.
 - Transaction tuy chon cho phep Cart doc ton bang chinh connection dang giu khoa owner; khong mo transaction long nhau.
 
 - `reserve(orderId, items, expiresAt, tx)`: khoá variant theo thứ tự, kiểm lại khả dụng rồi tạo hold nguyên tử; thiếu thì ném `StockShortageError` (409 `OUT_OF_STOCK`) mang `shortages: {variantId, available}[]` để Checkout nêu tên món ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)).

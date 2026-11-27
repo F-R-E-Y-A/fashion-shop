@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiError, formatPrice, pageTitle } from '@/core';
 import { AddToCartButton } from '@/features/cart';
+import { BackInStockButton } from '@/features/notifications';
 import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
 import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 
@@ -286,12 +287,21 @@ export function ProductDetailPage() {
                 +
               </button>
             </div>
-            <AddToCartButton
-              className={styles.cart}
-              variantId={variant?.id}
-              availableQuantity={stock}
-              quantity={quantity}
-            />
+            {/* Het hang thi doi nut mua sang dang ky bao co hang (UC-13.4). */}
+            {variant && stock === 0 ? (
+              <BackInStockButton
+                className={styles.cart}
+                variantId={variant.id}
+                onStale={() => void product.refetch()}
+              />
+            ) : (
+              <AddToCartButton
+                className={styles.cart}
+                variantId={variant?.id}
+                availableQuantity={stock}
+                quantity={quantity}
+              />
+            )}
           </div>
           {/* Giu cho san cho dong ton kho: chon bien the khong lam cot thong tin nhay. */}
           <div className={styles.stockSlot}>

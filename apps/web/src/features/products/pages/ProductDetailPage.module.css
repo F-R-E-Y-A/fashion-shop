@@ -201,6 +201,16 @@
   border-color: var(--espresso);
   background: var(--espresso);
 }
+/* Khach chua dang nhap: "bao khi co hang" la lien ket toi trang dang nhap nhung mang dang nut mua. */
+a.cart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  text-align: center;
+}
 .stock {
   color: var(--muted);
   font-size: 0.8rem;

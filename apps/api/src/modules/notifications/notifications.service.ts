@@ -14,6 +14,7 @@ import {
   type NotificationListResponse,
   type NotificationResponse,
 } from './dto/notification.dto.js';
+import { escapeHtml } from './email-html.js';
 import { EmailOutboxService } from './email-outbox.service.js';
 import { NotificationBus } from './notification-bus.service.js';
 import { toNotificationResponse } from './notification-response.js';
@@ -431,7 +432,8 @@ export class NotificationsService {
     return false;
   }
 
-  private publicWebBaseUrl(): string {
+  /** Goc URL cua web cho lien ket tuyet doi trong email; email bao co hang cung dung. */
+  publicWebBaseUrl(): string {
     const cors = this.config?.get('CORS_ORIGINS', { infer: true }) ?? 'http://localhost:5174';
     const webUrl = this.config?.get('WEB_PUBLIC_URL', { infer: true });
     return webPublicOrigin(cors, webUrl);
@@ -622,13 +624,4 @@ function formatDateVi(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }

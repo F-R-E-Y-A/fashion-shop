@@ -141,6 +141,7 @@ model ProductVariant {
   cartItems              CartItem[]
   orderItems             OrderItem[]
   replacementReturnItems ReturnItem[]           @relation("ReturnReplacementVariant")
+  backInStockSubscriptions BackInStockSubscription[]
 
   // Mot san pham khong co hai bien the cung mau cung co. Cot deu bat buoc nen dung rang buoc thuong.
   @@unique([productId, colorId, sizeId], map: "product_variants_product_color_size_uq")

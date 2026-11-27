@@ -4,8 +4,11 @@ import { MailModule } from '../../infra/mail/mail.module.js';
 import { RedisModule } from '../../infra/redis/redis.module.js';
 import { AuthModule } from '../auth/index.js';
 import { InventoryModule } from '../inventory/index.js';
+import { ProductsModule } from '../products/index.js';
 import { PromotionsModule } from '../promotions/index.js';
 import { AdminNotificationsController } from './admin-notifications.controller.js';
+import { BackInStockController } from './back-in-stock.controller.js';
+import { BackInStockService } from './back-in-stock.service.js';
 import { EmailOutboxService } from './email-outbox.service.js';
 import { NotificationBus } from './notification-bus.service.js';
 import { NotificationReminders } from './notification-reminders.worker.js';
@@ -14,14 +17,15 @@ import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
 
 @Module({
-  imports: [AuthModule, MailModule, RedisModule, InventoryModule, PromotionsModule],
-  controllers: [NotificationsController, AdminNotificationsController],
+  imports: [AuthModule, MailModule, RedisModule, InventoryModule, PromotionsModule, ProductsModule],
+  controllers: [NotificationsController, AdminNotificationsController, BackInStockController],
   providers: [
     NotificationsService,
     NotificationBus,
     NotificationStream,
     EmailOutboxService,
     NotificationReminders,
+    BackInStockService,
   ],
   exports: [NotificationsService],
 })
