@@ -18,6 +18,8 @@ export const NotificationType = {
   LOW_STOCK: 'LOW_STOCK',
   PAYMENT_REVIEW: 'PAYMENT_REVIEW',
   BACK_IN_STOCK: 'BACK_IN_STOCK',
+  CART_PRICE_DROP: 'CART_PRICE_DROP',
+  CART_LOW_STOCK: 'CART_LOW_STOCK',
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
@@ -32,6 +34,8 @@ export const CUSTOMER_NOTIFICATION_TYPES = [
   NotificationType.REVIEW_APPROVED,
   NotificationType.VOUCHER_EXPIRING,
   NotificationType.BACK_IN_STOCK,
+  NotificationType.CART_PRICE_DROP,
+  NotificationType.CART_LOW_STOCK,
 ] as const;
 
 export class NotificationPreferenceResponse {

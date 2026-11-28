@@ -12,6 +12,7 @@ import { RoleCode } from '../auth/index.js';
 import { InventoryService } from '../inventory/index.js';
 import { PromotionsService } from '../promotions/index.js';
 import { BackInStockService } from './back-in-stock.service.js';
+import { CartAlertsService } from './cart-alerts.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 const STOCK_THRESHOLD = 5;
@@ -19,6 +20,8 @@ const STOCK_TICK_MS = 5_000;
 const VOUCHER_TICK_MS = 60_000;
 const BATCH_SIZE = 50;
 const VOUCHER_WINDOW_MS = 24 * 60 * 60_000;
+// Quet het gio tai khoan (ADR-195): gio, tuy chon tat loai va sang ngay khong co revision nao bao.
+const CART_ALERT_TICK_MS = 5 * 60_000;
 
 @Injectable()
 export class NotificationReminders implements OnApplicationBootstrap, OnModuleDestroy {
@@ -26,9 +29,11 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
   private stockTimer?: NodeJS.Timeout;
   private voucherTimer?: NodeJS.Timeout;
   private backInStockTimer?: NodeJS.Timeout;
+  private cartAlertTimer?: NodeJS.Timeout;
   private stockRun?: Promise<void>;
   private voucherRun?: Promise<void>;
   private backInStockRun?: Promise<void>;
+  private cartAlertRun?: Promise<void>;
   private stopping = false;
   private stockRevision?: string;
   private lastStockScan = 0;
@@ -40,6 +45,7 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
     private readonly promotions: PromotionsService,
     private readonly config: ConfigService<Env, true>,
     private readonly backInStock: BackInStockService,
+    private readonly cartAlerts: CartAlertsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -77,6 +83,17 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
           this.backInStockRun = undefined;
         });
     }, STOCK_TICK_MS).unref();
+    this.cartAlertTimer = setInterval(() => {
+      if (this.cartAlertRun) return;
+      this.cartAlertRun = this.cartAlerts
+        .check(new Date(), () => this.stopping)
+        .catch(() => {
+          this.logger.warn('Không quét được báo món trong giỏ');
+        })
+        .finally(() => {
+          this.cartAlertRun = undefined;
+        });
+    }, CART_ALERT_TICK_MS).unref();
   }
 
   async onModuleDestroy(): Promise<void> {
@@ -84,7 +101,8 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
     clearInterval(this.stockTimer);
     clearInterval(this.voucherTimer);
     clearInterval(this.backInStockTimer);
-    await Promise.all([this.stockRun, this.voucherRun, this.backInStockRun]);
+    clearInterval(this.cartAlertTimer);
+    await Promise.all([this.stockRun, this.voucherRun, this.backInStockRun, this.cartAlertRun]);
   }
 
   async checkStock(now = new Date()): Promise<void> {

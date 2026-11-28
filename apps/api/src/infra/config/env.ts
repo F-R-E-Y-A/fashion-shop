@@ -122,6 +122,8 @@ export const envSchema = z
     COD_MAX_FAILED_DELIVERIES: z.coerce.number().int().positive().default(2),
     // So don COD cung cho shop xac nhan toi da moi tai khoan (ADR-040).
     COD_MAX_PENDING_ORDERS: z.coerce.number().int().positive().default(3),
+    // Bao mon trong gio sap het (ADR-195): kha dung con tu 1 toi nguong nay thi bao khach.
+    CART_LOW_STOCK_THRESHOLD: z.coerce.number().int().positive().default(3),
     /**
      * Tim kiem ngu nghia (ADR-048): `local` nap mo hinh embedding da ngon ngu ngay trong API (~500 MB
      * RAM, ~7 s nap lan dau, tai mo hinh tu Hugging Face neu chua co trong SEARCH_MODEL_DIR); `off`

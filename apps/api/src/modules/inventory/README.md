@@ -13,6 +13,7 @@ Phân hệ khác import qua `index.ts`. Cart, Catalog và Notifications chỉ đ
 - `getAvailableQuantities(variantIds, transaction?)`: ton vat ly tru reservation chua release va chua het han, toi thieu 0. Khong co dong inventory thi tra `null` (chua biet), khong gia dinh het hang hoac tu sinh ton.
 - `getStockStatuses(groups)`: tong hop cac bien the dang ban thanh `IN_STOCK`, `OUT_OF_STOCK`, `UNKNOWN`.
 - `getAvailabilityRevision()`: hash của tồn khả dụng để Catalog và worker báo có hàng ([ADR-194](../../../../../docs/features/inventory/LOG.md#adr-194)) phát hiện thay đổi; không công bố thông tin đơn hay reservation.
+- `listHeldVariants(userIds)`: cặp khách và biến thể đang có hold còn hạn, cùng điều kiện với `getAvailableQuantities`. Notifications dùng để không báo "sắp hết" cho món chính khách đang giữ cho đơn chưa xong ([ADR-195](../../../../../docs/features/notifications/LOG.md#adr-195)); không trả số lượng hay mã đơn.
 - Transaction tuy chon cho phep Cart doc ton bang chinh connection dang giu khoa owner; khong mo transaction long nhau.
 
 - `reserve(orderId, items, expiresAt, tx)`: khoá variant theo thứ tự, kiểm lại khả dụng rồi tạo hold nguyên tử; thiếu thì ném `StockShortageError` (409 `OUT_OF_STOCK`) mang `shortages: {variantId, available}[]` để Checkout nêu tên món ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)).

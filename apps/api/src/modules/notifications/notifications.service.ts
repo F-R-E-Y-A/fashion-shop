@@ -16,6 +16,7 @@ import {
 } from './dto/notification.dto.js';
 import { escapeHtml } from './email-html.js';
 import { EmailOutboxService } from './email-outbox.service.js';
+import { formatVnd } from './format.js';
 import { NotificationBus } from './notification-bus.service.js';
 import { toNotificationResponse } from './notification-response.js';
 
@@ -609,15 +610,6 @@ function describeCancellation(
         adminMessage: `Khách ${customerEmail} đã hủy đơn ${orderCode}.${reasonSuffix}`,
       };
   }
-}
-
-function formatVnd(amount?: string | number | Prisma.Decimal): string | null {
-  if (amount === undefined || amount === null || amount === '') return null;
-  const num = Number(
-    typeof amount === 'object' && 'toString' in amount ? amount.toString() : amount,
-  );
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return `${new Intl.NumberFormat('vi-VN').format(Math.round(num))}đ`;
 }
 
 function formatDateVi(iso: string): string {

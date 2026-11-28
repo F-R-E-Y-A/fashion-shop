@@ -149,6 +149,26 @@ export class InventoryService {
     return result;
   }
 
+  /**
+   * Bien the tung khach dang giu cho don chua xong (hold chua nha, chua het han; cung dieu kien voi
+   * getAvailableQuantities). Notifications dung de khong bao "sap het" cho mon chinh khach dang
+   * thanh toan: hold cua ho da tru vao kha dung (ADR-195).
+   */
+  async listHeldVariants(userIds: string[]): Promise<{ userId: string; variantId: string }[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.prisma.inventoryReservation.findMany({
+      where: {
+        releasedAt: null,
+        expiresAt: { gt: new Date() },
+        order: { userId: { in: userIds } },
+      },
+      select: { productVariantId: true, order: { select: { userId: true } } },
+    });
+    return rows.flatMap(({ productVariantId, order }) =>
+      order.userId ? [{ userId: order.userId, variantId: productVariantId }] : [],
+    );
+  }
+
   async getStockStatuses(
     groups: { id: string; variantIds: string[] }[],
   ): Promise<Map<string, StockStatus>> {
