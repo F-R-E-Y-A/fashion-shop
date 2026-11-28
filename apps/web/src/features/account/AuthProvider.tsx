@@ -70,7 +70,10 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 type RefreshOutcome =
-  { status: 'ROTATED'; accessToken: string } | { status: 'FAILED' } | { status: 'SESSION_CHANGED' };
+  | { status: 'ROTATED'; accessToken: string }
+  | { status: 'FAILED' }
+  | { status: 'UNAVAILABLE'; error: unknown }
+  | { status: 'SESSION_CHANGED' };
 
 interface RefreshFlight {
   epoch: number;
@@ -147,8 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         try {
           return { kind: 'OK', response: await refresh(signal), marker } as const;
-        } catch {
-          return { kind: 'ERROR' } as const;
+        } catch (error) {
+          return { kind: 'ERROR', error } as const;
         }
       })
         .then((result): RefreshOutcome => {
@@ -158,6 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return { status: 'SESSION_CHANGED' };
           }
           if (result.kind === 'ERROR') {
+            if (!(result.error instanceof ApiError) || result.error.body.statusCode !== 401) {
+              return { status: 'UNAVAILABLE', error: result.error };
+            }
             endLocalSession();
             return { status: 'FAILED' };
           }
@@ -328,6 +334,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           const outcome = await refreshSession(userId);
           if (outcome.status === 'FAILED') throw error;
+          if (outcome.status === 'UNAVAILABLE') throw outcome.error;
           if (outcome.status === 'SESSION_CHANGED' || !sameSession()) {
             throw new SessionChangedError();
           }
@@ -389,6 +396,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!(error instanceof ApiError) || error.body.statusCode !== 401) throw error;
         const outcome = await refreshSession(userId);
         if (outcome.status === 'FAILED') throw error;
+        if (outcome.status === 'UNAVAILABLE') throw outcome.error;
         if (outcome.status === 'SESSION_CHANGED' || !sameSession()) {
           throw new SessionChangedError();
         }

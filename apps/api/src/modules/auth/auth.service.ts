@@ -620,7 +620,7 @@ export class AuthService {
    * revocation must persist while the request still fails, and a throw would roll it back.
    */
   async refresh(refreshToken: string | undefined): Promise<AuthenticationResult> {
-    if (!refreshToken) throw this.invalidRefreshToken();
+    if (!refreshToken) throw this.invalidRefreshToken('MISSING_COOKIE');
 
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
     const now = new Date();
@@ -686,7 +686,7 @@ export class AuthService {
       } as const;
     });
 
-    if (outcome.status !== 'ROTATED') throw this.invalidRefreshToken();
+    if (outcome.status !== 'ROTATED') throw this.invalidRefreshToken(outcome.status);
     return this.withAccessToken(outcome.user, outcome.authVersion, outcome.refreshToken);
   }
 
@@ -774,7 +774,18 @@ export class AuthService {
     });
   }
 
-  private invalidRefreshToken(): UnauthorizedException {
+  /**
+   * Moi lan refresh tra 401 ghi mot dong ly do de doc log staging khi khach bi vang khoi phien
+   * (viec 67, ADR-197); phan hoi cong khai van la mot 401 chung. Chuoi mot dong vi Nest in object ra
+   * nhieu dong. Khong ghi token, hash, email hay userId. MISSING_COOKIE o muc debug: khach chua dang
+   * nhap mo trang nao cung goi refresh.
+   */
+  private invalidRefreshToken(
+    reason: 'MISSING_COOKIE' | 'UNKNOWN' | 'REVOKED' | 'EXPIRED' | 'INACTIVE' | 'REPLAY',
+  ): UnauthorizedException {
+    const line = `Tu choi lam moi phien: auth.refresh.rejected reason=${reason}`;
+    if (reason === 'MISSING_COOKIE') this.logger.debug(line);
+    else this.logger.warn(line);
     return new UnauthorizedException({
       error: 'UNAUTHORIZED',
       message: 'Khong duoc phep truy cap',

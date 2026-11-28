@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — các lớp bảo vệ (PH3.4)
-updated: 2026-10-18
+updated: 2026-11-28
 status: đang dùng
 owner: Tài
 ---
@@ -115,20 +115,31 @@ Bỏ dòng khoá thì cả 4 test **fail** (sinh 2–3 mã).
 Một token đã xoay có `revokedAt` **và** `replacedByTokenId`; token bị logout hoặc đổi mật khẩu thu hồi
 chỉ có `revokedAt`. Chỉ với sự khác biệt đó nên **không cần đổi schema**. `AuthService.refresh` phân loại:
 
-| Trường hợp | Kết quả | Thu hồi family? |
-|---|---|---|
-| Hash không tồn tại (rác) | 401 chung | Không |
-| Hết hạn | 401 chung | Không |
-| Bị thu hồi bởi logout / đổi / đặt lại mật khẩu | 401 chung | Không |
-| Tài khoản không ACTIVE | 401 chung | Không |
-| **Token đã xoay bị dùng lại (replay)** | 401 chung | **Có, chỉ family của token đó** |
+| Trường hợp | Kết quả | Thu hồi family? | Dòng log |
+|---|---|---|---|
+| Không có cookie | 401 chung | Không | `reason=MISSING_COOKIE`, mức `debug` |
+| Hash không tồn tại (rác) | 401 chung | Không | `reason=UNKNOWN` |
+| Bị thu hồi bởi logout / đổi / đặt lại mật khẩu / khoá qua admin | 401 chung | Không | `reason=REVOKED` |
+| Hết hạn | 401 chung | Không | `reason=EXPIRED` |
+| Tài khoản không ACTIVE, token còn sống | 401 chung | Không | `reason=INACTIVE` |
+| **Token đã xoay bị dùng lại (replay)** | 401 chung | **Có, chỉ family của token đó** | `reason=REPLAY` và dòng `familyId` |
+
+Thứ tự kiểm là `revokedAt` → hết hạn → trạng thái tài khoản, nên token đã xoay của tài khoản bị khoá vẫn
+là replay và vẫn thu hồi family. Khoá qua admin (`admin-users.service.ts:106-123`, `revokeSessions: true`)
+thu hồi luôn mọi refresh token chưa thu hồi (`:174-179`), nên lần làm mới sau đó ghi `REVOKED`; `INACTIVE`
+chỉ gặp khi trạng thái đổi mà token chưa bị thu hồi.
 
 Token được **chiếm trước** (`updateMany where revokedAt is null`) rồi mới tạo token thay thế. Hai
 request song song cùng token: đúng một request chiếm được; request kia chờ hàng, thấy token đã xoay và
 coi là replay. Token mới của request thắng nằm cùng family và đã commit nên cũng bị thu hồi — đó là hành
 vi mong muốn, vì không phân biệt được ai mới là chủ hợp lệ. Family khác của cùng người dùng không bị
-đụng. Mọi trường hợp đều trả cùng một 401 chung; replay chỉ để lại một dòng log `familyId` (UUID ngẫu
-nhiên, không phải bí mật), không bao giờ log token hay hash.
+đụng. Mọi trường hợp đều trả cùng một 401 chung. Từ [ADR-197](LOG.md#adr-197), mỗi lần trả 401 ghi một
+dòng `Tu choi lam moi phien: auth.refresh.rejected reason=<MÃ>`; replay ghi thêm một dòng `familyId` (UUID
+ngẫu nhiên, không phải bí mật). Không bao giờ log token, hash, email hay mã người dùng.
+
+`MISSING_COOKIE` ở mức `debug` vì khách chưa đăng nhập mở trang nào cũng gọi refresh. `main.ts:12` không
+truyền logger và mức mặc định của Nest 12 có cả `debug` (`console-logger.service.js:9-16` trong
+`@nestjs/common`), nên dòng này hiện trên Render; thu hẹp mức log thì nó mất.
 
 Như ở mọi nơi khác, không throw bên trong transaction cho kết quả đã biết trước: việc thu hồi family
 phải được lưu dù request thất bại.
@@ -137,7 +148,8 @@ Logout thu hồi **cả family** của token được gửi, kể cả token v�
 dòng `users` để xếp hàng với refresh ([ADR-026](LOG.md#adr-026), [session-lifecycle.md](session-lifecycle.md)).
 
 **Đánh đổi chấp nhận:** nếu phản hồi refresh bị mất trên đường (mạng rớt sau khi server đã xoay), lần
-thử lại bằng token cũ bị coi là replay và người dùng phải đăng nhập lại.
+thử lại bằng token cũ bị coi là replay và người dùng phải đăng nhập lại. Web giữ phiên khi refresh lỗi mạng
+([ADR-197](LOG.md#adr-197)) không cứu được trường hợp này.
 
 ## Frontend: refresh single-flight
 
@@ -147,8 +159,9 @@ mình**. `AuthProvider` ngăn điều đó ở ba mức:
 1. **Trong một tab:** chỉ một lời gọi `/auth/refresh` chạy; mọi request 401 khác chờ cùng một promise
    (`refreshInFlight`, cũng đỡ lần chạy hai của React StrictMode).
 2. **401 đến muộn:** nếu token hiện tại đã khác token request này gửi đi (request khác đã refresh xong),
-   dùng lại token đó thay vì xoay thêm; nếu auth đã bị xoá (refresh thất bại, đăng xuất) thì chỉ báo lỗi,
-   không thử refresh nữa. Mỗi request chỉ retry đúng một lần.
+   dùng lại token đó thay vì xoay thêm; nếu auth đã bị xoá (refresh trả 401, đăng xuất) thì chỉ báo lỗi,
+   không thử refresh nữa. Refresh lỗi mạng hay 5xx thì giữ phiên và trả lỗi đó cho request
+   ([ADR-197](LOG.md#adr-197)). Mỗi request chỉ retry đúng một lần.
 3. **Giữa các tab:** các tab cùng gốc dùng chung một cookie, nên khôi phục nhiều tab cùng lúc sẽ tự
    replay nhau. Lời gọi refresh chạy trong khoá `navigator.locks` (Web Locks): tab sau chỉ gửi request khi
    phản hồi của tab trước đã đặt cookie mới. Trình duyệt không có Web Locks vẫn được bảo vệ ở mức 1–2.
