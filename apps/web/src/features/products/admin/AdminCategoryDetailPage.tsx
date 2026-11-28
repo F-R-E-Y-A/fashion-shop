@@ -88,6 +88,7 @@ function AdminCategoryDetailPageScope() {
 
   const [name, setName] = useState('');
   const [parentId, setParentId] = useState('');
+  const [aliasesInput, setAliasesInput] = useState('');
   const [sortOrderInput, setSortOrderInput] = useState('0');
   const [baseUpdatedAt, setBaseUpdatedAt] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -113,6 +114,7 @@ function AdminCategoryDetailPageScope() {
     setHydratedKey(nextHydratedKey);
     setName(category.name);
     setParentId(category.parentId ?? '');
+    setAliasesInput((category.searchAliases ?? []).join(', '));
     setSortOrderInput(String(category.sortOrder));
     setBaseUpdatedAt(category.updatedAt);
     if (hydratedKey === '') {
@@ -178,6 +180,7 @@ function AdminCategoryDetailPageScope() {
   const resetDraftToServer = () => {
     setName(category.name);
     setParentId(category.parentId ?? '');
+    setAliasesInput((category.searchAliases ?? []).join(', '));
     setSortOrderInput(String(category.sortOrder));
     setBaseUpdatedAt(category.updatedAt);
     setHydratedKey(`${category.id}:${category.updatedAt}`);
@@ -218,6 +221,12 @@ function AdminCategoryDetailPageScope() {
     const payload: UpdateAdminCategoryPayload = {
       name: trimmedName,
       parentId: hasChildren ? category.parentId : parentId || null,
+      ...(aliasesInput !== (category.searchAliases ?? []).join(', ') && {
+        searchAliases: aliasesInput
+          .split(',')
+          .map((alias) => alias.trim())
+          .filter(Boolean),
+      }),
       sortOrder: parsedSortOrder,
       expectedUpdatedAt: baseUpdatedAt || category.updatedAt,
     };
@@ -269,6 +278,7 @@ function AdminCategoryDetailPageScope() {
       }
       setName(updated.name);
       setParentId(updated.parentId ?? '');
+      setAliasesInput((updated.searchAliases ?? []).join(', '));
       setSortOrderInput(String(updated.sortOrder));
       setBaseUpdatedAt(updated.updatedAt);
       setHydratedKey(`${updated.id}:${updated.updatedAt}`);
@@ -353,7 +363,10 @@ function AdminCategoryDetailPageScope() {
       const applied =
         detail.name === uncertainEdit.payload.name &&
         detail.parentId === (uncertainEdit.payload.parentId ?? null) &&
-        detail.sortOrder === uncertainEdit.payload.sortOrder;
+        detail.sortOrder === uncertainEdit.payload.sortOrder &&
+        (!uncertainEdit.payload.searchAliases ||
+          JSON.stringify(detail.searchAliases) ===
+            JSON.stringify(uncertainEdit.payload.searchAliases));
 
       queryClient.setQueryData<UncertainEditCategoryState | null>(uncertainKey, null);
       if (!viewActive()) return;
@@ -362,6 +375,7 @@ function AdminCategoryDetailPageScope() {
         setConflictStale(false);
         setName(detail.name);
         setParentId(detail.parentId ?? '');
+        setAliasesInput((detail.searchAliases ?? []).join(', '));
         setSortOrderInput(String(detail.sortOrder));
         setHydratedKey(`${detail.id}:${detail.updatedAt}`);
         setDirty(false);
@@ -649,6 +663,18 @@ function AdminCategoryDetailPageScope() {
             )}
           </div>
 
+          <div className={styles.formField}>
+            <label htmlFor="edit-category-aliases" className={styles.formLabel}>
+              Tên gọi khác khi tìm kiếm (cách nhau bằng dấu phẩy)
+            </label>
+            <input
+              id="edit-category-aliases"
+              className={styles.formInput}
+              value={aliasesInput}
+              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
+              onChange={(event) => setAliasesInput(event.target.value)}
+            />
+          </div>
           <div className={styles.formField}>
             <label htmlFor="edit-category-sort-order" className={styles.formLabel}>
               Thứ tự sắp xếp

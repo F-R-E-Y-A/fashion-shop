@@ -908,3 +908,36 @@ Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đ
 - Khách cần bỏ từng món: thêm đường xoá một sản phẩm khỏi lịch sử.
 - Log cho thấy `POST /api/recently-viewed` bị gọi dồn: thêm giới hạn tần suất theo #128 (đợt 3).
 - Danh sách hoặc câu cắt chậm khi đo trên dữ liệu thật: thêm chỉ mục `(user_id, viewed_at)` như ADR-117 đã nêu.
+
+<a id="adr-175"></a>
+## 2026-11-28 · ADR-175 — Từ điển tìm kiếm lấy danh mục từ bảng `categories` và alias admin nhập; màu lạ xếp họ theo mã hex
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, admin danh mục, migration `20261128120000_category_search_aliases`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-019](#adr-019): bộ máy luật và từ điển vẫn chạy trong RAM; chỉ đổi nguồn của hai chiều dữ liệu.
+
+### Hiện trạng
+- Danh mục viết tay trong `dictionary.ts` (10 dòng `add('category', …)`); thêm danh mục ở admin mà không sửa mã thì khách không tìm ra được bằng tên.
+- Màu chỉ xếp họ theo tên (`color-family.ts`): màu tên lạ như "Hoàng hôn" rơi vào `khac` dù biến thể có mã hex.
+
+### Quyết định
+1. Cột `categories.search_aliases TEXT[] NOT NULL DEFAULT '{}'`; migration backfill alias của cây danh mục seed để DB đã chạy không mất cách gọi cũ ("sơ mi", "áo phông", "nón"…). Admin sửa alias ở `PATCH /api/admin/categories/:id` (`searchAliases`, tối đa 32, tối đa 80 ký tự, không trùng không phân biệt hoa thường).
+2. `SearchDictionaryService` đọc danh mục đang hiện (`visibleCategory`) cùng cấu hình `synonyms.v1`; mỗi danh mục sinh cụm từ từ tên, slug và alias (bỏ cụm trùng khi bỏ dấu). `DEFAULT_CATEGORY_SEARCH` (`search/default-category-search.ts`) chỉ còn là dữ liệu seed, nguồn backfill và từ điển dự phòng khi DB lỗi.
+3. Nạp lại: controller admin danh mục gọi `invalidate()` sau khi tạo, sửa, ẩn hoặc hiện; thay đổi từ đường khác chờ TTL 60 giây.
+4. Họ màu: `colorFamily(tên, hex)`; tên đã biết thắng hex; tên lạ có hex hợp lệ thì lấy họ có hex đại diện gần nhất (khoảng cách RGB); không hex hợp lệ thì `khac`. Dùng ở lọc, đếm facet và chọn ảnh theo họ màu.
+5. Còn viết tay: kiểu dáng, dịp mặc (sửa qua màn admin của #108).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch | chờ |
+| AI gợi ý | Claude Sonnet 5.5 soát bản nháp Codex: giữ cột alias và hex; chuyển dữ liệu mặc định từ JSON ngoài `src` vào mã, thêm backfill migration, đặt cột NOT NULL, nạp lại từ điển ngay khi admin đổi | chờ Bảo |
+| AI sai | Bản nháp Codex nạp JSON từ `prisma/seed/` vào `dictionary.ts` (đường dẫn ngoài `src`, sẽ gãy khi build) và không backfill nên DB đã chạy mất alias cũ; đã sửa trước khi commit. Chưa có mã `H-NN` | Đã sửa |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất lấy danh mục và alias từ DB, xếp màu lạ theo hex, nạp lại từ điển khi admin đổi danh mục; chờ Bảo chốt.
+**Bằng chứng:** [dictionary.ts](../../../apps/api/src/modules/products/search/dictionary.ts) · [search-dictionary.service.ts](../../../apps/api/src/modules/products/search/search-dictionary.service.ts) · [color-family.ts](../../../apps/api/src/modules/products/search/color-family.ts) · [dictionary.spec.ts](../../../apps/api/src/modules/products/search/dictionary.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC11, AC12).
+
+### Điều kiện xem lại
+- Alias cần phân loại theo ngữ cảnh hoặc đa ngôn ngữ: chuyển sang bảng alias riêng.
+- Tên danh mục đổi thường xuyên từ nhiều tiến trình API: thay TTL bằng sự kiện (Redis pub/sub).

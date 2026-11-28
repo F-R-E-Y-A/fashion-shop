@@ -1,10 +1,29 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsUUID, ValidateIf } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayUnique,
+  IsArray,
+  IsNotEmpty,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
 
 import { IsStrictIsoDateString } from './change-category-visibility.dto.js';
 import { IsStrictNonNegativeInt32, IsTrimmedCategoryName } from './create-category.dto.js';
 
 export class UpdateCategoryDto {
+  @ApiPropertyOptional({ type: [String], description: 'Tên gọi khác khi tìm kiếm' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsArray()
+  @ArrayMaxSize(32)
+  @ArrayUnique((alias: unknown) => (typeof alias === 'string' ? alias.trim().toLowerCase() : alias))
+  @Matches(/^[\p{L}\p{N}]+(?:[ -][\p{L}\p{N}]+)*$/u, { each: true })
+  @MaxLength(80, { each: true })
+  searchAliases?: string[];
+
   @ApiPropertyOptional({ description: 'Tên danh mục mới (2–120 ký tự)' })
   @ValidateIf((_, value) => value !== undefined)
   @IsString({ message: 'name phải là chuỗi' })

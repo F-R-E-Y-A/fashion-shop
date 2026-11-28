@@ -1,3 +1,4 @@
+import { DEFAULT_CATEGORY_SEARCH } from './default-category-search.js';
 import { ascii, lower } from './normalize-vi.js';
 
 /**
@@ -106,34 +107,7 @@ add('color', 'cam', 'Màu cam', ['cam', 'màu cam', 'orange']);
 add('color', 'do', 'Màu đỏ', ['đỏ', 'đỏ đô', 'màu đỏ', 'red'], { accentOnly: ['đỏ'] });
 add('color', 'tim', 'Màu tím', ['tím', 'màu tím', 'purple'], { accentOnly: ['tím'] });
 
-// Slug cua cay danh muc da seed (prisma/seed/catalog.seed.ts). Danh muc moi thi them dong o day.
-add('category', 'ao-so-mi', 'Áo sơ mi', ['áo sơ mi', 'sơ mi', 'somi', 'sơmi', 'shirt']);
-add('category', 'ao-thun', 'Áo thun', [
-  'áo thun',
-  'áo phông',
-  'thun',
-  'phông',
-  't-shirt',
-  'tshirt',
-  'áo tee',
-]);
-add('category', 'ao-khoac', 'Áo khoác', ['áo khoác', 'khoác', 'áo gió', 'jacket']);
-add('category', 'quan-short', 'Quần short', [
-  'quần short',
-  'quần đùi',
-  'quần sooc',
-  'quần shorts',
-  'short',
-  'shorts',
-  'quần ngắn',
-]);
-add('category', 'quan-dai', 'Quần dài', ['quần dài']);
-add('category', 'that-lung', 'Thắt lưng', ['thắt lưng', 'dây lưng', 'dây nịt', 'belt']);
-add('category', 'mu', 'Mũ', ['mũ', 'nón', 'mũ lưỡi trai']);
-add('category', 'ao', 'Áo', ['áo']);
-add('category', 'quan', 'Quần', ['quần']);
-add('category', 'phu-kien', 'Phụ kiện', ['phụ kiện']);
-
+// Danh muc khong viet tay o day: buildDictionary() sinh tu bang categories (ten, slug, alias).
 // Kieu dang khong phai danh muc trong DB (polo nam trong "Ao thun"), nen la mot nhom tu bat buoc.
 add('style', 'polo', 'Kiểu polo', ['áo polo', 'polo', 'pôlô'], { terms: ['polo'] });
 add('style', 'quan-tay', 'Quần tây', ['quần tây', 'quần âu', 'quần công sở', 'quần vải'], {
@@ -281,9 +255,37 @@ export function isExtraOccasion(value: unknown): value is ExtraOccasion {
   );
 }
 
+/** Phan cua mot dong categories ma tu dien can. */
+export interface CategoryDictSource {
+  name: string;
+  slug: string;
+  searchAliases: readonly string[];
+}
+
 /** Muc sai hinh dang bi bo qua; tu dien trong ma luon con nguyen. Cum dai duoc xet truoc cum ngan. */
-export function buildDictionary(extraOccasions: unknown[] = []): DictEntry[] {
+export function buildDictionary(
+  extraOccasions: unknown[] = [],
+  categories: readonly CategoryDictSource[] = DEFAULT_CATEGORY_SEARCH,
+): DictEntry[] {
   const list = [...BASE_DICT];
+  for (const category of categories) {
+    const phrases = [category.name, category.slug, ...category.searchAliases]
+      .map((phrase) =>
+        lower(phrase)
+          .replace(/[^\p{L}\p{N}]+/gu, ' ')
+          .trim(),
+      )
+      .filter(Boolean);
+    // Slug va ten thuong trung nhau khi bo dau: giu cum dau tien (ten, co dau) cho moi dang khong dau.
+    const seen = new Set<string>();
+    const unique = phrases.filter((phrase) => {
+      const key = ascii(phrase);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    list.push(...entriesOf('category', category.slug, category.name, unique));
+  }
   for (const o of extraOccasions) {
     if (!isExtraOccasion(o)) continue;
     list.push(

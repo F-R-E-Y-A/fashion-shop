@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
+import { visibleCategory } from '../storefront.js';
 import { buildDictionary, DEFAULT_DICTIONARY, type DictEntry } from './dictionary.js';
 
 /** Khoa trong bang search_configurations. Dinh dang: xem ExtraOccasion o dictionary.ts. */
@@ -35,10 +36,15 @@ export class SearchDictionaryService {
 
   private async load(): Promise<readonly DictEntry[]> {
     try {
-      const row = await this.prisma.searchConfiguration.findUnique({
-        where: { configurationKey: SYNONYMS_KEY },
-      });
-      if (!row) return DEFAULT_DICTIONARY;
+      const [categories, row] = await Promise.all([
+        this.prisma.category.findMany({
+          where: visibleCategory,
+          select: { name: true, slug: true, searchAliases: true },
+          orderBy: { slug: 'asc' },
+        }),
+        this.prisma.searchConfiguration.findUnique({ where: { configurationKey: SYNONYMS_KEY } }),
+      ]);
+      if (!row) return buildDictionary([], categories);
       const value = row.configurationValue;
       const occasions =
         value && typeof value === 'object' && !Array.isArray(value)
@@ -46,9 +52,9 @@ export class SearchDictionaryService {
           : undefined;
       if (!Array.isArray(occasions)) {
         this.warnOnce(`${SYNONYMS_KEY} khong co mang "occasions", dung tu dien trong ma`);
-        return DEFAULT_DICTIONARY;
+        return buildDictionary([], categories);
       }
-      return buildDictionary(occasions);
+      return buildDictionary(occasions, categories);
     } catch (error) {
       this.warnOnce(
         `Khong doc duoc ${SYNONYMS_KEY} (${(error as Error).message}), dung tu dien trong ma`,

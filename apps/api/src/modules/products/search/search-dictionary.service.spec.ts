@@ -8,9 +8,13 @@ import { SearchDictionaryService, SYNONYMS_KEY } from './search-dictionary.servi
 
 function make() {
   const findUnique = vi.fn();
-  const prisma = { searchConfiguration: { findUnique } };
+  const findMany = vi.fn().mockResolvedValue([]);
+  const prisma = {
+    category: { findMany },
+    searchConfiguration: { findUnique },
+  };
   const service = new SearchDictionaryService(prisma as unknown as PrismaService);
-  return { findUnique, service };
+  return { findMany, findUnique, service };
 }
 
 const row = (configurationValue: unknown) => ({
@@ -24,10 +28,23 @@ describe('SearchDictionaryService (UC-03.2, tu dien mo rong)', () => {
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
   });
 
+  it('UC-03.2/AC11 danh muc va alias lay tu bang Category, nap lai sau invalidate', async () => {
+    const { findMany, findUnique, service } = make();
+    findUnique.mockResolvedValue(null);
+    findMany.mockResolvedValue([{ slug: 'ao-du', name: 'Áo dù', searchAliases: ['áo chắn gió'] }]);
+    expect(parseQuery('ao chan gio', await service.get()).categorySlugs).toEqual(['ao-du']);
+    expect(parseQuery('sơ mi', await service.get()).categorySlugs).toEqual([]);
+    findMany.mockResolvedValue([{ slug: 'ao-ba-lo', name: 'Áo ba lỗ', searchAliases: [] }]);
+    service.invalidate();
+    expect(parseQuery('áo ba lỗ', await service.get()).categorySlugs).toEqual(['ao-ba-lo']);
+  });
+
   it('khong co dong cau hinh thi dung tu dien trong ma', async () => {
     const { findUnique, service } = make();
     findUnique.mockResolvedValue(null);
-    expect(await service.get()).toBe(DEFAULT_DICTIONARY);
+    expect(await service.get()).toEqual(
+      DEFAULT_DICTIONARY.filter((entry) => entry.dim !== 'category'),
+    );
     expect(findUnique).toHaveBeenCalledWith({ where: { configurationKey: SYNONYMS_KEY } });
   });
 
@@ -53,9 +70,13 @@ describe('SearchDictionaryService (UC-03.2, tu dien mo rong)', () => {
     const { findUnique, service } = make();
     const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
     findUnique.mockResolvedValue(row({ occasions: 'khong phai mang' }));
-    expect(await service.get()).toBe(DEFAULT_DICTIONARY);
+    expect(await service.get()).toEqual(
+      DEFAULT_DICTIONARY.filter((entry) => entry.dim !== 'category'),
+    );
     service.invalidate();
-    expect(await service.get()).toBe(DEFAULT_DICTIONARY);
+    expect(await service.get()).toEqual(
+      DEFAULT_DICTIONARY.filter((entry) => entry.dim !== 'category'),
+    );
     expect(warn).toHaveBeenCalledTimes(1);
   });
 

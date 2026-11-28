@@ -29,6 +29,7 @@ export interface CatalogRow {
   audience: Audience | null;
   /** Ten mau nguon cua cac bien the dang ban. */
   colors: string[];
+  colorFamilies?: ColorFamily[];
   /** Ma co cua cac bien the dang ban. */
   sizes: string[];
   featured: boolean;
@@ -65,7 +66,7 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       ...row,
       i,
       name,
-      families: [...new Set(row.colors.map(colorFamily))],
+      families: [...new Set(row.colorFamilies ?? row.colors.map((name) => colorFamily(name)))],
       nameLow: pad(lower(name).replace(/[^\p{L}\p{N}]/gu, ' ')),
       nameAsc: pad(ascii(name).replace(/[^a-z0-9]/g, ' ')),
       textLow: pad(lower(text).replace(/[^\p{L}\p{N}]+/gu, ' ')),

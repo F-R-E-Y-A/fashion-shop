@@ -195,6 +195,7 @@ export class AdminCategoriesService {
     return {
       id: category.id,
       name: category.name,
+      searchAliases: category.searchAliases,
       slug: category.slug,
       parentId: category.parentId,
       sortOrder: category.sortOrder,
@@ -340,7 +341,12 @@ export class AdminCategoriesService {
    * Cập nhật tên, thứ tự, danh mục cha với CAS, khóa ordered UUID và bảo vệ adminManagedFields.
    */
   async update(id: string, input: UpdateCategoryDto): Promise<AdminCategoryDetail> {
-    if (input.name === undefined && input.parentId === undefined && input.sortOrder === undefined) {
+    if (
+      input.name === undefined &&
+      input.parentId === undefined &&
+      input.sortOrder === undefined &&
+      input.searchAliases === undefined
+    ) {
       throw new BadRequestException('Phải cung cấp ít nhất một trường cần cập nhật.');
     }
 
@@ -385,6 +391,12 @@ export class AdminCategoriesService {
       const nextSortOrder = input.sortOrder !== undefined ? input.sortOrder : before.sortOrder;
 
       const changedFields: string[] = [];
+      if (
+        input.searchAliases &&
+        JSON.stringify(before.searchAliases) !== JSON.stringify(input.searchAliases)
+      ) {
+        changedFields.push('searchAliases');
+      }
       if (nextName !== before.name) changedFields.push('name');
       if (nextParentId !== before.parentId) changedFields.push('parentId');
       if (nextSortOrder !== before.sortOrder) changedFields.push('sortOrder');
@@ -436,6 +448,7 @@ export class AdminCategoriesService {
         tx,
         id,
         {
+          searchAliases: input.searchAliases ?? before.searchAliases,
           name: nextName,
           parentId: nextParentId,
           sortOrder: nextSortOrder,

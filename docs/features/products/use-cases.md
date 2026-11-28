@@ -113,6 +113,8 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC8** (âm) Câu mà luật trả rỗng (hàng cửa hàng không bán, như "váy dự tiệc") vẫn trả rỗng khi bật ngữ nghĩa
 - **AC9** (biên) Sắp theo giá hay mới nhất, hoặc câu chỉ có ràng buộc như "dưới 100k", thì không gộp hạng ngữ nghĩa; mỗi lần thêm tối đa 12 sản phẩm chỉ do ngữ nghĩa
 - **AC10** (thuận, tay) Bộ đánh giá `apps/api/scripts/search-eval/cases.json` chạy với mô hình thật: nhóm câu theo ý định có Recall@10 và MRR của cách lai không thấp hơn chỉ luật, nhóm câu luật không giảm; báo cáo kèm lệnh, commit, ngày
+- **AC11** (thuận) Tên, slug và alias của danh mục đang hiện (bảng `categories`, alias do admin sửa ở màn danh mục) tìm được sản phẩm; admin tạo, sửa hay ẩn danh mục thì từ điển nạp lại ngay, nơi khác chậm nhất 60 giây
+- **AC12** (biên) Màu có tên lạ và mã hex hợp lệ được xếp vào họ màu gần nhất khi lọc, đếm và chọn ảnh.
 
 ---
 

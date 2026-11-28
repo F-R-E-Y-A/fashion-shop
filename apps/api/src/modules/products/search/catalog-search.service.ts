@@ -24,7 +24,7 @@ import {
   type SearchResult,
   type SearchState,
 } from './catalog-engine.js';
-import { COLOR_FAMILY_KEYS, FAMILIES } from './color-family.js';
+import { COLOR_FAMILY_KEYS, colorFamily, FAMILIES } from './color-family.js';
 import type { DictEntry } from './dictionary.js';
 import type { CatalogFacetsResponse } from './dto/catalog-facets.response.js';
 import type { SuggestResponse } from './dto/suggest.response.js';
@@ -98,6 +98,7 @@ function toCatalogRow(p: CatalogProduct): CatalogRow {
     // Cot duoc bao ve boi CHECK trong migration ph01_search_audience.
     audience: p.audience as Audience | null,
     colors: [...new Set(realVariants.map((v) => v.color.name))],
+    colorFamilies: realVariants.map((v) => colorFamily(v.color.name, v.color.hex)),
     sizes: [...new Set(p.variants.map((v) => v.size.code))],
     featured: p.isFeatured,
     description: p.description ? p.description.slice(0, DESCRIPTION_LIMIT) : null,

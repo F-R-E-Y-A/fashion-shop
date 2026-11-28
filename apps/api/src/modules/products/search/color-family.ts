@@ -47,11 +47,25 @@ const FAMILY_RULES: Array<[RegExp, ColorFamily]> = [
   [/^tim\b/, 'tim'],
 ];
 
-export function colorFamily(colorName: string): ColorFamily {
+export function colorFamily(colorName: string, hex?: string | null): ColorFamily {
   // "Kẻ xanh", "Kẻ đen" la vai ke soc: xep theo mau nen.
   const a = ascii(colorName)
     .trim()
     .replace(/^ke\s+/, '');
   for (const [re, family] of FAMILY_RULES) if (re.test(a)) return family;
-  return 'khac';
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) return 'khac';
+  const rgb = (value: string) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
+  const source = rgb(hex);
+  let nearest: ColorFamily = 'khac';
+  let minDistance = Infinity;
+  for (const key of COLOR_FAMILY_KEYS) {
+    if (key === 'khac') continue;
+    const target = rgb(FAMILIES[key].hex);
+    const distance = target.reduce((total, channel, i) => total + (channel - source[i]) ** 2, 0);
+    if (distance < minDistance) {
+      minDistance = distance;
+      nearest = key;
+    }
+  }
+  return nearest;
 }

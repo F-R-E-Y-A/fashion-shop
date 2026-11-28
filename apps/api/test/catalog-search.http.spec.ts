@@ -51,6 +51,28 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
     t.http.get('/api/products').query({ pageSize: 60, ...query });
 
   describe('tim kiem', () => {
+    it('UC-03.2/AC11 ten va alias cua danh muc moi loc dung san pham', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      const added = await t.prisma.category.create({
+        data: { slug: 'ao-du', name: 'Áo dù', searchAliases: ['áo chắn gió'] },
+      });
+      const dictionary = t.app.get(SearchDictionaryService);
+      try {
+        await t.prisma.product.update({ where: { id: old.id }, data: { categoryId: added.id } });
+        dictionary.invalidate();
+        for (const search of ['áo dù', 'ao chan gio']) {
+          expect(slugs((await list({ search }).expect(200)).body.items)).toEqual([old.slug]);
+        }
+      } finally {
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: { categoryId: old.categoryId },
+        });
+        await t.prisma.category.delete({ where: { id: added.id } });
+        dictionary.invalidate();
+      }
+    });
+
     it('UC-03.2/AC1 tim theo danh muc, co dau va khong dau cho cung ket qua', async () => {
       const withAccent = await list({ search: 'sơ mi' }).expect(200);
       const without = await list({ search: 'so mi' }).expect(200);
