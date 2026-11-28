@@ -52,3 +52,39 @@ export function shouldRetryRequest(failureCount: number, error: unknown): boolea
 export function requestErrorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.body.code : undefined;
 }
+
+type TransportCause = 'offline' | 'timeout' | 'unreachable';
+
+/**
+ * Loi khong mang cau tra loi cua may chu: fetch tu choi (TypeError "Failed to fetch"), yeu cau bi
+ * cat (het gio, huy), hoac proxy tra 5xx khong co than JSON. Loi khac (ApiError co than, Error cua
+ * feature) tra null de giu nguyen message goc.
+ */
+function transportCause(error: unknown): TransportCause | null {
+  const bodyless =
+    error instanceof ApiError && error.body.statusCode >= 500 && error.body.code === 'UNKNOWN';
+  if (!(error instanceof TypeError) && !isAbortLike(error) && !bodyless) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'offline';
+  return error instanceof DOMException && error.name === 'TimeoutError' ? 'timeout' : 'unreachable';
+}
+
+const CAUSE_TEXT: Record<TransportCause, string> = {
+  offline: 'Thiết bị đang mất kết nối mạng.',
+  timeout: 'Máy chủ phản hồi quá lâu.',
+  unreachable: 'Không kết nối được tới máy chủ.',
+};
+
+/**
+ * Cau bao cho khach (LOG#adr-115). May chu da tra loi thi giu nguyen message cua may chu; loi
+ * duong truyen thi doi sang cau co dinh, vi trinh duyet chi dua "Failed to fetch". Nhom loi lay tu
+ * classifyRequestError: mutation la "chua ro ket qua", KHONG moi khach bam lai ngay.
+ */
+export function requestErrorText(error: unknown, target: RequestTarget): string {
+  const cause = transportCause(error);
+  if (!cause) return error instanceof Error ? error.message : 'Đã có lỗi xảy ra.';
+  const hint =
+    classifyRequestError(error, target) === 'unknown'
+      ? 'Chưa rõ thao tác đã được ghi nhận hay chưa, hãy kiểm tra lại trước khi thử lại.'
+      : 'Kiểm tra kết nối rồi thử lại.';
+  return `${CAUSE_TEXT[cause]} ${hint}`;
+}

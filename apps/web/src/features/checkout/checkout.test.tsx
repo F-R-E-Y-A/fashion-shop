@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -892,5 +892,166 @@ describe('UC-14.1 trả hàng trên trang đơn', () => {
     expect(await screen.findByText('Mã đơn')).toBeInTheDocument();
     expect(eligibilityCalls()).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Yêu cầu trả hàng' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn', () => {
+  const unreachable = () => new TypeError('Failed to fetch');
+  const timeout = () => new DOMException('Hết giờ chờ phản hồi từ máy chủ', 'TimeoutError');
+  const READ_TEXT = 'Không kết nối được tới máy chủ. Kiểm tra kết nối rồi thử lại.';
+  const UNKNOWN_TEXT =
+    'Máy chủ phản hồi quá lâu. Chưa rõ thao tác đã được ghi nhận hay chưa, hãy kiểm tra lại trước khi thử lại.';
+  const callsTo = (target: string) => request.mock.calls.filter(([path]) => path === target);
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('đơn dự kiến bị treo vì mất mạng (chưa có dữ liệu): vẫn báo đang cập nhật giá; có mạng lại thì hiện đơn', async () => {
+    request.mockResolvedValue(quote);
+    show();
+    // So dia chi da goi truoc khi rot mang nen van ve; don du kien bat dau sau do nen bi treo.
+    onlineManager.setOnline(false);
+    expect(await screen.findByRole('radio', { name: /Bảo · 0901234567/ })).toBeInTheDocument();
+    expect(screen.getByText('Đang cập nhật giá và phí vận chuyển…')).toBeInTheDocument();
+    expect(callsTo('/checkout/preview')).toHaveLength(0);
+    act(() => onlineManager.setOnline(true));
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+  });
+
+  it('không đọc được đơn dự kiến: mời tính lại thay vì dẫn về giỏ, bấm thì hiện lại đơn', async () => {
+    let failed = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/preview' && !failed) {
+        failed = true;
+        throw unreachable();
+      }
+      return quote;
+    });
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    expect(alert).not.toHaveTextContent('Failed to fetch');
+    expect(screen.queryByRole('link', { name: 'Về giỏ hàng để kiểm tra' })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tính lại đơn' }));
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('máy chủ từ chối đơn dự kiến (422): giữ câu của máy chủ và đường về giỏ, không mời tính lại', async () => {
+    request.mockRejectedValue(
+      new ApiError({
+        statusCode: 422,
+        code: 'UNPROCESSABLE_ENTITY',
+        message: 'Địa chỉ này chưa có biểu phí giao hàng.',
+        path: '/api/checkout/preview',
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Địa chỉ này chưa có biểu phí giao hàng.');
+    expect(
+      within(alert).getByRole('link', { name: 'Về giỏ hàng để kiểm tra' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tính lại đơn' })).not.toBeInTheDocument();
+  });
+
+  it('gửi đơn hết giờ chờ: báo chưa rõ kết quả, chỉ tới danh sách đơn; xác nhận lại dùng đúng khóa cũ', async () => {
+    let attempts = 0;
+    request.mockImplementation(async (path: string) => {
+      if (path !== '/checkout/orders') return path.startsWith('/orders/') ? order() : quote;
+      attempts += 1;
+      if (attempts === 1) throw timeout();
+      return order();
+    });
+    show();
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    fireEvent.click(confirm);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(UNKNOWN_TEXT);
+    expect(alert).not.toHaveTextContent('Kiểm tra lại thông tin rồi xác nhận lại');
+    expect(
+      within(alert).getByRole('link', { name: 'Mở danh sách đơn để kiểm tra' }),
+    ).toHaveAttribute('href', '/tai-khoan/don-hang');
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('heading', { name: 'Chờ thanh toán' })).toBeInTheDocument();
+    const keys = callsTo('/checkout/orders').map(([, options]) => options.body.idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it('không tải được sổ địa chỉ: có nút tải lại, bấm thì hiện địa chỉ', async () => {
+    const saved = await addresses();
+    addresses.mockReset();
+    addresses.mockRejectedValueOnce(unreachable()).mockResolvedValue(saved);
+    request.mockResolvedValue(quote);
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tải lại địa chỉ' }));
+    expect(await screen.findByRole('radio', { name: /Bảo · 0901234567/ })).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('không tải được chi tiết đơn: báo lỗi kèm nút thử lại, bấm thì hiện đơn', async () => {
+    let failed = false;
+    request.mockImplementation(async () => {
+      if (!failed) {
+        failed = true;
+        throw unreachable();
+      }
+      return order('CANCELLED');
+    });
+    show('/don-hang/o1');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Đã hủy / hết hạn')).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('đơn không tồn tại (404): giữ câu của máy chủ, không mời thử lại', async () => {
+    request.mockRejectedValue(
+      new ApiError({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy đơn hàng.',
+        path: '/api/orders/o1',
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    show('/don-hang/o1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không tìm thấy đơn hàng.');
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  });
+
+  it('hủy đơn hết giờ chờ: báo chưa rõ kết quả, cho tải lại trạng thái đơn, không tự gửi lại lệnh hủy', async () => {
+    let cancelled = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/orders/o1/cancel') throw timeout();
+      return order(cancelled ? 'CANCELLED' : 'PENDING_PAYMENT');
+    });
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(UNKNOWN_TEXT);
+    cancelled = true; // may chu thuc ra da huy: chi doc lai moi biet
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tải lại trạng thái đơn' }));
+    expect(await screen.findByText('Đã hủy / hết hạn')).toBeInTheDocument();
+    expect(callsTo('/orders/o1/cancel')).toHaveLength(1);
+    expect(screen.queryByText(UNKNOWN_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('không tải được danh sách đơn: báo lỗi kèm nút thử lại, bấm thì hiện danh sách', async () => {
+    request.mockRejectedValueOnce(unreachable()).mockResolvedValue([order('CONFIRMED')]);
+    show('/tai-khoan/don-hang');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('link', { name: 'FRTEST' })).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
   });
 });

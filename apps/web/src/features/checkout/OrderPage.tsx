@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { formatDateTime, formatPrice } from '@/core';
+import { classifyRequestError, formatDateTime, formatPrice, requestErrorText } from '@/core';
 import { useAuth } from '@/features/account';
 import { cartKeys } from '@/features/cart';
 import { RefundOptions, ReturnOrderPrompt } from '@/features/returns';
@@ -140,7 +140,16 @@ export function OrderPage() {
       )}
       {result.error && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-          {result.error.message}
+          {requestErrorText(result.error, 'detail')}{' '}
+          {classifyRequestError(result.error, 'detail') === 'unavailable' && (
+            <button
+              type="button"
+              className={styles.sectionLink}
+              onClick={() => void result.refetch()}
+            >
+              Thử lại
+            </button>
+          )}
         </p>
       )}
       {order && (
@@ -432,9 +441,23 @@ export function OrderPage() {
                 ))}
               </ul>
             )}
+            {/* Thanh toan lai/huy ma khong biet ket qua: KHONG moi bam lai (moi lan "thanh toan lai"
+                mang khoa moi), chi cho doc lai trang thai don tu may chu. */}
             {action.error && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                {action.error.message}
+                {requestErrorText(action.error, 'mutation')}{' '}
+                {classifyRequestError(action.error, 'mutation') === 'unknown' && (
+                  <button
+                    type="button"
+                    className={styles.sectionLink}
+                    onClick={() => {
+                      action.reset();
+                      void result.refetch();
+                    }}
+                  >
+                    Tải lại trạng thái đơn
+                  </button>
+                )}
               </p>
             )}
             <div className={styles.actions}>
@@ -522,7 +545,16 @@ export function OrdersPage() {
       )}
       {result.error && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-          {result.error.message}
+          {requestErrorText(result.error, 'list')}{' '}
+          {classifyRequestError(result.error, 'list') === 'unavailable' && (
+            <button
+              type="button"
+              className={styles.sectionLink}
+              onClick={() => void result.refetch()}
+            >
+              Thử lại
+            </button>
+          )}
         </p>
       )}
       {result.data?.length === 0 && (

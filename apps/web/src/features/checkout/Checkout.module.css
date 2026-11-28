@@ -273,6 +273,17 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* Nut hanh dong nam trong cau bao ("Thu lai", "Tinh lai don"): trong nhu lien ket ben canh, khong
+   lay nen dac cua button toan cuc (chu mo tren nen nau khong doc duoc). */
+.notice .sectionLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
 .noticeDanger {
   border-left-color: var(--danger);
   background: var(--danger-soft);
