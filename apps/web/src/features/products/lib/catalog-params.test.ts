@@ -21,6 +21,10 @@ describe('catalog-params (UC-03.2, UC-03.3)', () => {
       categories: ['ao', 'quan-dai'],
       colors: ['den', 'trang'],
       sizes: ['M', 'XL'],
+      materials: [],
+      fits: [],
+      occasions: [],
+      styles: [],
       minPrice: 100000,
       maxPrice: 300000,
       sort: 'price_asc',
@@ -76,5 +80,25 @@ describe('catalog-params (UC-03.2, UC-03.3)', () => {
         maxPrice: 9,
       }),
     ).toBe(4);
+  });
+});
+
+describe('bo loc thuoc tinh (UC-03.2/AC13)', () => {
+  it('doc, ghi lai va dem chat lieu, phom, dip mac, kieu dang', () => {
+    const params = read('materials=cotton,soi-tre&fits=slim&occasions=cong-so&styles=so-mi');
+    expect(params).toMatchObject({
+      materials: ['cotton', 'soi-tre'],
+      fits: ['slim'],
+      occasions: ['cong-so'],
+      styles: ['so-mi'],
+    });
+    expect(writeCatalogParams(params).toString()).toBe(
+      'materials=cotton%2Csoi-tre&fits=slim&occasions=cong-so&styles=so-mi',
+    );
+    expect(countActiveFilters(params)).toBe(5);
+  });
+
+  it('khoa sai dinh dang bi bo qua', () => {
+    expect(read('materials=Cotton,a b,<x>,ok-1').materials).toEqual(['ok-1']);
   });
 });

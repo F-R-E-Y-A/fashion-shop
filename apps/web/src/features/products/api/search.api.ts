@@ -64,12 +64,22 @@ export interface FacetPrice {
   max: number | null;
   count: number;
 }
+export interface FacetAttribute {
+  value: string;
+  label: string;
+  count: number;
+}
 export interface CatalogFacets {
   audience: FacetAudience[];
   categories: FacetCategory[];
   colors: FacetColor[];
   sizes: FacetSize[];
   price: FacetPrice[];
+  /** Rong khi catalog chua co du lieu; web khong ve nhom rong. */
+  materials?: FacetAttribute[];
+  fits?: FacetAttribute[];
+  occasions?: FacetAttribute[];
+  styles?: FacetAttribute[];
 }
 
 export interface SuggestCategory {

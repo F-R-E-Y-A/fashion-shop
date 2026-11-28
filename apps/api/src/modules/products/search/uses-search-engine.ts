@@ -13,6 +13,10 @@ export function usesSearchEngine(query: ListProductsQuery): boolean {
     (query.categories?.length ?? 0) > 0 ||
     (query.colors?.length ?? 0) > 0 ||
     (query.sizes?.length ?? 0) > 0 ||
+    (query.materials?.length ?? 0) > 0 ||
+    (query.fits?.length ?? 0) > 0 ||
+    (query.occasions?.length ?? 0) > 0 ||
+    (query.styles?.length ?? 0) > 0 ||
     query.minPrice !== undefined ||
     query.maxPrice !== undefined ||
     query.facets === true ||

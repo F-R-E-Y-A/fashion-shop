@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { CATEGORIES } from '../prisma/seed/catalog.seed.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import { SearchDictionaryService } from '../src/modules/products/search/search-dictionary.service.js';
 import { priceFromOf, PRODUCTS } from './fixtures/catalog-products.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
@@ -70,6 +71,37 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
         });
         await t.prisma.category.delete({ where: { id: added.id } });
         dictionary.invalidate();
+      }
+    });
+
+    it('UC-03.2/AC13 facet va bo loc chat lieu, phom, dip mac, kieu dang', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      await t.prisma.product.update({
+        where: { id: old.id },
+        data: {
+          material: '95% Lyocell, 5% Elastane',
+          attributes: { fit: 'SLIM', occasions: ['CONG_SO'], style: 'polo' },
+        },
+      });
+      try {
+        const all = await list({ facets: true }).expect(200);
+        const lyocell = all.body.facets.materials.find(
+          (o: { value: string }) => o.value === 'lyocell',
+        );
+        expect(lyocell).toEqual({ value: 'lyocell', label: 'Lyocell', count: 1 });
+        expect(all.body.facets.fits).toEqual([{ value: 'slim', label: 'Slim (ôm)', count: 1 }]);
+        expect(all.body.facets.occasions[0]).toMatchObject({ value: 'cong-so', label: 'Công sở' });
+
+        const byMaterial = await list({ materials: 'lyocell', facets: true }).expect(200);
+        expect(slugs(byMaterial.body.items)).toEqual([old.slug]);
+        const both = await list({ materials: 'lyocell', fits: 'oversize' }).expect(200);
+        expect(both.body.items).toEqual([]);
+        await list({ materials: 'Co Tton!' }).expect(400);
+      } finally {
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: { material: old.material, attributes: old.attributes ?? Prisma.DbNull },
+        });
       }
     });
 

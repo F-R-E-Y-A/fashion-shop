@@ -22,6 +22,7 @@ export {
 export {
   type CatalogFacets,
   type ChipKind,
+  type FacetAttribute,
   type FacetAudience,
   type FacetCategory,
   type FacetColor,

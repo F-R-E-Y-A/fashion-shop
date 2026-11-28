@@ -7,6 +7,11 @@ export interface CatalogParams {
   categories: string[];
   colors: string[];
   sizes: string[];
+  /** Chat lieu, phom, dip mac, kieu dang: khoa lay tu facets. */
+  materials: string[];
+  fits: string[];
+  occasions: string[];
+  styles: string[];
   minPrice: number | null;
   maxPrice: number | null;
   /** null = mac dinh: lien quan nhat khi co cau tim, moi nhat khi khong. */
@@ -20,6 +25,10 @@ export const emptyCatalogParams: CatalogParams = {
   categories: [],
   colors: [],
   sizes: [],
+  materials: [],
+  fits: [],
+  occasions: [],
+  styles: [],
   minPrice: null,
   maxPrice: null,
   sort: null,
@@ -29,6 +38,7 @@ export const emptyCatalogParams: CatalogParams = {
 const SORTS: readonly ProductSort[] = ['relevance', 'newest', 'price_asc', 'price_desc'];
 const MAX_QUERY = 120;
 const MAX_LIST = 10;
+const ATTR_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const list = (raw: string | null, pattern: RegExp, upper = false): string[] => {
   if (!raw) return [];
@@ -56,6 +66,10 @@ export function readCatalogParams(search: URLSearchParams): CatalogParams {
     categories: list(search.get('categories'), /^[a-z0-9-]{1,140}$/),
     colors: list(search.get('colors'), /^[a-z-]{1,20}$/),
     sizes: list(search.get('sizes'), /^[A-Z0-9]{1,6}$/, true),
+    materials: list(search.get('materials'), ATTR_KEY),
+    fits: list(search.get('fits'), ATTR_KEY),
+    occasions: list(search.get('occasions'), ATTR_KEY),
+    styles: list(search.get('styles'), ATTR_KEY),
     minPrice: money(search.get('minPrice')),
     maxPrice: money(search.get('maxPrice')),
     sort: SORTS.includes(sort as ProductSort) ? (sort as ProductSort) : null,
@@ -71,6 +85,10 @@ export function writeCatalogParams(params: CatalogParams): URLSearchParams {
   if (params.categories.length) out.set('categories', params.categories.join(','));
   if (params.colors.length) out.set('colors', params.colors.join(','));
   if (params.sizes.length) out.set('sizes', params.sizes.join(','));
+  if (params.materials.length) out.set('materials', params.materials.join(','));
+  if (params.fits.length) out.set('fits', params.fits.join(','));
+  if (params.occasions.length) out.set('occasions', params.occasions.join(','));
+  if (params.styles.length) out.set('styles', params.styles.join(','));
   if (params.minPrice !== null) out.set('minPrice', String(params.minPrice));
   if (params.maxPrice !== null) out.set('maxPrice', String(params.maxPrice));
   if (params.sort) out.set('sort', params.sort);
@@ -93,6 +111,10 @@ export function countActiveFilters(params: CatalogParams): number {
     params.categories.length +
     params.colors.length +
     params.sizes.length +
+    params.materials.length +
+    params.fits.length +
+    params.occasions.length +
+    params.styles.length +
     (params.minPrice !== null || params.maxPrice !== null ? 1 : 0)
   );
 }

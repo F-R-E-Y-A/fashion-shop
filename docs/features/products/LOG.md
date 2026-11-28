@@ -941,3 +941,35 @@ Bổ sung cho [ADR-019](#adr-019): bộ máy luật và từ điển vẫn chạ
 ### Điều kiện xem lại
 - Alias cần phân loại theo ngữ cảnh hoặc đa ngôn ngữ: chuyển sang bảng alias riêng.
 - Tên danh mục đổi thường xuyên từ nhiều tiến trình API: thay TTL bằng sự kiện (Redis pub/sub).
+
+<a id="adr-176"></a>
+## 2026-11-28 · ADR-176 — Facet và văn bản nhúng thêm chất liệu, phom, dịp mặc, kiểu dáng từ dữ liệu có sẵn
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, bộ lọc web; không migration) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM, hàm thuần, không dùng LLM.
+
+### Hiện trạng
+`Product.attributes` (JSONB, #92) đã có `materials`, `fit`, `occasions`, `style` cho catalog curated nhưng tìm kiếm không đọc; cột `Product.material` do admin nhập cũng không vào facet hay văn bản nhúng (`semantic-index.service.ts`).
+
+### Quyết định
+1. `search/product-attributes.ts` gom bốn nhóm: chất liệu = tách `material` (theo `, ; / +`, bỏ phần trăm) hợp `attributes.materials`; phom = `fit`; dịp mặc = `occasions`; kiểu dáng = `style` (chưa lấy `styleDetails`). Khoá viết thường, không dấu, nối bằng gạch ngang; dữ liệu sai kiểu thì bỏ qua từng trường.
+2. Tham số mới `materials`, `fits`, `occasions`, `styles` (CSV, mỗi khoá `^[a-z0-9-]+$`, tối đa 15); facet trả mảng `{value, label, count}` cùng tên, rỗng khi không có dữ liệu.
+3. Văn bản nhúng thêm bốn dòng "Chất liệu / Phom / Dịp mặc / Kiểu dáng"; chất liệu và phom thêm vào văn bản của bộ luật. Vector cache theo hash nên chỉ sản phẩm có thuộc tính bị nhúng lại.
+4. Web thêm `AttributeFilterGroups` dưới các nhóm cũ, chip bộ lọc và URL mang bốn tham số mới; nhóm rỗng không vẽ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ dùng dữ liệu đã chuẩn hoá và cột admin nhập, không suy luận thêm | chờ Bảo |
+| AI sai | Chưa có. Lưu ý khi viết test: "denim" là từ khoá kiểu dáng trong từ điển nên "áo denim" hiểu thành danh mục jeans, không khớp theo chất liệu | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất đưa bốn thuộc tính có sẵn vào lọc, facet và nhúng; chờ Bảo chốt.
+**Bằng chứng:** [product-attributes.ts](../../../apps/api/src/modules/products/search/product-attributes.ts) · [product-attributes.spec.ts](../../../apps/api/src/modules/products/search/product-attributes.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC13).
+
+### Điều kiện xem lại
+- Admin cần nhập phom, dịp mặc, kiểu dáng riêng: thêm vào màn sửa sản phẩm (#108) và đọc ở `toAttrs`.
+- Cần lọc theo `styleDetails` (tay dài, họa tiết): thêm nhóm thứ năm.
+- Nhãn chất liệu trùng nghĩa khác chính tả ("Cotton", "Coton"): thêm bảng chuẩn hoá.

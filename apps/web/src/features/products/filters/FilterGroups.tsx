@@ -1,5 +1,6 @@
 import type { CatalogFacets, FacetPrice, SearchInterpretation } from '../api/index.js';
 import type { CatalogParams } from '../lib/catalog-params.js';
+import { AttributeFilterGroups } from './AttributeFilterGroups.js';
 import styles from './FilterPanel.module.css';
 import { type FacetDimension, isPriceSelected } from './toggle-facet.js';
 
@@ -145,6 +146,8 @@ export function FilterGroups({
           </div>
         </div>
       )}
+
+      <AttributeFilterGroups facets={facets} params={params} onToggle={onToggle} />
     </>
   );
 }

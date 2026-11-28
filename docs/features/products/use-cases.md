@@ -115,6 +115,8 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC10** (thuận, tay) Bộ đánh giá `apps/api/scripts/search-eval/cases.json` chạy với mô hình thật: nhóm câu theo ý định có Recall@10 và MRR của cách lai không thấp hơn chỉ luật, nhóm câu luật không giảm; báo cáo kèm lệnh, commit, ngày
 - **AC11** (thuận) Tên, slug và alias của danh mục đang hiện (bảng `categories`, alias do admin sửa ở màn danh mục) tìm được sản phẩm; admin tạo, sửa hay ẩn danh mục thì từ điển nạp lại ngay, nơi khác chậm nhất 60 giây
 - **AC12** (biên) Màu có tên lạ và mã hex hợp lệ được xếp vào họ màu gần nhất khi lọc, đếm và chọn ảnh.
+- **AC13** (thuận) Lọc theo chất liệu, phom, dịp mặc, kiểu dáng (`materials`, `fits`, `occasions`, `styles`, khoá lấy từ `facets`): một nhóm là HOẶC, các nhóm là VÀ; facet đếm bỏ qua chính nhóm đang chọn; sản phẩm chưa có dữ liệu bị loại khi nhóm đó đang lọc; nhóm không có dữ liệu thì không hiện ở web. Nguồn: cột `material` do admin nhập và `attributes` đã chuẩn hoá ([ADR-176](LOG.md#adr-176))
+- **AC14** (thuận) Văn bản nhúng của sản phẩm ghi thêm chất liệu, phom, dịp mặc, kiểu dáng; chất liệu và phom cũng khớp từ khoá luật ("áo lyocell", "slim")
 
 ---
 
