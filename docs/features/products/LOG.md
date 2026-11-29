@@ -973,3 +973,32 @@ Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM,
 - Admin cần nhập phom, dịp mặc, kiểu dáng riêng: thêm vào màn sửa sản phẩm (#108) và đọc ở `toAttrs`.
 - Cần lọc theo `styleDetails` (tay dài, họa tiết): thêm nhóm thứ năm.
 - Nhãn chất liệu trùng nghĩa khác chính tả ("Cotton", "Coton"): thêm bảng chuẩn hoá.
+
+<a id="adr-177"></a>
+## 2026-11-29 · ADR-177 — Đo chất lượng tìm kiếm bằng bộ 80 câu nhãn theo slug, tách dev/test; nhãn nháp tới khi Bảo duyệt
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/scripts/search-eval/` và `apps/api/src/modules/products/search/eval/` (công cụ đo, không đổi hành vi lúc chạy) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bộ cũ `apps/api/scripts/search-eval/cases.json` chỉ có hạng kỳ vọng thô, không tính được Recall, MRR, nDCG và không tách bộ hiệu chỉnh khỏi bộ báo cáo (suy luận từ `run.ts`).
+- Chế độ lai hiện là luật rồi xếp lại bằng ngữ nghĩa; `ranking` trả `hybrid` khi ngữ nghĩa thực sự gộp ([ADR-048](#adr-048)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Mở rộng `cases.json` | Một bộ | Trộn dev/test, nhãn không có mức 1/2 | Được |
+| **B. Bộ mới `bo-cau-v2.json` (50 dev, 30 test), nhãn 0–2 theo slug, lệnh `search:eval:v2`** | Ba chỉ số chuẩn, ba chế độ, p95; lệnh cũ giữ nguyên | Nhãn nháp cần người duyệt | Được |
+| Không làm gì | Không tốn công | Không có số để chỉnh ngưỡng | — |
+
+**Chọn B.** Nhãn sinh bằng luật từ dữ liệu có cấu trúc (danh mục, đối tượng, giá, màu biến thể), độc lập với engine tìm kiếm, mọi câu `status: "nhap"`. Trade-off chấp nhận: nhãn nháp có thể lệch ý Bảo; nhãn rộng (tới 63 sản phẩm một câu) nên Recall@10 chia cho min(liên quan, 10).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ chỉnh trên dev, test chỉ để báo | giữ |
+| AI sai | Chưa có | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất dùng bộ v2 làm thước đo; chờ Bảo duyệt `duyet-nhan.md`.
+**Bằng chứng:** `npm run search:eval:v2 -w apps/api` → số liệu trong thân commit của việc 100; [scoring.spec.ts](../../../apps/api/src/modules/products/search/eval/scoring.spec.ts) 9 test xanh.

@@ -24,6 +24,8 @@
     "db:studio": "prisma studio",
     "catalog:refresh": "tsx scripts/refresh-approved-catalog.ts",
     "search:eval": "npm run build && tsx scripts/search-eval/run.ts",
+    "search:eval:v2": "npm run build && tsx scripts/search-eval/run-v2.ts",
+    "search:labels": "tsx scripts/search-eval/export-labels.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "ghn:sync-areas": "tsx scripts/sync-ghn-areas.ts",
     "areas:import": "tsx scripts/import-administrative-areas.ts",
