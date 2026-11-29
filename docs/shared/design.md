@@ -1,6 +1,6 @@
 ---
 title: Chuẩn giao diện chung
-updated: 2026-11-14
+updated: 2026-11-21
 status: đang dùng, nhận diện F.R.E.Y.A. đã chốt
 owner: Bảo
 ---
@@ -35,14 +35,15 @@ Kiểu mới viết bằng **CSS Modules**: `import styles from './ProductCard.m
 | `Loading`, `ErrorNote`, `Empty` | [ui/Feedback.tsx](../../apps/web/src/ui/Feedback.tsx) | Ba trạng thái của mọi trang tải dữ liệu |
 | `Pager` | [ui/Pager.tsx](../../apps/web/src/ui/Pager.tsx) | Mọi danh sách có phân trang |
 | `ConfirmDialog` | [ui/ConfirmDialog.tsx](../../apps/web/src/ui/ConfirmDialog.tsx) | Thao tác khó đảo ngược cần xác nhận (khóa tài khoản, hoàn tiền) |
-| `classifyRequestError`, `shouldRetryRequest` | [core/request-errors.ts](../../apps/web/src/core/request-errors.ts) | Chọn câu báo theo nhóm lỗi thay vì in `error.message`; POST lỗi 5xx là "chưa xác định kết quả" |
+| `classifyRequestError`, `shouldRetryRequest`, `requestErrorText` | [core/request-errors.ts](../../apps/web/src/core/request-errors.ts) | Chọn câu báo theo nhóm lỗi thay vì in `error.message`; POST lỗi 5xx là "chưa xác định kết quả". `requestErrorText` đổi lỗi đường truyền (mất mạng, hết giờ chờ, không tới được máy chủ) thành câu tiếng Việt, giữ nguyên câu của máy chủ ([LOG#adr-115](../LOG.md#adr-115)) |
+| `OfflineNotice` | [ui/OfflineNotice.tsx](../../apps/web/src/ui/OfflineNotice.tsx) | Băng báo mất mạng, đặt một lần ở `StoreLayout`; trang không tự dựng lại |
 | `formatPrice`, `formatDateTime` | [core/format.ts](../../apps/web/src/core/format.ts) | Hiện tiền và ngày giờ |
 
 Thành phần nào hai feature trở lên cần thì đưa vào `ui/`; một feature cần thì để trong feature đó.
 
 ## Bảy luật mọi trang phải theo
 
-1. **Ba trạng thái đủ mặt:** đang tải, lỗi, không có dữ liệu. Thiếu một là người duyệt trả lại ([code.md](code.md) luật 2).
+1. **Ba trạng thái đủ mặt:** đang tải, lỗi, không có dữ liệu. Thiếu một là người duyệt trả lại ([code.md](code.md) luật 2). Lỗi khi **đọc** thì kèm nút thử lại tại chỗ; lỗi đường truyền khi **ghi** là "chưa rõ kết quả": cho đọc lại trạng thái, không mời bấm lại ([LOG#adr-115](../LOG.md#adr-115)).
 2. **Tiền là chuỗi từ máy chủ, hiện bằng `formatPrice`.** Có giá khuyến mãi thì gạch giá niêm yết và làm nổi giá bán; không tự làm tròn hay tính lại giá ở giao diện.
 3. **Ảnh có khung tỉ lệ cố định** (sản phẩm `3 / 4`, xem `.card__image`) để trang không xê dịch khi ảnh tải xong; ảnh dưới màn hình đầu dùng `loading="lazy"`; mọi ảnh có `alt` mô tả.
 4. **Bố cục hẹp từ 360 px.** Điểm gãy chung hiện là `720px` ([styles.css:325](../../apps/web/src/styles.css#L325)); lưới sản phẩm tự co bằng `auto-fill`.

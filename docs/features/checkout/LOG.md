@@ -249,3 +249,40 @@ Thực tế: [điền sau]
 
 ### Điều kiện xem lại
 Thêm hãng vận chuyển thứ hai, hoặc shop cần gửi ghi chú riêng cho khách trên vận đơn.
+
+<a id="adr-198"></a>
+## 2026-11-29 · ADR-198 — Lịch sử đơn của khách phân trang offset theo `Page<T>`; web lật trang bằng `?trang=`
+
+**Loại:** quyết định · **Phạm vi:** checkout (`GET /api/orders`, tab `/tai-khoan/don-hang`), orders (`OrdersService.list`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- `GET /api/orders` trả mảng tối đa 50 đơn mới nhất, không tổng, không trang (`orders.service.ts:186-192` trên `a4efa69`); đơn thứ 51 trở đi khách không xem được.
+- Các danh sách khác đã theo quy ước `Page<T>` ([shared/api.md](../../shared/api.md)), kể cả danh sách yêu cầu trả hàng của khách (`returns.service.ts:204-220`).
+- Chỉ sắp theo `createdAt`: hai đơn trùng thời điểm tạo có thể đổi chỗ giữa hai lần gọi, nên đơn nằm ở ranh trang bị lặp hoặc mất. Bài `UC-07.3/AC10 (biên)` đỏ khi bỏ cột phụ `id`.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Con trỏ và nút "Xem thêm" | Không lệch khi có đơn mới chen vào | Lệch quy ước `Page<T>`; không có tổng; web phải gộp trang | Có |
+| **B. Offset `Page<T>` (mặc định 12, tối đa 60), sắp `createdAt desc, id asc`; web 10 đơn một trang, `Pager` và `?trang=` (chọn)** | Cùng hình dạng với mọi danh sách; có tổng; chép mẫu `MyReturnsPage` | Đơn mới tạo trong lúc lật trang đẩy một đơn sang trang sau | Có |
+| Không làm gì | | Đơn cũ hơn 50 đơn gần nhất không xem được | |
+
+**Chọn B.** Đây là thay đổi phá vỡ: body đổi từ mảng sang `{ items, total, page, pageSize, totalPages }`. Chỉ web và một bài HTTP đọc body cũ, cả hai sửa cùng commit; API và web phải lên cùng đợt. Đi kèm hai sửa nhỏ trên trang đơn theo smoke 28/11: nút đóng hộp hủy đơn ghi "Giữ đơn" (`ConfirmDialog` thêm `cancelLabel`, mặc định vẫn "Hủy"); câu "cập nhật tự động từ cổng thanh toán" chỉ hiện khi đơn có thanh toán qua cổng.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Brief việc 36 cho chọn "Xem thêm" hoặc phân trang: lịch sử đơn có cần con trỏ không | không: một khách hiếm khi có quá vài trang (suy luận, chưa đo) |
+| AI gợi ý | Claude Opus 5.5 soạn diff 29/11; advisor gợi ý cột phụ `id` và giữ `gcTime: 0` cho danh sách | giữ |
+| AI sai | Claude sót một mock dạng mảng ở bài "không tải được danh sách đơn" | vitest web cả bộ bắt; sửa mock |
+| Người phản biện | [TBD — hỏi Duy] phần `orders.service.ts` | |
+
+**Kết luận:** chờ Bảo chốt.
+**Bằng chứng:** `apps/api/test/orders-history.http.spec.ts` (3 bài `UC-07.3/AC10`); `checkout.test.tsx` (`UC-07.3/AC10`, `UC-07.3/AC11`, `UC-07.4/AC7`); `ConfirmDialog.test.tsx`. Lệnh và kết quả ghi trong commit thi hành.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: tài khoản có hơn 10 đơn trên staging thấy "Trang 1 trên N" và lật được tới đơn cũ nhất.
+Thực tế: [điền sau]
+
+### Điều kiện xem lại
+Bảng `orders` chưa có index theo `user_id` (chỉ có `order_code`, `checkout_key`, `(status, payment_due_at)`), nên đếm và lấy trang quét theo khách; thêm index khi đo thấy chậm. Xem lại khi web cần cuộn vô hạn.

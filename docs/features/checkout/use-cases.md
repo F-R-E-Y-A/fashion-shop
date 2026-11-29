@@ -1,6 +1,6 @@
 ---
 title: UC-07 Đặt hàng và UC-12 Xử lý đơn — đặc tả use case
-updated: 2026-11-25
+updated: 2026-11-29
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -109,6 +109,8 @@ Là một **khách hàng**, tôi muốn **xem các đơn của mình và trạng
 - **AC7** (thuận) Trang đơn luôn hiện tiến trình trạng thái kèm thời điểm, lấy từ lịch sử trạng thái; mốc chưa tới hiện mờ, không giờ; hủy, hoàn tiền, đối soát là mốc kết thúc, không dự báo bước giao ([ADR-122](LOG.md#adr-122))
 - **AC8** (âm) API đơn của khách không trả mã trạng thái của hãng vận chuyển hay ghi chú nội bộ của vận đơn; khối vận chuyển chỉ hiện trạng thái vận chuyển và ghi chú máy chủ suy ra từ mã hãng ([ADR-122](LOG.md#adr-122))
 - **AC9** (âm) Sản phẩm đã ngừng bán: danh sách đơn, chi tiết đơn và kết quả hủy đều trả `productAvailable: false`; trang đơn hiện tên trong bản chụp kèm "Đã ngừng bán", không gắn link tới trang 404 (đề xuất 22/11)
+- **AC10** (thuận) Danh sách đơn phân trang, mới nhất trước: web 10 đơn một trang, đổi trang bằng `?trang=`; tổng và các trang chỉ tính đơn của chính khách; đơn trùng thời điểm tạo không lặp, không mất khi lật trang; `page` hay `pageSize` sai trả 400 (đề xuất 29/11, [ADR-198](LOG.md#adr-198))
+- **AC11** (thuận) Đơn COD không hiện câu "Trạng thái đơn được cập nhật tự động từ cổng thanh toán."; đơn thanh toán qua cổng vẫn hiện (đề xuất 29/11)
 
 ---
 
@@ -129,7 +131,7 @@ Là một **khách hàng**, tôi muốn **hủy đơn khi shop chưa xử lý**,
 - **AC4** (thuận) Đơn trả trước đã thanh toán, shop chưa xử lý: hủy làm hàng về kho một lần, hoàn toàn bộ, đơn `CANCELLED` rồi `REFUNDED`; web hiện số đã hoàn
 - **AC5** (âm) Cổng không xác nhận hoàn: đơn vẫn hủy, lệnh hoàn chờ quản trị viên, bấm lại không hoàn lần hai; web báo đang xử lý, không mời đặt lại
 - **AC6** (âm) Shop đã bắt đầu xử lý hoặc đã xác nhận COD: khách hủy bị 409, trang không còn nút hủy
-- **AC7** (thuận) Hủy phải qua hộp xác nhận; bấm "Hủy" trong hộp thì không gửi request
+- **AC7** (thuận) Hủy phải qua hộp xác nhận; nút đóng hộp ghi "Giữ đơn" để không trùng chữ "Hủy" với nút xác nhận, bấm thì không gửi request (sửa 29/11 theo smoke)
 - **AC8** (biên) Hủy trùng lúc tiền về hoặc worker hết hạn: một kết cục, kho đúng; tiền về trước thì hủy đi nhánh hủy-và-hoàn, không 409
 
 ---

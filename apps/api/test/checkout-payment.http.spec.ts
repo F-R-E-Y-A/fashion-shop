@@ -401,7 +401,7 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
       const detail = (await t.http.get(`/api/orders/${order.id}`).set(auth()).expect(200)).body;
       expect(items(detail)).toEqual([false]);
       expect(detail.items[0].snapshot.name).toBe(order.items[0]!.snapshot.name);
-      const list = (await t.http.get('/api/orders').set(auth()).expect(200)).body as View[];
+      const list = (await t.http.get('/api/orders').set(auth()).expect(200)).body.items as View[];
       expect(list.flatMap(items)).toEqual([false]);
       const cancelled = await t.http.post(`/api/orders/${order.id}/cancel`).set(auth()).expect(201);
       expect(items(cancelled.body)).toEqual([false]);

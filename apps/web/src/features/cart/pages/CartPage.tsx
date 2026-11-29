@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { formatPrice } from '@/core';
+import { formatPrice, requestErrorText } from '@/core';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
-import { VariantPicker } from '@/ui';
+import { ErrorNote, VariantPicker } from '@/ui';
 
 import {
   acknowledgeCartPrice,
@@ -41,7 +41,8 @@ function VariantSwitch({
     queryFn: () => getProductDetail(item.productSlug),
     refetchOnMount: 'always',
   });
-  if (product.isLoading) return <p className={styles.variantNote}>Đang tải phân loại…</p>;
+  // isPending: ca luc dang goi lan luc bi treo vi mat mang ma chua co du lieu (ADR-115).
+  if (product.isPending) return <p className={styles.variantNote}>Đang tải phân loại…</p>;
   if (!product.data) {
     return (
       <p className={styles.variantNote} role="alert">
@@ -208,8 +209,9 @@ export function CartPage() {
   const navigate = useNavigate();
   const {
     data: cart,
-    isLoading,
+    isPending,
     isError,
+    refetch,
   } = useQuery({
     queryKey: cartKeys.current(),
     queryFn: getCart,
@@ -249,9 +251,15 @@ export function CartPage() {
   const error = mutations.find((mutation) => mutation.error)?.error;
   const offers = useCartOffers(cart, busy);
 
-  if (isLoading) return <p className="state">Đang tải giỏ hàng…</p>;
+  // isPending, khong phai isLoading: mat mang thi truy van bi treo (paused) va chua co du lieu;
+  // luc do isLoading la false va trang se roi xuong nhanh "gio trong" (ADR-115).
+  if (isPending) return <p className="state">Đang tải giỏ hàng…</p>;
   if (isError && !cart)
-    return <p className="state state--error">Không thể tải giỏ hàng. Thử lại sau.</p>;
+    return (
+      <div className={styles.page}>
+        <ErrorNote label="Không tải được giỏ hàng." onRetry={() => void refetch()} />
+      </div>
+    );
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -303,7 +311,7 @@ export function CartPage() {
       {isError && (
         <p role="alert">Chưa cập nhật được giỏ. Giá và tồn kho đang hiển thị có thể đã thay đổi.</p>
       )}
-      {error && <p role="alert">{error.message}</p>}
+      {error && <p role="alert">{requestErrorText(error, 'mutation')}</p>}
       {offers.notice && <p role="status">{offers.notice}</p>}
 
       <div className={styles.grid}>
