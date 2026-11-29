@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá — nhật ký
-updated: 2026-11-09
+updated: 2026-11-29
 status: đang triển khai
 owner: Duy
 ---
@@ -127,3 +127,31 @@ Thực tế: xem báo cáo nghiệm thu lane L11.
 ### Điều kiện xem lại
 
 Khi bổ sung cộng dồn ưu đãi, hoặc mã cần tính giảm riêng cho các dòng thuộc danh mục.
+
+<a id="adr-199"></a>
+## 2026-11-29 · ADR-199 — Giỏ gợi ý "mua thêm X để giảm Y" bằng cách tính lại mã ở đúng mức tối thiểu trên server
+
+**Loại:** quyết định · **Phạm vi:** Promotions (báo giá giỏ), Cart (tóm tắt giỏ) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+Số tiền còn thiếu chỉ hiện trong hộp chọn mã, từng mã một ([VoucherModal.tsx:187](../../../apps/web/src/features/promotions/components/VoucherModal.tsx#L187)). Tóm tắt giỏ không nói mua thêm bao nhiêu thì giảm được nhiều hơn. Bước kiểm đơn tối thiểu đứng trước các bước kiểm hạn mức toàn hệ thống, lượt mỗi khách và hạng khách ([promotions.service.ts:196](../../../apps/api/src/modules/promotions/promotions.service.ts#L196)). Vì thế `missingAmount` có thể chỉ tới một mã mà mua thêm xong vẫn không dùng được.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+| --- | --- | --- | --- |
+| A. Web tự chọn trong `offers` theo `missingAmount`, tự tính Y | Không đổi API | Lặp phép tính giảm; gợi ý cả mã mua thêm vẫn bị chặn | Có |
+| **B. Server tính lại mã ở `subtotal + missingAmount`, trả `nextOffer`** | Cùng bộ tính với checkout; chỉ gợi ý mã dùng được thật | Thêm một lượt tính cho mỗi mã thiếu tối thiểu | Có |
+| Không làm gì | Không tốn gì | Khách không thấy lý do mua thêm | Có |
+
+**Chọn B.** `nextOffer` là mã có số tiền thiếu nhỏ nhất, bằng nhau thì lấy mã giảm nhiều hơn. Mã chỉ được gợi ý khi ở mức mới nó hợp lệ và giảm nhiều hơn ưu đãi tốt nhất hiện có (mã đủ điều kiện hoặc khuyến mãi tự động). Trade-off chấp nhận: không tính lại khuyến mãi tự động ở mức mới; món thêm vào danh mục khác vẫn được tính là đủ điều kiện danh mục, vì giỏ hiện tại đã có món đúng danh mục.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `UC-07.2/AC8` trong `checkout-voucher.http.spec.ts` (mã gần nhất, bỏ mã giảm ít hơn hiện tại, bỏ FREYAVIP vì vẫn vướng hạng VIP) và `CartPage.test.tsx`.
+Thực tế: `npm run test:http -w apps/api -- checkout-voucher` → `Tests 8 passed (8)` trên nhánh local `task/dot3-ratelimit-ghn`.
+
+### Điều kiện xem lại
+
+Khi cho cộng dồn ưu đãi, hoặc khi gợi ý cần chỉ ra món cụ thể nên thêm.
