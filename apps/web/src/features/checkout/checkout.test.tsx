@@ -74,6 +74,11 @@ function order(status = 'PENDING_PAYMENT'): OrderView {
     payments: [{ id: 'p1', reference: 'REF1', status: 'PENDING', checkoutUrl: null }],
   };
 }
+/** Mot trang danh sach don nhu GET /api/orders tra ve (UC-07.3/AC10). */
+function pageOf(items: OrderView[], page = 1, total = items.length) {
+  return { items, total, page, pageSize: 10, totalPages: Math.max(1, Math.ceil(total / 10)) };
+}
+const gatewayNote = 'Trạng thái đơn được cập nhật tự động từ cổng thanh toán.';
 function show(path = '/thanh-toan') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -540,7 +545,7 @@ describe('PH-11 checkout UI', () => {
     );
   });
   it('UC-07.3/AC1 danh sách đơn: thẻ có mã, nhãn trạng thái ngắn, tổng tiền; rỗng thì mời mua sắm', async () => {
-    request.mockResolvedValueOnce([order('CONFIRMED')]);
+    request.mockResolvedValueOnce(pageOf([order('CONFIRMED')]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByRole('link', { name: 'FRTEST' })).toHaveAttribute(
       'href',
@@ -550,10 +555,67 @@ describe('PH-11 checkout UI', () => {
     expect(screen.getByText('230.000 ₫')).toBeInTheDocument();
   });
   it('UC-07.3/AC1 danh sách đơn rỗng có lời mời mua sắm', async () => {
-    request.mockResolvedValueOnce([]);
+    request.mockResolvedValueOnce(pageOf([]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByText('Bạn chưa có đơn hàng')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bắt đầu mua sắm' })).toHaveAttribute('href', '/');
+  });
+  it('UC-07.3/AC10 danh sách đơn phân trang theo ?trang=: 10 đơn một trang, nút chuyển trang gọi đúng trang', async () => {
+    request.mockImplementation(async (path: string) => {
+      const page = path.includes('page=2') ? 2 : 1;
+      return pageOf([{ ...order('CONFIRMED'), id: `o${page}`, orderCode: `FRP${page}` }], page, 11);
+    });
+    show('/tai-khoan/don-hang?trang=2');
+    expect(await screen.findByRole('link', { name: 'FRP2' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=2&pageSize=10', expect.anything());
+    expect(screen.getByText('Trang 2 trên 2 · 11 đơn')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }));
+    expect(await screen.findByRole('link', { name: 'FRP1' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=1&pageSize=10', expect.anything());
+  });
+  it('UC-07.3/AC10 (biên) trang vượt số trang: không báo chưa có đơn, lùi trang về trang cuối còn đơn', async () => {
+    request.mockImplementation(async (path: string) =>
+      path.includes('page=5')
+        ? pageOf([], 5, 11)
+        : pageOf([{ ...order('CONFIRMED'), orderCode: 'FRLAST' }], 2, 11),
+    );
+    show('/tai-khoan/don-hang?trang=5');
+    const back = await screen.findByRole('button', { name: 'Trang trước' });
+    expect(screen.queryByText('Bạn chưa có đơn hàng')).not.toBeInTheDocument();
+    fireEvent.click(back);
+    expect(await screen.findByRole('link', { name: 'FRLAST' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=2&pageSize=10', expect.anything());
+  });
+  it('UC-07.3/AC10 (âm) ?trang= không phải số nguyên dương thì đọc trang 1, không gửi page lẻ', async () => {
+    request.mockResolvedValue(pageOf([order('CONFIRMED')]));
+    show('/tai-khoan/don-hang?trang=1.5');
+    expect(await screen.findByRole('link', { name: 'FRTEST' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=1&pageSize=10', expect.anything());
+    expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument();
+  });
+  it('UC-07.3/AC11 đơn COD không hiện câu cập nhật tự động từ cổng thanh toán', async () => {
+    request.mockResolvedValue({
+      ...order('PENDING_CONFIRMATION'),
+      paymentDueAt: null,
+      payments: [
+        { id: 'c1', gateway: 'COD', reference: 'C1', status: 'PENDING', checkoutUrl: null },
+      ],
+    });
+    show('/don-hang/o1');
+    expect(
+      await screen.findByRole('heading', { name: 'Chờ xử lý · thanh toán khi nhận hàng' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(gatewayNote)).not.toBeInTheDocument();
+  });
+  it('UC-07.3/AC11 đơn qua cổng vẫn hiện câu cập nhật tự động từ cổng thanh toán', async () => {
+    request.mockResolvedValue({
+      ...order('CONFIRMED'),
+      payments: [
+        { id: 'p1', gateway: 'VNPAY', reference: 'REF1', status: 'SUCCEEDED', checkoutUrl: null },
+      ],
+    });
+    show('/don-hang/o1');
+    expect(await screen.findByText(gatewayNote)).toBeInTheDocument();
   });
   it('UC-07.3/AC3 không có nút kiểm tra thanh toán thủ công ở mọi trạng thái; đối soát do hệ thống tự làm', async () => {
     request.mockResolvedValue(order('CANCELLED'));
@@ -571,13 +633,15 @@ describe('PH-11 checkout UI', () => {
       screen.queryByRole('button', { name: 'Kiểm tra lại thanh toán' }),
     ).not.toBeInTheDocument();
   });
-  it('UC-07.4/AC7 hủy đơn phải qua hộp xác nhận; bấm Hủy trong hộp thì không gửi request hủy', async () => {
+  it('UC-07.4/AC7 hủy đơn phải qua hộp xác nhận; bấm "Giữ đơn" trong hộp thì không gửi request hủy', async () => {
     request.mockResolvedValue(order('PENDING_PAYMENT'));
     show('/don-hang/o1');
     fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Hàng đang giữ cho đơn được nhả/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    // Nut dong khong mang chu Huy nua, tranh hai nut cung nghia "Huy" trong mot hop.
+    expect(within(dialog).queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ đơn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(request).not.toHaveBeenCalledWith('/orders/o1/cancel', expect.anything());
   });
@@ -1046,7 +1110,7 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
   });
 
   it('không tải được danh sách đơn: báo lỗi kèm nút thử lại, bấm thì hiện danh sách', async () => {
-    request.mockRejectedValueOnce(unreachable()).mockResolvedValue([order('CONFIRMED')]);
+    request.mockRejectedValueOnce(unreachable()).mockResolvedValue(pageOf([order('CONFIRMED')]));
     show('/tai-khoan/don-hang');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(READ_TEXT);

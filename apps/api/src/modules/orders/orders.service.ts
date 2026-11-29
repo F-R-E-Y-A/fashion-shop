@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
-import { skipOf } from '../../common/pagination/page.response.js';
+import { type PageInput, skipOf } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
@@ -183,13 +183,20 @@ export class OrdersService {
     });
   }
 
-  list(userId: string) {
-    return this.prisma.order.findMany({
-      where: { userId },
-      include: details,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+  /** Don cua mot khach theo trang, moi nhat truoc; id giu thu tu on dinh khi trung createdAt. */
+  async list(userId: string, query: PageInput) {
+    const where = { userId };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where,
+        include: details,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: skipOf(query),
+        take: query.pageSize,
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    return { items, total };
   }
 
   /** Danh sach cho quan tri: moi khach, loc trang thai va ma don/email, moi nhat truoc. */

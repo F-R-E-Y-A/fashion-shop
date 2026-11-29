@@ -19,6 +19,8 @@ interface ConfirmDialogProps {
   subject: string;
   impacts: readonly string[];
   confirmLabel: string;
+  /** Nhan nut dong hop luc chua gui; mac dinh la Huy. Dang gui thi luon la Dong. */
+  cancelLabel?: string;
   pendingLabel: string;
   tone: 'danger' | 'primary';
   pending: boolean;
@@ -47,6 +49,7 @@ export function ConfirmDialog({
   subject,
   impacts,
   confirmLabel,
+  cancelLabel = 'Hủy',
   pendingLabel,
   tone,
   pending,
@@ -160,7 +163,7 @@ export function ConfirmDialog({
       )}
       <div className={styles.actions}>
         <button ref={cancelRef} type="button" className={styles.cancel} onClick={onClose}>
-          {pending ? 'Đóng' : 'Hủy'}
+          {pending ? 'Đóng' : cancelLabel}
         </button>
         {/* aria-disabled thay vi disabled: nut giu focus khi dang xu ly, khong roi focus ve body. */}
         <button

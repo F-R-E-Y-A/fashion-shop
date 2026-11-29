@@ -7,12 +7,13 @@ import { useAuth } from '@/features/account';
 import { cartKeys } from '@/features/cart';
 import { RefundOptions, ReturnOrderPrompt } from '@/features/returns';
 import { ReviewOrderPrompt } from '@/features/reviews';
-import { ConfirmDialog } from '@/ui';
+import { ConfirmDialog, Pager } from '@/ui';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
 import { OrderTimeline } from './OrderTimeline.js';
 import { forgetCheckout, orderBadges, orderKeys, orderStatuses, type OrderView } from './types.js';
+import { orderPageFrom, orderPageParams, useOrderHistory } from './use-order-history.js';
 
 const paymentStatuses: Record<string, string> = {
   SUCCEEDED: 'Đã nhận tiền',
@@ -126,7 +127,9 @@ export function OrderPage() {
       </Link>
       <p className={styles.eyebrow}>Đơn hàng</p>
       <h1 className={styles.title}>Kết quả đặt hàng</h1>
-      <p className={styles.lead}>Trạng thái đơn được cập nhật tự động từ cổng thanh toán.</p>
+      {latestPayment && !isCod && (
+        <p className={styles.lead}>Trạng thái đơn được cập nhật tự động từ cổng thanh toán.</p>
+      )}
       {pending && <CheckoutSteps current={3} />}
       {!id && !reference && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
@@ -505,6 +508,7 @@ export function OrderPage() {
                 subject={`Đơn ${order.orderCode}`}
                 impacts={cancelImpacts}
                 confirmLabel={order.cancelRefunds ? 'Hủy và hoàn tiền' : 'Hủy đơn'}
+                cancelLabel="Giữ đơn"
                 pendingLabel="Đang hủy…"
                 tone="danger"
                 pending={action.isPending && action.variables?.name === 'cancel'}
@@ -527,12 +531,10 @@ export function OrderPage() {
 }
 
 export function OrdersPage() {
-  const { user, authenticatedRequest: request } = useAuth();
-  const result = useQuery({
-    queryKey: orderKeys.list(user!.id),
-    queryFn: () => request<OrderView[]>('/orders'),
-    gcTime: 0,
-  });
+  const [params, setParams] = useSearchParams();
+  const page = orderPageFrom(params.get('trang'));
+  const result = useOrderHistory(page);
+  const data = result.data;
   return (
     <section aria-labelledby="orders-title">
       <h2 id="orders-title" className="sr-only">
@@ -557,7 +559,7 @@ export function OrdersPage() {
           )}
         </p>
       )}
-      {result.data?.length === 0 && (
+      {data?.total === 0 && (
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>Bạn chưa có đơn hàng</p>
           <p className={styles.muted}>Đơn đã đặt và trạng thái thanh toán sẽ hiện ở đây.</p>
@@ -566,9 +568,9 @@ export function OrdersPage() {
           </Link>
         </div>
       )}
-      {!!result.data?.length && (
-        <ul className={styles.orders}>
-          {result.data.map((order) => {
+      {!!data?.items.length && (
+        <ul className={styles.orders} aria-busy={result.isFetching}>
+          {data.items.map((order) => {
             const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
             const thumbs = order.items.slice(0, 3);
             return (
@@ -609,6 +611,15 @@ export function OrdersPage() {
             );
           })}
         </ul>
+      )}
+      {data && (data.totalPages > 1 || page > 1) && (
+        <Pager
+          page={page}
+          totalPages={data.totalPages}
+          total={data.total}
+          unit="đơn"
+          onChange={(next) => setParams(orderPageParams(next, data.totalPages))}
+        />
       )}
     </section>
   );
