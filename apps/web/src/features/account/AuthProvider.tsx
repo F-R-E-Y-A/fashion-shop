@@ -97,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channelRef = useRef<SessionChannel | null>(null);
 
   const purgeAccountData = useCallback(() => {
+    void queryClient?.resetQueries({ queryKey: cartKeys.all });
     void queryClient?.cancelQueries({ queryKey: sessionQueryKeys.all });
     queryClient?.removeQueries({ queryKey: sessionQueryKeys.all });
     void queryClient?.cancelQueries({ queryKey: ['uncertain'] });
@@ -215,19 +216,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const mergedForUserId = useRef<string | null>(null);
   useEffect(() => {
     const userId = user?.id;
-    if (!userId || mergedForUserId.current === userId) return;
-    mergedForUserId.current = userId;
+    if (!userId) {
+      mergedForUserId.current = null;
+      return;
+    }
+    if (mergedForUserId.current === userId) return;
 
     const guestToken = localStorage.getItem('guestToken');
     if (!guestToken) return;
+    mergedForUserId.current = userId;
 
     void mergeCart(guestToken)
       .then(() => {
-        localStorage.removeItem('guestToken');
+        if (localStorage.getItem('guestToken') === guestToken)
+          localStorage.removeItem('guestToken');
         void queryClient?.invalidateQueries({ queryKey: cartKeys.all });
       })
       .catch(() => {
-        mergedForUserId.current = null;
+        if (mergedForUserId.current === userId) mergedForUserId.current = null;
       });
   }, [user?.id, queryClient]);
 

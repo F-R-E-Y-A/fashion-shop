@@ -1,6 +1,6 @@
 ---
 title: Giỏ hàng — bản đồ PH-02
-updated: 2026-11-16
+updated: 2026-11-25
 status: đã tích hợp, tiếp tục nghiệm thu
 owner: Duy
 ---
@@ -13,7 +13,7 @@ owner: Duy
 | Người sở hữu | Duy; `apps/api/src/modules/cart`, `apps/web/src/features/cart`, bảng trong `orders.prisma` |
 | Dòng việc | PH-02, [PR #15](https://github.com/F-R-E-Y-A/fashion-shop/pull/15), đã gộp ngày 02/10 |
 | Commit tích hợp hiện tại | `262ac81` trong lịch sử `develop`; GitHub PR còn ghi merge SHA cũ `ff22f9e` trước đợt sửa lịch sử |
-| Đặc tả | Chuẩn hoá HT-04 tại [PR #26](https://github.com/F-R-E-Y-A/fashion-shop/pull/26), chưa gộp ngày 04/10 |
+| Đặc tả | [UC-05 · Giỏ hàng](use-cases.md) |
 
 ## Đã cài trong mã
 
@@ -55,22 +55,9 @@ Idempotency áp dụng cho nguồn đã tiêu thụ, không phải một idempot
 
 Lịch sử đối chiếu ở [LOG.md](LOG.md).
 
-## PH-11 — giỏ động trước checkout
+## Giỏ tiện lợi L11
 
-**Đã cài local, chưa commit:** Cart đọc giá qua hợp đồng Catalog và tồn qua Inventory trong transaction hiện tại; không dùng giá dự phòng hoặc mock. Chỉ các dòng đã chọn và đủ điều kiện mới tính vào tiền hàng. Mức giảm mặc định bằng 0 ([cart.service.ts:111](../../../apps/api/src/modules/cart/cart.service.ts#L111), [tính tổng:151](../../../apps/api/src/modules/cart/cart.service.ts#L151)).
-
-| Tình huống | Hành vi |
-|---|---|
-| Giá đổi | Đọc lại giá hiện tại từ biến thể; giá sale nếu có, nếu không dùng listPrice |
-| Hết hàng/ngừng bán | Giữ dòng và số lượng, lưu bỏ chọn; có hàng lại không tự chọn |
-| Tồn nhỏ hơn số lượng đã nhập | Giữ số lượng mong muốn, báo thiếu; chưa tính dòng đó vào tiền hàng |
-| Thiếu dữ liệu Inventory | Hiện chưa cập nhật tồn kho; chưa đủ điều kiện checkout |
-| Thêm mới vượt tồn đã biết | Trả lỗi để người dùng chọn lại số lượng |
-| Gộp giỏ sau đăng nhập | Giữ ownership và khoá nguyên tử; dòng mới giữ trạng thái chọn từ guest |
-| Đổi màu/cỡ ngay trong giỏ (`PATCH /cart/items/:variantId` với `toVariantId`) | Chỉ sang biến thể cùng sản phẩm, còn bán; biến thể mới đã có trong giỏ thì gộp số lượng; kiểm tồn trên số lượng sau gộp; dòng kết quả được chọn ([cart.service.ts](../../../apps/api/src/modules/cart/cart.service.ts) `switchVariant`). Web: bấm nhãn phân loại mở `ui/VariantPicker` |
-
-Các trạng thái tính tại [cart.service.ts:126](../../../apps/api/src/modules/cart/cart.service.ts#L126); merge tại [cart.service.ts:248](../../../apps/api/src/modules/cart/cart.service.ts#L248). Cart không tạo reservation hay trừ kho; Checkout giữ hàng khi xác nhận sang payment. Dòng đang được chọn nhưng thiếu tồn/dữ liệu vẫn bỏ chọn được, không bắt xoá; còn dòng không đủ điều kiện thì không chọn lại được ([CartPage.tsx:37](../../../apps/web/src/features/cart/pages/CartPage.tsx#L37)). Hàng đang giữ cho đơn chờ thanh toán của chính khách cũng làm dòng thành hết hàng và bị bỏ chọn; Checkout gọi `reselectReleased` khi hủy/hết hạn đơn để chọn lại ([cart.service.ts:70](../../../apps/api/src/modules/cart/cart.service.ts#L70)). Trong lúc giữ, giỏ vẫn hiện hết hàng cho chính khách (suy luận: cần trừ reservation của chủ giỏ khỏi tồn khả dụng, chưa làm).
-
-SSE cập nhật revision; trình duyệt tải lại các query đang mở. API kiểm tra thay đổi theo nhịp cấu hình cố định trong mã, không bảo đảm snapshot giá/tồn bất biến tới lúc đặt hàng ([catalog-events.service.ts:29](../../../apps/api/src/modules/products/catalog-events.service.ts#L29), [StorefrontLiveUpdates.tsx:8](../../../apps/web/src/app/StorefrontLiveUpdates.tsx#L8)). Quyết định: [ADR-031](../../LOG.md#adr-031).
-
-Ngoài mô tả lịch sử PH-11 ở trên, đợt rà soát ngày 2026-11-16 đã tích hợp hoàn chỉnh ô khuyến mãi (`PromotionField`, `BestPromotionBanner`) kèm tự động kiểm tra/gỡ mã khi đổi chọn món trên `CartPage.tsx`, và bổ sung kiểm tra tồn kho khả dụng khi tăng số lượng qua `PATCH /api/cart/items/:variantId` (`CartService.updateItem`, vẫn cho phép giảm số lượng khi tồn tụt). Nút checkout mở khi có dòng được chọn và đủ điều kiện; route yêu cầu đăng nhập ([CartPage.tsx:197](../../../apps/web/src/features/cart/pages/CartPage.tsx#L197)). [Checkout](../checkout/README.md) tạo hold khi xác nhận sang payment. Thành công chỉ tiêu thụ lượng đã mua; hủy/hết hạn giữ giỏ. Các tình huống giá/tồn/selection/rollback và SSE ở [cart-live.http.spec.ts](../../../apps/api/test/cart-live.http.spec.ts), payment ở [checkout-payment.http.spec.ts](../../../apps/api/test/checkout-payment.http.spec.ts), dùng database riêng.
+- Tiền hàng chỉ tính từ các món đã chọn, đủ tồn và giữ nguyên giá đã xác nhận. Món hết hàng hoặc đổi giá được bỏ chọn và đưa vào nhóm **Món chưa thể mua**. Khách xác nhận giá mới rồi chọn lại. [cart.service.ts:147](../../../apps/api/src/modules/cart/cart.service.ts#L147)
+- **Chọn tất cả** và **Xóa các món đã chọn** ghi trong transaction của đúng chủ giỏ. Khi đổi cỡ, bảng chọn hiện tồn từng cỡ theo màu đang chọn, còn máy chủ kiểm tồn sau khi gộp dòng. [cart.service.ts:300](../../../apps/api/src/modules/cart/cart.service.ts#L300), [cart.service.ts:371](../../../apps/api/src/modules/cart/cart.service.ts#L371), [VariantPicker.tsx:129](../../../apps/web/src/ui/VariantPicker.tsx#L129)
+- Giỏ nhận báo giá từ [Promotions](../promotions/README.md). Khi các món đã chọn thay đổi, giỏ tính lại và báo lý do nếu phải gỡ mã. Mã đang dùng đi cùng checkout, nơi máy chủ kiểm tra lại trước khi tạo đơn. [useCartOffers.ts:33](../../../apps/web/src/features/cart/api/useCartOffers.ts#L33), [checkout.service.ts:239](../../../apps/api/src/modules/checkout/checkout.service.ts#L239)
+- Gợi ý cỡ cá nhân thuộc #94. Giỏ L11 hiển thị tồn theo cỡ đã có trong hợp đồng Catalog.

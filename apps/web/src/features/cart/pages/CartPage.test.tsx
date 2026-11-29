@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import type { CartOffers, CartVoucherOffer } from '@/features/promotions';
+
 import { type Cart, cartKeys } from '../api/cart.api.js';
 import { CartPage } from './CartPage.js';
 
@@ -40,16 +42,98 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
-function setup(initial: Cart) {
+const removedOffer = {
+  eligible: false,
+  reasonCode: 'MIN_ORDER',
+  message: 'Đơn hàng chưa đạt giá trị tối thiểu',
+  missingAmount: '500000',
+  application: null,
+  discountAmount: '0',
+};
+
+function offer(code: string, discountAmount: string): CartVoucherOffer {
+  const voucher = {
+    code,
+    id: code,
+    status: 'ACTIVE' as const,
+    discountType: 'FIXED_AMOUNT' as const,
+    discountValue: discountAmount,
+    minOrderAmount: '500000',
+    maxDiscountAmount: null,
+    perUserLimit: null,
+    usageLimit: null,
+    usageCount: 0,
+    startsAt: null,
+    endsAt: null,
+  };
+  return {
+    voucher,
+    eligible: true,
+    discountAmount,
+    reasonCode: null,
+    missingAmount: null,
+    message: 'Áp dụng mã thành công',
+    application: {
+      valid: true,
+      code,
+      voucherId: code,
+      discountType: voucher.discountType,
+      discountValue: discountAmount,
+      discountAmount,
+      finalAmount: String(898000 - Number(discountAmount)),
+      minOrderAmount: voucher.minOrderAmount,
+      maxDiscountAmount: null,
+    },
+  };
+}
+
+function setup(
+  initial: Cart,
+  describeOffers: (cart: Cart, code?: string) => Partial<CartOffers> = () => ({}),
+) {
   let cart = initial;
-  const request = vi.fn(async (_url: string, options: RequestInit) => {
-    if (options.method === 'PATCH') {
-      const { isSelected } = JSON.parse(options.body as string) as { isSelected: boolean };
+  const request = vi.fn(async (url: string, options: RequestInit) => {
+    if (url.endsWith('/promotions/vouchers/available')) {
+      const { code } = JSON.parse(options.body as string) as { code?: string };
+      const selectionKey = cart.items
+        .filter((item) => item.isSelected && item.canCheckout)
+        .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
+        .sort()
+        .join('|');
+      return new Response(
+        JSON.stringify({
+          cartId: cart.cartId,
+          selectionKey,
+          subtotal: cart.total,
+          offers: [],
+          automaticPromotion: null,
+          requestedVoucher: null,
+          ...describeOffers(cart, code),
+        }),
+      );
+    }
+    if (options.method === 'PATCH' || url.endsWith('/cart/items/remove')) {
+      const body = JSON.parse(options.body as string) as {
+        isSelected?: boolean;
+        variantIds?: string[];
+        acknowledgePrice?: string;
+      };
+      const items = cart.items
+        .filter((item) => !body.variantIds?.includes(item.variantId))
+        .map((item) => {
+          if (url.endsWith('/cart/selection'))
+            return { ...item, isSelected: item.canCheckout && !!body.isSelected };
+          if (!url.endsWith(`/cart/items/${item.variantId}`)) return item;
+          if (body.acknowledgePrice)
+            return { ...item, previousPrice: undefined, canCheckout: true };
+          return { ...item, isSelected: body.isSelected ?? item.isSelected };
+        });
+      const selected = items.filter((item) => item.isSelected && item.canCheckout);
       cart = {
         ...cart,
-        total: isSelected ? '898000.00' : '0.00',
-        selectedItemCount: isSelected ? 2 : 0,
-        items: cart.items.map((item) => ({ ...item, isSelected })),
+        total: selected.reduce((sum, item) => sum + Number(item.subtotal), 0).toFixed(2),
+        selectedItemCount: selected.reduce((sum, item) => sum + item.quantity, 0),
+        items,
       };
     }
     return { ok: true, status: 200, json: async () => cart } as Response;
@@ -134,179 +218,139 @@ describe('PH-11 Cart storefront', () => {
     expect(screen.getByRole('checkbox')).not.toBeChecked();
   });
 
-  it('tự động gỡ voucher đã lưu khi bỏ chọn hết sản phẩm trong giỏ', async () => {
+  it('UC-07.2/AC6 tự áp mã tốt nhất và mang mã sang checkout', async () => {
+    const best = offer('BEST80', '80000');
+    const backup = offer('BACKUP50', '50000');
+    setup(fixture(), () => ({
+      offers: [best, backup],
+      automaticPromotion: {
+        promotionId: 'promo',
+        name: 'Giảm tự động',
+        discountType: 'FIXED_AMOUNT',
+        discountAmount: '60000',
+        finalAmount: '838000',
+      },
+    }));
+    expect(await screen.findByText(/Đã áp mã BEST80, tiết kiệm 80\.000/u)).toBeInTheDocument();
+    const checkout = screen.getByRole('button', { name: 'Tiến hành đặt hàng' });
+    await waitFor(() => expect(checkout).toBeEnabled());
+    fireEvent.click(checkout);
+    expect(JSON.parse(sessionStorage.getItem('freya_applied_promotion')!)).toMatchObject({
+      kind: 'VOUCHER',
+      code: 'BEST80',
+      automatic: true,
+    });
+  });
+
+  it('UC-07.2/AC7 giữ mã chọn tay rồi gỡ và báo lý do khi thay món làm mất điều kiện', async () => {
+    const manual = offer('MANUAL50', '50000');
+    const best = offer('BEST80', '80000');
     sessionStorage.setItem(
       'freya_applied_promotion',
       JSON.stringify({
         kind: 'VOUCHER',
-        id: 'v-1',
-        code: 'FREYA10',
-        name: 'Mã ưu đãi FREYA10',
-        discountAmount: '50000',
-        discountType: 'PERCENTAGE',
+        id: manual.voucher.id,
+        code: manual.voucher.code,
+        cartId: 'cart',
       }),
     );
-
-    setup(fixture());
-    const checkbox = await screen.findByRole('checkbox', { name: 'Chọn Áo thử' });
-    fireEvent.click(checkbox);
-
-    await waitFor(() =>
-      expect(screen.getByText('Tạm tính · 0 sản phẩm đã chọn')).toBeInTheDocument(),
-    );
-    await waitFor(() => expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull());
-  });
-
-  it('tự động đánh giá lại và gỡ ưu đãi khi đổi sang biến thể khác cùng giá và cùng số lượng', async () => {
-    sessionStorage.setItem(
-      'freya_applied_promotion',
-      JSON.stringify({
-        kind: 'PROMOTION',
-        id: 'promo-1',
-        name: 'Giảm 50k cho Áo thử v1',
-        discountAmount: '50000',
-        discountType: 'FIXED_AMOUNT',
-      }),
-    );
-
-    let cart = fixture();
-    const evaluatedPayloads: Array<Array<{ variantId: string; price: string; quantity: number }>> =
-      [];
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/promotions/evaluate')) {
-        const parsed = init?.body
-          ? (JSON.parse(String(init.body)) as {
-              items?: Array<{ variantId: string; price: string; quantity: number }>;
-            })
-          : {};
-        const items = parsed.items ?? [];
-        evaluatedPayloads.push(items);
-        const eligible = items.some((item) => item.variantId === 'v1');
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            subtotal: cart.total,
-            applicablePromotions: eligible
-              ? [
-                  {
-                    promotionId: 'promo-1',
-                    name: 'Giảm 50k cho Áo thử v1',
-                    discountAmount: '50000',
-                    discountType: 'FIXED_AMOUNT',
-                    finalAmount: '848000.00',
-                  },
-                ]
-              : [],
-          }),
-        } as Response;
-      }
-      return { ok: true, status: 200, json: async () => cart } as Response;
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
-      <QueryClientProvider client={client}>
-        <MemoryRouter>
-          <CartPage />
-        </MemoryRouter>
-      </QueryClientProvider>,
-    );
-
-    await screen.findByText('Áo thử');
-    await waitFor(() =>
-      expect(evaluatedPayloads.some((items) => items.some((i) => i.variantId === 'v1'))).toBe(true),
-    );
-    expect(sessionStorage.getItem('freya_applied_promotion')).not.toBeNull();
-
-    // Đổi sang biến thể v2 nhưng giữ NGUYÊN total ('898000.00'), price ('449000') và selectedItemCount (2)
-    cart = {
-      ...cart,
-      items: [{ ...cart.items[0]!, variantId: 'v2', name: 'Áo khác cùng giá' }],
-    };
-
-    await act(async () => {
-      await client.invalidateQueries({ queryKey: cartKeys.all });
-    });
-
-    await screen.findByText('Áo khác cùng giá');
-    await waitFor(() =>
-      expect(evaluatedPayloads.some((items) => items.some((i) => i.variantId === 'v2'))).toBe(true),
-    );
-    await waitFor(() => expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull());
-  });
-
-  it('R2-P2.6: nếu request đánh giá lại ưu đãi lần 1 bị abort giữa chừng khi giỏ refetch cùng khóa, lần 2 vẫn chạy lại và gỡ ưu đãi hết điều kiện', async () => {
-    sessionStorage.setItem(
-      'freya_applied_promotion',
-      JSON.stringify({
-        kind: 'VOUCHER',
-        id: 'voucher-expired',
-        code: 'EXPIRED50',
-        name: 'Mã ưu đãi EXPIRED50',
-        discountAmount: '50000',
-        discountType: 'FIXED_AMOUNT',
-      }),
-    );
-
-    const cart = fixture();
-    let applyCount = 0;
-    let cartFetchCount = 0;
-    let firstAborted = false;
-
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (url.includes('/promotions/vouchers/apply')) {
-        applyCount += 1;
-        if (applyCount === 1) {
-          return new Promise<Response>((_resolve, reject) => {
-            init?.signal?.addEventListener('abort', () => {
-              firstAborted = true;
-              reject(new DOMException('Aborted', 'AbortError'));
-            });
-          });
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            valid: false,
-            code: 'EXPIRED50',
-            voucherId: 'voucher-expired',
-            discountType: 'FIXED_AMOUNT',
-            discountValue: '50000',
-            discountAmount: '0',
-            finalAmount: cart.total,
-            minOrderAmount: null,
-            maxDiscountAmount: null,
-          }),
-        } as Response;
-      }
-      if (url.includes('/promotions/evaluate')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ subtotal: cart.total, applicablePromotions: [] }),
-        } as Response;
-      }
-      // Đổi availableQuantity (không nằm trong validationKey) để React Query trả reference cart mới nhưng giữ nguyên validationKey
-      cartFetchCount += 1;
+    const view = setup(fixture(), (cart, code) => {
+      const allowed = cart.items.some((item) => item.variantId === 'v1' && item.isSelected);
+      const manualOffer = allowed ? manual : { ...manual, ...removedOffer };
       return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          ...cart,
-          items: cart.items.map((item) => ({
-            ...item,
-            availableQuantity: Math.max(2, (item.availableQuantity ?? 10) - cartFetchCount),
-          })),
+        offers: [best, manualOffer],
+        requestedVoucher: code === manual.voucher.code ? manualOffer : null,
+      };
+    });
+    expect(await screen.findByText(/Đã áp mã MANUAL50/u)).toBeInTheDocument();
+
+    const next = fixture();
+    next.items[0] = { ...next.items[0]!, variantId: 'v2', name: 'Áo cùng giá' };
+    view.setCart(next);
+    await act(async () => {
+      await view.client.invalidateQueries({ queryKey: cartKeys.all });
+    });
+    expect(await screen.findByText(/Đã gỡ mã MANUAL50/u)).toHaveTextContent(removedOffer.message);
+    expect(await screen.findByText(/Đã áp mã BEST80/u)).toBeInTheDocument();
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+
+  it('UC-05.1/AC3 UC-05.3/AC3 chọn và xóa nhiều món, giữ món đổi giá để xác nhận', async () => {
+    const cart = fixture();
+    cart.items[0]!.isSelected = false;
+    cart.items.push(
+      { ...cart.items[0]!, variantId: 'v2', name: 'Món thứ hai' },
+      {
+        ...cart.items[0]!,
+        variantId: 'v3',
+        name: 'Món đổi giá',
+        previousPrice: '399000',
+        canCheckout: false,
+      },
+    );
+    cart.selectedItemCount = 0;
+    cart.total = '0.00';
+    const view = setup(cart);
+    expect(await screen.findByRole('heading', { name: 'Món chưa thể mua' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }));
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Chọn Áo thử' })).toBeChecked(),
+    );
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món thứ hai' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).not.toBeChecked();
+
+    const remove = screen.getByRole('button', { name: 'Xóa các món đã chọn' });
+    await waitFor(() => expect(remove).toBeEnabled());
+    fireEvent.click(remove);
+    await waitFor(() => expect(screen.queryByText('Áo thử')).not.toBeInTheDocument());
+    const request = view.request.mock.calls.find(([url]) => url.endsWith('/cart/items/remove'));
+    expect(JSON.parse(request?.[1].body as string)).toEqual({ variantIds: ['v1', 'v2'] });
+    const confirm = screen.getByRole('button', { name: 'Xác nhận giá mới' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeEnabled(),
+    );
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).not.toBeChecked();
+  });
+
+  it('UC-07.2/AC7 báo giá bị hủy được tải lại và gỡ mã hết hạn', async () => {
+    const expired = offer('EXPIRED50', '50000');
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({
+        kind: 'VOUCHER',
+        id: expired.voucher.id,
+        code: expired.voucher.code,
+      }),
+    );
+    const cart = fixture();
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.endsWith('/promotions/vouchers/available'))
+        return new Response(JSON.stringify(cart));
+      const first =
+        fetchMock.mock.calls.filter(([path]) => path.endsWith('/promotions/vouchers/available'))
+          .length === 1;
+      if (first) {
+        return new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () =>
+            reject(new DOMException('Aborted', 'AbortError')),
+          );
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          cartId: cart.cartId,
+          selectionKey: 'v1:2:449000',
+          subtotal: cart.total,
+          offers: [],
+          automaticPromotion: null,
+          requestedVoucher: { ...removedOffer, reasonCode: 'EXPIRED', message: 'Mã đã hết hạn' },
         }),
-      } as Response;
+      );
     });
     vi.stubGlobal('fetch', fetchMock);
-
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={client}>
@@ -315,17 +359,13 @@ describe('PH-11 Cart storefront', () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-
-    await screen.findByText('Áo thử');
-    await waitFor(() => expect(applyCount).toBe(1));
-
-    // Kích hoạt refetch giỏ khi lần revalidate #1 chưa xong -> cleanup hủy lần #1, lần #2 phải chạy tiếp
+    const key = cartKeys.offers(cart.cartId, 'v1:2:449000', expired.voucher.code);
+    await waitFor(() => expect(client.getQueryState(key)?.fetchStatus).toBe('fetching'));
     await act(async () => {
-      await client.invalidateQueries({ queryKey: cartKeys.all });
+      await client.cancelQueries({ queryKey: key });
+      await client.invalidateQueries({ queryKey: key });
     });
-
-    await waitFor(() => expect(firstAborted).toBe(true));
-    await waitFor(() => expect(applyCount).toBe(2));
-    await waitFor(() => expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull());
+    expect(await screen.findByText(/Đã gỡ mã EXPIRED50. Mã đã hết hạn/u)).toBeInTheDocument();
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
   });
 });

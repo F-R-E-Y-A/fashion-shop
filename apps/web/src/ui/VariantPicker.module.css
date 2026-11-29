@@ -99,3 +99,6 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+.stock {
+  display: block;
+}

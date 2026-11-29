@@ -69,13 +69,60 @@ describe('PH-11: Cart doc gia/ton that, khong giu hang', () => {
     ).toBe(10);
   });
 
-  it('gia thay doi duoc doc lai, khong dong bang gia luc them', async () => {
+  it('UC-05.1/AC3 giá đổi đưa món xuống nhóm chưa thể mua tới khi xác nhận và chọn lại', async () => {
     await add().expect(201);
     await t.prisma.productVariant.update({ where: { id }, data: { salePrice: '329000' } });
     expect((await read()).body).toMatchObject({
-      total: '658000.00',
-      items: [expect.objectContaining({ price: '329000' })],
+      total: '0.00',
+      items: [
+        expect.objectContaining({
+          price: '329000',
+          previousPrice: '449000.00',
+          canCheckout: false,
+          isSelected: false,
+        }),
+      ],
     });
+    await patch({ acknowledgePrice: '449000' }).expect(409);
+    expect((await patch({ isSelected: true }).expect(200)).body.total).toBe('0.00');
+    expect((await patch({ acknowledgePrice: '329000' }).expect(200)).body.items[0]).toMatchObject({
+      canCheckout: true,
+      isSelected: false,
+    });
+    expect((await patch({ isSelected: true }).expect(200)).body.total).toBe('658000.00');
+  });
+
+  it('UC-05.3/AC3 chọn hàng loạt bỏ qua món hết, xóa theo danh sách trong đúng giỏ', async () => {
+    const extra = await t.prisma.productVariant.findFirstOrThrow({ where: { id: { not: id } } });
+    const addExtra = (token: string) =>
+      t.http
+        .post('/api/cart/items')
+        .set('x-guest-token', token)
+        .send({ variantId: extra.id, quantity: 1 });
+    await t.prisma.inventory.create({ data: { productVariantId: extra.id, quantityOnHand: 5 } });
+    await add().expect(201);
+    await addExtra(headers['x-guest-token']).expect(201);
+    await addExtra('other-cart').expect(201);
+    await stock(0);
+    const selectAll = (isSelected: boolean) =>
+      t.http.patch('/api/cart/selection').set(headers).send({ isSelected });
+    expect((await selectAll(false).expect(200)).body.selectedItemCount).toBe(0);
+    const selected = (await selectAll(true).expect(200)).body;
+    expect(selected.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ variantId: extra.id, isSelected: true }),
+        expect.objectContaining({ variantId: id, isSelected: false, availability: 'OUT_OF_STOCK' }),
+      ]),
+    );
+    await t.http
+      .post('/api/cart/items/remove')
+      .set(headers)
+      .send({ variantIds: [id, extra.id] })
+      .expect(201);
+    expect((await read()).body.items).toEqual([]);
+    expect(
+      (await t.http.get('/api/cart').set('x-guest-token', 'other-cart').expect(200)).body.items,
+    ).toHaveLength(1);
   });
 
   it('Catalog detail va list cung hien gia bien the hien tai va ton kha dung', async () => {

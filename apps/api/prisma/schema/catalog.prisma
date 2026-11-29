@@ -301,6 +301,7 @@ model Voucher {
   discountValue     Decimal       @map("discount_value") @db.Decimal(12, 2)
   maxDiscountAmount Decimal?      @map("max_discount_amount") @db.Decimal(12, 2)
   minOrderAmount    Decimal?      @map("min_order_amount") @db.Decimal(12, 2)
+  categorySlug      String?       @map("category_slug") @db.VarChar
   usageLimit        Int?          @map("usage_limit")
   perUserLimit      Int?          @map("per_user_limit")
   startsAt          DateTime?     @map("starts_at") @db.Timestamptz(3)

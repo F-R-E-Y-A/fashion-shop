@@ -17,6 +17,7 @@ import {
   VoucherStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { type CartVoucherOffer, type VoucherEligibility } from './dto/cart-offers.dto.js';
 import { CreateVoucherDto } from './dto/create-voucher.dto.js';
 import {
   EvaluatedPromotionItem,
@@ -46,6 +47,30 @@ import {
 } from './engine/index.js';
 import { lockPromotion } from './promotion-concurrency.js';
 import { lockVoucher, toIsoString, type VoucherLockedRow } from './voucher-concurrency.js';
+
+type QuotedVoucher = Prisma.VoucherGetPayload<{
+  include: { _count: { select: { usages: true; refunds: true } } };
+}>;
+type CartCategories = Pick<
+  NonNullable<EvaluatePromotionsDto['items']>[number],
+  'categorySlug' | 'parentCategorySlug'
+>[];
+const voucherUsageInclude = { _count: { select: { usages: true, refunds: true } } } as const;
+
+function voucherDenied(
+  reasonCode: string,
+  message: string,
+  missingAmount: string | null = null,
+): VoucherEligibility {
+  return {
+    eligible: false,
+    discountAmount: '0',
+    reasonCode,
+    message,
+    missingAmount,
+    application: null,
+  };
+}
 
 export function isComplexConditions(conditions: unknown): boolean {
   if (conditions === null || conditions === undefined) return false;
@@ -98,61 +123,98 @@ export class PromotionsService {
     code: string,
     subtotalInput: string | number,
     userId?: string,
+    items?: CartCategories,
   ): Promise<VoucherApplyResult> {
-    const normalizedCode = code.trim().toUpperCase();
     const subtotal = new Decimal(subtotalInput);
-
     if (subtotal.lte(0)) {
       throw new BadRequestException('Giá trị đơn hàng phải lớn hơn 0 để áp dụng mã giảm giá');
     }
-
     const voucher = await this.prisma.voucher.findUnique({
-      where: { code: normalizedCode },
-      include: {
-        _count: {
-          select: { usages: true, refunds: true },
-        },
-      },
+      where: { code: code.trim().toUpperCase() },
+      include: voucherUsageInclude,
     });
+    const assessment = await this.assessVoucher(voucher, subtotal, items, new Date(), userId);
+    if (assessment.application) return assessment.application;
+    if (assessment.reasonCode === 'UNAVAILABLE') throw new NotFoundException(assessment.message);
+    throw new BadRequestException(assessment.message);
+  }
 
+  private async assessVoucher(
+    voucher: QuotedVoucher | null,
+    subtotal: Decimal,
+    items: CartCategories | undefined,
+    now: Date,
+    userId?: string,
+    userUsageCount?: number,
+    getMetrics: (id: string) => Promise<CustomerMetrics> = (id) => this.getCustomerMetrics(id),
+  ): Promise<VoucherEligibility> {
     if (!voucher || voucher.status !== VoucherStatus.ACTIVE) {
-      throw new NotFoundException('Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt');
+      return voucherDenied('UNAVAILABLE', 'Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt');
     }
-
+    // Voucher hoan tien (ADR-168) chi chu don thay va dung duoc, va phai dung het menh gia.
     if (voucher._count.refunds) {
-      await this.checkRefundOwner(normalizedCode, userId, this.prisma);
-      if (subtotal.lt(voucher.discountValue))
-        throw new BadRequestException('Giá trị đơn phải đủ để dùng hết voucher hoàn tiền.');
+      const owned =
+        userId &&
+        (await this.prisma.refund.findFirst({
+          where: { voucherCode: voucher.code, payment: { order: { userId } } },
+          select: { id: true },
+        }));
+      if (!owned) return voucherDenied('UNAVAILABLE', 'Mã hoàn tiền không thuộc tài khoản này.');
+      if (subtotal.lt(voucher.discountValue)) {
+        return voucherDenied(
+          'MIN_ORDER',
+          'Giá trị đơn phải đủ để dùng hết voucher hoàn tiền.',
+          new Decimal(voucher.discountValue).minus(subtotal).toString(),
+        );
+      }
     }
-    const now = new Date();
     if (voucher.startsAt && now < voucher.startsAt) {
-      throw new BadRequestException('Mã giảm giá chưa đến ngày bắt đầu có hiệu lực');
+      return voucherDenied('NOT_STARTED', 'Mã giảm giá chưa đến ngày bắt đầu có hiệu lực');
     }
 
     if (voucher.endsAt && now > voucher.endsAt) {
-      throw new BadRequestException('Mã giảm giá đã hết thời hạn sử dụng');
+      return voucherDenied('EXPIRED', 'Mã giảm giá đã hết thời hạn sử dụng');
+    }
+
+    if (subtotal.lte(0)) {
+      return voucherDenied('EMPTY_SELECTION', 'Chọn sản phẩm để áp dụng mã giảm giá');
+    }
+
+    if (
+      voucher.categorySlug &&
+      !items?.some(({ categorySlug, parentCategorySlug }) =>
+        [categorySlug, parentCategorySlug].includes(voucher.categorySlug ?? undefined),
+      )
+    ) {
+      return voucherDenied('CATEGORY_MISMATCH', 'Mã giảm giá không áp dụng cho danh mục đã chọn');
     }
 
     if (voucher.minOrderAmount && subtotal.lt(voucher.minOrderAmount)) {
-      throw new BadRequestException(
+      const missing = new Decimal(voucher.minOrderAmount).minus(subtotal).toString();
+      return voucherDenied(
+        'MIN_ORDER',
         `Đơn hàng chưa đạt giá trị tối thiểu ${voucher.minOrderAmount.toFixed(0)}đ để áp dụng mã này`,
+        missing,
       );
     }
 
     if (voucher.usageLimit !== null && voucher._count.usages >= voucher.usageLimit) {
-      throw new BadRequestException('Mã giảm giá đã hết số lượt sử dụng toàn hệ thống');
+      return voucherDenied('USAGE_LIMIT', 'Mã giảm giá đã hết số lượt sử dụng toàn hệ thống');
     }
 
     if (userId && voucher.perUserLimit !== null) {
-      const userUsageCount = await this.prisma.voucherUsage.count({
-        where: {
-          voucherId: voucher.id,
-          userId,
-        },
-      });
+      const usageCount =
+        userUsageCount ??
+        (await this.prisma.voucherUsage.count({
+          where: {
+            voucherId: voucher.id,
+            userId,
+          },
+        }));
 
-      if (userUsageCount >= voucher.perUserLimit) {
-        throw new BadRequestException(
+      if (usageCount >= voucher.perUserLimit) {
+        return voucherDenied(
+          'CUSTOMER_LIMIT',
           'Bạn đã dùng hết số lượt áp dụng cho phép của mã giảm giá này',
         );
       }
@@ -160,11 +222,12 @@ export class PromotionsService {
 
     if (voucher.code === 'CHAOBANMOI') {
       if (!userId) {
-        throw new BadRequestException(
+        return voucherDenied(
+          'LOGIN_REQUIRED',
           'Vui lòng đăng nhập để kiểm tra điều kiện khách hàng mới cho mã CHAOBANMOI',
         );
       }
-      const metrics = await this.getCustomerMetrics(userId);
+      const metrics = await getMetrics(userId);
       const segmentRule = new CustomerSegmentRule({ segment: CustomerSegment.NEW_CUSTOMER });
       const result = segmentRule.isSatisfiedBy({
         userId,
@@ -173,15 +236,19 @@ export class PromotionsService {
         customerMetrics: metrics,
       });
       if (!result.passed) {
-        throw new BadRequestException(
+        return voucherDenied(
+          'CUSTOMER_SEGMENT',
           result.reason ?? 'Mã CHAOBANMOI chỉ áp dụng cho đơn hàng đầu tiên của khách hàng mới',
         );
       }
     } else if (voucher.code === 'FREYAVIP') {
       if (!userId) {
-        throw new BadRequestException('Vui lòng đăng nhập tài khoản VIP để áp dụng mã FREYAVIP');
+        return voucherDenied(
+          'LOGIN_REQUIRED',
+          'Vui lòng đăng nhập tài khoản VIP để áp dụng mã FREYAVIP',
+        );
       }
-      const metrics = await this.getCustomerMetrics(userId);
+      const metrics = await getMetrics(userId);
       const segmentRule = new CustomerSegmentRule({ segment: CustomerSegment.VIP_CUSTOMER });
       const result = segmentRule.isSatisfiedBy({
         userId,
@@ -190,7 +257,8 @@ export class PromotionsService {
         customerMetrics: metrics,
       });
       if (!result.passed) {
-        throw new BadRequestException(
+        return voucherDenied(
+          'CUSTOMER_SEGMENT',
           result.reason ??
             'Mã FREYAVIP chỉ áp dụng cho khách hàng hạng VIP (chi tiêu từ 2.000.000đ hoặc từ 3 đơn hàng)',
         );
@@ -210,14 +278,14 @@ export class PromotionsService {
     const discountAmount = Decimal.min(calculatedDiscount, subtotal);
     const finalAmount = subtotal.sub(discountAmount);
 
-    return {
+    const application: VoucherApplyResult = {
       valid: true,
       voucherId: voucher.id,
       code: voucher.code,
       discountType: voucher.discountType,
       discountValue: voucher.discountValue.toString(),
-      discountAmount: discountAmount.toFixed(0),
-      finalAmount: finalAmount.toFixed(0),
+      discountAmount: discountAmount.toString(),
+      finalAmount: finalAmount.toString(),
       minOrderAmount: voucher.minOrderAmount ? voucher.minOrderAmount.toFixed(0) : null,
       maxDiscountAmount: voucher.maxDiscountAmount ? voucher.maxDiscountAmount.toFixed(0) : null,
       message:
@@ -225,6 +293,90 @@ export class PromotionsService {
           ? `Áp dụng giảm ${voucher.discountValue.toFixed(0)}% thành công (-${discountAmount.toFixed(0)}đ)`
           : `Áp dụng giảm ${discountAmount.toFixed(0)}đ thành công`,
     };
+    return {
+      eligible: true,
+      discountAmount: application.discountAmount,
+      reasonCode: null,
+      message: application.message ?? 'Áp dụng mã giảm giá thành công',
+      missingAmount: null,
+      application,
+    };
+  }
+
+  async quoteCartOffers(cart: EvaluatePromotionsDto, userId?: string, code?: string) {
+    const now = new Date();
+    const subtotal = new Decimal(cart.subtotal);
+    const normalizedCode = code?.trim().toUpperCase();
+    const candidates = await this.prisma.voucher.findMany({
+      where: {
+        OR: [
+          {
+            status: VoucherStatus.ACTIVE,
+            // Voucher hoan tien cua nguoi khac khong duoc liet ke hay tu ap (ADR-168).
+            OR: [
+              { refunds: { none: {} } },
+              ...(userId ? [{ refunds: { some: { payment: { order: { userId } } } } }] : []),
+            ],
+          },
+          ...(normalizedCode ? [{ code: normalizedCode }] : []),
+        ],
+      },
+      include: voucherUsageInclude,
+      orderBy: { code: 'asc' },
+    });
+    const limitedIds = candidates
+      .filter((item) => item.perUserLimit !== null)
+      .map((item) => item.id);
+    const [usageRows, automaticPromotion] = await Promise.all([
+      userId && limitedIds.length
+        ? this.prisma.voucherUsage.groupBy({
+            by: ['voucherId'],
+            where: { userId, voucherId: { in: limitedIds } },
+            _count: { _all: true },
+          })
+        : [],
+      this.automaticPromotion(cart, userId),
+    ]);
+    const usageByVoucher = new Map(usageRows.map((row) => [row.voucherId, row._count._all]));
+    let metrics: Promise<CustomerMetrics> | undefined;
+    const getMetrics = (id: string) => (metrics ??= this.getCustomerMetrics(id));
+    const assessments = await Promise.all(
+      candidates.map(async (voucher): Promise<CartVoucherOffer> => ({
+        ...(await this.assessVoucher(
+          voucher,
+          subtotal,
+          cart.items,
+          now,
+          userId,
+          usageByVoucher.get(voucher.id) ?? 0,
+          getMetrics,
+        )),
+        voucher: this.mapVoucherToResponse(voucher, voucher._count.usages),
+      })),
+    );
+    return {
+      subtotal: cart.subtotal,
+      automaticPromotion,
+      offers: assessments
+        .filter((offer) => offer.voucher.status === VoucherStatus.ACTIVE)
+        .sort(
+          (a, b) =>
+            Number(b.eligible) - Number(a.eligible) ||
+            new Decimal(b.discountAmount).cmp(a.discountAmount),
+        ),
+      requestedVoucher: normalizedCode
+        ? (assessments.find((offer) => offer.voucher.code === normalizedCode) ??
+          voucherDenied('UNAVAILABLE', 'Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt'))
+        : null,
+    };
+  }
+
+  async automaticPromotion(cart: EvaluatePromotionsDto, userId?: string, promotionId?: string) {
+    if (new Decimal(cart.subtotal).lte(0)) return null;
+    const offers = await this.evaluateCart(cart, userId);
+    return promotionId
+      ? (offers.applicablePromotions.find((offer) => offer.promotionId === promotionId) ?? null)
+      : (offers.bestPromotion ?? null);
   }
 
   /**
@@ -519,6 +671,7 @@ export class PromotionsService {
           discountValue,
           maxDiscountAmount,
           minOrderAmount,
+          categorySlug: dto.categorySlug,
           usageLimit: dto.usageLimit ?? null,
           perUserLimit: dto.perUserLimit ?? null,
           startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
@@ -680,6 +833,7 @@ export class PromotionsService {
         valueMatches &&
         maxMatches &&
         minMatches &&
+        (dto.categorySlug === undefined || dto.categorySlug === existing.categorySlug) &&
         usageLimitMatches &&
         perUserMatches &&
         startsMatches &&
@@ -701,6 +855,7 @@ export class PromotionsService {
       if (dto.discountValue !== undefined) data.discountValue = mergedDiscountValue;
       if (dto.maxDiscountAmount !== undefined) data.maxDiscountAmount = mergedMaxDiscountAmount;
       if (dto.minOrderAmount !== undefined) data.minOrderAmount = mergedMinOrderAmount;
+      if (dto.categorySlug !== undefined) data.categorySlug = dto.categorySlug;
       if (dto.usageLimit !== undefined) data.usageLimit = targetUsageLimit ?? null;
       if (dto.perUserLimit !== undefined) data.perUserLimit = targetPerUserLimit ?? null;
       if (dto.startsAt !== undefined) data.startsAt = mergedStartsAt;
@@ -1209,6 +1364,7 @@ export class PromotionsService {
       items: dto.items?.map((item) => ({
         variantId: item.variantId,
         categorySlug: item.categorySlug,
+        parentCategorySlug: item.parentCategorySlug,
         price: new Decimal(item.price),
         quantity: item.quantity,
       })),
@@ -1246,8 +1402,8 @@ export class PromotionsService {
           promotionId: evalResult.evaluated.promotionId,
           name: evalResult.evaluated.name,
           discountType: evalResult.evaluated.discountType,
-          discountAmount: evalResult.evaluated.discountAmount.toFixed(0),
-          finalAmount: evalResult.evaluated.finalAmount.toFixed(0),
+          discountAmount: evalResult.evaluated.discountAmount.toDecimalPlaces(2).toString(),
+          finalAmount: evalResult.evaluated.finalAmount.toDecimalPlaces(2).toString(),
           breakdown: evalResult.evaluated.breakdown,
         });
       }
@@ -1278,6 +1434,7 @@ export class PromotionsService {
       discountValue: Decimal;
       maxDiscountAmount: Decimal | null;
       minOrderAmount: Decimal | null;
+      categorySlug?: string | null;
       usageLimit: number | null;
       perUserLimit: number | null;
       startsAt: Date | null;
@@ -1295,6 +1452,7 @@ export class PromotionsService {
       discountValue: v.discountValue.toFixed(2),
       maxDiscountAmount: v.maxDiscountAmount ? v.maxDiscountAmount.toFixed(2) : null,
       minOrderAmount: v.minOrderAmount ? v.minOrderAmount.toFixed(2) : null,
+      ...(v.categorySlug ? { categorySlug: v.categorySlug } : {}),
       usageLimit: v.usageLimit,
       perUserLimit: v.perUserLimit,
       usageCount,

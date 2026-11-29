@@ -70,6 +70,15 @@ export class CreateVoucherDto {
   @IsOptional()
   minOrderAmount?: string;
 
+  @ApiPropertyOptional({ type: String, description: 'Slug danh mục được áp dụng', nullable: true })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsOptional()
+  @MaxLength(160)
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  categorySlug?: string | null;
+
   @ApiPropertyOptional({
     description: 'Tổng số lượt sử dụng tối đa của mã',
     example: 100,

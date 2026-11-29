@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   HttpCode,
   HttpStatus,
   Post,
@@ -11,6 +12,8 @@ import {
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser, type CurrentUserType } from '../auth/index.js';
+import { CartService } from '../cart/index.js';
+import { CartOffersDto, CartOffersResponse } from './dto/cart-offers.dto.js';
 import {
   EvaluatePromotionsDto,
   EvaluatePromotionsResponse,
@@ -25,7 +28,10 @@ import { PromotionsService } from './promotions.service.js';
 @Controller('promotions')
 @UseGuards(OptionalAuthGuard)
 export class PromotionsController {
-  constructor(private readonly promotionsService: PromotionsService) {}
+  constructor(
+    private readonly promotionsService: PromotionsService,
+    private readonly cartService: CartService,
+  ) {}
 
   @Post('evaluate')
   @HttpCode(HttpStatus.OK)
@@ -66,6 +72,32 @@ export class PromotionsController {
   @ApiOkResponse({ type: [VoucherResponse] })
   async getAvailableVouchers(): Promise<VoucherResponse[]> {
     return this.promotionsService.getAvailableVouchers();
+  }
+
+  @Post('vouchers/available')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tính voucher và khuyến mãi theo các món đang chọn trong giỏ' })
+  @ApiOkResponse({ type: CartOffersResponse })
+  async quoteCartOffers(
+    @Body() dto: CartOffersDto,
+    @CurrentUser() user?: CurrentUserType,
+    @Headers('x-guest-token') guestToken?: string,
+  ): Promise<CartOffersResponse> {
+    const cart = await this.cartService.getCart(user?.id, guestToken);
+    const items = cart.items.filter((item) => item.isSelected && item.canCheckout);
+    return {
+      cartId: cart.cartId,
+      selectionKey: items
+        .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
+        .sort()
+        .join('|'),
+      ...(await this.promotionsService.quoteCartOffers(
+        { subtotal: cart.total, items },
+        user?.id,
+        dto.code,
+      )),
+    };
   }
 
   @Get('active')

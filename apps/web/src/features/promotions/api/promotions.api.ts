@@ -43,6 +43,28 @@ export interface EvaluatePromotionsResponse {
   bestPromotion?: EvaluatedPromotionItem;
 }
 
+export interface VoucherEligibility {
+  eligible: boolean;
+  discountAmount: string;
+  reasonCode: string | null;
+  message: string;
+  missingAmount: string | null;
+  application: VoucherApplyResult | null;
+}
+
+export interface CartVoucherOffer extends VoucherEligibility {
+  voucher: Voucher;
+}
+
+export interface CartOffers {
+  cartId: string;
+  selectionKey: string;
+  subtotal: string;
+  offers: CartVoucherOffer[];
+  automaticPromotion: EvaluatedPromotionItem | null;
+  requestedVoucher: VoucherEligibility | null;
+}
+
 export const promotionKeys = {
   all: ['promotions'] as const,
   availableVouchers: () => [...promotionKeys.all, 'vouchers', 'available'] as const,

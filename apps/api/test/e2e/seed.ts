@@ -32,6 +32,7 @@ if (testUrl === process.env.DATABASE_URL && process.env.CI !== 'true')
 const PASSWORD = 'E2e-Password-123';
 const fixture = {
   customer: { email: 'e2e-khach@fixture.test', password: PASSWORD },
+  cartCustomer: { email: 'e2e-gio@fixture.test', password: PASSWORD },
   admin: { email: 'e2e-admin@fixture.test', password: PASSWORD },
   product: { slug: 'ao-thun-co-tron-basic', color: 'den', size: 'M', stock: 5 },
 };
@@ -58,6 +59,7 @@ async function main() {
     await resetDatabase(prisma);
 
     const customer = await activeUser(prisma, fixture.customer.email, 'Khach E2E');
+    const cartCustomer = await activeUser(prisma, fixture.cartCustomer.email, 'Khach gio E2E');
     await activeUser(prisma, fixture.admin.email, 'Admin E2E');
     const granted = await grantAdminRole(prisma, fixture.admin.email);
     if (granted.outcome !== 'GRANTED') throw new Error(`Khong cap duoc ADMIN: ${granted.outcome}`);
@@ -70,15 +72,15 @@ async function main() {
     });
     // Sau khi co xa: seedShipping chi gan bieu phi cho xa da ton tai.
     await seedShipping(prisma);
-    await prisma.address.create({
-      data: {
-        userId: customer.id,
+    await prisma.address.createMany({
+      data: [customer, cartCustomer].map(({ id }) => ({
+        userId: id,
         administrativeAreaId: commune.id,
         recipientName: 'Khách E2E',
         phone: '0901234567',
         detailAddress: '1 Đường Kiểm Thử',
         isDefault: true,
-      },
+      })),
     });
 
     const { slug, color, size, stock } = fixture.product;
@@ -89,7 +91,54 @@ async function main() {
       data: { productVariantId: variant.id, quantityOnHand: stock },
     });
 
-    console.log(JSON.stringify({ ...fixture, variantId: variant.id }));
+    const cartProduct = { slug: 'ao-khoac-du-hai-lop', color: 'den', size: 'M' };
+    const extra = { slug: 'ao-polo-cotton-pique', color: 'xanh-navy', size: 'M' };
+    const alternativeSize = 'L';
+    const [first, alternative, second] = await Promise.all(
+      [cartProduct, { ...cartProduct, size: alternativeSize }, extra].map((item) =>
+        prisma.productVariant.findFirstOrThrow({
+          where: {
+            product: { slug: item.slug },
+            color: { code: item.color },
+            size: { code: item.size },
+          },
+        }),
+      ),
+    );
+    await prisma.productVariant.update({
+      where: { id: alternative.id },
+      data: { listPrice: 199000, salePrice: null },
+    });
+    await prisma.inventory.createMany({
+      data: [first, alternative, second].map(({ id }) => ({
+        productVariantId: id,
+        quantityOnHand: 4,
+      })),
+    });
+    const code = 'GIOE2E150K';
+    await prisma.voucher.create({
+      data: {
+        code,
+        discountType: 'FIXED_AMOUNT',
+        discountValue: 150000,
+        minOrderAmount: 900000,
+        categorySlug: 'ao-khoac',
+        status: 'ACTIVE',
+      },
+    });
+    console.log(
+      JSON.stringify({
+        ...fixture,
+        variantId: variant.id,
+        cartOffers: {
+          product: cartProduct,
+          extra,
+          alternativeSize,
+          alternativeId: alternative.id,
+          code,
+        },
+      }),
+    );
   } finally {
     await prisma.$disconnect();
   }

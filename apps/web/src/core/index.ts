@@ -12,6 +12,7 @@ export {
   apiRequest,
   type ApiRequestOptions,
   apiStream,
+  hasAccessToken,
   openEventStream,
   type Page,
   postExternalForm,
