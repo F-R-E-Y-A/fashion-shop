@@ -53,6 +53,7 @@ model User {
   recentlyViewed     RecentlyViewed[]
   passwordResetGrants PasswordResetGrant[]
   notifications      Notification[]
+  notificationPreferences NotificationPreference[]
 
   @@map("users")
   @@schema("public")

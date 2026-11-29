@@ -11,6 +11,7 @@ export {
   apiPost,
   apiRequest,
   type ApiRequestOptions,
+  apiStream,
   openEventStream,
   type Page,
   postExternalForm,

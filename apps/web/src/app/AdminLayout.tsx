@@ -37,7 +37,9 @@ export function AdminLayout() {
                     ? 'Đánh giá'
                     : pathname.startsWith('/admin/returns')
                       ? 'Trả hàng'
-                      : 'Tổng quan';
+                      : pathname.startsWith('/admin/notifications')
+                        ? 'Thông báo'
+                        : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);

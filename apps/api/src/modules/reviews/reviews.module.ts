@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/index.js';
+import { NotificationsModule } from '../notifications/index.js';
 import { OrdersModule } from '../orders/index.js';
 import { ProductsModule } from '../products/index.js';
 import { UploadsModule } from '../uploads/index.js';
@@ -17,7 +18,7 @@ import { ReviewsService } from './reviews.service.js';
  * giao), products (slug, ghi diem) va uploads (kiem anh); khong phan he nao import nguoc lai.
  */
 @Module({
-  imports: [AuthModule, OrdersModule, ProductsModule, UploadsModule],
+  imports: [AuthModule, OrdersModule, ProductsModule, UploadsModule, NotificationsModule],
   controllers: [ProductReviewsController, ReviewsController, AdminReviewsController],
   providers: [ReviewsService, AdminReviewsService, ReviewRatingService, OptionalAuthGuard],
 })

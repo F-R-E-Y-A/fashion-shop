@@ -454,6 +454,14 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     const publicCodes = (await service.getAvailableVouchers()).map((row) => row.code);
     expect(publicCodes).toContain('HT-SHOP');
     expect(publicCodes).not.toContain(voucher.code);
+    // Bao gia gio (L11) khong lo hay tu ap ma hoan tien cua nguoi khac; chu don van thay ma cua minh.
+    const cart = { subtotal: '500000', items: [] };
+    const offered = async (userId: string) =>
+      (await service.quoteCartOffers(cart, userId)).offers.map((offer) => offer.voucher.code);
+    expect(await offered(w.admin.id)).not.toContain(voucher.code);
+    expect(await offered(w.buyer.id)).toContain(voucher.code);
+    const typed = await service.quoteCartOffers(cart, w.admin.id, voucher.code);
+    expect(typed.requestedVoucher?.eligible).toBe(false);
     await expect(service.validateVoucher(voucher.code, '500000', w.admin.id)).rejects.toThrow();
     expect((await service.validateVoucher(voucher.code, '500000', w.buyer.id)).code).toBe(
       voucher.code,
@@ -465,7 +473,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     await admin(id + '/refund').expect(409);
   });
 
-  it('UC-14.2/AC1, AC3, AC4, AC6 COD: duyet, nhan hang song song chi cong kho mot lan, hoan tay xoa tai khoan', async () => {
+  it('UC-14.2/AC1, AC3, AC4, AC6, UC-15.1/AC4, UC-15.1/AC5 duyệt COD có thông báo, nhận hàng song song chỉ cộng kho một lần, hoàn tay xoá tài khoản', async () => {
     const { orderId, orderItemId, returnId } = await approvedCodReturn(2);
     const approved = await t.http
       .get(`/api/admin/returns/${returnId}`)
@@ -477,6 +485,22 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       customerEmail: w.buyer.email,
       refundAccount: { accountNumber: '••••6789' },
       paymentGateway: 'COD',
+    });
+    const adminInbox = await t.http
+      .get('/api/admin/notifications?type=RETURN_REQUESTED')
+      .set(w.admin.auth)
+      .expect(200);
+    expect(adminInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/admin/returns/${returnId}` }],
+    });
+    const customerInbox = await t.http
+      .get('/api/notifications?type=RETURN_APPROVED')
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(customerInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/tai-khoan/tra-hang/${returnId}` }],
     });
     const stock = await onHand(orderItemId);
 

@@ -1,7 +1,7 @@
 ---
 title: Phân hệ thông báo — bản đồ và ma trận đa kênh
-updated: 2026-11-16
-status: đang dùng — đã rà đủ bước, nội dung và kênh theo góp ý (4)
+updated: 2026-11-26
+status: đang dùng
 owner: Duy
 ---
 # Phân hệ thông báo
@@ -11,16 +11,16 @@ owner: Duy
 | | |
 |---|---|
 | **Người sở hữu** | Phan Ngọc Duy · `apps/api/src/modules/notifications` · `apps/web/src/features/notifications` · `orders.prisma` |
-| **Dòng việc** | PH-15 (Issue #73, PR #74 đã gộp) và rà soát hoàn thiện đợt cuối (2026-11-16) |
-| **Use case** | UC-15.1 trong [use-case-index.md](../../shared/use-case-index.md) |
+| **Dòng việc** | PH-15 · #133, #134, #135, #136, #79 |
+| **Use case** | [UC-15.1](use-cases.md) |
 
 ## Ma trận thông báo khi đơn đổi trạng thái (Góp ý 4)
 
-Toàn bộ được kích hoạt qua post-commit hook (`WeakMap`) sau khi transaction DB commit thành công ([notifications.service.ts](../../../apps/api/src/modules/notifications/notifications.service.ts)):
+Hộp thư và email giao dịch được ghi cùng transaction. Post-commit hook chỉ phát tín hiệu Redis. [orders.service.ts:259](../../../apps/api/src/modules/orders/orders.service.ts#L259) · [notifications.service.ts:92](../../../apps/api/src/modules/notifications/notifications.service.ts#L92)
 
-| Sự kiện / Trạng thái | Kênh cho Khách (In-App DB + SSE) | Kênh Email Khách (`MailService`) | Kênh cho Admin (In-App + SSE) | Nội dung chính |
+| Sự kiện / Trạng thái | Kênh cho Khách (In-App DB + SSE) | Email giao dịch qua outbox | Kênh cho Admin (In-App + SSE) | Nội dung chính |
 |---|---|---|---|---|
-| `PENDING_PAYMENT` | Có (`userId`) | Có (`customerEmail`) | Không | Mã đơn, tổng tiền VNĐ, nhắc hoàn tất thanh toán trước khi hết giữ hàng |
+| `PENDING_PAYMENT` | Có (`userId`) | Có (`customerEmail`) | Có | Mã đơn, tổng tiền VNĐ, nhắc hoàn tất thanh toán trước khi hết giữ hàng |
 | `PENDING_CONFIRMATION` (COD) | Có | Có | Có | Xác nhận đã tiếp nhận đơn COD, nhắc admin gọi xác nhận |
 | `PAYMENT_REVIEW` | Có | Có | Có (cảnh báo) | Báo giao dịch đang đối soát (không thanh toán lại), nhắc admin kiểm tra |
 | `CONFIRMED` | Có | Có | Có | Xác nhận đã nhận thanh toán thành công, chuẩn bị đóng gói |
@@ -35,13 +35,16 @@ Toàn bộ được kích hoạt qua post-commit hook (`WeakMap`) sau khi transa
 Nguyên tắc an toàn nội dung email & liên kết:
 - Nhãn trạng thái trong email map qua `ORDER_STATUS_LABELS` (tiếng Việt hoàn chỉnh, không lộ raw enum như `SHIPPED`).
 - Toàn bộ trường do người dùng/hãng nhập (`reason`, `note`, `title`, `message`) được thoát ký tự HTML qua `escapeHtml()`.
-- Liên kết trong email dùng địa chỉ tuyệt đối `${WEB_PUBLIC_URL}/don-hang/${order.id}` (rút từ `webPublicOrigin()` trong [env.ts](../../../apps/api/src/infra/config/env.ts)), gửi bất đồng bộ không làm treo transaction đơn hàng khi SMTP lỗi/chậm.
+- Email dùng URL tuyệt đối của cửa hàng. Worker xử lý outbox theo lịch retry và giữ trạng thái thất bại khi hết lượt. [notifications.service.ts:440](../../../apps/api/src/modules/notifications/notifications.service.ts#L440) · [email-outbox.service.ts:105](../../../apps/api/src/modules/notifications/email-outbox.service.ts#L105)
 
-## Hợp đồng và giao diện
+## Hộp thư và loại thông báo
 
-- **Backend:** `NotificationsService` nhận `OrderStatusNotificationContext` từ `OrdersService.transition`, `CheckoutService`, `OrderAdminService` và `ShippingService`.
-- **Frontend:** `NotificationBell` ([NotificationBell.tsx](../../../apps/web/src/features/notifications/components/NotificationBell.tsx)) hiển thị thời gian kèm `dd/mm HH:mm`, polling định kỳ 30 giây qua `apiGet` (kèm Bearer token), hỗ trợ modal focus trap, Escape đóng và xóa cache khi nhận 403.
+- Khách mở `/thong-bao`, ADMIN mở `/admin/notifications`. Chuông dẫn đến hộp thư. Trang lọc theo loại, phân trang và đánh dấu một hoặc tất cả đã đọc. [routes.tsx:119](../../../apps/web/src/app/routes.tsx#L119) · [routes.tsx:161](../../../apps/web/src/app/routes.tsx#L161) · [NotificationPage.tsx:57](../../../apps/web/src/features/notifications/pages/NotificationPage.tsx#L57)
+- Mỗi ADMIN có bản ghi và trạng thái đọc riêng. Đơn mới, yêu cầu trả hàng và ca đối soát dẫn đến trang xử lý tương ứng. Tồn có thể bán ở ngưỡng thấp dẫn đến chi tiết biến thể. [notifications.service.ts:107](../../../apps/api/src/modules/notifications/notifications.service.ts#L107) · [returns.service.ts:161](../../../apps/api/src/modules/returns/returns.service.ts#L161) · [notification-reminders.worker.ts:72](../../../apps/api/src/modules/notifications/notification-reminders.worker.ts#L72)
+- Khách có thể tắt từng loại thông báo in-app. Trả hàng hoặc đánh giá được duyệt dẫn đến trang tài khoản tương ứng. Nhắc mã giảm giá dẫn đến giỏ hàng, nơi khách chọn mã theo điều kiện đơn. [notifications.service.ts:199](../../../apps/api/src/modules/notifications/notifications.service.ts#L199) · [admin-returns.service.ts:104](../../../apps/api/src/modules/returns/admin-returns.service.ts#L104) · [admin-reviews.service.ts:111](../../../apps/api/src/modules/reviews/admin-reviews.service.ts#L111) · [notification-reminders.worker.ts:115](../../../apps/api/src/modules/notifications/notification-reminders.worker.ts#L115)
+- Chuông dùng SSE có Bearer, nối lại theo cursor và chuyển sang polling 30 giây khi luồng không cập nhật được. Thao tác đọc đồng bộ qua `BroadcastChannel`. [useNotificationRealtime.ts:20](../../../apps/web/src/features/notifications/useNotificationRealtime.ts#L20) · [NotificationBell.tsx:124](../../../apps/web/src/features/notifications/components/NotificationBell.tsx#L124) · [notification-updates.ts:1](../../../apps/web/src/features/notifications/notification-updates.ts#L1)
+- Nhắc yêu thích có hàng hoặc giảm giá còn chờ #77.
 
 ## Quyết định liên quan
 
-Xem chi tiết tại [ADR-050](LOG.md#adr-050) và [ADR-072](LOG.md#adr-072).
+[Postgres và Redis](LOG.md#adr-170) · [Client SSE](LOG.md#adr-171) · [Hộp thư ADMIN](LOG.md#adr-172) · [Tùy chọn và nguồn nhắc](LOG.md#adr-173) · [Email outbox](LOG.md#adr-174).

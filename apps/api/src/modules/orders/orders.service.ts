@@ -142,8 +142,6 @@ export interface NewOrder {
 
 @Injectable()
 export class OrdersService {
-  private readonly logger = new Logger(OrdersService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly notifications?: NotificationsService,
@@ -288,16 +286,14 @@ export class OrdersService {
         status: created.status,
         totalAmount: created.totalAmount.toString(),
       };
-      const notifyTask: PostCommitHook = async () => {
-        try {
-          await this.notifications!.handleOrderStatusChange(orderPayload, status);
-        } catch (error) {
-          this.logger.error(
-            `Lỗi gửi thông báo tạo đơn ${orderPayload.orderCode}: ${(error as Error).message}`,
-            (error as Error).stack,
-          );
-        }
-      };
+      const recipients = await this.notifications.handleOrderStatusChange(
+        orderPayload,
+        status,
+        undefined,
+        undefined,
+        tx,
+      );
+      const notifyTask = () => this.notifications!.publish(recipients);
       registerPostCommitHook(tx, notifyTask);
     }
     return created;
@@ -353,29 +349,25 @@ export class OrdersService {
     } | null = null;
 
     if (this.notifications && typeof tx.order?.findUnique === 'function') {
-      try {
-        existing = await tx.order.findUnique({
-          where: { id },
-          select: {
-            id: true,
-            orderCode: true,
-            customerEmail: true,
-            userId: true,
-            totalAmount: true,
-            status: true,
-            shipment: {
-              select: {
-                carrierName: true,
-                trackingNumber: true,
-                isMock: true,
-                expectedDeliveryAt: true,
-              },
+      existing = await tx.order.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          orderCode: true,
+          customerEmail: true,
+          userId: true,
+          totalAmount: true,
+          status: true,
+          shipment: {
+            select: {
+              carrierName: true,
+              trackingNumber: true,
+              isMock: true,
+              expectedDeliveryAt: true,
             },
           },
-        });
-      } catch {
-        // ignore lookup errors
-      }
+        },
+      });
     }
 
     const changed = await tx.order.updateMany({
@@ -397,25 +389,14 @@ export class OrdersService {
       };
       const previousStatus = existing.status;
       const mergedContext = buildNotificationContext(existing.shipment, notificationContext);
-      const notifyTask: PostCommitHook = async () => {
-        try {
-          if (mergedContext) {
-            await this.notifications!.handleOrderStatusChange(
-              orderPayload,
-              status,
-              previousStatus,
-              mergedContext,
-            );
-          } else {
-            await this.notifications!.handleOrderStatusChange(orderPayload, status, previousStatus);
-          }
-        } catch (error) {
-          this.logger.error(
-            `Lỗi gửi thông báo chuyển trạng thái đơn ${orderPayload.orderCode} (${previousStatus} -> ${status}): ${(error as Error).message}`,
-            (error as Error).stack,
-          );
-        }
-      };
+      const recipients = await this.notifications.handleOrderStatusChange(
+        orderPayload,
+        status,
+        previousStatus,
+        mergedContext,
+        tx,
+      );
+      const notifyTask = () => this.notifications!.publish(recipients);
       registerPostCommitHook(tx, notifyTask);
       return notifyTask;
     }

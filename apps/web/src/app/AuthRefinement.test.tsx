@@ -33,6 +33,7 @@ vi.mock('@/features/cart', () => ({
 }));
 vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
+  NotificationPage: () => null,
 }));
 
 const request = vi.fn<(path: string, options?: RequestInit) => Promise<Response>>();

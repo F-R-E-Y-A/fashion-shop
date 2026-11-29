@@ -739,22 +739,22 @@ export class ShippingService {
             expectedDeliveryAt: carrierResult.expectedDeliveryAt,
           });
         } else if (order.status === 'PROCESSING' && this.notifications) {
-          postCommitHooks.push(() =>
-            this.notifications!.notifyShipmentCreated(
-              {
-                id: order.id,
-                orderCode: order.orderCode,
-                customerEmail: order.customerEmail,
-                userId: order.userId,
-              },
-              {
-                carrierName: carrierResult.carrierName,
-                trackingNumber: carrierResult.trackingNumber,
-                isMock: carrierResult.isMock,
-                expectedDeliveryAt: carrierResult.expectedDeliveryAt,
-              },
-            ),
+          const recipients = await this.notifications.notifyShipmentCreated(
+            {
+              id: order.id,
+              orderCode: order.orderCode,
+              customerEmail: order.customerEmail,
+              userId: order.userId,
+            },
+            {
+              carrierName: carrierResult.carrierName,
+              trackingNumber: carrierResult.trackingNumber,
+              isMock: carrierResult.isMock,
+              expectedDeliveryAt: carrierResult.expectedDeliveryAt,
+            },
+            tx,
           );
+          postCommitHooks.push(() => this.notifications!.publish(recipients));
         }
 
         return this.toResponse(shipment, fallbackMeta);
@@ -1037,22 +1037,22 @@ export class ShippingService {
             expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
           });
         } else if (shouldFillTracking && order.status === 'PROCESSING' && this.notifications) {
-          postCommitHooks.push(() =>
-            this.notifications!.notifyShipmentCreated(
-              {
-                id: order.id,
-                orderCode: order.orderCode,
-                customerEmail: order.customerEmail,
-                userId: order.userId,
-              },
-              {
-                carrierName: refreshed.carrierName,
-                trackingNumber: refreshed.trackingNumber,
-                isMock: refreshed.isMock ?? false,
-                expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
-              },
-            ),
+          const recipients = await this.notifications.notifyShipmentCreated(
+            {
+              id: order.id,
+              orderCode: order.orderCode,
+              customerEmail: order.customerEmail,
+              userId: order.userId,
+            },
+            {
+              carrierName: refreshed.carrierName,
+              trackingNumber: refreshed.trackingNumber,
+              isMock: refreshed.isMock ?? false,
+              expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
+            },
+            tx,
           );
+          postCommitHooks.push(() => this.notifications!.publish(recipients));
         }
         return this.toResponse(refreshed);
       }
@@ -1146,8 +1146,8 @@ export class ShippingService {
         );
       }
       if (this.notifications) {
-        postCommitHooks.push(() =>
-          this.notifications!.notifyShipmentFailed({
+        const recipients = await this.notifications.notifyShipmentFailed(
+          {
             id: order.id,
             orderCode: order.orderCode,
             customerEmail: order.customerEmail,
@@ -1155,8 +1155,10 @@ export class ShippingService {
             carrierName: updatedShipment.carrierName,
             trackingNumber: updatedShipment.trackingNumber,
             note,
-          }),
+          },
+          tx,
         );
+        postCommitHooks.push(() => this.notifications!.publish(recipients));
       }
     } else if (status === 'RETURNED') {
       let effectiveOrderStatus = order.status;
@@ -1192,8 +1194,8 @@ export class ShippingService {
           });
         }
       } else if (this.notifications) {
-        postCommitHooks.push(() =>
-          this.notifications!.notifyShipmentFailed({
+        const recipients = await this.notifications.notifyShipmentFailed(
+          {
             id: order.id,
             orderCode: order.orderCode,
             customerEmail: order.customerEmail,
@@ -1201,8 +1203,10 @@ export class ShippingService {
             carrierName: updatedShipment.carrierName,
             trackingNumber: updatedShipment.trackingNumber,
             note: note ?? 'Hàng hoàn về kho — bộ phận CSKH sẽ liên hệ xử lý hoàn tiền.',
-          }),
+          },
+          tx,
         );
+        postCommitHooks.push(() => this.notifications!.publish(recipients));
       }
     }
 

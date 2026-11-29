@@ -2,21 +2,31 @@ import {
   Controller,
   Get,
   Header,
+  Headers,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
-  Sse,
+  Res,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOkResponse,
+  ApiOperation,
+  ApiProduces,
+  ApiTags,
+} from '@nestjs/swagger';
+import type { Response } from 'express';
 
-import { RequireRoles, RoleCode } from '../auth/index.js';
+import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../auth/index.js';
 import {
   ListNotificationsQuery,
   NotificationListResponse,
   NotificationResponse,
 } from './dto/notification.dto.js';
+import { NotificationStream } from './notification-stream.service.js';
 import { NotificationsService } from './notifications.service.js';
 
 @ApiTags('Admin Notifications')
@@ -24,41 +34,56 @@ import { NotificationsService } from './notifications.service.js';
 @Controller('admin/notifications')
 @RequireRoles(RoleCode.ADMIN)
 export class AdminNotificationsController {
-  constructor(private readonly notifications: NotificationsService) {}
+  constructor(
+    private readonly notifications: NotificationsService,
+    private readonly streams: NotificationStream,
+  ) {}
 
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy danh sách thông báo quản trị viên' })
   @ApiOkResponse({ type: NotificationListResponse })
-  list(@Query() query: ListNotificationsQuery): Promise<NotificationListResponse> {
-    return this.notifications.listAdmin(query);
+  list(
+    @CurrentUser() user: CurrentUserType,
+    @Query() query: ListNotificationsQuery,
+  ): Promise<NotificationListResponse> {
+    return this.notifications.listUser(user.id, query, true);
   }
 
   @Get('unread-count')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Lấy số lượng thông báo quản trị viên chưa đọc' })
-  getUnreadCount(): Promise<{ unreadCount: number }> {
-    return this.notifications.getUnreadCount(undefined, true);
+  getUnreadCount(@CurrentUser() user: CurrentUserType): Promise<{ unreadCount: number }> {
+    return this.notifications.getUnreadCount(user.id, true);
   }
 
   @Patch(':id/read')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Đánh dấu một thông báo quản trị viên là đã đọc' })
   @ApiOkResponse({ type: NotificationResponse })
-  markAsRead(@Param('id', ParseUUIDPipe) id: string): Promise<NotificationResponse> {
-    return this.notifications.markAsRead(id, undefined, true);
+  markAsRead(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<NotificationResponse> {
+    return this.notifications.markAsRead(id, user.id, true);
   }
 
   @Post('mark-all-read')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Đánh dấu tất cả thông báo quản trị viên là đã đọc' })
-  markAllAsRead(): Promise<{ count: number }> {
-    return this.notifications.markAllAsRead(undefined, true);
+  markAllAsRead(@CurrentUser() user: CurrentUserType): Promise<{ count: number }> {
+    return this.notifications.markAllAsRead(user.id, true);
   }
 
-  @Sse('stream')
+  @Get('stream')
+  @ApiProduces('text/event-stream')
+  @ApiHeader({ name: 'Last-Event-ID', required: false })
   @ApiOperation({ summary: 'Theo dõi thông báo quản trị viên theo thời gian thực (SSE)' })
-  stream() {
-    return this.notifications.adminStream();
+  stream(
+    @CurrentUser() user: CurrentUserType,
+    @Headers('last-event-id') lastEventId: string | undefined,
+    @Res() response: Response,
+  ) {
+    return this.streams.open(response, user.id, true, lastEventId);
   }
 }

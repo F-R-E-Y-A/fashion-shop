@@ -3,6 +3,7 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
 import type { Prisma, ReviewStatus } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { NotificationsService } from '../notifications/index.js';
 import { OrdersService } from '../orders/index.js';
 import { ProductsService } from '../products/index.js';
 import type { AdminReviewResponse } from './dto/review.response.js';
@@ -32,6 +33,7 @@ export class AdminReviewsService {
     private readonly orders: OrdersService,
     private readonly ratings: ReviewRatingService,
     private readonly products: ProductsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async list(query: ListAdminReviewsQuery): Promise<Page<AdminReviewResponse>> {
@@ -88,10 +90,10 @@ export class AdminReviewsService {
     reviewId: string,
     editCount: number,
   ): Promise<AdminReviewResponse> {
-    await this.prisma.$transaction(async (transaction) => {
+    const recipients = await this.prisma.$transaction(async (transaction) => {
       const current = await this.lock(transaction, reviewId, editCount);
-      if (current.moderationStatus === 'APPROVED') return;
-      await transaction.review.update({
+      if (current.moderationStatus === 'APPROVED') return [];
+      const review = await transaction.review.update({
         where: { id: reviewId },
         data: {
           moderationStatus: 'APPROVED',
@@ -99,13 +101,27 @@ export class AdminReviewsService {
           moderatedAt: new Date(),
           moderatedById: actorId,
         },
+        select: { userId: true },
       });
       await this.ratings.recompute(current.productId, transaction);
       await this.audit(transaction, actorId, ReviewAuditAction.APPROVE, reviewId, {
         fromStatus: current.moderationStatus,
         toStatus: 'APPROVED',
       });
+      return this.notifications.deliver(
+        [
+          {
+            userId: review.userId,
+            type: 'REVIEW_APPROVED',
+            title: 'Đánh giá của bạn đã được duyệt',
+            message: 'Bạn có thể xem trạng thái và nội dung trong phần đánh giá của mình.',
+            link: '/tai-khoan/danh-gia',
+          },
+        ],
+        transaction,
+      );
     });
+    await this.notifications.publish(recipients);
     return this.detail(reviewId);
   }
 

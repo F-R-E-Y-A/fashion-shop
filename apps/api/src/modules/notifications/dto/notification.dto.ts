@@ -11,9 +11,37 @@ export const NotificationType = {
   PAYMENT_RECEIVED: 'PAYMENT_RECEIVED',
   REFUND_PROCESSED: 'REFUND_PROCESSED',
   SYSTEM: 'SYSTEM',
+  RETURN_APPROVED: 'RETURN_APPROVED',
+  REVIEW_APPROVED: 'REVIEW_APPROVED',
+  VOUCHER_EXPIRING: 'VOUCHER_EXPIRING',
+  RETURN_REQUESTED: 'RETURN_REQUESTED',
+  LOW_STOCK: 'LOW_STOCK',
+  PAYMENT_REVIEW: 'PAYMENT_REVIEW',
 } as const;
 
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
+
+export const CUSTOMER_NOTIFICATION_TYPES = [
+  NotificationType.ORDER_STATUS_CHANGED,
+  NotificationType.ORDER_CREATED,
+  NotificationType.PAYMENT_RECEIVED,
+  NotificationType.REFUND_PROCESSED,
+  NotificationType.SYSTEM,
+  NotificationType.RETURN_APPROVED,
+  NotificationType.REVIEW_APPROVED,
+  NotificationType.VOUCHER_EXPIRING,
+] as const;
+
+export class NotificationPreferenceResponse {
+  @ApiProperty({ enum: [...CUSTOMER_NOTIFICATION_TYPES] }) type!: NotificationType;
+  @ApiProperty() enabled!: boolean;
+}
+
+export class UpdateNotificationPreference {
+  @ApiProperty()
+  @IsBoolean()
+  enabled!: boolean;
+}
 
 export class NotificationResponse {
   @ApiProperty() id!: string;
@@ -42,6 +70,7 @@ export class ListNotificationsQuery {
   @Type(() => Number)
   @IsInt()
   @Min(1)
+  @Max(1_000_000)
   page: number = 1;
 
   @ApiProperty({ required: false, default: 20 })
@@ -57,6 +86,11 @@ export class ListNotificationsQuery {
   @Transform(explicitBoolean)
   @IsBoolean({ message: 'unreadOnly chỉ nhận true hoặc false' })
   unreadOnly?: boolean;
+
+  @ApiProperty({ required: false, enum: NotificationType })
+  @IsOptional()
+  @IsEnum(NotificationType)
+  type?: NotificationType;
 }
 
 export class CreateNotificationInput {
@@ -67,4 +101,5 @@ export class CreateNotificationInput {
   @IsString() message!: string;
   @IsOptional() @IsString() link?: string;
   @IsOptional() @IsUUID('4') orderId?: string;
+  @IsOptional() @IsString() eventKey?: string;
 }

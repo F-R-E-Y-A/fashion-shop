@@ -254,6 +254,37 @@ export class PromotionsService {
       .map((v) => this.mapVoucherToResponse(v, v._count.usages));
   }
 
+  async listExpiringVouchers(now: Date, deadline: Date) {
+    const vouchers = await this.prisma.voucher.findMany({
+      where: {
+        status: VoucherStatus.ACTIVE,
+        OR: [{ startsAt: null }, { startsAt: { lte: now } }],
+        endsAt: { gt: now, lte: deadline },
+      },
+      select: {
+        id: true,
+        code: true,
+        endsAt: true,
+        usageLimit: true,
+        perUserLimit: true,
+        _count: { select: { usages: true } },
+      },
+    });
+    return vouchers.filter(
+      (voucher) => voucher.usageLimit === null || voucher._count.usages < voucher.usageLimit,
+    );
+  }
+
+  async voucherUsersAtLimit(voucherId: string, limit: number | null): Promise<string[]> {
+    if (limit === null) return [];
+    const uses = await this.prisma.voucherUsage.groupBy({
+      by: ['userId'],
+      where: { voucherId, userId: { not: null } },
+      having: { userId: { _count: { gte: limit } } },
+    });
+    return uses.flatMap(({ userId }) => (userId ? [userId] : []));
+  }
+
   /**
    * Lay danh sach chuong trinh khuyen mai dang ACTIVE (hien thi banner / trang chu).
    */
