@@ -181,6 +181,8 @@ export const envSchema = z
     GHN_FROM_PROVINCE_NAME: z.string().default('Ho Chi Minh'),
     GHN_FROM_DISTRICT_ID: z.union([z.literal(''), z.coerce.number().int().positive()]).default(''),
     GHN_FROM_WARD_CODE: z.string().default(''),
+    // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
+    GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {

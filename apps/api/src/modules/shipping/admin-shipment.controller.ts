@@ -11,6 +11,7 @@ import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../au
 import {
   CarrierConfigResponse,
   CreateShipmentDto,
+  ShipmentLabelResponse,
   ShipmentResponse,
   UpdateShipmentStatusDto,
 } from './dto/shipment.dto.js';
@@ -37,6 +38,14 @@ export class AdminShipmentController {
   @ApiOkResponse({ type: ShipmentResponse })
   getShipment(@Param('id', ParseUUIDPipe) id: string): Promise<ShipmentResponse> {
     return this.shippingService.getShipment(id);
+  }
+
+  @Get(':id/shipment/label')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Lấy trang in nhãn A5 của GHN cho vận đơn thật' })
+  @ApiOkResponse({ type: ShipmentLabelResponse })
+  getShipmentLabel(@Param('id', ParseUUIDPipe) id: string): Promise<ShipmentLabelResponse> {
+    return this.shippingService.getShipmentLabel(id);
   }
 
   @Post(':id/shipment')

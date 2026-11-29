@@ -87,3 +87,39 @@ Thực tế: 29/11 mới chạy chế độ mẫu vì chưa có token: danh mụ
 - GHN cho tạo đơn hai cấp bằng ID phường, như `to_ward_id_v2` của API tính phí.
 - Đổi `GHN_API_URL` sang host production: bảng tách theo host nên phải đồng bộ lại trước khi tạo đơn.
 - Lần đồng bộ thật cho số xã chưa khớp lớn tới mức hiệu chỉnh tay không kham nổi.
+
+<a id="adr-200"></a>
+## 2026-11-29 · ADR-200 — Poll GHN định kỳ, in nhãn A5 theo yêu cầu, production cấm vận đơn mô phỏng
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, biến `GHN_POLL_INTERVAL_MS`, trang `/admin/orders/:id`; admin vận hành và người deploy · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Trạng thái vận đơn GHN thật chỉ đổi khi webhook tới hoặc admin bấm `Đồng bộ từ GHN`. Webhook lỡ hay tới trễ thì đơn đứng yên tới khi có người bấm.
+- Admin chưa in được nhãn; phải mở trang GHN, tìm mã vận đơn rồi in tay.
+- Không có gì ngăn tạo vận đơn mô phỏng hay bấm cập nhật mô phỏng khi chạy production; `render.yaml` staging đặt `NODE_ENV=staging` nên chặn theo `production` không đụng staging.
+- GHN in nhãn bằng token: `POST /v2/a5/gen-token` với `order_codes`, trả `data.token`; trang in là `/a5/public-api/printA5?token=` cùng host cổng; token hết hạn khoảng 30 phút ([In đơn hàng](https://developer.ghn.vn/vi/docs/order/print)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **A. Worker poll trong API, mỗi vận đơn qua `syncShipmentFromCarrier`; nhãn lấy token mới mỗi lần bấm; chặn mô phỏng theo `NODE_ENV=production` lúc tạo và lúc cập nhật (chọn)** | Dùng lại khoá đơn và so `updatedAt` sẵn có nên hai instance cùng poll không ghi đè; không lưu token in; staging vẫn thử mô phỏng được | Mỗi chu kỳ gọi GHN một lần cho mỗi vận đơn đang mở (duyệt theo `id` từng lô 50, trần 1.000); nhiều instance thì gọi lặp | Dễ: `GHN_POLL_INTERVAL_MS=0` tắt poll; bỏ nhánh `mockAllowed` |
+| B. Hàng đợi BullMQ có lịch lặp | Một instance chạy mỗi lượt | Thêm phụ thuộc Redis cho luồng vận đơn; nhiều mã hơn cho cùng việc | Trung bình |
+| Không làm gì | Không thêm mã | Đơn kẹt khi lỡ webhook; production có thể ra vận đơn giả | — |
+
+**Chọn A** vì luồng đồng bộ đã an toàn khi chạy song song, nên poll chỉ là gọi nó theo lịch. Trade-off chấp nhận: gọi GHN lặp khi chạy nhiều instance; chu kỳ mặc định 10 phút. Duyệt theo con trỏ `id`, không lấy "cập nhật cũ nhất trước": đồng bộ không đổi trạng thái hoặc lỗi thì không ghi lại bản ghi, nên cách đó sẽ kẹt mãi ở cùng một nhóm. GHN `cancel` là trạng thái cuối, không hỏi lại.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Opus 5.5: chặn mô phỏng lúc khởi động khi production thiếu `GHN_TOKEN` | bỏ: chặn lúc tạo vận đơn với lỗi 409 rõ ràng, để API vẫn lên được khi chỉ thiếu GHN |
+
+**Kết luận:** đề xuất A; chờ Bảo chốt chu kỳ poll trên staging.
+**Bằng chứng:** chưa đẩy nên chưa có link theo mã. [shipping.service.ts:261](../../../apps/api/src/modules/shipping/shipping.service.ts#L261) `mockAllowed`, `:275` `getShipmentLabel`, `:298` `pollActiveShipments`, `:392` chặn tạo, `:544` AUTO không rơi về mô phỏng, `:995` chặn cập nhật mô phỏng; [ghn.carrier.ts:336](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L336) `printLabelUrl`; [shipment-poll.worker.ts](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts). Ngày 29/11: `npm run test:http -w apps/api -- shipping-ghn` → `Tests 12 passed (12)` · `vitest run --project unit src/modules/shipping src/infra/config` → `Tests 85 passed (85)` · web `vitest run src/features/checkout/admin` → `Tests 62 passed (62)`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên GHN sandbox thật, một vận đơn đổi trạng thái mà không cần webhook trong vòng một chu kỳ; nút `In nhãn A5` mở được trang in.
+Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với token sandbox.
+
+### Điều kiện xem lại
+- Chạy từ ba instance API trở lên, hoặc GHN giới hạn tần suất gọi `shipping-order/detail`.
+- Cần in nhiều vận đơn một lần (GHN nhận tới 10.000 mã mỗi token).

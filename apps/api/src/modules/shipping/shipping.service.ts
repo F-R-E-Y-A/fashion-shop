@@ -9,9 +9,11 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Decimal } from 'decimal.js';
 
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { InventoryService } from '../inventory/index.js';
 import {
@@ -30,6 +32,8 @@ import {
   canTransitionShipment,
   type CarrierConfigResponse,
   type CreateShipmentDto,
+  type ShipmentLabelResponse,
+  type ShipmentPollResult,
   type ShipmentResponse,
   type ShipmentStatus,
   type ShipmentWebhookDto,
@@ -250,14 +254,91 @@ export class ShippingService {
     @Optional() private readonly ghn?: GhnCarrierGateway,
     @Optional() private readonly mockCarrier?: MockCarrierGateway,
     @Optional() private readonly promotions?: PromotionsService,
+    @Optional() private readonly config?: ConfigService<Env, true>,
   ) {}
+
+  /** Viec 81: production khong tao, khong mo phong van don noi bo (ADR-200). */
+  private mockAllowed(): boolean {
+    return this.config?.get('NODE_ENV', { infer: true }) !== 'production';
+  }
 
   getCarrierConfig(): CarrierConfigResponse {
     const ghnConfigured = Boolean(this.ghn?.configured());
     return {
       ghnConfigured,
       mode: ghnConfigured ? 'GHN_SANDBOX' : 'MOCK_ONLY',
+      mockAllowed: this.mockAllowed(),
     };
+  }
+
+  /** Viec 81: trang in nhan A5 cua GHN cho van don that. */
+  async getShipmentLabel(orderId: string): Promise<ShipmentLabelResponse> {
+    const shipment = await this.prisma.shipment.findUnique({ where: { orderId } });
+    if (!shipment) {
+      throw new NotFoundException('Không tìm thấy thông tin vận đơn của đơn hàng này.');
+    }
+    if (shipment.isMock !== false || !shipment.trackingNumber) {
+      throw new ConflictException('Chỉ in được nhãn cho vận đơn GHN thật đã có mã tra cứu.');
+    }
+    if (!this.ghn?.configured() || typeof this.ghn.printLabelUrl !== 'function') {
+      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+    }
+    return { url: await this.ghn.printLabelUrl(shipment.trackingNumber) };
+  }
+
+  /**
+   * Viec 81: hoi GHN trang thai cac van don that chua ket thuc, cu nhat truoc. Moi van don di qua
+   * syncShipmentFromCarrier nen giu khoa don va so updatedAt; mot van don loi khong chan luot.
+   */
+  /**
+   * Hoi GHN moi van don that chua ket thuc. Duyet theo con tro id tung lo, khong theo updatedAt:
+   * dong bo khong doi trang thai (hoac loi) thi khong ghi lai, nen "cu nhat truoc" se ket mai o
+   * cung mot nhom va bo doi van don moi hon. GHN `cancel` la trang thai cuoi, khong hoi lai.
+   */
+  async pollActiveShipments(
+    options: { batchSize?: number; maxPerRun?: number } = {},
+  ): Promise<ShipmentPollResult> {
+    const batchSize = options.batchSize ?? 50;
+    const maxPerRun = options.maxPerRun ?? 1000;
+    const result: ShipmentPollResult = { checked: 0, changed: 0, failed: 0 };
+    if (!this.ghn?.configured()) return result;
+    let cursor: string | undefined;
+    while (result.checked < maxPerRun) {
+      const shipments = await this.prisma.shipment.findMany({
+        where: {
+          isMock: false,
+          trackingNumber: { not: null },
+          status: { in: ['PENDING', 'IN_TRANSIT', 'FAILED'] },
+          // `not` cua Prisma bo ca dong NULL, nen phai OR rieng.
+          OR: [{ carrierStatus: null }, { carrierStatus: { not: 'cancel' } }],
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        select: { id: true, orderId: true, status: true, carrierStatus: true },
+        orderBy: { id: 'asc' },
+        take: Math.min(batchSize, maxPerRun - result.checked),
+      });
+      if (shipments.length === 0) break;
+      for (const shipment of shipments) {
+        result.checked += 1;
+        try {
+          const synced = await this.syncShipmentFromCarrier(shipment.orderId);
+          if (
+            synced.status !== shipment.status ||
+            (synced.carrierStatus ?? null) !== shipment.carrierStatus
+          ) {
+            result.changed += 1;
+          }
+        } catch (err) {
+          result.failed += 1;
+          this.logger.warn(
+            `Poll GHN bo qua don ${shipment.orderId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+      cursor = shipments[shipments.length - 1]!.id;
+      if (shipments.length < batchSize) break;
+    }
+    return result;
   }
 
   async quote(areaId: string, subtotal: string, tx?: Prisma.TransactionClient) {
@@ -308,6 +389,11 @@ export class ShippingService {
       !customTracking &&
       ghnReady &&
       (mode === 'GHN' || (mode === 'AUTO' && requestedCarrier.toUpperCase() === 'GHN'));
+    if (!shouldCallGhn && !this.mockAllowed()) {
+      throw new ConflictException(
+        'Production chỉ tạo vận đơn GHN thật: cần GHN_TOKEN, GHN_SHOP_ID và không nhập tay mã vận đơn.',
+      );
+    }
 
     let externalResult: CreateCarrierShipmentResult | null = null;
     let fallbackUsed = false;
@@ -455,7 +541,7 @@ export class ShippingService {
             externalResult = postLookup.result;
           } else if (postLookup.outcome === 'failed') {
             verificationFailed = true;
-          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError) {
+          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError || !this.mockAllowed()) {
             cleanupIntentAndThrow = err;
           } else {
             fallbackReason = err instanceof Error ? err.message : String(err);
@@ -905,6 +991,10 @@ export class ShippingService {
     const orderId = order.id;
     const shipment = order.shipment;
     if (!shipment) throw new NotFoundException('Chưa tạo vận đơn cho đơn hàng này.');
+
+    if (meta?.manualSimulation && !this.mockAllowed()) {
+      throw new ConflictException('Production không cho cập nhật vận đơn bằng thao tác mô phỏng.');
+    }
 
     if (meta?.manualSimulation && shipment.isMock === false) {
       throw new ConflictException(

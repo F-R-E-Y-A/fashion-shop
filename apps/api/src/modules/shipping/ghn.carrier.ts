@@ -332,6 +332,22 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     };
   }
 
+  /** Viec 81: GHN cap token in A5 cho van don; trang in nam o cung host cong GHN. */
+  async printLabelUrl(trackingNumber: string): Promise<string> {
+    const { apiUrl, token, shopId } = this.credentials();
+    const res = await this.requestJson<{ token?: unknown }>(`${apiUrl}/v2/a5/gen-token`, {
+      method: 'POST',
+      token,
+      shopId,
+      body: { order_codes: [trackingNumber.trim()] },
+    });
+    const printToken = typeof res.data?.token === 'string' ? res.data.token.trim() : '';
+    if (!printToken) {
+      throw new ServiceUnavailableException('GHN không trả mã in nhãn cho vận đơn này.');
+    }
+    return `${new URL(apiUrl).origin}/a5/public-api/printA5?token=${encodeURIComponent(printToken)}`;
+  }
+
   async queryOrderByClientCode(
     clientOrderCode: string,
   ): Promise<CreateCarrierShipmentResult | null> {

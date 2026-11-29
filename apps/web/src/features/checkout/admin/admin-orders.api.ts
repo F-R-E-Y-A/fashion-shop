@@ -79,6 +79,8 @@ export type OrderTab = (typeof ORDER_TABS)[number]['key'];
 export interface CarrierConfig {
   ghnConfigured: boolean;
   mode: 'GHN_SANDBOX' | 'MOCK_ONLY';
+  /** false o production: an nut tao van don mo phong (viec 81). */
+  mockAllowed?: boolean;
 }
 
 export const adminShippingConfigKey = (actorId: string) =>

@@ -79,6 +79,27 @@ function AdminOrderDetail() {
     retry: shouldRetryAdminQuery,
   });
   const ghnConfigured = Boolean(shippingConfig.data?.ghnConfigured);
+  const mockAllowed = shippingConfig.data?.mockAllowed !== false;
+  const [labelPending, setLabelPending] = useState(false);
+  // Viec 81: mo tab truoc khi cho API de trinh duyet khong chan popup, roi tro tab sang trang in A5.
+  const printLabel = async () => {
+    const tab = window.open('', '_blank');
+    setLabelPending(true);
+    try {
+      const { url } = await request<{ url: string }>(`/admin/orders/${id}/shipment/label`);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else {
+        window.open(url, '_blank', 'noopener');
+      }
+    } catch (error) {
+      tab?.close();
+      setNotice(`Không lấy được nhãn in: ${adminOrderErrorText(error, 'mutation')}`);
+    } finally {
+      setLabelPending(false);
+    }
+  };
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [amount, setAmount] = useState('');
   const uploadReceipt = useUploadReturnPhoto();
@@ -602,7 +623,7 @@ function AdminOrderDetail() {
                             ? 'Tạo vận đơn GHN (Sandbox)'
                             : 'Tạo vận đơn GHN (Dự phòng mô phỏng)'}
                       </button>
-                      {ghnConfigured && (
+                      {ghnConfigured && mockAllowed && (
                         <button
                           type="button"
                           className={styles.primaryButton}
@@ -626,6 +647,19 @@ function AdminOrderDetail() {
                         onClick={() => open({ kind: 'syncShipment' })}
                       >
                         Đồng bộ từ GHN
+                      </button>
+                    )}
+                  {order.shipment &&
+                    order.shipment.isMock === false &&
+                    Boolean(order.shipment.trackingNumber) &&
+                    !isCancelledGhnBeforePickup(order) && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        disabled={labelPending}
+                        onClick={() => void printLabel()}
+                      >
+                        {labelPending ? 'Đang lấy nhãn…' : 'In nhãn A5'}
                       </button>
                     )}
                   {order.shipment &&

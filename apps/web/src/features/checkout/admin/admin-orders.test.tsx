@@ -773,4 +773,63 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
       'Không thể kết nối tới cổng thanh toán.',
     );
   });
+
+  it('UC-12.2/AC8 vận đơn GHN thật có nút In nhãn A5, bấm thì mở trang in GHN ở tab mới', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX', mockAllowed: true };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          status: 'PROCESSING',
+          shipment: {
+            id: 's-real',
+            carrierName: 'GHN',
+            trackingNumber: 'L81LABEL',
+            status: 'PENDING',
+            isMock: false,
+            carrierStatus: 'ready_to_pick',
+          },
+        };
+      }
+      if (path === '/admin/orders/o1/shipment/label') {
+        return { url: 'https://dev-online-gateway.ghn.vn/a5/public-api/printA5?token=t1' };
+      }
+      return {};
+    });
+    const tab = { opener: {} as unknown, location: { href: '' }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    try {
+      show('/admin/orders/o1');
+      fireEvent.click(await screen.findByRole('button', { name: 'In nhãn A5' }));
+      await waitFor(() =>
+        expect(tab.location.href).toBe(
+          'https://dev-online-gateway.ghn.vn/a5/public-api/printA5?token=t1',
+        ),
+      );
+      expect(openSpy).toHaveBeenCalledWith('', '_blank');
+      expect(tab.opener).toBeNull();
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('UC-12.2/AC10 production (mockAllowed=false) ẩn nút tạo vận đơn mô phỏng', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX', mockAllowed: false };
+      }
+      if (path === '/admin/orders/o1') {
+        return { ...base, status: 'PROCESSING', shipment: null };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    expect(await screen.findByRole('button', { name: 'Tạo vận đơn GHN (Sandbox)' })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Tạo vận đơn mô phỏng (Dự phòng)' }),
+    ).not.toBeInTheDocument();
+  });
 });
