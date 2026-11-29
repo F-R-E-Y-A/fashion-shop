@@ -19,6 +19,7 @@ export interface CreateCarrierShipmentInput {
   recipientName: string;
   phone: string;
   detailAddress: string;
+  administrativeAreaId?: string;
   commune: string;
   province: string;
   codAmount: number;

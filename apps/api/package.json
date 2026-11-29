@@ -25,6 +25,7 @@
     "catalog:refresh": "tsx scripts/refresh-approved-catalog.ts",
     "search:eval": "npm run build && tsx scripts/search-eval/run.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
+    "ghn:sync-areas": "tsx scripts/sync-ghn-areas.ts",
     "areas:import": "tsx scripts/import-administrative-areas.ts",
     "stock:import": "tsx scripts/import-stock.ts",
     "reports:refresh": "tsx scripts/refresh-reports.ts",

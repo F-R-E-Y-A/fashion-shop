@@ -1,12 +1,12 @@
 ---
 title: Shipping — nhật ký
-updated: 2026-10-18
+updated: 2026-11-29
 status: đang dùng
 owner: Duy
 ---
 # Shipping — nhật ký
 
-**Chức năng:** Lý do chọn chính sách phí vận chuyển theo giai đoạn.
+**Chức năng:** Lý do các quyết định về phí vận chuyển, vận đơn GHN và ánh xạ địa giới cho vận đơn.
 
 ## 2026-10-18 · PH-11 — phí nội địa cố định, miễn ship theo tiền hàng
 
@@ -49,3 +49,41 @@ Thực tế: đang kiểm định sau khi hoàn thiện cả 5 phân hệ của 
 
 ### Điều kiện xem lại
 Khi tích hợp thêm đơn vị vận chuyển thật thứ hai (GHTK, Viettel Post) hoặc áp dụng đối soát cước phí động theo cân nặng từng sản phẩm.
+
+<a id="adr-185"></a>
+## 2026-11-29 · ADR-185 — Vận đơn GHN lấy tên phường từ bảng ánh xạ đồng bộ trước theo host, không so tên lúc tạo đơn
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, bảng `ghn_area_mappings` ([identity.prisma](../../../apps/api/prisma/schema/identity.prisma)), lệnh `ghn:sync-areas`; admin tạo vận đơn và người deploy · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:141-190](../../../apps/web/src/features/account/components/AddressForm.tsx#L141-L190)); snapshot đơn giữ `administrativeAreaId` cùng tên xã, tỉnh ([checkout-address.service.ts:21-23](../../../apps/api/src/modules/users/checkout-address.service.ts#L21-L23)).
+- API tạo đơn GHN chỉ nhận tên: địa chỉ hai cấp gửi `to_ward_name`, `to_province_name` kèm `is_new_to_address: true`, tên lấy từ danh mục mới; không có trường ID phường ([Tạo đơn](https://developer.ghn.vn/vi/docs/order/create), [Lấy Phường/Xã (Mới)](https://developer.ghn.vn/vi/docs/master-data/get-ward-new)).
+- Bản nền `9416e22` so tên ngay lúc tạo đơn: tải danh mục tỉnh, phường rồi lấy mục **đầu tiên** trùng tên sau khi bỏ hết dấu (`git show 9416e22:apps/api/src/modules/shipping/ghn.carrier.ts`, dòng 378-400 và 527-550). Bỏ dấu thanh làm hai tên khác nhau thành một, nên có thể gửi nhầm phường mà không ai biết (suy luận, chưa gặp ca thật).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Gửi ID phường GHN khi tạo đơn | Không phụ thuộc tên | API tạo đơn không nhận ID phường; chỉ API tính phí có `to_ward_id_v2` | Không áp dụng được |
+| **B. Bảng ánh xạ đồng bộ trước theo host GHN, chỉ nhận khớp duy nhất, có hiệu chỉnh tay (chọn)** | Tạo đơn chỉ đọc bảng; xã lệch hiện trong báo cáo trước khi có đơn; hiệu chỉnh tay giữ qua các lần chạy | Thêm bảng và migration; phải đồng bộ sau deploy và khi GHN đổi danh mục; có token mà chưa đồng bộ thì `AUTO` trả 422 thay vì rơi về mô phỏng | Dễ: bảng đứng riêng, bỏ bảng là quay về so tên |
+| Không làm gì (giữ so tên lúc tạo đơn) | Không thêm bảng hay bước vận hành | Có thể gửi nhầm phường; mỗi đơn gọi thêm danh mục GHN; không có danh sách xã lệch để rà | — |
+
+**Chọn B** vì vận đơn phải tới đúng phường: khớp tên chỉ chấp nhận được khi làm một lần, có báo cáo cho người rà, không đoán lại ở mỗi đơn. Tách theo host vì không có cam kết ID sandbox trùng ID production (suy luận). Trade-off chấp nhận: thêm một bước vận hành sau deploy; có token mà chưa đồng bộ thì dừng ở 422 có hướng dẫn, không lặng lẽ tạo mô phỏng.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Codex (bản nháp 27/11): đồng bộ trước, nguồn riêng `fixture` khi thiếu token, ví dụ hiệu chỉnh khoá `wardCode` | sửa: Claude Opus 5.5 giữ hướng đồng bộ; chế độ mẫu luôn chạy thử, không ghi DB; hiệu chỉnh khoá `wardId`; thêm hàng tay bền và các lý do `ward_duplicate`, `ward_taken`, `manual_stale` |
+| AI sai | Codex: tệp migration `20261128110000_ghn_area_mappings` rỗng, không tạo bảng | Claude bắt khi rà phần dở; viết lại SQL, `npm run db:drift -w apps/api` → `No difference detected.` |
+| Người phản biện | Advisor (agent rà soát của Claude): test đơn vị chỉ giả lập Prisma, cần một test HTTP chạy DI và CSDL thật | giữ: thêm ba test `UC-12.2/AC4–AC7` ở [shipping-ghn.http.spec.ts](../../../apps/api/test/shipping-ghn.http.spec.ts) |
+
+**Kết luận:** đề xuất B; chờ Bảo chốt và chờ một lần đồng bộ trên GHN sandbox thật để đo số xã chưa khớp.
+**Bằng chứng:** commit chưa đẩy nên chưa có link theo mã; tạm dẫn [ghn.carrier.ts](../../../apps/api/src/modules/shipping/ghn.carrier.ts) (`findMappedArea`, `GhnAreaMissingError`), [ghn-area-sync.ts](../../../apps/api/src/modules/shipping/ghn-area-sync.ts), [sync-ghn-areas.ts](../../../apps/api/scripts/sync-ghn-areas.ts), [migration](../../../apps/api/prisma/migrations/20261128110000_ghn_area_mappings/migration.sql). Ngày 29/11: `vitest run --project unit` bốn tệp shipping → `Tests 71 passed (71)` · `vitest run --project http test/shipping-ghn.http.spec.ts` → `Tests 9 passed (9)` · `npm run db:drift -w apps/api` → `No difference detected.`
+
+### Kết quả mong đợi → thực tế
+Mong đợi: có `GHN_TOKEN`, `GHN_SHOP_ID` sandbox, chạy `npm run ghn:sync-areas -w apps/api -- --report=ghn-report.json`; số xã `unmatched` và `shortNameMatches` đủ nhỏ để hiệu chỉnh tay; một đơn đã ánh xạ tạo được vận đơn GHN thật.
+Thực tế: 29/11 mới chạy chế độ mẫu vì chưa có token: danh mục mẫu chỉ có một tỉnh, một phường nên `Xa giao duoc: 3321 | anh xa: 1 … | chua khop: 3320`, không ghi DB. Chưa đo trên sandbox thật.
+
+### Điều kiện xem lại
+- GHN cho tạo đơn hai cấp bằng ID phường, như `to_ward_id_v2` của API tính phí.
+- Đổi `GHN_API_URL` sang host production: bảng tách theo host nên phải đồng bộ lại trước khi tạo đơn.
+- Lần đồng bộ thật cho số xã chưa khớp lớn tới mức hiệu chỉnh tay không kham nổi.
