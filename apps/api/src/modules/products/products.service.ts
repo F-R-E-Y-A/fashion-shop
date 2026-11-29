@@ -50,6 +50,8 @@ export interface VariantForCart {
   name: string;
   variantLabel: string;
   price: string;
+  categorySlug?: string;
+  parentCategorySlug?: string;
   imageUrl: string | null;
   isActive: boolean;
 }
@@ -563,6 +565,8 @@ export class ProductsService {
       name: variant.product.name,
       variantLabel: labelParts.join(' / '),
       price: (variant.salePrice ?? variant.listPrice).toString(),
+      categorySlug: category.slug,
+      ...(category.parent ? { parentCategorySlug: category.parent.slug } : {}),
       imageUrl: image?.url ?? null,
       isActive: variant.isActive && variant.product.isActive && isCategoryActive,
     };

@@ -44,7 +44,7 @@ describe('UC-11.2 duyet va phan hoi danh gia (PostgreSQL)', () => {
     expect(response.headers['cache-control']).toBe('no-store');
   });
 
-  it('UC-11.2/AC2 hang cho duyet cu nhat truoc; duyet thi hien, tinh diem, ghi nhat ky mot lan', async () => {
+  it('UC-11.2/AC2, UC-15.1/AC5 duyệt đánh giá hiển thị nội dung, tính điểm và nhắc khách một lần', async () => {
     const first = await pendingWithPhoto('dau', 4);
     const second = await pendingWithPhoto('sau', 2);
     const queue = await admin('get', '?status=PENDING').expect(200);
@@ -64,6 +64,14 @@ describe('UC-11.2 duyet va phan hoi danh gia (PostgreSQL)', () => {
     expect(approved.body.moderatedAt).not.toBeNull();
     expect(await productRating()).toMatchObject({ ratingAverage: 4, ratingCount: 1 });
     await admin('post', `/${first.id}/approve`).send({ editCount: 0 }).expect(200);
+    const notifications = await t.http
+      .get('/api/notifications?type=REVIEW_APPROVED')
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(notifications.body).toMatchObject({
+      total: 1,
+      items: [{ link: '/tai-khoan/danh-gia' }],
+    });
     expect(await audits(first.id)).toEqual([
       {
         action: 'REVIEW_APPROVED',

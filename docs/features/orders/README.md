@@ -1,6 +1,6 @@
 ---
 title: Orders — snapshot và vòng đời thanh toán
-updated: 2026-11-21
+updated: 2026-11-29
 status: phục vụ checkout PH-11, chưa có quản trị giao vận
 owner: Duy
 ---
@@ -21,7 +21,7 @@ OrdersService sở hữu Order, OrderItem, OrderStatusHistory; public contract �
 | DELIVERED | Đã giao; COD ghi tiền mặt lúc này |
 | PARTIALLY_REFUNDED, REFUNDED | Theo tổng sổ hoàn của thanh toán |
 
-Xem đơn/danh sách và các thao tác trong [Checkout](../checkout/README.md), Swagger `/api/docs`. Mọi endpoint khách kiểm principal; không có endpoint khách tự đặt trạng thái paid. Danh sách hiện trả tối đa 50 đơn mới nhất ([orders.service.ts:121](../../../apps/api/src/modules/orders/orders.service.ts#L121)). ADMIN xem mọi đơn và bấm các bước tay ở `/admin/orders` ([ADR-038](../../LOG.md#adr-038)); bảng bước thêm `PENDING_CONFIRMATION → PROCESSING`, `PROCESSING → DELIVERED/CANCELLED`, `SHIPPED → CANCELLED`, `CONFIRMED → CANCELLED`, `CANCELLED → (PARTIALLY_)REFUNDED` ([orders.service.ts:40](../../../apps/api/src/modules/orders/orders.service.ts#L40)) — Duy cần duyệt. Chưa nối hãng vận chuyển: `SHIPPED` chưa ai ghi.
+Xem đơn/danh sách và các thao tác trong [Checkout](../checkout/README.md), Swagger `/api/docs`. Mọi endpoint khách kiểm principal; không có endpoint khách tự đặt trạng thái paid. Danh sách đơn của khách phân trang theo `Page<T>`, mới nhất trước, trùng thời điểm tạo thì theo `id` ([orders.service.ts:187](../../../apps/api/src/modules/orders/orders.service.ts#L187), [ADR-198](../checkout/LOG.md#adr-198)). ADMIN xem mọi đơn và bấm các bước tay ở `/admin/orders` ([ADR-038](../../LOG.md#adr-038)); bảng bước thêm `PENDING_CONFIRMATION → PROCESSING`, `PROCESSING → DELIVERED/CANCELLED`, `SHIPPED → CANCELLED`, `CONFIRMED → CANCELLED`, `CANCELLED → (PARTIALLY_)REFUNDED` ([orders.service.ts:80](../../../apps/api/src/modules/orders/orders.service.ts#L80)) — Duy cần duyệt. Chưa nối hãng vận chuyển: `SHIPPED` chưa ai ghi.
 
 [Nhật ký](LOG.md) · [ADR-032](../../LOG.md#adr-032).
 

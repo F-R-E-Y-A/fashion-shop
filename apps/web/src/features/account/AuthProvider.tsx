@@ -13,6 +13,7 @@ import {
   ApiError,
   apiRequest,
   type ApiRequestOptions,
+  apiStream,
   sessionQueryKeys,
   setAccessTokenGetter,
 } from '@/core';
@@ -54,6 +55,11 @@ interface AuthContextValue {
     path: string,
     options?: Omit<ApiRequestOptions, 'accessToken'>,
   ): Promise<T>;
+  authenticatedStream(
+    path: string,
+    options: Pick<ApiRequestOptions, 'headers' | 'signal'>,
+    consume: (body: ReadableStream<Uint8Array>) => Promise<void>,
+  ): Promise<void>;
   /**
    * So hieu phien hien tai trong tab. Doi khi dang nhap, dang xuat, het phien, ke ca cung nguoi dung
    * dang nhap lai; refresh cung phien thi khong doi. Ket qua chi ghi khi so hieu con nguyen.
@@ -64,7 +70,10 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 type RefreshOutcome =
-  { status: 'ROTATED'; accessToken: string } | { status: 'FAILED' } | { status: 'SESSION_CHANGED' };
+  | { status: 'ROTATED'; accessToken: string }
+  | { status: 'FAILED' }
+  | { status: 'UNAVAILABLE'; error: unknown }
+  | { status: 'SESSION_CHANGED' };
 
 interface RefreshFlight {
   epoch: number;
@@ -91,6 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channelRef = useRef<SessionChannel | null>(null);
 
   const purgeAccountData = useCallback(() => {
+    void queryClient?.resetQueries({ queryKey: cartKeys.all });
     void queryClient?.cancelQueries({ queryKey: sessionQueryKeys.all });
     queryClient?.removeQueries({ queryKey: sessionQueryKeys.all });
     void queryClient?.cancelQueries({ queryKey: ['uncertain'] });
@@ -140,8 +150,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         try {
           return { kind: 'OK', response: await refresh(signal), marker } as const;
-        } catch {
-          return { kind: 'ERROR' } as const;
+        } catch (error) {
+          return { kind: 'ERROR', error } as const;
         }
       })
         .then((result): RefreshOutcome => {
@@ -151,6 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             return { status: 'SESSION_CHANGED' };
           }
           if (result.kind === 'ERROR') {
+            if (!(result.error instanceof ApiError) || result.error.body.statusCode !== 401) {
+              return { status: 'UNAVAILABLE', error: result.error };
+            }
             endLocalSession();
             return { status: 'FAILED' };
           }
@@ -209,19 +222,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const mergedForUserId = useRef<string | null>(null);
   useEffect(() => {
     const userId = user?.id;
-    if (!userId || mergedForUserId.current === userId) return;
-    mergedForUserId.current = userId;
+    if (!userId) {
+      mergedForUserId.current = null;
+      return;
+    }
+    if (mergedForUserId.current === userId) return;
 
     const guestToken = localStorage.getItem('guestToken');
     if (!guestToken) return;
+    mergedForUserId.current = userId;
 
     void mergeCart(guestToken)
       .then(() => {
-        localStorage.removeItem('guestToken');
+        if (localStorage.getItem('guestToken') === guestToken)
+          localStorage.removeItem('guestToken');
         void queryClient?.invalidateQueries({ queryKey: cartKeys.all });
       })
       .catch(() => {
-        mergedForUserId.current = null;
+        if (mergedForUserId.current === userId) mergedForUserId.current = null;
       });
   }, [user?.id, queryClient]);
 
@@ -268,8 +286,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const register = useCallback((credentials: Credentials) => registerRequest(credentials), []);
 
-  const authenticatedRequest = useCallback(
-    async <T,>(path: string, options: Omit<ApiRequestOptions, 'accessToken'> = {}): Promise<T> => {
+  const withAuthenticatedSession = useCallback(
+    async <T,>(
+      options: Omit<ApiRequestOptions, 'accessToken'>,
+      request: (options: ApiRequestOptions) => Promise<T>,
+    ): Promise<T> => {
       const epoch = epochRef.current;
       const userId = userRef.current?.id;
       const token = accessTokenRef.current;
@@ -280,7 +301,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const send = async (bearer: string): Promise<T> => {
         const linked = linkAbortSignals([options.signal, sessionSignal]);
         try {
-          const result = await apiRequest<T>(path, {
+          const result = await request({
             ...options,
             signal: linked.signal,
             accessToken: bearer,
@@ -313,6 +334,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           const outcome = await refreshSession(userId);
           if (outcome.status === 'FAILED') throw error;
+          if (outcome.status === 'UNAVAILABLE') throw outcome.error;
           if (outcome.status === 'SESSION_CHANGED' || !sameSession()) {
             throw new SessionChangedError();
           }
@@ -322,6 +344,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     },
     [refreshSession],
+  );
+
+  const authenticatedRequest = useCallback(
+    <T,>(path: string, options: Omit<ApiRequestOptions, 'accessToken'> = {}) =>
+      withAuthenticatedSession(options, (requestOptions) => apiRequest<T>(path, requestOptions)),
+    [withAuthenticatedSession],
+  );
+
+  const authenticatedStream = useCallback<AuthContextValue['authenticatedStream']>(
+    (path, options, consume) =>
+      withAuthenticatedSession(options, (requestOptions) =>
+        apiStream(path, requestOptions, consume),
+      ),
+    [withAuthenticatedSession],
   );
 
   const changePassword = useCallback(
@@ -360,6 +396,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!(error instanceof ApiError) || error.body.statusCode !== 401) throw error;
         const outcome = await refreshSession(userId);
         if (outcome.status === 'FAILED') throw error;
+        if (outcome.status === 'UNAVAILABLE') throw outcome.error;
         if (outcome.status === 'SESSION_CHANGED' || !sameSession()) {
           throw new SessionChangedError();
         }
@@ -383,6 +420,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     logout,
     changePassword,
     authenticatedRequest,
+    authenticatedStream,
     getSessionEpoch,
   };
 

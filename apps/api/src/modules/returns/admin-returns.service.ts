@@ -6,6 +6,7 @@ import { type Page, skipOf, toPage } from '../../common/pagination/page.response
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CheckoutService, REFUND_INTENT, type RefundSettled } from '../checkout/index.js';
+import { NotificationsService } from '../notifications/index.js';
 import { UploadsService } from '../uploads/index.js';
 import type { AdminReturnResponse } from './dto/return.response.js';
 import type {
@@ -49,6 +50,7 @@ export class AdminReturnsService implements OnModuleInit {
     private readonly checkout: CheckoutService,
     private readonly uploads: UploadsService,
     private readonly accounts: RefundAccountService,
+    private readonly notifications: NotificationsService,
   ) {}
   private readonly autoRefund: AutoRefund = (gateway) => this.checkout.autoRefund(gateway);
 
@@ -98,7 +100,7 @@ export class AdminReturnsService implements OnModuleInit {
   }
 
   async approve(id: string, actor: string, input: ApproveReturnRequest) {
-    await this.step(id, async (_row, tx) => {
+    const recipients = await this.step(id, async (row, tx) => {
       const changed = await tx.return.updateMany({
         where: { id, status: 'REQUESTED' },
         data: {
@@ -109,7 +111,22 @@ export class AdminReturnsService implements OnModuleInit {
         },
       });
       if (changed.count !== 1) throw wrongReturnState('Chỉ duyệt yêu cầu đang chờ duyệt.');
+      if (!row.userId) return [];
+      return this.notifications.deliver(
+        [
+          {
+            userId: row.userId,
+            type: 'RETURN_APPROVED',
+            title: `Yêu cầu trả hàng cho đơn ${row.order.orderCode} đã được duyệt`,
+            message: 'Xem chi tiết yêu cầu để biết bước gửi hàng về cửa hàng.',
+            link: `/tai-khoan/tra-hang/${id}`,
+            orderId: row.orderId,
+          },
+        ],
+        tx,
+      );
     });
+    await this.notifications.publish(recipients);
     return this.detail(id);
   }
 

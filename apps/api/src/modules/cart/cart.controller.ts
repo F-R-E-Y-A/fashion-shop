@@ -15,7 +15,12 @@ import {
 
 import { AuthGuard, CurrentUser, type CurrentUserType } from '../auth/index.js';
 import { CartService } from './cart.service.js';
-import { AddToCartDto, UpdateCartItemDto } from './dto/cart.dto.js';
+import {
+  AddToCartDto,
+  CartSelectionDto,
+  RemoveCartItemsDto,
+  UpdateCartItemDto,
+} from './dto/cart.dto.js';
 import { CartResponse } from './dto/cart.response.js';
 import { OptionalAuthGuard } from './optional-auth.guard.js';
 
@@ -56,7 +61,11 @@ export class CartController {
     @Headers('x-guest-token') guestToken?: string,
   ): Promise<CartResponse> {
     if (dto.toVariantId !== undefined) {
-      if (dto.quantity !== undefined || dto.isSelected !== undefined) {
+      if (
+        dto.quantity !== undefined ||
+        dto.isSelected !== undefined ||
+        dto.acknowledgePrice !== undefined
+      ) {
         throw new BadRequestException('Đổi phân loại không đi kèm số lượng hay trạng thái chọn.');
       }
       return this.cartService.switchVariant(variantId, dto.toVariantId, user?.id, guestToken);
@@ -67,7 +76,26 @@ export class CartController {
       user?.id,
       guestToken,
       dto.isSelected,
+      dto.acknowledgePrice,
     );
+  }
+
+  @Patch('selection')
+  selectAll(
+    @Body() dto: CartSelectionDto,
+    @CurrentUser() user?: CurrentUserType,
+    @Headers('x-guest-token') guestToken?: string,
+  ): Promise<CartResponse> {
+    return this.cartService.selectAll(dto.isSelected, user?.id, guestToken);
+  }
+
+  @Post('items/remove')
+  removeItems(
+    @Body() dto: RemoveCartItemsDto,
+    @CurrentUser() user?: CurrentUserType,
+    @Headers('x-guest-token') guestToken?: string,
+  ): Promise<CartResponse> {
+    return this.cartService.removeItems(dto.variantIds, user?.id, guestToken);
   }
 
   @Delete('items/:variantId')

@@ -1,18 +1,22 @@
-import { Injectable, Logger, type MessageEvent, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { filter, interval, map, merge, type Observable, Subject } from 'rxjs';
 
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { NotificationType } from '../../generated/prisma/enums.js';
 import { type Env, webPublicOrigin } from '../../infra/config/env.js';
-import { MailService } from '../../infra/mail/mail.service.js';
+import type { MailMessage } from '../../infra/mail/mail.service.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import type {
-  CreateNotificationInput,
-  ListNotificationsQuery,
-  NotificationListResponse,
-  NotificationResponse,
+import { RoleCode } from '../auth/index.js';
+import {
+  type CreateNotificationInput,
+  CUSTOMER_NOTIFICATION_TYPES,
+  type ListNotificationsQuery,
+  type NotificationListResponse,
+  type NotificationResponse,
 } from './dto/notification.dto.js';
+import { EmailOutboxService } from './email-outbox.service.js';
+import { NotificationBus } from './notification-bus.service.js';
+import { toNotificationResponse } from './notification-response.js';
 
 export type OrderCancelSource = 'CUSTOMER' | 'EXPIRED' | 'ADMIN' | 'DELIVERY_FAILED';
 
@@ -77,175 +81,131 @@ const STATUS_NOTIFICATION_TYPE: Record<OrderStatus, NotificationType> = {
 
 @Injectable()
 export class NotificationsService {
-  private readonly logger = new Logger(NotificationsService.name);
-  private readonly events$ = new Subject<{
-    userId?: string | null;
-    forAdmin: boolean;
-    notification: NotificationResponse;
-  }>();
-
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mail: MailService,
+    private readonly bus: NotificationBus,
+    private readonly outbox: EmailOutboxService,
     @Optional() private readonly config?: ConfigService<Env, true>,
   ) {}
 
-  /**
-   * Tạo thông báo mới trong cơ sở dữ liệu và phát sự kiện realtime qua SSE.
-   */
-  async create(input: CreateNotificationInput): Promise<NotificationResponse> {
-    const record = await this.prisma.notification.create({
-      data: {
-        userId: input.userId ?? null,
-        forAdmin: input.forAdmin ?? false,
-        type: input.type ?? NotificationType.ORDER_STATUS_CHANGED,
-        title: input.title,
-        message: input.message,
-        link: input.link ?? null,
-        orderId: input.orderId ?? null,
+  // With a caller-owned transaction, the caller must publish the returned recipients after commit.
+  async deliver(
+    items: readonly CreateNotificationInput[],
+    tx?: Prisma.TransactionClient,
+    email?: MailMessage,
+  ): Promise<string[]> {
+    if (tx) return this.persist(tx, items, email);
+    const recipients = await this.prisma.$transaction((db) => this.persist(db, items, email));
+    await this.publish(recipients);
+    return recipients;
+  }
+
+  publish(recipients: Iterable<string>): Promise<void> {
+    return this.bus.publish(recipients);
+  }
+
+  private async persist(
+    db: Prisma.TransactionClient,
+    items: readonly CreateNotificationInput[],
+    email?: MailMessage,
+  ): Promise<string[]> {
+    const customerIds = items.flatMap(({ userId, forAdmin }) =>
+      userId && !forAdmin ? [userId] : [],
+    );
+    const broadcasts = items.some(({ userId, forAdmin }) => forAdmin && !userId);
+    const admins = broadcasts
+      ? await db.user.findMany({
+          where: { status: 'ACTIVE', userRoles: { some: { role: { code: RoleCode.ADMIN } } } },
+          select: { id: true },
+        })
+      : [];
+    const preferences = customerIds.length
+      ? await db.notificationPreference.findMany({ where: { userId: { in: customerIds } } })
+      : [];
+    const muted = new Set(preferences.map(({ userId, type }) => `${userId}:${type}`));
+    const data = items.flatMap(
+      ({ userId, forAdmin = false, type = NotificationType.ORDER_STATUS_CHANGED, ...fields }) => {
+        if (userId && !forAdmin && muted.has(`${userId}:${type}`)) return [];
+        const userIds = userId ? [userId] : forAdmin ? admins.map(({ id }) => id) : [];
+        const link = fields.link ?? (forAdmin ? '/admin/notifications' : '/thong-bao');
+        return userIds.map((id) => ({ ...fields, userId: id, forAdmin, type, link }));
       },
-    });
-
-    const response = this.mapToResponse(record);
-
-    this.events$.next({
-      userId: record.userId,
-      forAdmin: record.forAdmin,
-      notification: response,
-    });
-
-    return response;
+    );
+    const written = data.length
+      ? await db.notification.createManyAndReturn({
+          data,
+          select: { userId: true },
+          skipDuplicates: true,
+        })
+      : [];
+    if (email) await this.outbox.enqueue(db, email);
+    return [...new Set(written.flatMap(({ userId }) => (userId ? [userId] : [])))];
   }
 
-  /**
-   * Danh sách thông báo của người dùng kèm số lượng chưa đọc.
-   */
-  async listUser(userId: string, query: ListNotificationsQuery): Promise<NotificationListResponse> {
-    const page = Math.max(1, query.page || 1);
-    const pageSize = Math.max(1, Math.min(100, query.pageSize || 20));
-    const skip = (page - 1) * pageSize;
-
+  async listUser(
+    userId: string,
+    query: ListNotificationsQuery,
+    forAdmin = false,
+  ): Promise<NotificationListResponse> {
+    const { page = 1, pageSize = 20 } = query;
+    const scope = { userId, forAdmin };
     const where: Prisma.NotificationWhereInput = {
-      userId,
-      forAdmin: false,
+      ...scope,
       ...(query.unreadOnly ? { isRead: false } : {}),
+      ...(query.type ? { type: query.type } : {}),
     };
-
     const [items, total, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
-        skip,
+        orderBy: { sequence: 'desc' },
+        skip: (page - 1) * pageSize,
         take: pageSize,
       }),
       this.prisma.notification.count({ where }),
-      this.prisma.notification.count({
-        where: { userId, forAdmin: false, isRead: false },
-      }),
+      this.prisma.notification.count({ where: { ...scope, isRead: false } }),
     ]);
-
-    return {
-      items: items.map((item) => this.mapToResponse(item)),
-      total,
-      unreadCount,
-      page,
-      pageSize,
-    };
+    return { items: items.map(toNotificationResponse), total, unreadCount, page, pageSize };
   }
 
-  /**
-   * Danh sách thông báo cho quản trị viên.
-   */
-  async listAdmin(query: ListNotificationsQuery): Promise<NotificationListResponse> {
-    const page = Math.max(1, query.page || 1);
-    const pageSize = Math.max(1, Math.min(100, query.pageSize || 20));
-    const skip = (page - 1) * pageSize;
-
-    const where: Prisma.NotificationWhereInput = {
-      forAdmin: true,
-      ...(query.unreadOnly ? { isRead: false } : {}),
-    };
-
-    const [items, total, unreadCount] = await Promise.all([
-      this.prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: pageSize,
-      }),
-      this.prisma.notification.count({ where }),
-      this.prisma.notification.count({
-        where: { forAdmin: true, isRead: false },
-      }),
-    ]);
-
-    return {
-      items: items.map((item) => this.mapToResponse(item)),
-      total,
-      unreadCount,
-      page,
-      pageSize,
-    };
-  }
-
-  /**
-   * Lấy số lượng thông báo chưa đọc.
-   */
-  async getUnreadCount(userId?: string, forAdmin = false): Promise<{ unreadCount: number }> {
-    if (!forAdmin && !userId) {
-      return { unreadCount: 0 };
-    }
-    const where: Prisma.NotificationWhereInput = forAdmin
-      ? { forAdmin: true, isRead: false }
-      : { userId, forAdmin: false, isRead: false };
-
-    const unreadCount = await this.prisma.notification.count({ where });
+  async getUnreadCount(userId: string, forAdmin = false): Promise<{ unreadCount: number }> {
+    const unreadCount = await this.prisma.notification.count({
+      where: { userId, forAdmin, isRead: false },
+    });
     return { unreadCount };
   }
 
-  /**
-   * Đánh dấu 1 thông báo là đã đọc.
-   */
-  async markAsRead(id: string, userId?: string, forAdmin = false): Promise<NotificationResponse> {
-    if (!forAdmin && !userId) {
-      throw new NotFoundException('Không tìm thấy thông báo hoặc bạn không có quyền.');
-    }
-    const notification = await this.prisma.notification.findFirst({
-      where: {
-        id,
-        ...(forAdmin ? { forAdmin: true } : { userId, forAdmin: false }),
-      },
-    });
-
-    if (!notification) {
-      throw new NotFoundException('Không tìm thấy thông báo hoặc bạn không có quyền.');
-    }
-
-    const updated = await this.prisma.notification.update({
-      where: { id },
+  async markAsRead(id: string, userId: string, forAdmin = false): Promise<NotificationResponse> {
+    const [updated] = await this.prisma.notification.updateManyAndReturn({
+      where: { id, userId, forAdmin },
       data: { isRead: true },
     });
-
-    return this.mapToResponse(updated);
+    if (!updated) throw new NotFoundException('Không tìm thấy thông báo hoặc bạn không có quyền.');
+    return toNotificationResponse(updated);
   }
 
-  /**
-   * Đánh dấu toàn bộ thông báo là đã đọc.
-   */
-  async markAllAsRead(userId?: string, forAdmin = false): Promise<{ count: number }> {
-    if (!forAdmin && !userId) {
-      return { count: 0 };
-    }
-    const where: Prisma.NotificationWhereInput = forAdmin
-      ? { forAdmin: true, isRead: false }
-      : { userId, forAdmin: false, isRead: false };
-
-    const result = await this.prisma.notification.updateMany({
-      where,
+  async markAllAsRead(userId: string, forAdmin = false): Promise<{ count: number }> {
+    return this.prisma.notification.updateMany({
+      where: { userId, forAdmin, isRead: false },
       data: { isRead: true },
     });
+  }
 
-    return { count: result.count };
+  async getPreferences(userId: string) {
+    const muted = await this.prisma.notificationPreference.findMany({ where: { userId } });
+    const disabled = new Set(muted.map(({ type }) => type));
+    return CUSTOMER_NOTIFICATION_TYPES.map((type) => ({ type, enabled: !disabled.has(type) }));
+  }
+
+  async setPreference(userId: string, type: NotificationType, enabled: boolean) {
+    if (enabled) {
+      await this.prisma.notificationPreference.deleteMany({ where: { userId, type } });
+    } else {
+      await this.prisma.notificationPreference.createMany({
+        data: { userId, type },
+        skipDuplicates: true,
+      });
+    }
+    return { type, enabled };
   }
 
   /**
@@ -256,7 +216,8 @@ export class NotificationsService {
     newStatus: OrderStatus,
     _previousStatus?: OrderStatus,
     contextOverride?: OrderStatusNotificationContext,
-  ): Promise<void> {
+    tx?: Prisma.TransactionClient,
+  ): Promise<string[]> {
     const context = contextOverride ?? order.context;
     const statusMeta = this.getOrderStatusMeta(order, newStatus, context);
     const customerLink = `/don-hang/${order.id}`;
@@ -264,9 +225,11 @@ export class NotificationsService {
     const notificationType =
       STATUS_NOTIFICATION_TYPE[newStatus] ?? NotificationType.ORDER_STATUS_CHANGED;
 
-    // 1. Kênh In-App + SSE realtime cho khách hàng (nếu đơn gắn tài khoản)
+    const items: CreateNotificationInput[] = [];
+    let email: MailMessage | undefined;
+    // Thông báo in-app cho đơn gắn tài khoản.
     if (order.userId) {
-      await this.create({
+      items.push({
         userId: order.userId,
         forAdmin: false,
         type: notificationType,
@@ -279,12 +242,14 @@ export class NotificationsService {
 
     // 2. Kênh In-App + SSE realtime cho Admin ở các mốc cần tiếp nhận hoặc đối soát
     if (this.shouldNotifyAdmin(newStatus, context)) {
-      await this.create({
+      items.push({
         forAdmin: true,
         type:
-          newStatus === 'CONFIRMED' || newStatus === 'PENDING_CONFIRMATION'
-            ? NotificationType.ORDER_CREATED
-            : notificationType,
+          newStatus === 'PAYMENT_REVIEW'
+            ? NotificationType.PAYMENT_REVIEW
+            : newStatus === 'PENDING_PAYMENT' || newStatus === 'PENDING_CONFIRMATION'
+              ? NotificationType.ORDER_CREATED
+              : notificationType,
         title: `Đơn hàng ${order.orderCode}: ${statusMeta.adminTitle}`,
         message: statusMeta.adminMessage,
         link: adminLink,
@@ -292,7 +257,7 @@ export class NotificationsService {
       });
     }
 
-    // 3. Kênh Email giao dịch bất đồng bộ (không chặn giao dịch đơn hàng khi SMTP chậm/lỗi)
+    // Email giao dịch chỉ được đưa vào outbox ở đây.
     if (order.customerEmail) {
       const details: Array<{ label: string; value: string }> = [
         { label: 'Mã đơn hàng', value: order.orderCode },
@@ -319,15 +284,15 @@ export class NotificationsService {
         details.push({ label: 'Ghi chú', value: noteOrReason });
       }
 
-      this.dispatchOrderEmail({
+      email = this.buildOrderEmail({
         to: order.customerEmail,
-        orderCode: order.orderCode,
         title: statusMeta.title,
         message: statusMeta.message,
         relativePath: customerLink,
         details,
       });
     }
+    return this.deliver(items, tx, email);
   }
 
   /**
@@ -341,8 +306,11 @@ export class NotificationsService {
       isMock?: boolean;
       expectedDeliveryAt?: string | null;
     },
-  ): Promise<void> {
-    if (!shipment.trackingNumber) return;
+    tx?: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    if (!shipment.trackingNumber) return [];
+    const items: CreateNotificationInput[] = [];
+    let email: MailMessage | undefined;
     const carrier = shipment.carrierName || 'GHN';
     const customerLink = `/don-hang/${order.id}`;
     const title = `Đơn hàng ${order.orderCode} đã được tạo vận đơn ${carrier}`;
@@ -352,7 +320,7 @@ export class NotificationsService {
       'Đơn vị vận chuyển sẽ sớm đến lấy hàng để giao cho bạn.';
 
     if (order.userId) {
-      await this.create({
+      items.push({
         userId: order.userId,
         forAdmin: false,
         type: NotificationType.ORDER_STATUS_CHANGED,
@@ -375,21 +343,26 @@ export class NotificationsService {
           value: formatDateVi(shipment.expectedDeliveryAt),
         });
       }
-      this.dispatchOrderEmail({
+      email = this.buildOrderEmail({
         to: order.customerEmail,
-        orderCode: order.orderCode,
         title,
         message,
         relativePath: customerLink,
         details,
       });
     }
+    return this.deliver(items, tx, email);
   }
 
   /**
    * Thông báo khi vận đơn gặp sự cố giao hàng (FAILED) trong khi hàng vẫn đang trên tuyến và đơn chưa hủy.
    */
-  async notifyShipmentFailed(info: ShipmentFailureNotificationInfo): Promise<void> {
+  async notifyShipmentFailed(
+    info: ShipmentFailureNotificationInfo,
+    tx?: Prisma.TransactionClient,
+  ): Promise<string[]> {
+    const items: CreateNotificationInput[] = [];
+    let email: MailMessage | undefined;
     const carrier = info.carrierName || 'GHN';
     const customerLink = `/don-hang/${info.id}`;
     const adminLink = `/admin/orders/${info.id}`;
@@ -400,7 +373,7 @@ export class NotificationsService {
       'Vui lòng giữ liên lạc điện thoại hoặc kiểm tra chi tiết đơn hàng để được hỗ trợ giao lại.';
 
     if (info.userId) {
-      await this.create({
+      items.push({
         userId: info.userId,
         forAdmin: false,
         type: NotificationType.ORDER_STATUS_CHANGED,
@@ -411,7 +384,7 @@ export class NotificationsService {
       });
     }
 
-    await this.create({
+    items.push({
       forAdmin: true,
       type: NotificationType.ORDER_STATUS_CHANGED,
       title: `Đơn hàng ${info.orderCode}: Giao hàng chưa thành công`,
@@ -429,19 +402,20 @@ export class NotificationsService {
         details.push({ label: 'Mã vận đơn', value: info.trackingNumber });
       }
       details.push({ label: 'Lý do', value: reasonText });
-      this.dispatchOrderEmail({
+      email = this.buildOrderEmail({
         to: info.customerEmail,
-        orderCode: info.orderCode,
         title,
         message,
         relativePath: customerLink,
         details,
       });
     }
+    return this.deliver(items, tx, email);
   }
 
   private shouldNotifyAdmin(status: OrderStatus, context?: OrderStatusNotificationContext) {
     if (
+      status === 'PENDING_PAYMENT' ||
       status === 'PENDING_CONFIRMATION' ||
       status === 'CONFIRMED' ||
       status === 'PAYMENT_REVIEW' ||
@@ -463,14 +437,13 @@ export class NotificationsService {
     return webPublicOrigin(cors, webUrl);
   }
 
-  private dispatchOrderEmail(input: {
+  private buildOrderEmail(input: {
     to: string;
-    orderCode: string;
     title: string;
     message: string;
     relativePath: string;
     details: Array<{ label: string; value: string }>;
-  }): void {
+  }): MailMessage {
     const absoluteUrl = `${this.publicWebBaseUrl()}${input.relativePath}`;
     const detailLinesText = input.details.map((d) => `${d.label}: ${d.value}`).join('\n');
     const detailRowsHtml = input.details
@@ -480,100 +453,24 @@ export class NotificationsService {
       )
       .join('\n                ');
 
-    try {
-      void this.mail
-        .send({
-          to: input.to,
-          subject: `[F.R.E.Y.A.] ${input.title}`,
-          text: `${input.message}\n\n${detailLinesText}\nXem chi tiết đơn hàng: ${absoluteUrl}`,
-          html: `
-            <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px;">
-              <h2 style="color: #6b3e26; margin-bottom: 8px;">F.R.E.Y.A. Fashion</h2>
-              <h3 style="margin-top: 0;">${escapeHtml(input.title)}</h3>
-              <p>${escapeHtml(input.message)}</p>
-              <div style="background: #fdfaf7; padding: 12px 16px; border-left: 4px solid #6b3e26; margin: 16px 0;">
-                ${detailRowsHtml}
-              </div>
-              <p style="margin: 20px 0;">
-                <a href="${escapeHtml(absoluteUrl)}" style="display: inline-block; background: #6b3e26; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 600;">Xem chi tiết đơn hàng</a>
-              </p>
-              <p style="font-size: 13px; color: #666;">Cảm ơn quý khách đã tin tưởng mua sắm tại F.R.E.Y.A.</p>
-            </div>
-          `,
-        })
-        .catch((error: unknown) => {
-          this.logger.warn(
-            `Không gửi được email thông báo đơn ${input.orderCode}: ${error instanceof Error ? error.message : String(error)}`,
-          );
-        });
-    } catch (error: unknown) {
-      this.logger.warn(
-        `Không gửi được email thông báo đơn ${input.orderCode}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-
-  /**
-   * Luồng SSE theo thời gian thực cho người dùng.
-   */
-  userStream(userId: string): Observable<MessageEvent> {
-    const liveNotifications$ = this.events$.pipe(
-      filter((e) => !e.forAdmin && e.userId === userId),
-      map((e): MessageEvent => ({
-        type: 'notification',
-        data: e.notification,
-      })),
-    );
-
-    const heartbeats$ = interval(15_000).pipe(
-      map((): MessageEvent => ({ type: 'heartbeat', data: {} })),
-    );
-
-    return merge(liveNotifications$, heartbeats$);
-  }
-
-  /**
-   * Luồng SSE theo thời gian thực cho Admin.
-   */
-  adminStream(): Observable<MessageEvent> {
-    const liveNotifications$ = this.events$.pipe(
-      filter((e) => e.forAdmin),
-      map((e): MessageEvent => ({
-        type: 'notification',
-        data: e.notification,
-      })),
-    );
-
-    const heartbeats$ = interval(15_000).pipe(
-      map((): MessageEvent => ({ type: 'heartbeat', data: {} })),
-    );
-
-    return merge(liveNotifications$, heartbeats$);
-  }
-
-  private mapToResponse(record: {
-    id: string;
-    userId: string | null;
-    forAdmin: boolean;
-    type: NotificationType;
-    title: string;
-    message: string;
-    link: string | null;
-    isRead: boolean;
-    orderId: string | null;
-    createdAt: Date;
-  }): NotificationResponse {
     return {
-      id: record.id,
-      userId: record.userId,
-      forAdmin: record.forAdmin,
-      type: record.type,
-      title: record.title,
-      message: record.message,
-      link: record.link,
-      isRead: record.isRead,
-      orderId: record.orderId,
-      createdAt: record.createdAt.toISOString(),
+      to: input.to,
+      subject: `[F.R.E.Y.A.] ${input.title}`,
+      text: `${input.message}\n\n${detailLinesText}\nXem chi tiết đơn hàng: ${absoluteUrl}`,
+      html: `
+        <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px;">
+          <h2 style="color: #6b3e26; margin-bottom: 8px;">F.R.E.Y.A. Fashion</h2>
+          <h3 style="margin-top: 0;">${escapeHtml(input.title)}</h3>
+          <p>${escapeHtml(input.message)}</p>
+          <div style="background: #fdfaf7; padding: 12px 16px; border-left: 4px solid #6b3e26; margin: 16px 0;">
+            ${detailRowsHtml}
+          </div>
+          <p style="margin: 20px 0;">
+            <a href="${escapeHtml(absoluteUrl)}" style="display: inline-block; background: #6b3e26; color: #fff; text-decoration: none; padding: 10px 18px; border-radius: 6px; font-weight: 600;">Xem chi tiết đơn hàng</a>
+          </p>
+          <p style="font-size: 13px; color: #666;">Cảm ơn quý khách đã tin tưởng mua sắm tại F.R.E.Y.A.</p>
+        </div>
+      `,
     };
   }
 

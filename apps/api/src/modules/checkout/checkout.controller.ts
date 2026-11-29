@@ -19,6 +19,8 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 
+import { PageQuery } from '../../common/pagination/page.query.js';
+import { toPage } from '../../common/pagination/page.response.js';
 import {
   AuthGuard,
   CurrentUser,
@@ -47,6 +49,7 @@ import {
   QuoteResponse,
   RefundCheckResponse,
 } from './dto/checkout.response.js';
+import { OrderPageResponse } from './dto/order-page.response.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { SettlementService } from './settlement.service.js';
 
@@ -89,13 +92,13 @@ export class OrdersController {
     private readonly settlement: SettlementService,
     private readonly rateLimit: CheckoutRateLimitService,
   ) {}
-  @ApiOkResponse({ type: [OrderResponse] })
+  @ApiOkResponse({ type: OrderPageResponse })
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentUser() user: CurrentUserType) {
-    return this.checkout.withProductLinks(
-      (await this.checkout.orders.list(user.id)).map((order) => this.checkout.view(order)),
-    );
+  async list(@CurrentUser() user: CurrentUserType, @Query() query: PageQuery) {
+    const { items, total } = await this.checkout.orders.list(user.id, query);
+    const views = items.map((order) => this.checkout.view(order));
+    return toPage(await this.checkout.withProductLinks(views), total, query);
   }
   @ApiOkResponse({ type: OrderResponse })
   @Get('by-payment/:reference')

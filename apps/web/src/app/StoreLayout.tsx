@@ -7,6 +7,7 @@ import { hasAdminRole, useAuth } from '@/features/account';
 import { cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
 import { CategoryMenu, SearchTrigger } from '@/features/products';
+import { OfflineNotice } from '@/ui';
 
 import styles from './StoreLayout.module.css';
 import { useHeaderState } from './useHeaderState.js';
@@ -218,6 +219,7 @@ export function StoreLayout() {
           </div>
         </div>
       </header>
+      <OfflineNotice />
       <main className={styles.main}>
         <Outlet />
       </main>

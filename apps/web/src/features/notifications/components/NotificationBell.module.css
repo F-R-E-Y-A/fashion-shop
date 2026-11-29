@@ -157,3 +157,32 @@
   color: var(--text-muted, #888888);
   font-size: 13px;
 }
+.inboxLink {
+  display: block;
+  padding: 0.8rem 1rem;
+  border-top: 1px solid var(--line);
+  text-align: center;
+  color: var(--accent);
+}
+
+.toast {
+  position: fixed;
+  z-index: 100;
+  right: 1rem;
+  bottom: 1rem;
+  display: grid;
+  gap: 0.25rem;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.toast span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}

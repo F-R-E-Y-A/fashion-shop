@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — bản đồ
-updated: 2026-11-14
+updated: 2026-11-28
 status: đang làm
 owner: Tài
 ---
@@ -249,6 +249,7 @@ Chi tiết ở [security.md](security.md) (tách riêng để giữ mỗi file d
 | OTP phát hành nguyên tử | Khoá advisory theo transaction của **Postgres** (không dùng Redis) | [ADR-014](LOG.md#adr-014) |
 | Access token cũ sau đổi/đặt lại mật khẩu | Cột `users.auth_version` + claim `ver`, `AuthGuard` so sánh | [ADR-015](LOG.md#adr-015) |
 | Refresh token bị dùng lại | Phát hiện replay, thu hồi **cả family**; frontend refresh single-flight + khoá Web Locks | [ADR-016](LOG.md#adr-016) |
+| Khách bị văng khỏi phiên | Mỗi refresh 401 ghi một dòng `reason=<MÃ>`; web giữ phiên khi refresh lỗi mạng hay 5xx | [ADR-197](LOG.md#adr-197) (đề xuất) |
 
 Biến môi trường mới: `REDIS_URL`, `RATE_LIMIT_PEPPER` (bắt buộc), `TRUST_PROXY_HOPS` (bắt buộc ở
 staging/production). Một migration mới: `20260928120000_ph3_4_user_auth_version`. Local cần thêm
