@@ -33,3 +33,9 @@ process.env.REDIS_URL ??= 'redis://localhost:6379';
 process.env.RATE_LIMIT_PEPPER ??= 'test-rate-limit-pepper-with-at-least-thirty-two-chars';
 // Tin dung 1 proxy de test gia lap cac IP khach khac nhau bang header X-Forwarded-For.
 process.env.TRUST_PROXY_HOPS ??= '1';
+// Tat gioi han tan suat chung (ADR-128): cac tep test goi lien tuc tu mot IP. Bai rieng
+// global-rate-limit.http.spec.ts bat lai bang createTestApp({ config }).
+process.env.GLOBAL_RATE_LIMIT_USER_READ ??= '0';
+process.env.GLOBAL_RATE_LIMIT_USER_WRITE ??= '0';
+process.env.GLOBAL_RATE_LIMIT_IP_READ ??= '0';
+process.env.GLOBAL_RATE_LIMIT_IP_WRITE ??= '0';

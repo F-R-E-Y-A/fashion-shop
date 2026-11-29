@@ -20,6 +20,7 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../auth/index.js';
 import {
   ListNotificationsQuery,
@@ -75,6 +76,7 @@ export class AdminNotificationsController {
     return this.notifications.markAllAsRead(user.id, true);
   }
 
+  @SkipGlobalRateLimit()
   @Get('stream')
   @ApiProduces('text/event-stream')
   @ApiHeader({ name: 'Last-Event-ID', required: false })

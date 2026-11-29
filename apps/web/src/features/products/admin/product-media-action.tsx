@@ -12,6 +12,7 @@ import {
   apiGet,
   classifyRequestError,
   postExternalForm,
+  rateLimitedMessage,
   shouldRetryRequest,
 } from '@/core';
 import {
@@ -635,7 +636,7 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
               err instanceof ApiError && err.body.code === 'UPLOADS_DISABLED'
                 ? 'Máy chủ chưa cấu hình kho ảnh.'
                 : err instanceof ApiError && err.body.statusCode === 429
-                  ? 'Bạn đã tải quá nhiều ảnh trong một giờ. Vui lòng thử lại sau.'
+                  ? rateLimitedMessage(err)
                   : 'Không tải được tệp lên kho ảnh. Kiểm tra kết nối và thử lại.',
           });
         }

@@ -2,6 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import type { Env } from '../../infra/config/env.js';
 
 export interface HealthResponse {
@@ -28,6 +29,7 @@ export function runningSha(...candidates: Array<string | undefined>): string | n
  * Kiem tra sau (Postgres, hang doi...) thuoc HT-05 tuan 5.
  */
 @ApiTags('health')
+@SkipGlobalRateLimit()
 @Controller('healthz')
 export class HealthController {
   constructor(private readonly config: ConfigService<Env, true>) {}

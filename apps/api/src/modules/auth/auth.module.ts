@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
 import type { Env } from '../../infra/config/env.js';
@@ -9,6 +10,7 @@ import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
+import { GlobalRateLimitGuard } from './global-rate-limit.guard.js';
 import { OtpService } from './otp.service.js';
 import { PasswordHasherService } from './password-hasher.service.js';
 import { RolesGuard } from './roles.guard.js';
@@ -35,6 +37,8 @@ import { TokenService } from './token.service.js';
     PasswordHasherService,
     RolesGuard,
     TokenService,
+    // Gioi han tan suat chung cho moi route (ADR-128). Dat o Auth vi can TokenService de dem theo tai khoan.
+    { provide: APP_GUARD, useClass: GlobalRateLimitGuard },
   ],
   exports: [AuthGuard, AuthService, PasswordHasherService, RolesGuard, TokenService],
 })

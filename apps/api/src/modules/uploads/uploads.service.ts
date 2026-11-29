@@ -1,8 +1,6 @@
 import { createHmac } from 'node:crypto';
 
 import {
-  HttpException,
-  HttpStatus,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -10,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { RateLimitedException } from '../../common/rate-limit/rate-limited.exception.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -228,14 +227,7 @@ export class UploadsService {
       return;
     }
     if (!result.allowed) {
-      throw new HttpException(
-        {
-          error: 'RATE_LIMITED',
-          message: 'Bạn tải ảnh quá nhiều, hãy thử lại sau.',
-          retryAfterSeconds: result.retryAfterSeconds,
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw new RateLimitedException(result.retryAfterSeconds);
     }
   }
 }
