@@ -532,7 +532,7 @@ describe('ShippingService', () => {
       );
     });
 
-    it('RETURNED với đơn trả trước (đã có payment SUCCEEDED): không tự hủy, không trả kho, để admin hoàn tiền', async () => {
+    it('UC-12.2/AC12 RETURNED với đơn trả trước: cộng kho, huỷ đơn để vào hàng đợi hoàn tiền, không ghi thanh toán', async () => {
       const t = setupReturnFlow({
         orderStatus: 'SHIPPED',
         shipmentStatus: 'FAILED',
@@ -543,8 +543,18 @@ describe('ShippingService', () => {
 
       expect(res.status).toBe('RETURNED');
       expect(t.payments.record).not.toHaveBeenCalled();
-      expect(t.inventory.restock).not.toHaveBeenCalled();
-      expect(t.orders.transition).not.toHaveBeenCalled();
+      expect(t.inventory.restock).toHaveBeenCalledWith(
+        'ord-1',
+        [{ variantId: 'var-1', quantity: 2 }],
+        expect.anything(),
+      );
+      expect(t.orders.transition).toHaveBeenCalledWith(
+        'ord-1',
+        'CANCELLED',
+        expect.anything(),
+        undefined,
+        expect.objectContaining({ cancelSource: 'DELIVERY_FAILED' }),
+      );
     });
 
     it('đơn đã hủy (shop bấm Giao thất bại trước): vẫn xác nhận RETURNED nhưng không hoàn kho hay ghi thanh toán lần nữa', async () => {

@@ -60,6 +60,8 @@ export interface AdminOrder extends OrderView {
     cancelRefund: boolean;
     markDelivered: boolean;
     deliveryFailed: boolean;
+    /** Don co van don GHN that chua lay hang: huy van don tren GHN, tra kho, huy don (ADR-201). */
+    cancelWithCarrier: boolean;
   };
 }
 

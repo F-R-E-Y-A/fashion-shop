@@ -256,6 +256,16 @@ export class AdminOrdersController {
     return this.admin.cancelRefund(id, user.id, input.reason);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @Post(':id/cancel-with-carrier')
+  @Header('Cache-Control', 'no-store')
+  cancelWithCarrier(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CancelRefundDto,
+  ) {
+    return this.admin.cancelWithCarrier(id, user.id, input.reason);
+  }
+  @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/delivered')
   @Header('Cache-Control', 'no-store')
   delivered(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {

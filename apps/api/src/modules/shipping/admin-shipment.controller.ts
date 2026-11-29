@@ -71,6 +71,41 @@ export class AdminShipmentController {
     return this.shippingService.syncShipmentFromCarrier(id, user.id);
   }
 
+  @Post(':id/shipment/cancel')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Huỷ vận đơn GHN trước khi lấy hàng (đơn giữ nguyên, có thể tạo vận đơn thay thế)',
+  })
+  @ApiOkResponse({ type: ShipmentResponse })
+  cancelShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'cancel', user.id);
+  }
+
+  @Post(':id/shipment/redeliver')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Yêu cầu GHN giao lại vận đơn đang lưu kho hoặc chờ hoàn' })
+  @ApiOkResponse({ type: ShipmentResponse })
+  redeliverShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'storing', user.id);
+  }
+
+  @Post(':id/shipment/return')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Yêu cầu GHN hoàn hàng về shop sau khi giao thất bại' })
+  @ApiOkResponse({ type: ShipmentResponse })
+  returnShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'return', user.id);
+  }
+
   @Patch(':id/shipment/status')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Cập nhật trạng thái vận đơn (dùng cho chế độ mô phỏng / dự phòng)' })

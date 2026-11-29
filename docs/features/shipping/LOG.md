@@ -123,3 +123,45 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 ### Điều kiện xem lại
 - Chạy từ ba instance API trở lên, hoặc GHN giới hạn tần suất gọi `shipping-order/detail`.
 - Cần in nhiều vận đơn một lần (GHN nhận tới 10.000 mã mỗi token).
+
+<a id="adr-201"></a>
+## 2026-11-29 · ADR-201 — Vòng đời vận đơn GHN: huỷ trước lấy hàng, giao lại, hoàn về shop; đơn trả trước hoàn kho thì huỷ đơn
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, `apps/api/src/modules/checkout` (admin), trang `/admin/orders/:id`; admin vận hành · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Admin không ra lệnh được cho GHN: muốn huỷ, giao lại hay hoàn hàng phải vào trang GHN rồi chờ webhook hay bấm đồng bộ.
+- Đơn có vận đơn GHN thật chưa lấy hàng không huỷ được từ trang admin. `Hủy và hoàn tiền` chỉ nhận đơn `CONFIRMED` chưa có vận đơn; `Giao thất bại` chỉ nhận COD đã bị GHN `cancel` và tính một lần bom hàng.
+- Đơn trả trước hàng hoàn về (`returned`) chỉ được báo, giữ `SHIPPED` và không cộng kho. `SHIPPED` không thuộc nhóm được hoàn tiền nên admin không hoàn được: đơn kẹt. Mục 2026-11-14 phía trên ghi "Đơn trả trước không tự hủy".
+- GHN có ba lệnh `POST /v2/switch-status/{cancel|storing|return}` nhận `order_codes`. Trạng thái không cho phép thì GHN vẫn trả HTTP 200, kèm `result: false` và lý do cho từng mã ([cancel](https://developer.ghn.vn/vi/docs/order/cancel), [return](https://developer.ghn.vn/vi/docs/order/return), [delivery-again](https://developer.ghn.vn/vi/docs/order/delivery-again)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **A. Gọi GHN ngoài giao dịch, đọc `result` từng mã, rồi đồng bộ lại qua `syncShipmentFromCarrier`; hàng về kho thì mọi đơn đang giao đều cộng kho và huỷ, đơn trả trước vào hàng đợi hoàn tiền (chọn)** | Một luồng ghi trạng thái duy nhất (khoá đơn, so `updatedAt`); GHN từ chối thì không đổi gì ở local; đơn trả trước có lối ra qua `/admin/refunds` vốn đã gom đơn `CANCELLED` còn tiền | Hoàn tiền là bước tay ở hàng đợi, không tự gọi cổng; lệnh đã gửi mà đồng bộ lỗi thì chờ webhook hoặc poll | Dễ: bỏ ba endpoint và nhánh trả trước |
+| B. Ghi trạng thái local ngay khi GHN nhận lệnh | Admin thấy kết quả ngay | Hai nơi ghi trạng thái, dễ lệch với webhook tới sau | Trung bình |
+| C. Giữ đơn trả trước `SHIPPED`, mở hoàn tiền cho `SHIPPED` | Không đổi trạng thái đơn | Hàng đã về kho mà tồn không tăng; đơn mãi "đang giao" | Trung bình |
+
+**Chọn A** vì gom mọi thay đổi trạng thái vào luồng đồng bộ đã chịu được chạy song song, và hàng đã về kho thì đơn không còn giao được. Trade-off chấp nhận: hoàn tiền đơn trả trước là thao tác tay ở hàng đợi.
+
+- Huỷ đơn cùng vận đơn chỉ khi đơn `PROCESSING` và GHN đang `ready_to_pick`, `picking` hoặc `money_collect_picking`. COD chưa thu chuyển `CANCELLED`, không ghi `COD-FAILED`, nên không tính bom hàng. Lý do huỷ bắt buộc.
+- Giao lại khi GHN `storing` hoặc `waiting_to_return`. Hoàn về shop khi `delivery_fail`, `storing` hoặc `waiting_to_return`. Đơn và kho chỉ đổi khi GHN báo `returned`.
+- Thay phần "Đơn trả trước không tự hủy" của mục 2026-11-14.
+- Thông báo huỷ `DELIVERY_FAILED` bỏ chữ "COD" và thêm câu hoàn tiền cho đơn đã thanh toán, vì giờ dùng cho cả hai loại đơn; nhánh trả trước không gửi thêm thông báo giao thất bại.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Opus 5.5: tự gọi cổng hoàn tiền khi đơn trả trước hoàn kho | bỏ: lệnh hoàn không gọi trong giao dịch webhook; đơn vào hàng đợi sẵn có, admin hoàn ở đó |
+
+**Kết luận:** đề xuất A; chờ Bảo chốt, nhất là đổi hành vi đơn trả trước hoàn kho.
+**Bằng chứng:** chưa đẩy nên chưa có link theo mã. [ghn.carrier.ts:364](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L364) `switchStatus`; [shipping.service.ts:322](../../../apps/api/src/modules/shipping/shipping.service.ts#L322) `changeCarrierShipment`, `:1364` nhánh trả trước hoàn kho; [order-admin.service.ts:91](../../../apps/api/src/modules/checkout/order-admin.service.ts#L91) `cancelWithCarrier`; [notifications.service.ts:587](../../../apps/api/src/modules/notifications/notifications.service.ts#L587) câu thông báo. Ngày 29/11: `npm run test:http -w apps/api -- shipping-ghn cod notifications returns checkout-refund checkout-voucher` → `Test Files 6 passed (6)`, `Tests 88 passed (88)` · `npm run check` → API `Tests 823 passed (823)`, web `Tests 949 passed (949)`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên GHN sandbox thật, huỷ một vận đơn `ready_to_pick` từ trang admin thì đơn huỷ và tồn tăng lại; đơn trả trước hoàn về thì hiện ở `/admin/refunds`.
+Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với token sandbox.
+
+### Điều kiện xem lại
+- GHN đổi danh sách trạng thái cho phép của ba lệnh.
+- Cần vận đơn chiều ngược để lấy hàng đổi trả từ khách (việc 122).
+- Muốn tự hoàn tiền ngay khi hàng về kho.

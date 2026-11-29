@@ -73,6 +73,30 @@ type ShipmentStatusMeta = {
   expectedUpdatedAt?: Date;
 };
 
+export type CarrierShipmentAction = 'cancel' | 'storing' | 'return';
+
+/** Trang thai GHN cho phep tung lenh, theo tai lieu switch-status cua GHN (ADR-201). */
+export const CARRIER_ACTION_RULES: Record<
+  CarrierShipmentAction,
+  { label: string; carrierStatuses: readonly string[]; orderStatuses: readonly string[] }
+> = {
+  cancel: {
+    label: 'huỷ vận đơn',
+    carrierStatuses: ['ready_to_pick', 'picking', 'money_collect_picking'],
+    orderStatuses: ['PROCESSING'],
+  },
+  storing: {
+    label: 'giao lại',
+    carrierStatuses: ['storing', 'waiting_to_return'],
+    orderStatuses: ['PROCESSING', 'SHIPPED'],
+  },
+  return: {
+    label: 'hoàn hàng về shop',
+    carrierStatuses: ['delivery_fail', 'storing', 'waiting_to_return'],
+    orderStatuses: ['PROCESSING', 'SHIPPED'],
+  },
+};
+
 const INTENT_CREATING_PREFIX = 'creating';
 const INTENT_UNCERTAIN_PREFIX = 'create_uncertain';
 const IN_FLIGHT_CREATING_TTL_MS = 45_000;
@@ -290,6 +314,56 @@ export class ShippingService {
    * Viec 81: hoi GHN trang thai cac van don that chua ket thuc, cu nhat truoc. Moi van don di qua
    * syncShipmentFromCarrier nen giu khoa don va so updatedAt; mot van don loi khong chan luot.
    */
+  /**
+   * Doi van don GHN theo yeu cau shop (ADR-201): huy truoc khi lay hang, giao lai, hoan ve shop.
+   * Goi GHN NGOAI giao dich, roi dong bo lai qua syncShipmentFromCarrier de chi mot luong ghi trang
+   * thai. GHN tu choi thi 409 va khong doi gi o local. Trang thai sau do GHN bao qua webhook/poll.
+   */
+  async changeCarrierShipment(
+    orderId: string,
+    action: CarrierShipmentAction,
+    actorUserId?: string,
+  ): Promise<ShipmentResponse> {
+    const shipment = await this.prisma.shipment.findUnique({
+      where: { orderId },
+      include: { order: { select: { status: true } } },
+    });
+    if (!shipment) {
+      throw new NotFoundException('Không tìm thấy thông tin vận đơn của đơn hàng này.');
+    }
+    if (shipment.isMock !== false || !shipment.trackingNumber) {
+      throw new ConflictException('Chỉ thao tác được với vận đơn GHN thật đã có mã tra cứu.');
+    }
+    if (action === 'cancel' && shipment.carrierStatus === 'cancel') {
+      return this.toResponse(shipment);
+    }
+    const rule = CARRIER_ACTION_RULES[action];
+    if (!rule.orderStatuses.includes(shipment.order.status)) {
+      throw new ConflictException(`Đơn đang ở trạng thái không cho ${rule.label}.`);
+    }
+    if (!shipment.carrierStatus || !rule.carrierStatuses.includes(shipment.carrierStatus)) {
+      throw new ConflictException(
+        `Trạng thái GHN hiện tại (${shipment.carrierStatus ?? 'chưa rõ'}) không cho ${rule.label}. Bấm "Đồng bộ từ GHN" để lấy trạng thái mới nhất.`,
+      );
+    }
+    if (!this.ghn?.configured() || typeof this.ghn.switchStatus !== 'function') {
+      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+    }
+    await this.ghn.switchStatus(action, shipment.trackingNumber);
+    try {
+      return await this.syncShipmentFromCarrier(orderId, actorUserId);
+    } catch (err) {
+      // GHN da nhan lenh; dong bo that bai (vua co webhook ghi, GHN tre) thi webhook/poll cap nhat sau.
+      if (!(err instanceof ConflictException) && !(err instanceof ServiceUnavailableException))
+        throw err;
+      this.logger.warn(
+        `GHN da nhan lenh ${action} cho don ${orderId}, dong bo lai chua duoc: ${err.message}`,
+      );
+      const current = await this.prisma.shipment.findUniqueOrThrow({ where: { orderId } });
+      return this.toResponse(current);
+    }
+  }
+
   /**
    * Hoi GHN moi van don that chua ket thuc. Duyet theo con tro id tung lo, khong theo updatedAt:
    * dong bo khong doi trang thai (hoac loi) thi khong ghi lai, nen "cu nhat truoc" se ket mai o
@@ -1286,6 +1360,26 @@ export class ShippingService {
             reason: note ?? 'Giao hàng không thành công, hàng đã hoàn về kho',
           });
         }
+      } else if (['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
+        // Don tra truoc hang ve kho (ADR-201): cong kho, tra luot voucher, huy don. Don CANCELLED con
+        // giu payment SUCCEEDED nen tu vao hang doi hoan tien (tab Can xu ly) va duoc hoan o do;
+        // khong goi cong hoan trong giao dich webhook. restock idempotent theo don.
+        if (this.inventory) {
+          await this.inventory.restock(
+            orderId,
+            orderItems.map((i) => ({ variantId: i.productVariantId, quantity: i.quantity })),
+            tx,
+          );
+        }
+        await this.promotions?.releaseVoucherUsage(orderId, tx);
+        if (this.orders) {
+          await this.orders.transition(orderId, 'CANCELLED', tx, actorUserId, {
+            ...sharedContext,
+            cancelSource: 'DELIVERY_FAILED',
+            reason: note ?? 'Giao hàng không thành công, hàng đã hoàn về kho',
+          });
+        }
+        // Thong bao huy (cancelSource DELIVERY_FAILED) do orders.transition gui, da noi hoan tien.
       } else if (this.notifications) {
         const recipients = await this.notifications.notifyShipmentFailed(
           {

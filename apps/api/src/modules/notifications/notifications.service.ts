@@ -587,8 +587,8 @@ function describeCancellation(
     case 'DELIVERY_FAILED':
       return {
         title: `Đơn hàng ${orderCode} đã hủy do giao hàng không thành công`,
-        message: `Đơn hàng COD ${orderCode} không giao thành công và đã hoàn về kho.${reasonSuffix} Nếu bạn vẫn muốn mua, vui lòng đặt lại đơn hàng mới.`,
-        adminTitle: 'Giao COD thất bại — hàng đã hoàn kho',
+        message: `Đơn hàng ${orderCode} không giao thành công và đã hoàn về kho.${reasonSuffix} Nếu đơn đã thanh toán trước, cửa hàng sẽ hoàn tiền về phương thức thanh toán ban đầu. Nếu bạn vẫn muốn mua, vui lòng đặt lại đơn hàng mới.`,
+        adminTitle: 'Giao hàng thất bại — hàng đã hoàn kho',
         adminMessage: `Đơn ${orderCode} của khách ${customerEmail} giao thất bại, hàng đã hoàn kho và hủy đơn.${reasonSuffix}`,
       };
     case 'ADMIN':
