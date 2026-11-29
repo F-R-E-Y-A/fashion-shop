@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — nhật ký quyết định và thay đổi
-updated: 2026-11-14
+updated: 2026-11-28
 status: đang dùng
 owner: Tài
 ---
@@ -654,3 +654,84 @@ Luồng cũ gộp email, OTP và mật khẩu mới ở `/dat-lai-mat-khau`, khi
 ### Hậu quả
 - Tách biệt được bước xác thực OTP và đặt mật khẩu mà không phải giữ OTP sống qua bước 3 hoặc đưa token ra `localStorage`/URL.
 - Dual-contract cho phép triển khai API và Web độc lập mà không gián đoạn bản web cũ trong thời gian rollout.
+
+<a id="adr-197"></a>
+## 2026-11-28 · ADR-197 — Mỗi lần refresh trả 401 ghi một dòng lý do; web chỉ kết thúc phiên khi refresh trả 401
+
+**Loại:** quyết định · **Phạm vi:** API `modules/auth` (`auth.service.ts`), web `features/account` (`AuthProvider.tsx`); người đọc log staging · **Trạng thái:** đề xuất · **Người quyết:** Tài (chủ phân hệ), Bảo (mở việc 67) · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Máy chủ, tại `947071c`: mọi nhánh từ chối của `refresh` ném cùng một `invalidRefreshToken()` không kèm lý do
+  (`apps/api/src/modules/auth/auth.service.ts:623` và `:689`). Chỉ replay để lại một dòng log `familyId` (`:704`);
+  năm trường hợp còn lại không để dấu vết.
+- Web, tại `947071c`: refresh giữa phiên gặp **bất kỳ** lỗi nào (mất mạng, hết hạn chờ, 5xx, 429) cũng gọi
+  `endLocalSession()` rồi trả `FAILED` (`apps/web/src/features/account/AuthProvider.tsx:148-162`). Một lần rớt
+  mạng hay một lần API trả 5xx là khách văng về `/login`, dù cookie vẫn dùng được.
+- Smoke staging 24/11, mục 11 (biên bản ngoài kho): Bảo bị văng về trang đăng nhập sau khi huỷ ở trang VNPAY và
+  khi thao tác giỏ. Log Render có `POST /api/auth/refresh` trả **401** lúc 22:41:30 và 22:43:31. Render Logs 24 giờ
+  không có dòng "family", nên không phải replay; với log hiện có thì không biết 401 đó thuộc lý do nào. Nghi vấn
+  lúc đó (suy luận): Bảo duyệt ở một host khác, cookie refresh chỉ thuộc một host (không đặt `domain`,
+  `apps/api/src/modules/auth/refresh-cookie.ts:7-14`) nên không được gửi kèm.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Trả lý do trong thân 401 | Client biết lý do | Kẻ dò token biết token có tồn tại, hết hạn hay đã bị thu hồi; trái quy ước một 401 chung ([security.md](security.md)) | Được |
+| **B. Một dòng log lý do mỗi lần 401, phản hồi giữ nguyên; web chỉ kết thúc phiên khi refresh trả 401 (chọn)** | Đọc log staging biết khách văng vì lý do gì; rớt mạng hay 5xx không còn đá khách ra | Thêm một dòng log mỗi lần 401; lỗi refresh không phải 401 hiện lên trang thành lỗi của yêu cầu | Được: bỏ nhánh `UNAVAILABLE` và lý do trong `invalidRefreshToken` |
+| C. B, và web tự thử refresh lại khi lỗi mạng | Cứu thêm ca mạng chập chờn | Thử lại bằng token cũ sau khi máy chủ đã xoay là replay, tự thu hồi family của chính khách | Được |
+| Không làm gì | Không đổi gì | Mục 11 không chẩn đoán được; khách văng vì lỗi tạm | — |
+
+**Chọn B.** Quy ước:
+1. **Sáu lý do:** `MISSING_COOKIE`, `UNKNOWN`, `REVOKED`, `EXPIRED`, `INACTIVE`, `REPLAY`. Dòng log là chuỗi một
+   dòng `Tu choi lam moi phien: auth.refresh.rejected reason=<MÃ>`, không chứa token, hash, email hay userId.
+   `MISSING_COOKIE` ở mức `debug` vì khách chưa đăng nhập mở trang nào cũng gọi refresh; lý do khác ở mức `warn`.
+   Replay vẫn ghi thêm dòng `familyId` như cũ.
+2. **Thứ tự kiểm trong giao dịch không đổi:** `revokedAt` (REVOKED hay REPLAY) → hết hạn → trạng thái tài khoản
+   (`auth.service.ts:645-650`). Kiểm trạng thái trước thì token đã xoay của tài khoản bị khoá ra `INACTIVE` và
+   không còn thu hồi family. Khoá qua admin thu hồi luôn refresh token nên lần làm mới sau ghi `REVOKED`.
+3. **Web:** refresh lỗi mà không phải `ApiError` 401 thì trả `UNAVAILABLE`: giữ phiên, ném đúng lỗi đó cho yêu
+   cầu đang chờ (`AuthProvider.tsx:163-169`, `:337`, `:399`), không gửi lại yêu cầu.
+
+Giới hạn đã biết, chưa sửa trong việc này:
+- **(a)** Refresh lúc tải trang bỏ qua kết quả (`void refreshSession(null).finally(...)`, `AuthProvider.tsx:201`):
+  lỗi mạng hay 5xx lúc mở trang vẫn để `user` rỗng và `RequireAuth` đưa về `/login`. Đây đúng là đường khách quay
+  lại từ VNPAY, vì trang được tải lại toàn bộ.
+- **(b)** Máy chủ đã xoay mà phản hồi bị mất thì lần refresh sau là replay và khách vẫn văng; đây là đánh đổi đã
+  chấp nhận ở [security.md](security.md). Suy luận: refresh chạy trong khoá có hạn 15 giây (`AUTH_LOCK_TIMEOUT_MS`,
+  `apps/web/src/features/account/session-sync.ts:28,43`), ngắn hơn lúc API gói miễn phí của Render thức dậy, nên
+  trình duyệt huỷ yêu cầu trong khi máy chủ có thể vẫn xoay token.
+- **(c)** Thao tác ghi mà refresh gặp lỗi đường truyền thì trang báo "chưa rõ kết quả"
+  (`classifyRequestError(…, 'mutation')` trả `'unknown'`, `apps/web/src/core/request-errors.ts:40-42`), dù yêu cầu
+  ghi chưa hề được gửi. Sai lệch này nghiêng về an toàn: khách được bảo kiểm lại thay vì bấm lại.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Codex soạn bản nháp 27/11: log lý do refresh 401, nhánh `UNAVAILABLE` ở web | sửa |
+| AI sai | Bản nháp Codex dời kiểm trạng thái tài khoản lên trước `revokedAt` (replay của tài khoản bị khoá mất thu hồi family), xoá dòng warn `familyId`, log lý do bằng object (Nest in object ra nhiều dòng) và sửa các assert PH3.4 sẵn có | Bắt ở review trong bản giao việc lane L1 ngày 28/11; Claude Opus 5.5 khôi phục thứ tự và dòng `familyId`, giữ nguyên assert cũ, thêm bài "replay của tài khoản bị khoá vẫn thu hồi family" |
+| AI gợi ý | Agent phản biện của Claude: phủ đủ sáu lý do trong một bài, kiểm log không chứa email và mã phiên, ca 5xx phải trả `ApiError` 503 chứ không phải 401 ban đầu | giữ |
+
+**Kết luận:** 401 của refresh vẫn là một 401 chung ra ngoài nhưng để lại lý do trong log; web chỉ coi 401 là hết
+phiên. Việc này chưa sửa mục 11.
+**Bằng chứng:** (điền link theo mã commit khi đẩy) · mã: `apps/api/src/modules/auth/auth.service.ts` dòng 623,
+645-650, 689, 704, 777-793; `apps/web/src/features/account/AuthProvider.tsx:163-169` · bài kiểm thử: nhóm
+`UC-01.4/AC11` trong `apps/api/test/auth-hardening.http.spec.ts`, nhóm `UC-01.4/AC12` trong
+`apps/web/src/features/account/refresh-single-flight.test.tsx`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài AC11, AC12 xanh. Sau khi đẩy lên staging, tái hiện mục 11 rồi đọc các dòng `reason=` trong
+Render Logs quanh lúc khách bị văng. Nghi vấn host khác đúng thì sẽ thấy `reason=MISSING_COOKIE`: `main.ts:12` không
+truyền logger, mức mặc định của Nest 12 có `debug`, nên dòng này in ra; thu hẹp mức log thì nó mất.
+Thực tế (28/11, đo trên cây chưa commit của nhánh local `task/l1-customer-flow`, gốc `947071c`; chưa đẩy):
+- Đảo riêng phần sửa của `AuthProvider.tsx` rồi chạy
+  `npm exec -w apps/web -- vitest run src/features/account/refresh-single-flight.test.tsx`
+  → `Tests 2 failed | 9 passed (11)`, đúng hai bài AC12. Áp lại rồi chạy `vitest run src/features/account`
+  → `Tests 202 passed (202)`.
+- `npm exec -w apps/api -- vitest run --project http test/auth-hardening.http.spec.ts` → `Tests 53 passed (53)`.
+- Mục 11 chưa đo trên staging. Log Render cho thấy máy chủ trả 401 lúc 22:41:30 và 22:43:31, nên nhánh
+  `UNAVAILABLE` ở web không giải thích ca đó; nguyên nhân còn mở tới khi đọc được dòng `reason=` trên staging.
+
+### Điều kiện xem lại
+- Log staging chỉ ra lý do của mục 11; khi đó chọn cách sửa thật, có thể là giới hạn (a) hay (b).
+- `main.ts` thu hẹp mức log, vì `reason=MISSING_COOKIE` sẽ không còn in.
+- Đổi `AUTH_LOCK_TIMEOUT_MS`, hay API không còn ngủ (đổi gói Render).

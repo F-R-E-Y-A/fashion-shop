@@ -1,6 +1,6 @@
 ---
 title: Phân hệ thông báo — bản đồ và ma trận đa kênh
-updated: 2026-11-26
+updated: 2026-11-29
 status: đang dùng
 owner: Duy
 ---
@@ -16,7 +16,7 @@ owner: Duy
 
 ## Ma trận thông báo khi đơn đổi trạng thái (Góp ý 4)
 
-Hộp thư và email giao dịch được ghi cùng transaction. Post-commit hook chỉ phát tín hiệu Redis. [orders.service.ts:259](../../../apps/api/src/modules/orders/orders.service.ts#L259) · [notifications.service.ts:92](../../../apps/api/src/modules/notifications/notifications.service.ts#L92)
+Hộp thư và email giao dịch được ghi cùng transaction. Post-commit hook chỉ phát tín hiệu Redis. [orders.service.ts:296](../../../apps/api/src/modules/orders/orders.service.ts#L296) · [notifications.service.ts:94](../../../apps/api/src/modules/notifications/notifications.service.ts#L94)
 
 | Sự kiện / Trạng thái | Kênh cho Khách (In-App DB + SSE) | Email giao dịch qua outbox | Kênh cho Admin (In-App + SSE) | Nội dung chính |
 |---|---|---|---|---|

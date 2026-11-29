@@ -1,8 +1,9 @@
-import { ServiceUnavailableException } from '@nestjs/common';
+import { ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../../infra/config/env.js';
+import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { mapGhnStatus } from './ghn-status.map.js';
 
@@ -29,48 +30,25 @@ describe('GhnCarrierGateway', () => {
     ).toBe(true);
   });
 
-  it('createOrder giải địa chỉ 2 cấp qua Master Data v3 (_id, name, extension_names) và gửi is_new_to_address=true', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            code: 200,
-            data: [{ _id: 202, name: 'Hồ Chí Minh', extension_names: ['HCM', 'TP.HCM'] }],
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            code: 200,
-            data: [
-              {
-                _id: '20101',
-                name: 'Phường Bến Nghé',
-                extension_names: ['Ben Nghe'],
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            code: 200,
-            data: {
-              order_code: 'L4GHN888',
-              expected_delivery_time: '2026-11-20T09:00:00Z',
-            },
-          }),
-          { status: 200 },
-        ),
-      );
+  it('UC-12.2/AC4 tạo vận đơn từ tên chuẩn của mã xã đã ánh xạ, một lần gọi GHN', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: 200,
+          data: {
+            order_code: 'L4GHN888',
+            expected_delivery_time: '2026-11-20T09:00:00Z',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
 
     vi.stubGlobal('fetch', fetchMock);
 
+    const findMapping = vi
+      .fn()
+      .mockResolvedValue({ provinceName: 'Hồ Chí Minh', wardName: 'Phường Bến Nghé' });
     const gateway = new GhnCarrierGateway(
       makeConfig({
         NODE_ENV: 'test',
@@ -78,6 +56,7 @@ describe('GhnCarrierGateway', () => {
         GHN_TOKEN: 'sandbox-tok',
         GHN_SHOP_ID: '190001',
       }),
+      { ghnAreaMapping: { findUnique: findMapping } } as unknown as PrismaService,
     );
 
     const res = await gateway.createOrder({
@@ -87,6 +66,7 @@ describe('GhnCarrierGateway', () => {
       recipientName: 'Nguyễn Văn A',
       phone: '0909123456',
       detailAddress: '72 Lê Thánh Tôn',
+      administrativeAreaId: 'area-1',
       commune: 'Ben Nghe',
       province: 'TP.HCM',
       codAmount: 350000,
@@ -97,10 +77,15 @@ describe('GhnCarrierGateway', () => {
     expect(res.trackingNumber).toBe('L4GHN888');
     expect(res.isMock).toBe(false);
     expect(res.carrierStatus).toBe('ready_to_pick');
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('province_id=202');
-
-    const createCall = fetchMock.mock.calls[2]!;
+    // Tra bang theo ma xa va host GHN; khong goi master-data de khop ten luc tao don.
+    expect(findMapping).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { areaId_source: { areaId: 'area-1', source: 'dev-online-gateway.ghn.vn' } },
+      }),
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const createCall = fetchMock.mock.calls[0]!;
+    expect(String(createCall[0])).toMatch(/\/v2\/shipping-order\/create$/u);
     const payload = JSON.parse(String(createCall[1]?.body)) as Record<string, unknown>;
     expect(payload.is_new_to_address).toBe(true);
     expect(payload.to_province_name).toBe('Hồ Chí Minh');
@@ -311,6 +296,100 @@ describe('GhnCarrierGateway', () => {
       carrierStatus: 'delivery_fail',
       note: 'Khách hẹn lại ngày giao',
       occurredAt: undefined,
+    });
+  });
+
+  describe('ánh xạ địa giới GHN', () => {
+    const sandbox = makeConfig({
+      NODE_ENV: 'test',
+      GHN_API_URL: 'https://dev-online-gateway.ghn.vn/shiip/public-api',
+      GHN_TOKEN: 'sandbox-tok',
+      GHN_SHOP_ID: '190001',
+    });
+    const input = {
+      orderId: 'o1',
+      orderCode: 'FR2611160001',
+      carrierName: 'GHN',
+      recipientName: 'Nguyễn Văn A',
+      phone: '0909123456',
+      detailAddress: '15 Thùy Vân',
+      commune: 'Phường Vũng Tàu',
+      province: 'Thành phố Hồ Chí Minh',
+      codAmount: 0,
+      insuranceValue: 0,
+      items: [],
+    };
+    const page = (data: unknown) =>
+      new Response(JSON.stringify({ code: 200, message: 'Success', data }), { status: 200 });
+
+    it('UC-12.2/AC5 xã chưa có ánh xạ: 422 kèm mã xã và cách sửa, không gọi GHN', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const prisma = {
+        ghnAreaMapping: { findUnique: vi.fn().mockResolvedValue(null) },
+        administrativeArea: { findUnique: vi.fn().mockResolvedValue({ code: '26506' }) },
+      } as unknown as PrismaService;
+      const gateway = new GhnCarrierGateway(sandbox, prisma);
+
+      const err = await gateway
+        .createOrder({ ...input, administrativeAreaId: 'area-1' })
+        .catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      const message = (err as Error).message;
+      expect(message).toContain('Phường Vũng Tàu, Thành phố Hồ Chí Minh (mã 26506)');
+      expect(message).toContain('chưa có mã GHN');
+      expect(message).toContain('npm run ghn:sync-areas');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('UC-12.2/AC6 địa chỉ cũ không có mã xã: 422 hướng dẫn tạo vận đơn mô phỏng, không tra bảng', async () => {
+      const fetchMock = vi.fn();
+      vi.stubGlobal('fetch', fetchMock);
+      const findMapping = vi.fn();
+      const gateway = new GhnCarrierGateway(sandbox, {
+        ghnAreaMapping: { findUnique: findMapping },
+      } as unknown as PrismaService);
+
+      const err = await gateway.createOrder(input).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(UnprocessableEntityException);
+      expect((err as Error).message).toContain('được lưu trước khi có mã xã/phường');
+      expect((err as Error).message).toContain('tạo vận đơn mô phỏng (Dự phòng)');
+      expect(findMapping).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('UC-12.2/AC7 listPlaces lật trang 200, chỉ giữ status 1; data null hay _id trùng là lỗi', async () => {
+      const wards = Array.from({ length: 201 }, (_, i) => ({
+        _id: 1003000 + i,
+        name: `Phường ${i}`,
+        parent_id: 1000001,
+        status: i === 200 ? 10 : 1,
+      }));
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(page(wards.slice(0, 200)))
+        .mockResolvedValueOnce(page(wards.slice(200)));
+      vi.stubGlobal('fetch', fetchMock);
+      const gateway = new GhnCarrierGateway(sandbox);
+
+      const places = await gateway.listPlaces(1000001);
+
+      expect(places).toHaveLength(200);
+      expect(places.some((p) => p.status !== 1)).toBe(false);
+      expect(fetchMock.mock.calls.map((c) => new URL(String(c[0])).search)).toEqual([
+        '?limit=200&offset=0&province_id=1000001',
+        '?limit=200&offset=200&province_id=1000001',
+      ]);
+
+      // GHN tra HTTP 200 kem data null khi sai province_id.
+      fetchMock.mockResolvedValueOnce(page(null));
+      await expect(gateway.listPlaces(999)).rejects.toThrow(
+        'GHN trả về danh mục trống cho tỉnh 999',
+      );
+      fetchMock.mockResolvedValueOnce(page([wards[0], wards[0]]));
+      await expect(gateway.listPlaces(1000001)).rejects.toThrow('Danh mục GHN không hợp lệ');
     });
   });
 });

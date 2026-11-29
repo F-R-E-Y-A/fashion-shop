@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { ApiError, formatPrice } from '@/core';
+import { ApiError, classifyRequestError, formatPrice, requestErrorText } from '@/core';
 import {
   AddressForm,
   addressKeys,
@@ -159,6 +159,14 @@ export function CheckoutPage() {
     submit.reset();
     removePromotion();
   };
+  // Khong doc duoc don du kien (mat mang, het gio, 5xx): gio hang khong sai, chi can tinh lai.
+  const previewUnavailable =
+    !!preview.error && classifyRequestError(preview.error, 'detail') === 'unavailable';
+  // Gui don ma khong biet ket qua (mat mang, het gio, 5xx): don co the da duoc tao. Khoa yeu cau
+  // giu trong sessionStorage theo fingerprint (checkoutKey) va may chu tra lai don cu cho cung
+  // khoa, nen xac nhan lai khong tao don thu hai; van chi khach xem danh sach don truoc.
+  const submitUnknown =
+    !!submit.error && classifyRequestError(submit.error, 'mutation') === 'unknown';
   const offeredGateways = quote?.gateways ?? [
     { code: 'VNPAY' as const, label: 'VNPAY', configured: quote?.paymentConfigured ?? false },
   ];
@@ -207,7 +215,14 @@ export function CheckoutPage() {
             )}
             {addresses.error && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                {addresses.error.message}
+                {requestErrorText(addresses.error, 'list')}{' '}
+                <button
+                  type="button"
+                  className={styles.sectionLink}
+                  onClick={() => void addresses.refetch()}
+                >
+                  Tải lại địa chỉ
+                </button>
               </p>
             )}
             {addresses.data?.length === 0 && (
@@ -250,7 +265,8 @@ export function CheckoutPage() {
             </div>
           </section>
 
-          {preview.isFetching && !!addressId && !quote && (
+          {/* isPending: ca luc dang goi lan luc bi treo vi mat mang ma chua co don du kien (ADR-115). */}
+          {preview.isPending && !!addressId && (
             <p className={styles.muted} role="status">
               Đang cập nhật giá và phí vận chuyển…
             </p>
@@ -274,17 +290,30 @@ export function CheckoutPage() {
               </button>
             </p>
           )}
-          {preview.error && !submit.error && !selectionMissing && !discountInvalid && (
-            <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-              {preview.error.message}{' '}
-              {preview.error instanceof ApiError &&
-              preview.error.body.code === 'PENDING_ORDER_EXISTS' ? (
-                <Link to="/tai-khoan/don-hang">Xem đơn đang chờ</Link>
-              ) : (
-                <Link to="/gio-hang">Về giỏ hàng để kiểm tra</Link>
-              )}
-            </p>
-          )}
+          {/* Don du kien khong doc duoc thi nut dat bi khoa: luon hien cach tinh lai, ke ca khi
+              lan gui don truoc do cung loi (mat mang lam hong ca hai). */}
+          {preview.error &&
+            (!submit.error || previewUnavailable) &&
+            !selectionMissing &&
+            !discountInvalid && (
+              <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
+                {requestErrorText(preview.error, 'detail')}{' '}
+                {previewUnavailable ? (
+                  <button
+                    type="button"
+                    className={styles.sectionLink}
+                    onClick={() => void preview.refetch()}
+                  >
+                    Tính lại đơn
+                  </button>
+                ) : preview.error instanceof ApiError &&
+                  preview.error.body.code === 'PENDING_ORDER_EXISTS' ? (
+                  <Link to="/tai-khoan/don-hang">Xem đơn đang chờ</Link>
+                ) : (
+                  <Link to="/gio-hang">Về giỏ hàng để kiểm tra</Link>
+                )}
+              </p>
+            )}
 
           {quote && (
             <section className={styles.section}>
@@ -455,11 +484,20 @@ export function CheckoutPage() {
             )}
             {submit.error && !discountInvalid && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                {submit.error.message}{' '}
-                {soldOut ? (
-                  <Link to="/gio-hang">Về giỏ hàng</Link>
+                {submitUnknown ? (
+                  <>
+                    {requestErrorText(submit.error, 'mutation')}{' '}
+                    <Link to="/tai-khoan/don-hang">Mở danh sách đơn để kiểm tra</Link>
+                  </>
                 ) : (
-                  'Kiểm tra lại thông tin rồi xác nhận lại.'
+                  <>
+                    {submit.error.message}{' '}
+                    {soldOut ? (
+                      <Link to="/gio-hang">Về giỏ hàng</Link>
+                    ) : (
+                      'Kiểm tra lại thông tin rồi xác nhận lại.'
+                    )}
+                  </>
                 )}
               </p>
             )}

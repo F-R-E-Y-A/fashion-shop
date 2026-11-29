@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +87,26 @@ function offer(code: string, discountAmount: string): CartVoucherOffer {
   };
 }
 
+/** Than tra loi cua POST /promotions/vouchers/available khop dong dang chon cua gio. */
+function offersResponse(cart: Cart, extra: Partial<CartOffers> = {}): Response {
+  const selectionKey = cart.items
+    .filter((item) => item.isSelected && item.canCheckout)
+    .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
+    .sort()
+    .join('|');
+  return new Response(
+    JSON.stringify({
+      cartId: cart.cartId,
+      selectionKey,
+      subtotal: cart.total,
+      offers: [],
+      automaticPromotion: null,
+      requestedVoucher: null,
+      ...extra,
+    }),
+  );
+}
+
 function setup(
   initial: Cart,
   describeOffers: (cart: Cart, code?: string) => Partial<CartOffers> = () => ({}),
@@ -95,22 +115,7 @@ function setup(
   const request = vi.fn(async (url: string, options: RequestInit) => {
     if (url.endsWith('/promotions/vouchers/available')) {
       const { code } = JSON.parse(options.body as string) as { code?: string };
-      const selectionKey = cart.items
-        .filter((item) => item.isSelected && item.canCheckout)
-        .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
-        .sort()
-        .join('|');
-      return new Response(
-        JSON.stringify({
-          cartId: cart.cartId,
-          selectionKey,
-          subtotal: cart.total,
-          offers: [],
-          automaticPromotion: null,
-          requestedVoucher: null,
-          ...describeOffers(cart, code),
-        }),
-      );
+      return offersResponse(cart, describeOffers(cart, code));
     }
     if (options.method === 'PATCH' || url.endsWith('/cart/items/remove')) {
       const body = JSON.parse(options.body as string) as {
@@ -367,5 +372,111 @@ describe('PH-11 Cart storefront', () => {
     });
     expect(await screen.findByText(/Đã gỡ mã EXPIRED50. Mã đã hết hạn/u)).toBeInTheDocument();
     expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+});
+
+describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
+  function renderCart(request: (url: string, options: RequestInit) => Promise<Response>) {
+    // Trang gio goi them uu dai (dot 1). Cac bai nay chi gay loi o gio, nen uu dai luon tra
+    // rong va dung: neu khong, loi uu dai sinh them mot alert va che mat dieu dang kiem.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, options: RequestInit) =>
+        url.endsWith('/promotions/vouchers/available')
+          ? offersResponse(fixture())
+          : request(url, options),
+      ),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <CartPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+  const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('mở giỏ lúc đang mất mạng (truy vấn bị treo, chưa có dữ liệu): báo đang tải, không nói giỏ trống; có mạng lại thì hiện giỏ', async () => {
+    onlineManager.setOnline(false);
+    renderCart(async () => ok(fixture()));
+    expect(screen.getByText('Đang tải giỏ hàng…')).toBeInTheDocument();
+    expect(screen.queryByText('Giỏ của bạn đang trống')).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('checkbox', { name: 'Chọn Áo thử' })).toBeInTheDocument();
+  });
+
+  it('mở bảng đổi phân loại lúc mất mạng (truy vấn bị treo): báo đang tải, không nói "Không tải được"; có mạng lại thì hiện lựa chọn', async () => {
+    const variant = {
+      id: 'v1',
+      sku: 'M',
+      colorCode: 'den',
+      sizeCode: 'M',
+      price: '449000',
+      listPrice: null,
+      availableQuantity: 10,
+    };
+    const product = {
+      slug: 'ao-thu',
+      colors: [{ code: 'den', name: 'Đen', hex: '#000' }],
+      variants: [variant],
+    };
+    renderCart(async (url) => ok(String(url).includes('/products/ao-thu') ? product : fixture()));
+    const toggle = await screen.findByRole('button', { name: /Phân loại M \/ Đen/ });
+    act(() => onlineManager.setOnline(false));
+    fireEvent.click(toggle);
+    expect(screen.getByText('Đang tải phân loại…')).toBeInTheDocument();
+    expect(screen.queryByText(/Không tải được phân loại/)).not.toBeInTheDocument();
+    act(() => onlineManager.setOnline(true));
+    expect(await screen.findByRole('button', { name: 'Xác nhận' })).toBeInTheDocument();
+  });
+
+  it('không tải được giỏ: báo lỗi kèm nút thử lại, bấm thì hiện giỏ', async () => {
+    let failed = false;
+    renderCart(async () => {
+      if (!failed) {
+        failed = true;
+        throw new TypeError('Failed to fetch');
+      }
+      return ok(fixture());
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được giỏ hàng.');
+    fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
+    expect(await screen.findByRole('checkbox', { name: 'Chọn Áo thử' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('đổi số lượng lúc mất kết nối: nói rõ chưa biết kết quả, không in "Failed to fetch"', async () => {
+    renderCart(async (_url, options) => {
+      if (options.method !== 'GET') throw new TypeError('Failed to fetch');
+      return ok(fixture());
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Tăng số lượng Áo thử' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Không kết nối được tới máy chủ. Chưa rõ thao tác đã được ghi nhận hay chưa, hãy kiểm tra lại trước khi thử lại.',
+    );
+    expect(screen.queryByText(/Failed to fetch/)).not.toBeInTheDocument();
+  });
+
+  it('máy chủ từ chối đổi số lượng (409): giữ nguyên câu của máy chủ', async () => {
+    renderCart(async (_url, options) => {
+      if (options.method === 'GET') return ok(fixture());
+      return {
+        ok: false,
+        status: 409,
+        json: async () => ({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Chỉ còn 2 sản phẩm.',
+          path: '/api/cart/items/v1',
+          timestamp: '2026-11-21T00:00:00Z',
+        }),
+      } as Response;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Tăng số lượng Áo thử' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chỉ còn 2 sản phẩm.');
   });
 });

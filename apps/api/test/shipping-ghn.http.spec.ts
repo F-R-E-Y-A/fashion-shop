@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import { JwtService } from '@nestjs/jwt';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
+import type { Prisma } from '../src/generated/prisma/client.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
@@ -103,6 +104,221 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
     } else {
       delete process.env.SHIPPING_WEBHOOK_SECRET;
     }
+  });
+
+  describe('ánh xạ địa giới GHN', () => {
+    const HCM = {
+      _id: 1000001,
+      name: 'Hồ Chí Minh',
+      extension_names: ['hồ chí minh', 'thành phố hồ chí minh'],
+      status: 1,
+    };
+    // Ten GHN khac ten trong snapshot don, de thay van don lay ten tu bang anh xa chu khong tu snapshot.
+    const BEN_NGHE = {
+      _id: 1003001,
+      name: 'P. Bến Nghé',
+      extension_names: ['phường bến nghé'],
+      parent_id: HCM._id,
+      status: 1,
+    };
+    const VUNG_TAU = { _id: 1003646, name: 'Phường Vũng Tàu', parent_id: HCM._id, status: 1 };
+    const isGhnUrl = (url: unknown) => String(url).includes('ghn.vn');
+
+    async function ghnGateway() {
+      const { GhnCarrierGateway } = await import('../src/modules/shipping/ghn.carrier.js');
+      return t.app.get(GhnCarrierGateway);
+    }
+
+    /** Chan moi lenh goi GHN that; chi tra `respond` khi test cho phep tao don. */
+    function stubGhnFetch(respond?: () => Response) {
+      const realFetch = globalThis.fetch;
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        if (!isGhnUrl(url)) return realFetch(url, init);
+        if (!respond) throw new Error('Test nay khong cho goi GHN');
+        return respond();
+      });
+      return { spy, ghnCalls: () => spy.mock.calls.filter(([url]) => isGhnUrl(url)) };
+    }
+
+    it('UC-12.2/AC5 + AC4 thiếu ánh xạ trả 422 kèm cách sửa, không gọi GHN; đồng bộ xong tạo lại bằng tên trong bảng', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      const { syncGhnAreas } = await import('../src/modules/shipping/ghn-area-sync.js');
+      const gateway = await ghnGateway();
+      const configured = vi.spyOn(gateway, 'configured').mockReturnValue(true);
+      const lookup = vi.spyOn(gateway, 'queryOrderByClientCode');
+      const fetchStub = stubGhnFetch(
+        () =>
+          new Response(
+            JSON.stringify({
+              code: 200,
+              message: 'Success',
+              data: { order_code: 'L5GHN144', expected_delivery_time: '2026-11-30T10:00:00Z' },
+            }),
+            { status: 200 },
+          ),
+      );
+      try {
+        const missing = await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'AUTO' })
+          .expect(422);
+        expect(missing.body.message).toContain(
+          'Phường Bến Nghé, Thành phố Hồ Chí Minh (mã S0101) chưa có mã GHN',
+        );
+        expect(missing.body.message).toContain('npm run ghn:sync-areas');
+        expect(fetchStub.ghnCalls()).toEqual([]);
+        expect(lookup).not.toHaveBeenCalled();
+        // Intent da duoc don: lan tao sau khong bi chan boi ban ghi giu cho cu.
+        expect(await t.prisma.shipment.count({ where: { orderId } })).toBe(0);
+
+        const plan = await syncGhnAreas({
+          prisma: t.prisma,
+          source: gateway.mappingSource(),
+          catalog: { provinces: [HCM], wards: [BEN_NGHE] },
+        });
+        expect(plan.unmatched).toEqual([]);
+
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'AUTO' })
+          .expect(201);
+        const calls = fetchStub.ghnCalls();
+        expect(calls.map(([url]) => String(url))).toEqual([
+          expect.stringMatching(/\/v2\/shipping-order\/create$/u),
+        ]);
+        const payload = JSON.parse(String(calls[0]?.[1]?.body)) as Record<string, unknown>;
+        expect(payload).toMatchObject({
+          is_new_to_address: true,
+          to_province_name: 'Hồ Chí Minh',
+          to_ward_name: 'P. Bến Nghé',
+        });
+        const shipment = await t.prisma.shipment.findUniqueOrThrow({ where: { orderId } });
+        expect(shipment).toMatchObject({ trackingNumber: 'L5GHN144', isMock: false });
+      } finally {
+        configured.mockRestore();
+        lookup.mockRestore();
+        fetchStub.spy.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC6 đơn lưu địa chỉ trước khi có mã xã: 422 hướng dẫn dùng mô phỏng, mô phỏng vẫn tạo được', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      const order = await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+      const legacy = { ...(order.shippingAddressSnapshot as Record<string, unknown>) };
+      delete legacy.administrativeAreaId;
+      await t.prisma.order.update({
+        where: { id: orderId },
+        data: { shippingAddressSnapshot: legacy as Prisma.InputJsonObject },
+      });
+      const gateway = await ghnGateway();
+      const configured = vi.spyOn(gateway, 'configured').mockReturnValue(true);
+      const fetchStub = stubGhnFetch();
+      try {
+        const res = await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'AUTO' })
+          .expect(422);
+        expect(res.body.message).toContain('được lưu trước khi có mã xã/phường');
+        expect(res.body.message).toContain('tạo vận đơn mô phỏng (Dự phòng)');
+        expect(fetchStub.ghnCalls()).toEqual([]);
+
+        const mock = await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'MOCK' })
+          .expect(201);
+        expect(mock.body).toMatchObject({ isMock: true });
+      } finally {
+        configured.mockRestore();
+        fetchStub.spy.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC7 đồng bộ chạy lại ra cùng bảng, giữ hiệu chỉnh tay, báo xã chưa khớp; hiệu chỉnh sai hay chạy thử không ghi', async () => {
+      const { syncGhnAreas } = await import('../src/modules/shipping/ghn-area-sync.js');
+      const province = await t.prisma.administrativeArea.findUniqueOrThrow({
+        where: { code: 'S01' },
+      });
+      await t.prisma.administrativeArea.createMany({
+        data: [
+          { code: 'S0102', name: 'Phường Vũng Tàu', level: 'COMMUNE', parentId: province.id },
+          { code: 'S0103', name: 'Phường Không Có', level: 'COMMUNE', parentId: province.id },
+          { code: 'S0104', name: 'Phường Sửa Tay', level: 'COMMUNE', parentId: province.id },
+        ],
+      });
+      const source = 'dev-online-gateway.ghn.vn';
+      const catalog = {
+        provinces: [HCM],
+        wards: [
+          BEN_NGHE,
+          VUNG_TAU,
+          { _id: 1003002, name: 'Phường Đích Tay', parent_id: HCM._id, status: 1 },
+        ],
+      };
+      const rows = () =>
+        t.prisma.ghnAreaMapping.findMany({
+          where: { source },
+          orderBy: { wardId: 'asc' },
+          select: {
+            area: { select: { code: true } },
+            provinceName: true,
+            wardId: true,
+            wardName: true,
+            districtId: true,
+            legacyWardCode: true,
+            manual: true,
+          },
+        });
+
+      const first = await syncGhnAreas({
+        prisma: t.prisma,
+        source,
+        catalog,
+        overrides: {
+          S0104: {
+            provinceId: HCM._id,
+            wardId: 1003002,
+            districtId: 1442,
+            legacyWardCode: '20109',
+          },
+        },
+      });
+      expect(first.unmatched).toEqual([
+        expect.objectContaining({ code: 'S0103', reason: 'ward_not_found' }),
+      ]);
+      const afterFirst = await rows();
+      expect(afterFirst.map((r) => [r.area.code, r.wardId, r.manual, r.districtId])).toEqual([
+        ['S0101', 1003001, false, null],
+        ['S0104', 1003002, true, 1442],
+        ['S0102', 1003646, false, null],
+      ]);
+
+      // Lan hai khong kem tep hieu chinh: hang tay van con, bang khong doi.
+      const second = await syncGhnAreas({ prisma: t.prisma, source, catalog });
+      expect(second.mappings).toEqual(first.mappings);
+      expect(await rows()).toEqual(afterFirst);
+
+      await expect(
+        syncGhnAreas({
+          prisma: t.prisma,
+          source,
+          catalog,
+          overrides: { S0103: { provinceId: HCM._id, wardId: 999 } },
+        }),
+      ).rejects.toThrow('Hieu chinh cho xa S0103');
+      const dry = await syncGhnAreas({
+        prisma: t.prisma,
+        source,
+        catalog,
+        overrides: { S0104: null },
+        dryRun: true,
+      });
+      expect(dry.unmatched.map((u) => u.code)).toEqual(['S0103', 'S0104']);
+      expect(await rows()).toEqual(afterFirst);
+    });
   });
 
   it('P1-1 + P2-7 + P1-3: van don GHN that chan mo phong 409, giu picking o PENDING, giao lai tu FAILED sang DELIVERED va chot COD', async () => {

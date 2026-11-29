@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
+import { requestErrorText } from '@/core';
 import { Empty, ErrorNote, layout, Pager, SkeletonGrid } from '@/ui';
 
 import { listProducts, productKeys } from '../api/index.js';
@@ -48,7 +49,9 @@ export function ProductListPage() {
       </form>
 
       {isPending && <SkeletonGrid count={12} />}
-      {isError && <ErrorNote error={error} onRetry={() => void refetch()} />}
+      {isError && (
+        <ErrorNote label={requestErrorText(error, 'list')} onRetry={() => void refetch()} />
+      )}
       {visibleData && visibleData.items.length === 0 && (
         <Empty label="Không có sản phẩm nào khớp." />
       )}

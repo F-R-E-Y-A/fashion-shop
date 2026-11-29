@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -74,6 +74,11 @@ function order(status = 'PENDING_PAYMENT'): OrderView {
     payments: [{ id: 'p1', reference: 'REF1', status: 'PENDING', checkoutUrl: null }],
   };
 }
+/** Mot trang danh sach don nhu GET /api/orders tra ve (UC-07.3/AC10). */
+function pageOf(items: OrderView[], page = 1, total = items.length) {
+  return { items, total, page, pageSize: 10, totalPages: Math.max(1, Math.ceil(total / 10)) };
+}
+const gatewayNote = 'Trạng thái đơn được cập nhật tự động từ cổng thanh toán.';
 function show(path = '/thanh-toan') {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -540,7 +545,7 @@ describe('PH-11 checkout UI', () => {
     );
   });
   it('UC-07.3/AC1 danh sách đơn: thẻ có mã, nhãn trạng thái ngắn, tổng tiền; rỗng thì mời mua sắm', async () => {
-    request.mockResolvedValueOnce([order('CONFIRMED')]);
+    request.mockResolvedValueOnce(pageOf([order('CONFIRMED')]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByRole('link', { name: 'FRTEST' })).toHaveAttribute(
       'href',
@@ -550,10 +555,67 @@ describe('PH-11 checkout UI', () => {
     expect(screen.getByText('230.000 ₫')).toBeInTheDocument();
   });
   it('UC-07.3/AC1 danh sách đơn rỗng có lời mời mua sắm', async () => {
-    request.mockResolvedValueOnce([]);
+    request.mockResolvedValueOnce(pageOf([]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByText('Bạn chưa có đơn hàng')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bắt đầu mua sắm' })).toHaveAttribute('href', '/');
+  });
+  it('UC-07.3/AC10 danh sách đơn phân trang theo ?trang=: 10 đơn một trang, nút chuyển trang gọi đúng trang', async () => {
+    request.mockImplementation(async (path: string) => {
+      const page = path.includes('page=2') ? 2 : 1;
+      return pageOf([{ ...order('CONFIRMED'), id: `o${page}`, orderCode: `FRP${page}` }], page, 11);
+    });
+    show('/tai-khoan/don-hang?trang=2');
+    expect(await screen.findByRole('link', { name: 'FRP2' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=2&pageSize=10', expect.anything());
+    expect(screen.getByText('Trang 2 trên 2 · 11 đơn')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }));
+    expect(await screen.findByRole('link', { name: 'FRP1' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=1&pageSize=10', expect.anything());
+  });
+  it('UC-07.3/AC10 (biên) trang vượt số trang: không báo chưa có đơn, lùi trang về trang cuối còn đơn', async () => {
+    request.mockImplementation(async (path: string) =>
+      path.includes('page=5')
+        ? pageOf([], 5, 11)
+        : pageOf([{ ...order('CONFIRMED'), orderCode: 'FRLAST' }], 2, 11),
+    );
+    show('/tai-khoan/don-hang?trang=5');
+    const back = await screen.findByRole('button', { name: 'Trang trước' });
+    expect(screen.queryByText('Bạn chưa có đơn hàng')).not.toBeInTheDocument();
+    fireEvent.click(back);
+    expect(await screen.findByRole('link', { name: 'FRLAST' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=2&pageSize=10', expect.anything());
+  });
+  it('UC-07.3/AC10 (âm) ?trang= không phải số nguyên dương thì đọc trang 1, không gửi page lẻ', async () => {
+    request.mockResolvedValue(pageOf([order('CONFIRMED')]));
+    show('/tai-khoan/don-hang?trang=1.5');
+    expect(await screen.findByRole('link', { name: 'FRTEST' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith('/orders?page=1&pageSize=10', expect.anything());
+    expect(screen.queryByRole('button', { name: 'Trang sau' })).not.toBeInTheDocument();
+  });
+  it('UC-07.3/AC11 đơn COD không hiện câu cập nhật tự động từ cổng thanh toán', async () => {
+    request.mockResolvedValue({
+      ...order('PENDING_CONFIRMATION'),
+      paymentDueAt: null,
+      payments: [
+        { id: 'c1', gateway: 'COD', reference: 'C1', status: 'PENDING', checkoutUrl: null },
+      ],
+    });
+    show('/don-hang/o1');
+    expect(
+      await screen.findByRole('heading', { name: 'Chờ xử lý · thanh toán khi nhận hàng' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(gatewayNote)).not.toBeInTheDocument();
+  });
+  it('UC-07.3/AC11 đơn qua cổng vẫn hiện câu cập nhật tự động từ cổng thanh toán', async () => {
+    request.mockResolvedValue({
+      ...order('CONFIRMED'),
+      payments: [
+        { id: 'p1', gateway: 'VNPAY', reference: 'REF1', status: 'SUCCEEDED', checkoutUrl: null },
+      ],
+    });
+    show('/don-hang/o1');
+    expect(await screen.findByText(gatewayNote)).toBeInTheDocument();
   });
   it('UC-07.3/AC3 không có nút kiểm tra thanh toán thủ công ở mọi trạng thái; đối soát do hệ thống tự làm', async () => {
     request.mockResolvedValue(order('CANCELLED'));
@@ -571,13 +633,15 @@ describe('PH-11 checkout UI', () => {
       screen.queryByRole('button', { name: 'Kiểm tra lại thanh toán' }),
     ).not.toBeInTheDocument();
   });
-  it('UC-07.4/AC7 hủy đơn phải qua hộp xác nhận; bấm Hủy trong hộp thì không gửi request hủy', async () => {
+  it('UC-07.4/AC7 hủy đơn phải qua hộp xác nhận; bấm "Giữ đơn" trong hộp thì không gửi request hủy', async () => {
     request.mockResolvedValue(order('PENDING_PAYMENT'));
     show('/don-hang/o1');
     fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Hàng đang giữ cho đơn được nhả/)).toBeInTheDocument();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }));
+    // Nut dong khong mang chu Huy nua, tranh hai nut cung nghia "Huy" trong mot hop.
+    expect(within(dialog).queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ đơn' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(request).not.toHaveBeenCalledWith('/orders/o1/cancel', expect.anything());
   });
@@ -892,5 +956,166 @@ describe('UC-14.1 trả hàng trên trang đơn', () => {
     expect(await screen.findByText('Mã đơn')).toBeInTheDocument();
     expect(eligibilityCalls()).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Yêu cầu trả hàng' })).not.toBeInTheDocument();
+  });
+});
+
+describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn', () => {
+  const unreachable = () => new TypeError('Failed to fetch');
+  const timeout = () => new DOMException('Hết giờ chờ phản hồi từ máy chủ', 'TimeoutError');
+  const READ_TEXT = 'Không kết nối được tới máy chủ. Kiểm tra kết nối rồi thử lại.';
+  const UNKNOWN_TEXT =
+    'Máy chủ phản hồi quá lâu. Chưa rõ thao tác đã được ghi nhận hay chưa, hãy kiểm tra lại trước khi thử lại.';
+  const callsTo = (target: string) => request.mock.calls.filter(([path]) => path === target);
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('đơn dự kiến bị treo vì mất mạng (chưa có dữ liệu): vẫn báo đang cập nhật giá; có mạng lại thì hiện đơn', async () => {
+    request.mockResolvedValue(quote);
+    show();
+    // So dia chi da goi truoc khi rot mang nen van ve; don du kien bat dau sau do nen bi treo.
+    onlineManager.setOnline(false);
+    expect(await screen.findByRole('radio', { name: /Bảo · 0901234567/ })).toBeInTheDocument();
+    expect(screen.getByText('Đang cập nhật giá và phí vận chuyển…')).toBeInTheDocument();
+    expect(callsTo('/checkout/preview')).toHaveLength(0);
+    act(() => onlineManager.setOnline(true));
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+  });
+
+  it('không đọc được đơn dự kiến: mời tính lại thay vì dẫn về giỏ, bấm thì hiện lại đơn', async () => {
+    let failed = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/preview' && !failed) {
+        failed = true;
+        throw unreachable();
+      }
+      return quote;
+    });
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    expect(alert).not.toHaveTextContent('Failed to fetch');
+    expect(screen.queryByRole('link', { name: 'Về giỏ hàng để kiểm tra' })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tính lại đơn' }));
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('máy chủ từ chối đơn dự kiến (422): giữ câu của máy chủ và đường về giỏ, không mời tính lại', async () => {
+    request.mockRejectedValue(
+      new ApiError({
+        statusCode: 422,
+        code: 'UNPROCESSABLE_ENTITY',
+        message: 'Địa chỉ này chưa có biểu phí giao hàng.',
+        path: '/api/checkout/preview',
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Địa chỉ này chưa có biểu phí giao hàng.');
+    expect(
+      within(alert).getByRole('link', { name: 'Về giỏ hàng để kiểm tra' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tính lại đơn' })).not.toBeInTheDocument();
+  });
+
+  it('gửi đơn hết giờ chờ: báo chưa rõ kết quả, chỉ tới danh sách đơn; xác nhận lại dùng đúng khóa cũ', async () => {
+    let attempts = 0;
+    request.mockImplementation(async (path: string) => {
+      if (path !== '/checkout/orders') return path.startsWith('/orders/') ? order() : quote;
+      attempts += 1;
+      if (attempts === 1) throw timeout();
+      return order();
+    });
+    show();
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    fireEvent.click(confirm);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(UNKNOWN_TEXT);
+    expect(alert).not.toHaveTextContent('Kiểm tra lại thông tin rồi xác nhận lại');
+    expect(
+      within(alert).getByRole('link', { name: 'Mở danh sách đơn để kiểm tra' }),
+    ).toHaveAttribute('href', '/tai-khoan/don-hang');
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    expect(await screen.findByRole('heading', { name: 'Chờ thanh toán' })).toBeInTheDocument();
+    const keys = callsTo('/checkout/orders').map(([, options]) => options.body.idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+  });
+
+  it('không tải được sổ địa chỉ: có nút tải lại, bấm thì hiện địa chỉ', async () => {
+    const saved = await addresses();
+    addresses.mockReset();
+    addresses.mockRejectedValueOnce(unreachable()).mockResolvedValue(saved);
+    request.mockResolvedValue(quote);
+    show();
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tải lại địa chỉ' }));
+    expect(await screen.findByRole('radio', { name: /Bảo · 0901234567/ })).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('không tải được chi tiết đơn: báo lỗi kèm nút thử lại, bấm thì hiện đơn', async () => {
+    let failed = false;
+    request.mockImplementation(async () => {
+      if (!failed) {
+        failed = true;
+        throw unreachable();
+      }
+      return order('CANCELLED');
+    });
+    show('/don-hang/o1');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByText('Đã hủy / hết hạn')).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('đơn không tồn tại (404): giữ câu của máy chủ, không mời thử lại', async () => {
+    request.mockRejectedValue(
+      new ApiError({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Không tìm thấy đơn hàng.',
+        path: '/api/orders/o1',
+        timestamp: new Date().toISOString(),
+      }),
+    );
+    show('/don-hang/o1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Không tìm thấy đơn hàng.');
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  });
+
+  it('hủy đơn hết giờ chờ: báo chưa rõ kết quả, cho tải lại trạng thái đơn, không tự gửi lại lệnh hủy', async () => {
+    let cancelled = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/orders/o1/cancel') throw timeout();
+      return order(cancelled ? 'CANCELLED' : 'PENDING_PAYMENT');
+    });
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(UNKNOWN_TEXT);
+    cancelled = true; // may chu thuc ra da huy: chi doc lai moi biet
+    fireEvent.click(within(alert).getByRole('button', { name: 'Tải lại trạng thái đơn' }));
+    expect(await screen.findByText('Đã hủy / hết hạn')).toBeInTheDocument();
+    expect(callsTo('/orders/o1/cancel')).toHaveLength(1);
+    expect(screen.queryByText(UNKNOWN_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('không tải được danh sách đơn: báo lỗi kèm nút thử lại, bấm thì hiện danh sách', async () => {
+    request.mockRejectedValueOnce(unreachable()).mockResolvedValue(pageOf([order('CONFIRMED')]));
+    show('/tai-khoan/don-hang');
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(READ_TEXT);
+    fireEvent.click(within(alert).getByRole('button', { name: 'Thử lại' }));
+    expect(await screen.findByRole('link', { name: 'FRTEST' })).toBeInTheDocument();
+    expect(screen.queryByText(READ_TEXT)).not.toBeInTheDocument();
   });
 });

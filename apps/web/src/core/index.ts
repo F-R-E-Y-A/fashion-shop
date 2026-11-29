@@ -24,6 +24,7 @@ export {
   classifyRequestError,
   requestErrorCode,
   type RequestErrorKind,
+  requestErrorText,
   type RequestTarget,
   shouldRetryRequest,
 } from './request-errors.js';

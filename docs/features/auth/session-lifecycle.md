@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — vòng đời phiên giữa các yêu cầu và các tab
-updated: 2026-11-02
+updated: 2026-11-28
 status: đang dùng
 owner: Tài
 ---
@@ -85,9 +85,13 @@ Thao tác có thể chờ khóa lâu. Khi tới lượt:
 ### Khôi phục phiên ban đầu khác đổi danh tính giữa phiên
 
 - **Lúc tải trang** (`refreshSession(null)`): tab chưa có danh tính, nhận người dùng mà cookie đang giữ.
-- **Giữa phiên** (`refreshSession(userId)`): refresh trả về người dùng khác (`AuthProvider.tsx:153`) hay dấu
-  phiên đã đổi (`:131`) thì chỉ xóa trạng thái local, không dùng token mới, không gửi lại yêu cầu, không
+  Refresh lúc này lỗi mạng hay 5xx thì tab vẫn ở trạng thái chưa đăng nhập dù cookie còn hạn (`:201` bỏ qua
+  kết quả; giới hạn ở [ADR-197](LOG.md#adr-197)).
+- **Giữa phiên** (`refreshSession(userId)`): refresh trả về người dùng khác (`AuthProvider.tsx:173`) hay dấu
+  phiên đã đổi (`:148`) thì chỉ xóa trạng thái local, không dùng token mới, không gửi lại yêu cầu, không
   đăng xuất. Cookie đã xoay vẫn hợp lệ cho tab đang dùng phiên đó.
+- **Giữa phiên, refresh lỗi** (`:163-169`): 401 thì xóa trạng thái local; lỗi khác (mạng, hết hạn chờ, 5xx)
+  thì giữ phiên và trả lỗi đó cho yêu cầu, không gửi lại ([ADR-197](LOG.md#adr-197)).
 
 `SessionChangedError` xuất qua [index.ts](../../../apps/web/src/features/account/index.ts) để các trang khác
 phân biệt "phiên đã đổi" với lỗi mạng. Trang đổi mật khẩu hiển thị thông báo riêng cho lỗi này.
