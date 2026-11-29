@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { isAdminQueryForActor } from '@/core';
 import { useAuth } from '@/features/account';
@@ -11,9 +11,11 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   type NotificationItem,
-  notificationKeys,
+  notificationListKey,
   type NotificationListResponse,
 } from '../api/notifications.api.js';
+import { notifyReadChange, openNotificationChannel } from '../notification-updates.js';
+import { useNotificationRealtime } from '../useNotificationRealtime.js';
 import styles from './NotificationBell.module.css';
 
 interface NotificationBellProps {
@@ -33,6 +35,8 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [forbiddenActorId, setForbiddenActorId] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ scope: string; item: NotificationItem } | null>(null);
+  const seen = useRef<{ scope: string; ready: boolean; ids: Set<string> } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const bellButtonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -58,11 +62,54 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
     queueMicrotask(purgeAdminActorQueries);
   }, [actorId, isAdmin, purgeAdminActorQueries]);
 
-  const queryKey = isAdmin
-    ? notificationKeys.adminList(user?.id)
-    : notificationKeys.userList(user?.id);
+  const queryKey = useMemo(
+    () => notificationListKey(isAdmin, actorId || 'guest'),
+    [isAdmin, actorId],
+  );
+  const scope = `${isAdmin}:${actorId}`;
+  const inboxPath = isAdmin ? '/admin/notifications' : '/thong-bao';
 
   const shouldFetch = open || autoFetch;
+  const remember = useCallback(
+    (items: readonly NotificationItem[], fromStream = false) => {
+      if (seen.current?.scope !== scope) seen.current = { scope, ready: false, ids: new Set() };
+      const { ready, ids } = seen.current;
+      const newest = items.find((item) => !item.isRead && !ids.has(item.id));
+      for (const item of items) ids.add(item.id);
+      while (ids.size > 400) {
+        const oldest = ids.values().next().value;
+        if (oldest === undefined) break;
+        ids.delete(oldest);
+      }
+      if (!fromStream) seen.current.ready = true;
+      if (newest && (ready || fromStream)) {
+        setToast({ scope, item: newest });
+        return true;
+      }
+      return false;
+    },
+    [scope],
+  );
+  const refresh = useCallback(() => {
+    void queryClient
+      .cancelQueries({ queryKey })
+      .then(() => queryClient.invalidateQueries({ queryKey }));
+  }, [queryClient, queryKey]);
+  const handleIncoming = useCallback(
+    (item: NotificationItem) => {
+      remember([item], true);
+      refresh();
+    },
+    [remember, refresh],
+  );
+  const live = useNotificationRealtime(
+    actorId,
+    isAdmin,
+    shouldFetch && !forbidden,
+    refresh,
+    handleIncoming,
+    handleForbidden,
+  );
 
   const { data, isLoading, isError, refetch } = useQuery<NotificationListResponse>({
     queryKey,
@@ -74,8 +121,38 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
     enabled: shouldFetch && Boolean(user) && !forbidden,
     retry: false,
     staleTime: 10_000,
-    refetchInterval: (query) => (query.state.error || forbidden ? false : 30_000),
+    refetchInterval: live || forbidden ? false : 30_000,
   });
+
+  useEffect(() => {
+    if (!data || forbidden) return;
+    if (remember(data.items) && !live) {
+      void queryClient.invalidateQueries({
+        queryKey,
+        predicate: (query) => query.queryKey.length > queryKey.length,
+      });
+    }
+  }, [data, forbidden, remember, queryClient, queryKey, live]);
+
+  useEffect(() => {
+    const channel = openNotificationChannel(actorId, isAdmin);
+    if (!channel) return;
+    channel.onmessage = (event) => {
+      if (event.data === 'read') refresh();
+    };
+    return () => channel.close();
+  }, [actorId, isAdmin, refresh]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const afterRead = () => {
+    refresh();
+    notifyReadChange(actorId, isAdmin);
+  };
 
   const markReadMutation = useMutation({
     mutationFn: (id: string) =>
@@ -83,9 +160,7 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
         request,
         onForbidden: handleForbidden,
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey });
-    },
+    onSuccess: afterRead,
     onError: (err) => {
       if (isAdmin && isForbiddenError(err)) {
         handleForbidden();
@@ -99,9 +174,7 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
         request,
         onForbidden: handleForbidden,
       }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey });
-    },
+    onSuccess: afterRead,
     onError: (err) => {
       if (isAdmin && isForbiddenError(err)) {
         handleForbidden();
@@ -170,9 +243,7 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
       markReadMutation.mutate(item.id);
     }
     setOpen(false);
-    if (item.link) {
-      navigate(item.link);
-    }
+    navigate(item.link ?? inboxPath);
   };
 
   return (
@@ -206,6 +277,22 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
           </span>
         )}
       </button>
+
+      <div aria-live="polite">
+        {!forbidden && toast?.scope === scope && (
+          <button
+            type="button"
+            className={styles.toast}
+            onClick={() => {
+              handleItemClick(toast.item);
+              setToast(null);
+            }}
+          >
+            <span>Thông báo mới</span>
+            <strong>{toast.item.title}</strong>
+          </button>
+        )}
+      </div>
 
       {open && (
         <div
@@ -268,6 +355,9 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
               ))}
             </ul>
           )}
+          <Link to={inboxPath} className={styles.inboxLink} onClick={() => setOpen(false)}>
+            Xem tất cả thông báo
+          </Link>
         </div>
       )}
     </div>

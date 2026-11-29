@@ -1,6 +1,6 @@
 ---
 title: UC-14.1 và UC-14.2 Trả hàng — đặc tả use case
-updated: 2026-11-22
+updated: 2026-11-25
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -37,7 +37,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 | 1 | Mở trang đơn đã giao | Hiện nút "Yêu cầu trả hàng" và hạn còn lại, khi đủ điều kiện trước |
 | 2 | Bấm nút | Hiện điều kiện trả, phí gửi trả theo lý do, cách nhận tiền **trước** khi khách điền |
 | 3 | Chọn món và số lượng, chọn một trong năm lý do, mô tả, thêm ảnh | Bắt buộc ảnh khi lý do là lỗi/hư hoặc sai/thiếu hàng |
-| 4 | Đơn COD: nhập ngân hàng, số tài khoản, tên chủ tài khoản | Đơn online không hỏi; tiền về đúng cổng đã trả |
+| 4 | Chọn kênh nhận hoàn | Online mặc định về nguồn; chuyển khoản cần BIN, số tài khoản, tên chủ tài khoản và đồng ý riêng; voucher không thu tài khoản |
 | 5 | Gửi | Kiểm lại mọi điều kiện ở máy chủ; ghi yêu cầu `REQUESTED` |
 | 6 | Xem "Yêu cầu trả hàng của tôi" | Hiện trạng thái từng bước, lý do từ chối nếu có |
 
@@ -48,7 +48,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 | E2 | Đơn đã có yêu cầu đang xử lý hoặc đã xong | 409, chỉ tới yêu cầu đó |
 | E3 | Số lượng trả lớn hơn số đã mua của món đó, hoặc món không thuộc đơn | 400 |
 | E4 | Lỗi/hư hoặc sai/thiếu hàng mà không có ảnh; hơn 3 ảnh; ảnh không phải của khách đã tải | 400 |
-| E5 | Đơn COD thiếu thông tin tài khoản | 400 |
+| E5 | Chọn chuyển khoản nhưng thiếu thông tin tài khoản | 400 |
 | E6 | Khách huỷ yêu cầu đã được duyệt | 409 |
 | E7 | Xem yêu cầu của khách khác | 404 |
 
@@ -68,7 +68,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 - **AC4** (âm) Yêu cầu thứ hai cho cùng đơn khi yêu cầu đầu chưa bị từ chối hay huỷ: 409; sau khi yêu cầu đầu bị từ chối thì gửi được
 - **AC5** (âm) Trả nhiều hơn số đã mua, hoặc món không thuộc đơn: 400
 - **AC6** (âm) Lý do lỗi/hư không có ảnh: 400; có 1 ảnh thì 201
-- **AC7** (âm) Đơn COD không có tài khoản nhận: 400; có đủ thì 201, nhưng `GET` của khách không trả số tài khoản
+- **AC7** (âm) Đơn chọn chuyển khoản thiếu tài khoản nhận: 400; có đủ thì 201, nhưng `GET` của khách không trả số tài khoản
 - **AC8** (thuận) Khách huỷ khi `REQUESTED` → `CANCELLED`; khi đã `APPROVED` thì 409
 - **AC9** (thuận) Trang đơn chỉ hiện nút khi đủ điều kiện; form hiện điều kiện và phí gửi trả trước khi gửi
 
@@ -83,7 +83,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 - Người dùng có vai trò `ADMIN`; yêu cầu ở trạng thái đúng cho từng thao tác.
 
 ### Điều kiện sau
-- Duyệt hoặc từ chối: ghi người quyết, thời điểm, ghi chú. Nhận hàng: kho tăng đúng số lượng trả. Hoàn tiền: có `refunds` + `refund_items`, đơn `PARTIALLY_REFUNDED` hoặc `REFUNDED`, tài khoản nhận của khách bị xoá.
+- Duyệt hoặc từ chối: ghi người quyết, thời điểm, ghi chú. Nhận hàng: kho tăng đúng số lượng trả. Hoàn tiền: có `refunds` + `refund_items`, đơn `PARTIALLY_REFUNDED` hoặc `REFUNDED`, tài khoản nhận được che, bản mã được xóa sau hạn khiếu nại.
 
 ### Luồng chính
 | Bước | Quản trị viên | Hệ thống |
@@ -92,7 +92,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 | 2 | Xem chi tiết, ảnh | Hiện món, số lượng, số tiền dự kiến hoàn, cách hoàn |
 | 3 | Duyệt, hoặc từ chối kèm lý do | `APPROVED` hoặc `REJECTED`; khách thấy lý do |
 | 4 | Hàng về kho: bấm "Đã nhận hàng" | Dưới khoá đơn: ghi `RETURN` cho từng món, kho tăng; `RECEIVED` |
-| 5 | Bấm "Hoàn tiền" | Online: gọi `refundPayment` với số tiền các món trả. COD: nhập mã chuyển khoản. Ghi `refunds`, `refund_items`; `COMPLETED`; xoá tài khoản nhận |
+| 5 | Bấm "Hoàn tiền" | Online: gọi `refundPayment` với số tiền các món trả. Chuyển khoản ghi mã giao dịch và biên lai; voucher phát mã riêng. Ghi sổ và chuyển yêu cầu sang `COMPLETED` |
 
 ### Luồng phụ và ngoại lệ
 | Mã | Tình huống | Hệ thống xử lý |
@@ -100,7 +100,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 | E1 | Thao tác sai trạng thái (nhận hàng khi chưa duyệt, hoàn khi chưa nhận) | 409 |
 | E2 | Từ chối không có lý do | 400 |
 | E3 | Cổng không xác nhận hoàn (timeout, mã lạ) | Yêu cầu giữ `RECEIVED`; lệnh hoàn chờ `ADMIN` chốt như [UC-14.3](../payments/use-cases.md) |
-| E4 | Đơn COD hoàn mà thiếu mã chuyển khoản | 400 |
+| E4 | Khoản hoàn qua ngân hàng thiếu mã giao dịch | 400 |
 | E5 | Hai `ADMIN` bấm "Đã nhận hàng" cùng lúc | Chỉ một lần cộng kho; lần sau 409 |
 | E6 | Không phải `ADMIN` | 403 |
 | E7 | Hai thao tác hoàn trên cùng yêu cầu chạy cùng lúc (bấm hai lần, hai `ADMIN`, hoặc một qua cổng một nhập mã chuyển khoản) | Tiền ra đúng một lần; thao tác vào sau 409 |
@@ -113,7 +113,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 | BR1 | Tiền hoàn = đơn giá lúc mua × số lượng trả của từng món; phí giao gốc chỉ hoàn khi trả cả đơn vì lỗi của shop |
 | BR2 | Hoàn online theo luật của UC-14.3; sổ cổng vẫn ở `payment_transactions` |
 | BR3 | Nhận hàng và cộng kho cùng một transaction, có khoá đơn |
-| BR4 | Tài khoản nhận của khách xoá trong cùng transaction chuyển `COMPLETED` |
+| BR4 | Khi hoàn xong, admin chỉ còn xem được chứng từ. Job xóa dữ liệu tài khoản mã hóa sau hạn khiếu nại. [Chính sách lưu:136](../../../apps/api/src/modules/returns/refund-account.service.ts#L136) |
 | BR5 | Lệnh hoàn qua cổng vào sổ cổng cùng transaction với dòng `refunds`, dưới khoá đơn; commit xong mới gọi cổng ([ADR-114](LOG.md#adr-114)) |
 | BR6 | Một mã chuyển khoản chỉ ghi được một lần trên toàn sổ hoàn |
 | BR7 | Còn lệnh hoàn qua cổng `RECEIVED` thì không hoàn thêm bằng cách nào; `ADMIN` đối soát theo [UC-14.3](../payments/use-cases.md) trước |
@@ -124,7 +124,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 - **AC3** (thuận) "Đã nhận hàng" từ `APPROVED`: kho từng biến thể tăng đúng số lượng trả, có một dòng `RETURN` mỗi biến thể; `RECEIVED`
 - **AC4** (biên) Bấm "Đã nhận hàng" hai lần hoặc đồng thời: kho chỉ tăng một lần
 - **AC5** (thuận) Hoàn đơn online (cổng giả): đúng số tiền các món trả, đơn `PARTIALLY_REFUNDED` khi trả một phần, `REFUNDED` khi trả hết; `COMPLETED`
-- **AC6** (thuận) Hoàn đơn COD kèm mã chuyển khoản: `refunds.external_refund_id` là mã đó; tài khoản nhận bị xoá
+- **AC6** (thuận) Hoàn đơn COD qua ngân hàng cần mã giao dịch và biên lai. Sổ ghi biên nhận, tài khoản nhận được che và ấn định hạn xoá
 - **AC7** (âm) Thao tác sai thứ tự (hoàn khi chưa nhận, nhận khi chưa duyệt): 409, không đổi kho hay tiền
 - **AC8** (âm) Người không phải `ADMIN` gọi API quản trị trả hàng: 403
 - **AC9** (biên) Hoàn qua cổng và nhập mã chuyển khoản cùng lúc trên một yêu cầu: cổng nhận một lệnh, sổ hoàn một dòng; thao tác còn lại 409 `REFUND_PENDING`
@@ -132,3 +132,4 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 - **AC11** (âm) Nhập mã chuyển khoản đã ghi cho lần hoàn khác (khác đơn, khác cổng): 409, sổ không đổi; hai `ADMIN` nhập cùng lúc cho hai đơn thì chỉ một lần được ghi
 - **AC12** (âm) Còn lệnh hoàn chờ cổng: API quản trị trả `refundPending: true` ở chi tiết và danh sách, kể cả khi môi trường đã tắt hoàn qua cổng; màn chi tiết không có nút hoàn, không hướng dẫn chuyển khoản, có link sang đơn. Chốt lệnh `FAILED` thì hoàn tay được
 - **AC14** (biên) Sau khi giao, quản trị đổi giá, đổi tên và ngừng bán sản phẩm: khách vẫn gửi trả được; tiền hoàn theo đơn giá lúc mua, tên theo bản chụp trong đơn; nhận hàng vẫn cộng kho biến thể đã ngừng bán; dòng đơn không đổi
+- **AC15** (biên) Đơn từng thu thừa ([payments LOG#adr-165](../payments/LOG.md#adr-165)): tiền hoàn món trả đi ra từ lượt còn giữ tiền, không từ lượt đã hoàn hết

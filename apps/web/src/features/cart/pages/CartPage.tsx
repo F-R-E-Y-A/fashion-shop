@@ -1,29 +1,27 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { ApiError, formatPrice } from '@/core';
+import { formatPrice, requestErrorText } from '@/core';
 import { getProductDetail, productKeys } from '@/features/products';
-import {
-  applyVoucher,
-  BestPromotionBanner,
-  evaluateCart,
-  PromotionField,
-  useAppliedPromotion,
-} from '@/features/promotions';
-import { VariantPicker } from '@/ui';
+import { PromotionField } from '@/features/promotions';
+import { ErrorNote, VariantPicker } from '@/ui';
 
 import {
+  acknowledgeCartPrice,
   Cart,
   cartKeys,
   clearCart,
   getCart,
   removeCartItem,
+  removeCartItems,
+  selectAllCartItems,
   selectCartItem,
   switchCartItemVariant,
   updateCartItem,
 } from '../api/cart.api.js';
 import { useCartMutation } from '../api/useCartMutation.js';
+import { useCartOffers } from '../api/useCartOffers.js';
 import styles from './CartPage.module.css';
 
 /** Tai bien the cua san pham chi khi khach mo bang doi phan loai. */
@@ -41,8 +39,10 @@ function VariantSwitch({
   const product = useQuery({
     queryKey: productKeys.detail(item.productSlug),
     queryFn: () => getProductDetail(item.productSlug),
+    refetchOnMount: 'always',
   });
-  if (product.isLoading) return <p className={styles.variantNote}>Đang tải phân loại…</p>;
+  // isPending: ca luc dang goi lan luc bi treo vi mat mang ma chua co du lieu (ADR-115).
+  if (product.isPending) return <p className={styles.variantNote}>Đang tải phân loại…</p>;
   if (!product.data) {
     return (
       <p className={styles.variantNote} role="alert">
@@ -65,6 +65,7 @@ function VariantSwitch({
       }))}
       currentVariantId={item.variantId}
       pending={pending}
+      showStockBySize
       onConfirm={onConfirm}
       onCancel={onCancel}
     />
@@ -77,6 +78,7 @@ function CartItemRow({
   onRemove,
   onSelect,
   onSwitch,
+  onAcceptPrice,
   editing,
   onEdit,
   switching,
@@ -87,6 +89,7 @@ function CartItemRow({
   onRemove: (variantId: string) => void;
   onSelect: (variantId: string, selected: boolean) => void;
   onSwitch: (variantId: string, toVariantId: string) => void;
+  onAcceptPrice: (variantId: string, price: string) => void;
   editing: boolean;
   onEdit: (variantId: string | null) => void;
   switching: boolean;
@@ -135,6 +138,21 @@ function CartItemRow({
           />
         )}
         <p className={styles.unitPrice}>{formatPrice(item.price)} / sản phẩm</p>
+        {item.previousPrice !== undefined && (
+          <div className={styles.inactive}>
+            <p>
+              Giá đã đổi từ {formatPrice(item.previousPrice)} sang {formatPrice(item.price)}.
+            </p>
+            <button
+              type="button"
+              className={styles.linkButton}
+              onClick={() => onAcceptPrice(item.variantId, item.price)}
+              disabled={busy || !item.isActive}
+            >
+              Xác nhận giá mới
+            </button>
+          </div>
+        )}
         {item.availability !== 'AVAILABLE' && (
           <p className={styles.inactive}>
             {item.availability === 'INACTIVE'
@@ -189,13 +207,11 @@ function CartItemRow({
 
 export function CartPage() {
   const navigate = useNavigate();
-  const { applied, applyVoucherResult, applyEvaluatedPromotion, removePromotion } =
-    useAppliedPromotion();
-  const lastValidatedRef = useRef<string | null>(null);
   const {
     data: cart,
-    isLoading,
+    isPending,
     isError,
+    refetch,
   } = useQuery({
     queryKey: cartKeys.current(),
     queryFn: getCart,
@@ -215,94 +231,40 @@ export function CartPage() {
   const switchMut = useCartMutation(({ from, to }: { from: string; to: string }) =>
     switchCartItemVariant(from, to),
   );
-  const busy =
-    updateMut.isPending ||
-    selectMut.isPending ||
-    removeMut.isPending ||
-    clearMut.isPending ||
-    switchMut.isPending;
-  const error =
-    updateMut.error ?? selectMut.error ?? removeMut.error ?? clearMut.error ?? switchMut.error;
+  const selectAllMut = useCartMutation(selectAllCartItems);
+  const removeManyMut = useCartMutation(removeCartItems);
+  const acceptPriceMut = useCartMutation(
+    ({ variantId, price }: { variantId: string; price: string }) =>
+      acknowledgeCartPrice(variantId, price),
+  );
+  const mutations = [
+    updateMut,
+    selectMut,
+    removeMut,
+    clearMut,
+    switchMut,
+    selectAllMut,
+    removeManyMut,
+    acceptPriceMut,
+  ];
+  const busy = mutations.some((mutation) => mutation.isPending);
+  const error = mutations.find((mutation) => mutation.error)?.error;
+  const offers = useCartOffers(cart, busy);
 
-  useEffect(() => {
-    if (!applied) {
-      lastValidatedRef.current = null;
-      return;
-    }
-    if (!cart) return;
-    if (cart.selectedItemCount === 0 || Number(cart.total) <= 0) {
-      removePromotion();
-      return;
-    }
-    const selectedSignature = cart.items
-      .filter((item) => item.isSelected)
-      .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
-      .sort()
-      .join('|');
-    const validationKey = `${applied.kind}:${applied.id}:${applied.code ?? ''}:${cart.total}:${cart.selectedItemCount}:${selectedSignature}`;
-    if (lastValidatedRef.current === validationKey) return;
-    lastValidatedRef.current = null;
-
-    let cancelled = false;
-    const controller = new AbortController();
-    const revalidate = async () => {
-      try {
-        if (applied.kind === 'VOUCHER' && applied.code) {
-          const res = await applyVoucher(applied.code, cart.total, controller.signal);
-          if (cancelled || !res) return;
-          if (!res.valid) {
-            removePromotion();
-          } else {
-            lastValidatedRef.current = validationKey;
-            if (res.discountAmount !== applied.discountAmount) {
-              applyVoucherResult(res);
-            }
-          }
-        } else if (applied.kind === 'PROMOTION') {
-          const selectedItems = cart.items
-            .filter((item) => item.isSelected)
-            .map((item) => ({
-              variantId: item.variantId,
-              price: item.price,
-              quantity: item.quantity,
-            }));
-          const res = await evaluateCart(cart.total, selectedItems, controller.signal);
-          if (cancelled || !Array.isArray(res?.applicablePromotions)) return;
-          const match = res.applicablePromotions.find((promo) => promo.promotionId === applied.id);
-          if (!match || Number(match.discountAmount) <= 0) {
-            removePromotion();
-          } else {
-            lastValidatedRef.current = validationKey;
-            if (match.discountAmount !== applied.discountAmount) {
-              applyEvaluatedPromotion(match);
-            }
-          }
-        }
-      } catch (err: unknown) {
-        if (
-          !cancelled &&
-          err instanceof ApiError &&
-          err.body.statusCode >= 400 &&
-          err.body.statusCode < 500
-        ) {
-          removePromotion();
-        }
-      }
-    };
-    void revalidate();
-    return () => {
-      cancelled = true;
-      controller.abort();
-    };
-  }, [applied, cart, applyEvaluatedPromotion, applyVoucherResult, removePromotion]);
-
-  if (isLoading) return <p className="state">Đang tải giỏ hàng…</p>;
+  // isPending, khong phai isLoading: mat mang thi truy van bi treo (paused) va chua co du lieu;
+  // luc do isLoading la false va trang se roi xuong nhanh "gio trong" (ADR-115).
+  if (isPending) return <p className="state">Đang tải giỏ hàng…</p>;
   if (isError && !cart)
-    return <p className="state state--error">Không thể tải giỏ hàng. Thử lại sau.</p>;
+    return (
+      <div className={styles.page}>
+        <ErrorNote label="Không tải được giỏ hàng." onRetry={() => void refetch()} />
+      </div>
+    );
 
   if (!cart || cart.items.length === 0) {
     return (
       <div className={styles.page}>
+        {offers.notice && <p role="status">{offers.notice}</p>}
         <div className={styles.empty}>
           {/* Ky hieu thuong hieu lam diem nhan trang rong, cung bo nhan dien voi header. */}
           <img src="/images/brand/freya/symbol-espresso.png" alt="" width={64} height={64} />
@@ -316,6 +278,27 @@ export function CartPage() {
     );
   }
 
+  const ready = cart.items.filter((item) => item.canCheckout);
+  const unavailable = cart.items.filter((item) => !item.canCheckout);
+  const selectedIds = cart.items.filter((item) => item.isSelected).map((item) => item.variantId);
+  const allSelected = ready.length > 0 && ready.every((item) => item.isSelected);
+  const discount = offers.voucher ?? offers.promotion;
+  const renderRow = (item: Cart['items'][number]) => (
+    <CartItemRow
+      key={item.variantId}
+      item={item}
+      busy={busy}
+      editing={editing === item.variantId}
+      onEdit={setEditing}
+      switching={switchMut.isPending}
+      onSwitch={(from, to) => switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) })}
+      onSelect={(variantId, selected) => selectMut.mutate({ variantId, selected })}
+      onUpdate={(variantId, qty) => updateMut.mutate({ variantId, quantity: qty })}
+      onRemove={(variantId) => removeMut.mutate(variantId)}
+      onAcceptPrice={(variantId, price) => acceptPriceMut.mutate({ variantId, price })}
+    />
+  );
+
   return (
     <div className={styles.page}>
       <p className={styles.eyebrow}>Giỏ hàng</p>
@@ -328,42 +311,35 @@ export function CartPage() {
       {isError && (
         <p role="alert">Chưa cập nhật được giỏ. Giá và tồn kho đang hiển thị có thể đã thay đổi.</p>
       )}
-      {error && <p role="alert">{error.message}</p>}
+      {error && <p role="alert">{requestErrorText(error, 'mutation')}</p>}
+      {offers.notice && <p role="status">{offers.notice}</p>}
 
       <div className={styles.grid}>
         <div className={styles.list}>
-          {cart.items.map((item) => (
-            <CartItemRow
-              key={item.variantId}
-              item={item}
-              busy={busy}
-              editing={editing === item.variantId}
-              onEdit={setEditing}
-              switching={switchMut.isPending}
-              onSwitch={(from, to) =>
-                switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) })
-              }
-              onSelect={(variantId, selected) => selectMut.mutate({ variantId, selected })}
-              onUpdate={(variantId, qty) => updateMut.mutate({ variantId, quantity: qty })}
-              onRemove={(variantId) => removeMut.mutate(variantId)}
-            />
-          ))}
+          <div className={styles.bulkActions}>
+            <button
+              type="button"
+              className={styles.linkButton}
+              disabled={busy || ready.length === 0}
+              onClick={() => selectAllMut.mutate(!allSelected)}
+            >
+              {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+            </button>
+            <button
+              type="button"
+              className={styles.linkButton}
+              disabled={busy || selectedIds.length === 0}
+              onClick={() => removeManyMut.mutate(selectedIds)}
+            >
+              Xóa các món đã chọn
+            </button>
+          </div>
+          {ready.map(renderRow)}
+          {unavailable.length > 0 && <h2 className={styles.unavailableTitle}>Món chưa thể mua</h2>}
+          {unavailable.map(renderRow)}
         </div>
 
         <aside className={styles.summary} aria-label="Tóm tắt giỏ hàng">
-          <BestPromotionBanner
-            subtotal={cart.total}
-            itemCount={cart.selectedItemCount}
-            items={cart.items
-              .filter((item) => item.isSelected)
-              .map((item) => ({
-                variantId: item.variantId,
-                price: item.price,
-                quantity: item.quantity,
-              }))}
-            appliedPromotionId={applied?.kind === 'PROMOTION' ? applied.id : undefined}
-            onApplyBest={applyEvaluatedPromotion}
-          />
           <h2 className={styles.summaryTitle}>Tóm tắt</h2>
           <p className={styles.row}>
             <span>Tạm tính · {cart.selectedItemCount} sản phẩm đã chọn</span>
@@ -373,30 +349,36 @@ export function CartPage() {
             <span>Phí vận chuyển</span>
             <span>Tính khi thanh toán</span>
           </p>
-          <PromotionField subtotal={cart.total} />
+          <PromotionField
+            offers={offers.quote?.offers ?? []}
+            voucher={offers.voucher}
+            promotion={offers.promotion}
+            pending={offers.pending}
+            unavailable={offers.error}
+            manual={offers.manual}
+            checkCode={offers.checkCode}
+            onChoose={offers.chooseVoucher}
+            onReset={offers.resetVoucher}
+          />
+          {offers.error && (
+            <p role="alert">
+              Chưa tải được ưu đãi.{' '}
+              <button type="button" className={styles.linkButton} onClick={offers.retry}>
+                Thử lại
+              </button>
+            </p>
+          )}
           <p className={styles.row}>
             <span>Giảm giá</span>
             <span>
-              {applied && parseFloat(applied.discountAmount) > 0
-                ? `-${formatPrice(applied.discountAmount)}`
+              {discount
+                ? `-${formatPrice(discount.discountAmount)}`
                 : formatPrice(cart.discountAmount)}
             </span>
           </p>
           <p className={styles.total}>
-            {/* So tam tinh; may chu tinh lai uu dai o buoc thanh toan (UC-07.2). */}
-            <span>{applied ? 'Tạm tính sau ưu đãi' : 'Tiền hàng đã chọn'}</span>
-            <strong>
-              {formatPrice(
-                String(
-                  applied && parseFloat(applied.discountAmount) > 0
-                    ? Math.max(
-                        0,
-                        (parseFloat(cart.total) || 0) - parseFloat(applied.discountAmount),
-                      )
-                    : cart.total,
-                ),
-              )}
-            </strong>
+            <span>{discount ? 'Tạm tính sau ưu đãi' : 'Tiền hàng đã chọn'}</span>
+            <strong>{formatPrice(discount?.finalAmount ?? cart.total)}</strong>
           </p>
           <button
             type="button"
@@ -404,10 +386,15 @@ export function CartPage() {
             disabled={
               busy ||
               isError ||
+              !offers.quote ||
+              offers.pending ||
               cart.selectedItemCount === 0 ||
               cart.items.some((item) => item.isSelected && !item.canCheckout)
             }
-            onClick={() => navigate('/thanh-toan')}
+            onClick={() => {
+              offers.prepareCheckout();
+              navigate('/thanh-toan');
+            }}
           >
             Tiến hành đặt hàng
           </button>

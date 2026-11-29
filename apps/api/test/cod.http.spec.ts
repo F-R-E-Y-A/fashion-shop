@@ -165,7 +165,7 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     expect((await codGateway()).configured).toBe(true);
   });
 
-  it('PH-15 đặt 2 đơn liên tiếp qua HTTP tạo đủ 2 bản ghi thông báo cho khách và 2 cho admin', async () => {
+  it('UC-15.1/AC4, AC6 đặt hai đơn liên tiếp ghi thông báo cho khách, admin và hàng đợi email', async () => {
     const setQuantity = (quantity: number) =>
       t.http.patch(`/api/cart/items/${variantId}`).set(auth()).send({ quantity }).expect(200);
     const first = await createCod();
@@ -179,10 +179,24 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     expect(userNotifications.map((n) => n.orderId)).toEqual([first.id, second.id]);
 
     const adminNotifications = await t.prisma.notification.findMany({
-      where: { forAdmin: true },
+      where: { forAdmin: true, userId, type: 'ORDER_CREATED' },
       orderBy: { createdAt: 'asc' },
     });
     expect(adminNotifications.map((n) => n.orderId)).toEqual([first.id, second.id]);
+    expect(
+      await t.prisma.emailOutbox.findMany({ where: { recipient: 'cod@fixture.test' } }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          subject: expect.stringContaining(first.orderCode),
+          sentAt: null,
+        }),
+        expect.objectContaining({
+          subject: expect.stringContaining(second.orderCode),
+          sentAt: null,
+        }),
+      ]),
+    );
   });
 
   it('UC-07.4/AC3 huy don COD tra hang ve kho va cho dat lai', async () => {
@@ -307,6 +321,13 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
       where: { id: variantId },
       data: { listPrice: '1500000' },
     });
+    // Gio chan thanh toan khi gia doi (QUOTE_CHANGED, ADR-161): khach xac nhan gia moi
+    // (dong bi bo chon) roi chon lai.
+    const cart = (await t.http.get('/api/cart').set(auth()).expect(200)).body;
+    const item = (body: object) =>
+      t.http.patch(`/api/cart/items/${variantId}`).set(auth()).send(body).expect(200);
+    await item({ acknowledgePrice: cart.items[0].price });
+    await item({ isSelected: true });
     const cod = await codGateway();
     expect(cod).toMatchObject({ configured: false });
     expect(cod.unavailableReason).toContain('2.000.000');

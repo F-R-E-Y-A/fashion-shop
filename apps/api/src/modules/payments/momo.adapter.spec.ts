@@ -25,6 +25,14 @@ const adapter = (override: Record<string, string> = {}) =>
 afterEach(() => vi.unstubAllGlobals());
 
 describe('PH-11 MoMo contract', () => {
+  it('UC-08.1/AC13 MoMo caps initial links at twelve minutes and shortens later attempts', () => {
+    expect(adapter().request(input).orderExpireTime).toBe(12);
+    expect(
+      adapter().request({ ...input, expiresAt: new Date(Date.now() + 120_000) }).orderExpireTime,
+    ).toBe(2);
+    expect(() => adapter().request({ ...input, expiresAt: new Date() })).toThrow('hết thời gian');
+  });
+
   it('UC-08.1/AC10 captureWallet signs the documented request and keeps a stable request/order identity', () => {
     const request = adapter().request(input);
     const expected =

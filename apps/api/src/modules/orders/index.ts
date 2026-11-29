@@ -8,6 +8,7 @@ export {
   type PostCommitHook,
   registerPostCommitHook,
   runPostCommitHooks,
+  statusBeforeReview,
 } from './orders.service.js';
 export {
   type OrdersByStatusFact,

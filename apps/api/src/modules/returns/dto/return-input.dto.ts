@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  Equals,
   IsArray,
   IsIn,
   IsInt,
@@ -47,12 +48,16 @@ export class ReturnLineInput {
 }
 
 export class RefundAccountInput {
-  @ApiProperty({ example: 'Vietcombank', maxLength: 120 })
+  @ApiProperty({ example: '970436', description: 'BIN ngân hàng trong danh sách VietQR' })
   @Transform(trim)
   @IsString({ message: 'bankName phai la chuoi' })
   @IsNotEmpty({ message: 'Nhap ten ngan hang' })
-  @MaxLength(120, { message: 'bankName toi da 120 ky tu' })
+  @Matches(/^\d{6}$/u, { message: 'BIN ngân hàng phải có 6 chữ số.' })
   bankName!: string;
+
+  @ApiProperty({ description: 'Đồng ý dùng tài khoản cho riêng lần hoàn này' })
+  @Equals(true)
+  consent!: boolean;
 
   @ApiProperty({ example: '0123456789', description: '6-20 chu so' })
   @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s+/g, '') : value))
@@ -107,6 +112,22 @@ export class CreateReturnRequest {
   @ValidateNested()
   @Type(() => RefundAccountInput)
   refundAccount?: RefundAccountInput;
+
+  @ApiPropertyOptional({ enum: ['ORIGINAL', 'BANK_TRANSFER', 'VOUCHER'] })
+  @IsOptional()
+  @IsIn(['ORIGINAL', 'BANK_TRANSFER', 'VOUCHER'])
+  channel?: 'ORIGINAL' | 'BANK_TRANSFER' | 'VOUCHER';
+}
+
+export class FallbackChoiceDto {
+  @ApiProperty({ enum: ['BANK_TRANSFER', 'VOUCHER'] })
+  @IsIn(['BANK_TRANSFER', 'VOUCHER'])
+  channel!: 'BANK_TRANSFER' | 'VOUCHER';
+  @ApiPropertyOptional({ type: RefundAccountInput })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => RefundAccountInput)
+  refundAccount?: RefundAccountInput;
 }
 
 export class RejectReturnRequest {
@@ -139,6 +160,10 @@ export class RefundReturnRequest {
     message: 'Ma giao dich gom 4-64 ky tu chu, so, dau cham, gach',
   })
   transferReference?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(MEDIA_KEY_PATTERN)
+  receiptKey?: string;
 }
 
 export const RETURN_STATUSES = [

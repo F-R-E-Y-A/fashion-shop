@@ -12,7 +12,7 @@ import {
   REFUNDABLE,
   shipmentView,
 } from './checkout.service.js';
-import { refundSummary } from './refund-ledger.js';
+import { refundSummary, reviewSurplus } from './refund-ledger.js';
 
 const IN_DELIVERY: OrderStatus[] = ['PROCESSING', 'SHIPPED'];
 
@@ -27,7 +27,11 @@ export class OrderAdminService {
 
   async list(query: AdminOrderQuery) {
     const { items, total } = await this.checkout.orders.adminList(query);
-    return toPage(items.map(summary), total, query);
+    const rows = items.map((order) => ({
+      ...summary(order),
+      refundChannel: order.payments.flatMap((payment) => payment.refunds)[0]?.channel ?? null,
+    }));
+    return toPage(rows, total, query);
   }
 
   async detail(id: string) {
@@ -174,6 +178,7 @@ export class OrderAdminService {
     const cod = codPayment(order);
     const realCarrier = hasRealCarrierShipment(order);
     const cancelledBeforePickup = isCancelledRealCarrierBeforePickup(order);
+    const review = reviewSurplus(order);
     return {
       ...this.checkout.view(order),
       // Admin can ma GHN va ghi chu goc de doi soat; ban cho khach da loc o view() (ADR-122).
@@ -186,6 +191,7 @@ export class OrderAdminService {
         actorUserId: row.actorUserId,
       })),
       ledgers,
+      surplusAmount: review?.surplus.gt(0) ? review.surplus.toFixed(2) : null,
       actions: {
         confirmCod: order.status === 'PENDING_CONFIRMATION' && cod?.status === 'PENDING',
         startProcessing:
@@ -201,11 +207,20 @@ export class OrderAdminService {
   }
 }
 
-const hasPendingOrProcessedRefund = (order: OrderDetails) =>
-  order.payments.some((payment) => {
-    const ledger = refundSummary(payment.transactions);
-    return Boolean(ledger.pending) || !ledger.refunded.isZero();
-  });
+function hasPendingOrProcessedRefund(order: OrderDetails) {
+  const ledgers = order.payments.map((p) => refundSummary(p.transactions));
+  if (ledgers.some((l) => l.pending)) return true;
+  if (!ledgers.some((l) => l.refunded.gt(0))) return false;
+  const net = order.payments.reduce(
+    (sum, p, i) =>
+      p.status === 'SUCCEEDED' ? sum.plus(p.amount).minus(ledgers[i]!.refunded) : sum,
+    new Decimal(0),
+  );
+  return (
+    !net.eq(order.totalAmount) ||
+    !order.statusHistory.some((row) => row.status === 'PAYMENT_REVIEW')
+  );
+}
 
 const codPayment = (order: OrderDetails) =>
   order.payments.find((payment) => payment.gateway === 'COD');
@@ -240,6 +255,16 @@ function summary(order: OrderDetails) {
     itemCount: order.items.reduce((sum, item) => sum + item.quantity, 0),
     gateway: latest?.gateway ?? null,
     paymentStatus: latest?.status ?? null,
+    reviewAmount: (
+      reviewSurplus(order)?.surplus ??
+      order.payments.reduce(
+        (sum, payment, i) =>
+          payment.status === 'SUCCEEDED'
+            ? sum.plus(payment.amount).minus(ledgers[i]!.refunded)
+            : sum,
+        new Decimal(0),
+      )
+    ).toFixed(2),
     refundedAmount: ledgers
       .reduce((sum, ledger) => sum.plus(ledger.refunded), new Decimal(0))
       .toFixed(2),

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { classifyRequestError, formatPrice } from '@/core';
 import { ConfirmDialog, ErrorNote, Lightbox, Loading } from '@/ui';
 
+import { RefundOptions } from './RefundOptions.js';
 import {
   formatReturnDate,
   REASON_LABELS,
@@ -166,6 +167,7 @@ export function ReturnDetailPage() {
           {/* Yeu cau dong ma khong hoan: khong con chuyen tien hay gui hang, bo cau huong dan. */}
           {refundAmountLabel(request.status) && (
             <p className={styles.muted}>
+              {request.voucherCode && <strong>Mã voucher của bạn: {request.voucherCode} </strong>}
               {REFUND_METHOD_TEXT[request.refundMethod]}{' '}
               {request.shopPaysReturnShipping
                 ? 'Shop chịu phí gửi trả.'
@@ -173,6 +175,14 @@ export function ReturnDetailPage() {
             </p>
           )}
 
+          {request.status === 'RECEIVED' && (
+            <RefundOptions
+              key={request.id}
+              orderId={request.orderId}
+              returnId={request.id}
+              onChange={() => void result.refetch()}
+            />
+          )}
           <h3 className={styles.sectionTitle}>Lý do</h3>
           <p>{REASON_LABELS[request.reasonCode]}</p>
           {request.description && <p className={styles.content}>{request.description}</p>}

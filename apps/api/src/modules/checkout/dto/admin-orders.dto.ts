@@ -80,6 +80,8 @@ export class AdminOrderSummaryResponse {
   @ApiProperty() itemCount!: number;
   @ApiProperty({ type: String, nullable: true }) gateway!: string | null;
   @ApiProperty({ type: String, nullable: true }) paymentStatus!: string | null;
+  @ApiProperty({ type: String, nullable: true }) refundChannel!: string | null;
+  @ApiProperty() reviewAmount!: string;
   @ApiProperty() refundedAmount!: string;
   @ApiProperty() refundPending!: boolean;
 }
@@ -145,5 +147,12 @@ export class AdminOrderResponse extends OrderResponse {
   @ApiProperty() customerEmail!: string;
   @ApiProperty({ type: [OrderHistoryResponse] }) override history: OrderHistoryResponse[] = [];
   @ApiProperty({ type: [PaymentLedgerResponse] }) ledgers!: PaymentLedgerResponse[];
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description:
+      'Đơn PAYMENT_REVIEW vì nhận thêm tiền trên hàng đã chốt: số đang giữ vượt tổng đơn. Hoàn đúng số này thì đơn trở lại trạng thái trước khi đối soát (ADR-165). null: không thuộc trường hợp này.',
+  })
+  surplusAmount!: string | null;
   @ApiProperty({ type: AdminOrderActionsResponse }) actions!: AdminOrderActionsResponse;
 }

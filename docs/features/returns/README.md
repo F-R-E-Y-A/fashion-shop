@@ -1,6 +1,6 @@
 ---
 title: Trả hàng
-updated: 2026-11-21
+updated: 2026-11-25
 status: API, web, E2E-09 có trên `feature/ph-11-payment`, chưa vào develop; đã thử trình duyệt 15/11
 owner: Bảo
 ---
@@ -33,7 +33,7 @@ Chỉ **trả hàng và hoàn tiền** (mọi `return_items.resolution` = `REFUN
 
 Hoàn tiền:
 - Đơn trả online: ghi lệnh hoàn vào sổ cổng (`claimRefund`) cùng transaction với dòng `refunds`, commit xong mới gọi cổng (`sendRefund`) ([ADR-114](LOG.md#adr-114)). Còn lệnh chờ cổng thì màn quản trị chặn hoàn và dẫn sang đơn để đối soát (UC-14.2/AC12). Sổ của cổng vẫn là `payment_transactions` ([ADR-036](../payments/LOG.md#adr-036)); bảng `refunds` nối yêu cầu trả với lần hoàn.
-- Đơn COD: khách nhập tài khoản nhận tiền khi gửi yêu cầu; `ADMIN` chuyển khoản tay rồi nhập mã giao dịch. Ba trường tài khoản bị xoá khi yêu cầu sang `COMPLETED`.
+- Khi trả đơn đã thu COD, khách chọn nhận tiền qua ngân hàng hoặc nhận voucher. Chuyển khoản dùng BIN VietQR, số tài khoản, tên chủ tài khoản và đồng ý riêng. Admin xem số qua thao tác có audit, nhập mã giao dịch và tải biên lai. Voucher phát riêng một lần theo số tiền hoàn. [ADR-168](LOG.md#adr-168)
 
 ## API
 
@@ -44,9 +44,9 @@ Hoàn tiền:
 | Ai | Đường dẫn | Việc |
 |---|---|---|
 | Khách | Trang đơn `/don-hang/:id` | Đơn đã giao trong hạn: nút "Yêu cầu trả hàng" kèm hạn trả; đã có yêu cầu (kể cả đơn đã hoàn tiền): liên kết tới yêu cầu đó |
-| Khách | Hộp yêu cầu trả | Điều kiện, phí gửi trả, cách nhận tiền hiện **trước** form; chọn món, số lượng, lý do, ảnh, tài khoản nhận (đơn COD) |
+| Khách | Hộp yêu cầu trả | Điều kiện, phí gửi trả, cách nhận tiền hiện **trước** form; chọn món, số lượng, lý do, ảnh và kênh nhận hoàn |
 | Khách | `/tai-khoan/tra-hang`, `/tai-khoan/tra-hang/:id` | Danh sách và các bước của từng yêu cầu; lý do từ chối; huỷ khi chưa duyệt |
-| `ADMIN` | `/admin/returns`, `/admin/returns/:id` | Hàng chờ theo trạng thái; duyệt, từ chối, đã nhận hàng, hoàn tiền (đơn COD nhập mã chuyển khoản) |
+| `ADMIN` | `/admin/returns`, `/admin/returns/:id` | Hàng chờ theo trạng thái; duyệt, từ chối, đã nhận hàng, hoàn về nguồn, ghi chứng từ chuyển khoản hoặc phát voucher |
 
 ## Phụ thuộc và thứ tự
 

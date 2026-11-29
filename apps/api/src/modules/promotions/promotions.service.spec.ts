@@ -53,6 +53,27 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
   });
 
   describe('validateVoucher (UC-07.2)', () => {
+    it('UC-07.2/AC4 voucher danh mục dùng được cho món ở danh mục con', async () => {
+      prisma.voucher.findUnique.mockResolvedValue({
+        id: 'v-1',
+        code: 'AO10K',
+        status: VoucherStatus.ACTIVE,
+        categorySlug: 'ao',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: new Decimal(10000),
+        usageLimit: null,
+        perUserLimit: null,
+        _count: { usages: 0 },
+      });
+      await expect(
+        service.validateVoucher('AO10K', '500000', undefined, [{ categorySlug: 'quan' }]),
+      ).rejects.toThrow('Mã giảm giá không áp dụng cho danh mục đã chọn');
+      await expect(
+        service.validateVoucher('AO10K', '500000', undefined, [
+          { categorySlug: 'ao-thun', parentCategorySlug: 'ao' },
+        ]),
+      ).resolves.toMatchObject({ discountAmount: '10000' });
+    });
     it('báo lỗi NotFoundException khi mã không tồn tại hoặc INACTIVE', async () => {
       prisma.voucher.findUnique.mockResolvedValue(null);
 

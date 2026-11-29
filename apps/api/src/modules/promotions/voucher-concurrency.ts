@@ -16,6 +16,7 @@ export interface VoucherLockedRow {
   discountValue: Decimal;
   maxDiscountAmount: Decimal | null;
   minOrderAmount: Decimal | null;
+  categorySlug?: string | null;
   usageLimit: number | null;
   perUserLimit: number | null;
   startsAt: Date | null;
@@ -68,6 +69,7 @@ export async function lockVoucher(
            discount_value AS "discountValue",
            max_discount_amount AS "maxDiscountAmount",
            min_order_amount AS "minOrderAmount",
+           category_slug AS "categorySlug",
            usage_limit AS "usageLimit",
            per_user_limit AS "perUserLimit",
            starts_at AS "startsAt",

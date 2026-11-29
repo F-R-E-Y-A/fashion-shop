@@ -2,17 +2,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
-import { formatDateTime, formatPrice } from '@/core';
+import { classifyRequestError, formatDateTime, formatPrice, requestErrorText } from '@/core';
 import { useAuth } from '@/features/account';
 import { cartKeys } from '@/features/cart';
-import { ReturnOrderPrompt } from '@/features/returns';
+import { RefundOptions, ReturnOrderPrompt } from '@/features/returns';
 import { ReviewOrderPrompt } from '@/features/reviews';
-import { ConfirmDialog } from '@/ui';
+import { ConfirmDialog, Pager } from '@/ui';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
 import { OrderTimeline } from './OrderTimeline.js';
 import { forgetCheckout, orderBadges, orderKeys, orderStatuses, type OrderView } from './types.js';
+import { orderPageFrom, orderPageParams, useOrderHistory } from './use-order-history.js';
 
 const paymentStatuses: Record<string, string> = {
   SUCCEEDED: 'Đã nhận tiền',
@@ -58,14 +59,10 @@ export function OrderPage() {
       forgetCheckout(user!.id, order.checkoutFingerprint);
   }, [order, user]);
   const action = useMutation({
-    mutationFn: (
-      input:
-        { name: 'payments' | 'cancel' } | { name: 'reconcile'; params?: Record<string, string> },
-    ) =>
+    mutationFn: (input: { name: 'payments' | 'cancel' | 'reconcile' }) =>
       request<OrderView>(`/orders/${order!.id}/${input.name}`, {
         method: 'POST',
         ...(input.name === 'payments' ? { body: { idempotencyKey: crypto.randomUUID() } } : {}),
-        ...(input.name === 'reconcile' && input.params ? { body: { params: input.params } } : {}),
       }),
     onSuccess: (data) => {
       client.setQueryData(key, data);
@@ -73,16 +70,13 @@ export function OrderPage() {
     },
   });
   const reconcile = action.mutate;
-  // Cong tra kem tham so return da ky: gui len server de xac thuc chu ky va ghi ngay
-  // ket qua (huy cua khach, thanh cong), khong cho query interval cua cong.
-  const returnParams = Object.fromEntries(params.entries());
+  const returnOrderId = reference ? order?.id : undefined;
   useEffect(() => {
-    if (reference && order?.status === 'PENDING_PAYMENT' && reconciledReturn.current !== order.id) {
-      reconciledReturn.current = order.id;
-      reconcile({ name: 'reconcile', params: returnParams });
+    if (returnOrderId && reconciledReturn.current !== reference) {
+      reconciledReturn.current = reference!;
+      reconcile({ name: 'reconcile' });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reference, order?.id, order?.status, reconcile]);
+  }, [reference, returnOrderId, reconcile]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -91,20 +85,16 @@ export function OrderPage() {
     if (order?.status === 'CONFIRMED') void client.invalidateQueries({ queryKey: cartKeys.all });
   }, [order?.status, client]);
   const latestPayment = order?.payments[0];
-  // Dem nguoc theo han link cong (som hon hold); thieu thi dung han giu hang.
-  const deadline = latestPayment?.expiresAt ?? order?.paymentDueAt;
+  const deadline = order?.paymentDueAt;
+  const linkActive = !latestPayment?.expiresAt || Date.parse(latestPayment.expiresAt) > now;
+  const canRetry = deadline && Date.parse(deadline) - now >= 60_000;
   const seconds = deadline ? Math.max(0, Math.ceil((Date.parse(deadline) - now) / 1000)) : 0;
   const pending = order?.status === 'PENDING_PAYMENT';
   const codPending = order?.status === 'PENDING_CONFIRMATION';
   // Đối soát là việc của hệ thống: chạy ngầm khi khách quay về từ cổng, worker nền lo phần còn lại.
   // Khách không bao giờ phải tự bấm "kiểm tra thanh toán" — chuẩn Stripe/Shopee.
   const verifying = action.isPending && action.variables?.name === 'reconcile';
-  // Cổng báo khách đã hủy ngay trên trang của nó (VNPAY 24; MoMo resultCode khác thành công).
-  const gatewayCancelled =
-    pending &&
-    !verifying &&
-    (params.get('vnp_ResponseCode') === '24' ||
-      (params.has('resultCode') && !['0', '7000', '9000'].includes(params.get('resultCode')!)));
+  const gatewayCancelled = pending && !verifying && latestPayment?.status === 'FAILED';
   const paymentUrl =
     latestPayment && ['PENDING', 'PROCESSING'].includes(latestPayment.status)
       ? latestPayment.checkoutUrl
@@ -137,7 +127,9 @@ export function OrderPage() {
       </Link>
       <p className={styles.eyebrow}>Đơn hàng</p>
       <h1 className={styles.title}>Kết quả đặt hàng</h1>
-      <p className={styles.lead}>Trạng thái đơn được cập nhật tự động từ cổng thanh toán.</p>
+      {latestPayment && !isCod && (
+        <p className={styles.lead}>Trạng thái đơn được cập nhật tự động từ cổng thanh toán.</p>
+      )}
       {pending && <CheckoutSteps current={3} />}
       {!id && !reference && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
@@ -151,7 +143,16 @@ export function OrderPage() {
       )}
       {result.error && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-          {result.error.message}
+          {requestErrorText(result.error, 'detail')}{' '}
+          {classifyRequestError(result.error, 'detail') === 'unavailable' && (
+            <button
+              type="button"
+              className={styles.sectionLink}
+              onClick={() => void result.refetch()}
+            >
+              Thử lại
+            </button>
+          )}
         </p>
       )}
       {order && (
@@ -168,7 +169,7 @@ export function OrderPage() {
               {pending &&
                 (seconds ? (
                   <p className={styles.countdown} role="timer">
-                    Thời gian thanh toán còn{' '}
+                    Thời gian giữ hàng còn{' '}
                     <strong>
                       {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
                     </strong>
@@ -180,7 +181,7 @@ export function OrderPage() {
                     ? `Đang xác nhận thanh toán với ${gatewayLabel}… Trang sẽ tự cập nhật, bạn không cần làm gì thêm.`
                     : seconds
                       ? 'Hệ thống đang chờ xác nhận từ cổng thanh toán.'
-                      : 'Đã hết thời gian thanh toán. Hàng còn giữ thêm ít phút để chờ cổng xác nhận.'}
+                      : 'Đã hết hạn giữ hàng. Hệ thống đang đối soát kết quả.'}
                 </p>
               )}
               {order.status === 'CONFIRMED' && (
@@ -205,8 +206,8 @@ export function OrderPage() {
               )}
               {(order.status === 'REFUNDED' || order.status === 'PARTIALLY_REFUNDED') && (
                 <p className={styles.statusText}>
-                  Shop đã hoàn {formatPrice(String(refunded))} về {gatewayLabel}. Thời gian tiền về
-                  tài khoản tùy ngân hàng hoặc ví.
+                  Shop đã hoàn {formatPrice(String(refunded))}. Bạn có thể xem kênh nhận hoàn bên
+                  dưới.
                 </p>
               )}
               {(order.status === 'DELIVERED' || order.status === 'PARTIALLY_REFUNDED') && (
@@ -238,8 +239,8 @@ export function OrderPage() {
               )}
               {gatewayCancelled && (
                 <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                  Bạn đã hủy thanh toán trên cổng. Đơn vẫn còn giữ đến hết hạn — bấm "Thử lại thanh
-                  toán" để dùng phương thức khác, hoặc "Hủy đơn".
+                  Bạn đã hủy thanh toán trên cổng. Đơn vẫn còn giữ đến hết hạn — bấm "Thanh toán
+                  lại" khi còn đủ thời gian, hoặc "Hủy đơn".
                 </p>
               )}
               {order.status === 'CANCELLED' && isCod && latestPayment?.status === 'FAILED' && (
@@ -265,6 +266,15 @@ export function OrderPage() {
                 )}
             </section>
 
+            {['PAYMENT_REVIEW', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.status) ||
+            refundOwed ||
+            refunded > 0 ? (
+              <RefundOptions
+                key={order.id}
+                orderId={order.id}
+                onChange={() => void result.refetch()}
+              />
+            ) : null}
             <OrderTimeline order={order} />
 
             {order.shipment && (
@@ -434,24 +444,38 @@ export function OrderPage() {
                 ))}
               </ul>
             )}
+            {/* Thanh toan lai/huy ma khong biet ket qua: KHONG moi bam lai (moi lan "thanh toan lai"
+                mang khoa moi), chi cho doc lai trang thai don tu may chu. */}
             {action.error && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                {action.error.message}
+                {requestErrorText(action.error, 'mutation')}{' '}
+                {classifyRequestError(action.error, 'mutation') === 'unknown' && (
+                  <button
+                    type="button"
+                    className={styles.sectionLink}
+                    onClick={() => {
+                      action.reset();
+                      void result.refetch();
+                    }}
+                  >
+                    Tải lại trạng thái đơn
+                  </button>
+                )}
               </p>
             )}
             <div className={styles.actions}>
-              {pending && seconds > 0 && paymentUrl && (
+              {pending && seconds > 0 && linkActive && paymentUrl && (
                 <a className={styles.cta} href={paymentUrl}>
                   Tiếp tục thanh toán {gatewayLabel}
                 </a>
               )}
-              {pending && seconds > 0 && !paymentUrl && (
+              {pending && canRetry && !paymentUrl && (
                 <button
                   className={styles.cta}
                   disabled={action.isPending}
                   onClick={() => action.mutate({ name: 'payments' })}
                 >
-                  Thử lại thanh toán
+                  Thanh toán lại
                 </button>
               )}
               {order.status === 'CANCELLED' &&
@@ -484,6 +508,7 @@ export function OrderPage() {
                 subject={`Đơn ${order.orderCode}`}
                 impacts={cancelImpacts}
                 confirmLabel={order.cancelRefunds ? 'Hủy và hoàn tiền' : 'Hủy đơn'}
+                cancelLabel="Giữ đơn"
                 pendingLabel="Đang hủy…"
                 tone="danger"
                 pending={action.isPending && action.variables?.name === 'cancel'}
@@ -506,12 +531,10 @@ export function OrderPage() {
 }
 
 export function OrdersPage() {
-  const { user, authenticatedRequest: request } = useAuth();
-  const result = useQuery({
-    queryKey: orderKeys.list(user!.id),
-    queryFn: () => request<OrderView[]>('/orders'),
-    gcTime: 0,
-  });
+  const [params, setParams] = useSearchParams();
+  const page = orderPageFrom(params.get('trang'));
+  const result = useOrderHistory(page);
+  const data = result.data;
   return (
     <section aria-labelledby="orders-title">
       <h2 id="orders-title" className="sr-only">
@@ -524,10 +547,19 @@ export function OrdersPage() {
       )}
       {result.error && (
         <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-          {result.error.message}
+          {requestErrorText(result.error, 'list')}{' '}
+          {classifyRequestError(result.error, 'list') === 'unavailable' && (
+            <button
+              type="button"
+              className={styles.sectionLink}
+              onClick={() => void result.refetch()}
+            >
+              Thử lại
+            </button>
+          )}
         </p>
       )}
-      {result.data?.length === 0 && (
+      {data?.total === 0 && (
         <div className={styles.empty}>
           <p className={styles.emptyTitle}>Bạn chưa có đơn hàng</p>
           <p className={styles.muted}>Đơn đã đặt và trạng thái thanh toán sẽ hiện ở đây.</p>
@@ -536,9 +568,9 @@ export function OrdersPage() {
           </Link>
         </div>
       )}
-      {!!result.data?.length && (
-        <ul className={styles.orders}>
-          {result.data.map((order) => {
+      {!!data?.items.length && (
+        <ul className={styles.orders} aria-busy={result.isFetching}>
+          {data.items.map((order) => {
             const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
             const thumbs = order.items.slice(0, 3);
             return (
@@ -579,6 +611,15 @@ export function OrdersPage() {
             );
           })}
         </ul>
+      )}
+      {data && (data.totalPages > 1 || page > 1) && (
+        <Pager
+          page={page}
+          totalPages={data.totalPages}
+          total={data.total}
+          unit="đơn"
+          onChange={(next) => setParams(orderPageParams(next, data.totalPages))}
+        />
       )}
     </section>
   );

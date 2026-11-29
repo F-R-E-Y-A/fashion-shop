@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +12,7 @@ import {
   refundResponseFields,
   type VnpParams,
 } from '../src/modules/payments/vnpay-signature.js';
+import { RefundAccountService } from '../src/modules/returns/refund-account.service.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { FakeImageStorage } from './helpers/fake-image-storage.js';
 import { type Actor, type ReviewWorld, setupReviewWorld } from './helpers/review-flow.js';
@@ -20,7 +21,8 @@ const DAY_MS = 86_400_000;
 const secret = 'isolated-test-secret-not-a-merchant-credential';
 const merchant = 'TESTONLY';
 const account = {
-  bankName: 'Vietcombank',
+  bankName: '970436',
+  consent: true,
   accountNumber: '0123 4567 89',
   accountHolder: 'NGUYEN THI MINH ANH',
 };
@@ -226,6 +228,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     t = await createTestApp({
       imageStorage: storage,
       config: {
+        REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
         VNPAY_TMN_CODE: merchant,
         VNPAY_HASH_SECRET: secret,
         VNPAY_REFUND_URL: `http://127.0.0.1:${port}/refund`,
@@ -278,7 +281,14 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     const mine = await t.http.get('/api/returns').set(w.buyer.auth).expect(200);
     expect(JSON.stringify(created.body) + JSON.stringify(mine.body)).not.toContain('0123456789');
     const stored = await t.prisma.return.findUniqueOrThrow({ where: { id: created.body.id } });
-    expect(stored.refundAccountNumber).toBe('0123456789');
+    expect(stored.refundAccountNumber).toBeNull();
+    expect(
+      await t.prisma.refund.findFirstOrThrow({ where: { returnId: created.body.id } }),
+    ).toMatchObject({
+      accountLast4: '6789',
+      channel: 'BANK_TRANSFER',
+      consentAt: expect.any(Date),
+    });
     expect(await onHand(orderItemId)).toBe(stock);
     expect((await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe(
       'DELIVERED',
@@ -415,7 +425,55 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect(late.body.code).toBe('RETURN_STATE_CHANGED');
   });
 
-  it('UC-14.2/AC1, AC3, AC4, AC6 COD: duyet, nhan hang song song chi cong kho mot lan, hoan tay xoa tai khoan', async () => {
+  it('UC-14.3/AC16 hoàn COD bằng voucher riêng bằng số hoàn và phát đúng một lần', async () => {
+    const { orderId, orderItemId } = await w.deliveredItem();
+    const row = await submit(w.buyer, orderId, {
+      items: [{ orderItemId, quantity: 1 }],
+      reasonCode: 'SIZE_MISMATCH',
+      channel: 'VOUCHER',
+    }).expect(201);
+    const id = row.body.id;
+    await admin(id + '/approve').expect(200);
+    await admin(id + '/receive').expect(200);
+    const done = await admin(id + '/refund').expect(200);
+    expect(done.body.refundMethod).toBe('VOUCHER');
+    const voucher = await t.prisma.voucher.findUniqueOrThrow({
+      where: { code: done.body.voucherCode },
+    });
+    expect(voucher.discountValue.toFixed(2)).toBe(done.body.refundAmount);
+    expect(voucher.usageLimit).toBe(1);
+    const service = t.app.get(CheckoutService).promotions;
+    await t.prisma.voucher.create({
+      data: {
+        code: 'HT-SHOP',
+        status: 'ACTIVE',
+        discountType: 'FIXED_AMOUNT',
+        discountValue: '10000',
+      },
+    });
+    const publicCodes = (await service.getAvailableVouchers()).map((row) => row.code);
+    expect(publicCodes).toContain('HT-SHOP');
+    expect(publicCodes).not.toContain(voucher.code);
+    // Bao gia gio (L11) khong lo hay tu ap ma hoan tien cua nguoi khac; chu don van thay ma cua minh.
+    const cart = { subtotal: '500000', items: [] };
+    const offered = async (userId: string) =>
+      (await service.quoteCartOffers(cart, userId)).offers.map((offer) => offer.voucher.code);
+    expect(await offered(w.admin.id)).not.toContain(voucher.code);
+    expect(await offered(w.buyer.id)).toContain(voucher.code);
+    const typed = await service.quoteCartOffers(cart, w.admin.id, voucher.code);
+    expect(typed.requestedVoucher?.eligible).toBe(false);
+    await expect(service.validateVoucher(voucher.code, '500000', w.admin.id)).rejects.toThrow();
+    expect((await service.validateVoucher(voucher.code, '500000', w.buyer.id)).code).toBe(
+      voucher.code,
+    );
+    const usage = { orderId, voucherId: voucher.id, discountAmount: done.body.refundAmount };
+    await expect(service.recordVoucherUsage({ ...usage, userId: w.admin.id })).rejects.toThrow();
+    await service.recordVoucherUsage({ ...usage, userId: w.buyer.id });
+    await expect(service.recordVoucherUsage({ ...usage, userId: w.buyer.id })).rejects.toThrow();
+    await admin(id + '/refund').expect(409);
+  });
+
+  it('UC-14.2/AC1, AC3, AC4, AC6, UC-15.1/AC4, UC-15.1/AC5 duyệt COD có thông báo, nhận hàng song song chỉ cộng kho một lần, hoàn tay xoá tài khoản', async () => {
     const { orderId, orderItemId, returnId } = await approvedCodReturn(2);
     const approved = await t.http
       .get(`/api/admin/returns/${returnId}`)
@@ -425,8 +483,24 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       status: 'APPROVED',
       decisionNote: 'Gửi hàng về kho Q1.',
       customerEmail: w.buyer.email,
-      refundAccount: { accountNumber: '0123456789' },
+      refundAccount: { accountNumber: '••••6789' },
       paymentGateway: 'COD',
+    });
+    const adminInbox = await t.http
+      .get('/api/admin/notifications?type=RETURN_REQUESTED')
+      .set(w.admin.auth)
+      .expect(200);
+    expect(adminInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/admin/returns/${returnId}` }],
+    });
+    const customerInbox = await t.http
+      .get('/api/notifications?type=RETURN_APPROVED')
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(customerInbox.body).toMatchObject({
+      total: 1,
+      items: [{ link: `/tai-khoan/tra-hang/${returnId}` }],
     });
     const stock = await onHand(orderItemId);
 
@@ -440,7 +514,20 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect((await admin(`${returnId}/refund`).expect(400)).body.code).toBe(
       'TRANSFER_REFERENCE_REQUIRED',
     );
-    const done = await admin(`${returnId}/refund`, { transferReference: 'FT26318ABC' }).expect(200);
+    const accountPath = '/api/admin/returns/refunds/' + approved.body.refundId + '/account';
+    await t.http.post(accountPath).set(w.buyer.auth).expect(403);
+    const revealed = await t.http.post(accountPath).set(w.admin.auth).expect(200);
+    expect(revealed.body.accountNumber).toBe('0123456789');
+    expect(revealed.body.qrUrl).toContain('970436-0123456789');
+    expect(
+      await t.prisma.auditLog.count({
+        where: { entityId: approved.body.refundId, action: 'VIEW_REFUND_ACCOUNT' },
+      }),
+    ).toBe(1);
+    const done = await admin(`${returnId}/refund`, {
+      transferReference: 'FT26318ABC',
+      receiptKey: await photo(w.admin),
+    }).expect(200);
     expect(done.body).toMatchObject({
       status: 'COMPLETED',
       refundAccount: null,
@@ -458,8 +545,27 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     });
     expect(ledger).toMatchObject({ gateway: 'COD', status: 'PROCESSED' });
     expect((ledger.payload as { refundedAmount: string }).refundedAmount).toBe('400000.00');
+    const where = { id: approved.body.refundId as string };
+    const accountBeforePurge = await t.prisma.refund.update({
+      where,
+      data: { eraseAfter: new Date(0) },
+    });
+    expect(accountBeforePurge.accountCipher).toBeTruthy();
+    await t.app.get(RefundAccountService).purge();
+    expect(await t.prisma.refund.findUniqueOrThrow({ where })).toMatchObject({
+      accountCipher: null,
+      accountIv: null,
+      accountTag: null,
+      accountLast4: null,
+      bankBin: null,
+      accountHolder: null,
+      transferReference: 'FT26318ABC',
+    });
 
-    await admin(`${returnId}/refund`, { transferReference: 'FT26318ABD' }).expect(409);
+    await admin(`${returnId}/refund`, {
+      transferReference: 'FT26318ABD',
+      receiptKey: await photo(w.admin),
+    }).expect(409);
   });
 
   it('UC-14.2/AC14 sau khi giao admin doi gia, doi ten, ngung ban: tra hang van theo don gia va ban chup luc mua', async () => {
@@ -525,6 +631,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect(await onHand(orderItemId)).toBe(stock + 2);
     const done = await admin(`${created.body.id}/refund`, {
       transferReference: 'FT26326XYZ',
+      receiptKey: await photo(w.admin),
     }).expect(200);
     expect(done.body.refund).toMatchObject({ status: 'SUCCEEDED', amount: '400000.00' });
     expect(await t.prisma.orderItem.findUniqueOrThrow({ where: { id: orderItemId } })).toEqual(
@@ -541,11 +648,17 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     }).expect(201);
     const stock = await onHand(orderItemId);
     await admin(`${created.body.id}/receive`).expect(409);
-    await admin(`${created.body.id}/refund`, { transferReference: 'FT0001' }).expect(409);
+    await admin(`${created.body.id}/refund`, {
+      transferReference: 'FT0001',
+      receiptKey: await photo(w.admin),
+    }).expect(409);
     await admin(`${created.body.id}/approve`).expect(200);
-    await admin(`${created.body.id}/refund`, { transferReference: 'FT0001' }).expect(409);
+    await admin(`${created.body.id}/refund`, {
+      transferReference: 'FT0001',
+      receiptKey: await photo(w.admin),
+    }).expect(409);
     expect(await onHand(orderItemId)).toBe(stock);
-    expect(await t.prisma.refund.count()).toBe(0);
+    expect(await t.prisma.refund.count({ where: { status: 'SUCCEEDED' } })).toBe(0);
   });
 
   it('UC-14.2/AC8 khach goi API quan tri tra hang: 403', async () => {
@@ -589,6 +702,53 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     });
     expect(refunded).toHaveLength(1);
     expect((refunded[0]!.payload as { refundedAmount: string }).refundedAmount).toBe('200000.00');
+  });
+
+  it('UC-14.2/AC15 don tung thu thua: tien hoan mon tra di ra tu luot con giu tien, khong tu luot da hoan het', async () => {
+    await w.deliveredItem();
+    const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();
+    // Luot thu thua da hoan het (ADR-165) van SUCCEEDED va moi hon luot dang giu tien.
+    const holding = await t.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const spent = await t.prisma.payment.create({
+      data: {
+        orderId,
+        method: holding.method,
+        status: 'SUCCEEDED',
+        amount: holding.amount,
+        gateway: 'VNPAY',
+        reference: `SURPLUS-${randomUUID().slice(0, 8)}`,
+        createdAt: new Date(holding.createdAt.getTime() + 60_000),
+      },
+    });
+    await t.prisma.paymentTransaction.create({
+      data: {
+        paymentId: spent.id,
+        gateway: 'VNPAY',
+        externalTransactionId: 'REFUND:MANUAL:FT26112204',
+        status: 'PROCESSED',
+        payload: { refundedAmount: holding.amount.toFixed(2), manual: true },
+      },
+    });
+    const created = await submit(w.buyer, orderId, {
+      items: [{ orderItemId, quantity: 1 }],
+      reasonCode: 'NOT_AS_EXPECTED',
+    }).expect(201);
+    await admin(`${created.body.id}/approve`).expect(200);
+    await admin(`${created.body.id}/receive`).expect(200);
+    const done = await admin(`${created.body.id}/refund`).expect(200);
+    expect(done.body).toMatchObject({
+      status: 'COMPLETED',
+      refund: { status: 'SUCCEEDED', amount: '200000.00' },
+    });
+    const refunds = (id: string) =>
+      t.prisma.paymentTransaction.count({
+        where: { paymentId: id, externalTransactionId: { startsWith: 'REFUND:' } },
+      });
+    expect(await refunds(paymentId)).toBe(1);
+    expect(await refunds(spent.id)).toBe(1);
+    expect((await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe(
+      'PARTIALLY_REFUNDED',
+    );
   });
 
   it('UC-14.2/E3 cong mat ket noi: giu RECEIVED; chot FAILED o trang don roi bam lai thi hoan bang lenh moi', async () => {
@@ -662,7 +822,10 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     await admin(`${created.body.id}/receive`).expect(200);
     gateway = 'drop';
     await admin(`${created.body.id}/refund`).expect(503);
-    await admin(`${created.body.id}/refund`, { transferReference: 'FT26112003' }).expect(409);
+    await admin(`${created.body.id}/refund`, {
+      transferReference: 'FT26112003',
+      receiptKey: await photo(w.admin),
+    }).expect(409);
     await t.http
       .post(`/api/admin/payments/${paymentId}/refund/resolve`)
       .set(w.admin.auth)
@@ -670,6 +833,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       .expect(201);
     const done = await admin(`${created.body.id}/refund`, {
       transferReference: 'FT26112003',
+      receiptKey: await photo(w.admin),
     }).expect(200);
     expect(done.body).toMatchObject({ status: 'COMPLETED', refund: { status: 'SUCCEEDED' } });
     const rows = await t.prisma.refund.findMany({ where: { returnId: created.body.id } });
@@ -683,9 +847,10 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     const release = await holdOrder(orderId);
     const viaGateway = admin(`${returnId}/refund`).then((response) => response);
     await queued(1);
-    const viaTransfer = admin(`${returnId}/refund`, { transferReference: 'FT26112101' }).then(
-      (response) => response,
-    );
+    const viaTransfer = admin(`${returnId}/refund`, {
+      transferReference: 'FT26112101',
+      receiptKey: await photo(w.admin),
+    }).then((response) => response);
     await queued(2);
     await release();
     const [gatewayReply, transferReply] = await Promise.all([viaGateway, viaTransfer]);
@@ -744,10 +909,16 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
   it('UC-14.2/AC11 ma chuyen khoan da ghi cho don COD khong ghi lai duoc cho don VNPAY', async () => {
     const cod = await approvedCodReturn();
     await admin(`${cod.returnId}/receive`).expect(200);
-    await admin(`${cod.returnId}/refund`, { transferReference: 'FT26112201' }).expect(200);
+    await admin(`${cod.returnId}/refund`, {
+      transferReference: 'FT26112201',
+      receiptKey: await photo(w.admin),
+    }).expect(200);
     const vnpay = await receivedVnpayReturn();
 
-    const reused = await admin(`${vnpay.returnId}/refund`, { transferReference: 'FT26112201' });
+    const reused = await admin(`${vnpay.returnId}/refund`, {
+      transferReference: 'FT26112201',
+      receiptKey: await photo(w.admin),
+    });
     expect({
       status: reused.status,
       message: reused.body.message,
@@ -763,6 +934,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
 
     const fresh = await admin(`${vnpay.returnId}/refund`, {
       transferReference: 'FT26112202',
+      receiptKey: await photo(w.admin),
     }).expect(200);
     expect(fresh.body).toMatchObject({
       status: 'COMPLETED',
@@ -779,12 +951,14 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     await t.prisma.order.update({ where: { id: vnpay.orderId }, data: { userId: w.other.id } });
 
     const release = await holdLedgerWrites();
-    const first = admin(`${cod.returnId}/refund`, { transferReference: 'FT26112203' }).then(
-      (response) => response,
-    );
-    const second = admin(`${vnpay.returnId}/refund`, { transferReference: 'FT26112203' }).then(
-      (response) => response,
-    );
+    const first = admin(`${cod.returnId}/refund`, {
+      transferReference: 'FT26112203',
+      receiptKey: await photo(w.admin),
+    }).then((response) => response);
+    const second = admin(`${vnpay.returnId}/refund`, {
+      transferReference: 'FT26112203',
+      receiptKey: await photo(w.admin),
+    }).then((response) => response);
     await queued(2);
     await release();
     const replies = await Promise.all([first, second]);
@@ -833,8 +1007,12 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
         ),
       ).toMatchObject({ refundPending: true });
       expect(
-        (await admin(`${returnId}/refund`, { transferReference: 'FT26112204' }).expect(409)).body
-          .code,
+        (
+          await admin(`${returnId}/refund`, {
+            transferReference: 'FT26112204',
+            receiptKey: await photo(w.admin),
+          }).expect(409)
+        ).body.code,
       ).toBe('REFUND_PENDING');
 
       await t.http
@@ -845,6 +1023,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       expect(await detail()).toMatchObject({ refundMethod: 'BANK_TRANSFER', refundPending: false });
       const done = await admin(`${returnId}/refund`, {
         transferReference: 'FT26112204',
+        receiptKey: await photo(w.admin),
       }).expect(200);
       expect(done.body).toMatchObject({
         status: 'COMPLETED',
@@ -878,6 +1057,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
       expect(await refundedAmounts(paymentId)).toEqual([]);
       const done = await admin(`${returnId}/refund`, {
         transferReference: 'FT26112205',
+        receiptKey: await photo(w.admin),
       }).expect(200);
       expect(done.body).toMatchObject({
         status: 'COMPLETED',

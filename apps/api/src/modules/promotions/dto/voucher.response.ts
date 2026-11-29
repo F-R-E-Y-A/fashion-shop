@@ -46,6 +46,9 @@ export class VoucherApplyResult {
 }
 
 export class VoucherResponse {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Slug danh mục được áp dụng' })
+  categorySlug?: string | null;
+
   @ApiProperty({ description: 'ID mã giảm giá' })
   id!: string;
 

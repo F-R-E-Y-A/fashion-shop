@@ -12,6 +12,7 @@ import {
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
@@ -22,6 +23,7 @@ import {
 } from '@nestjs/swagger';
 
 import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../auth/index.js';
+import { OrderResponse, RefundDto } from '../checkout/index.js';
 import { AdminReturnsService } from './admin-returns.service.js';
 import { AdminReturnListResponse, AdminReturnResponse } from './dto/return.response.js';
 import {
@@ -31,6 +33,8 @@ import {
   RejectReturnRequest,
   ReturnIdParam,
 } from './dto/return-input.dto.js';
+import { PaymentRefundsService } from './payment-refunds.service.js';
+import { RefundAccountService } from './refund-account.service.js';
 
 /** Than tra ve co email va tai khoan nhan tien cua khach: moi duong dan deu no-store. */
 @ApiTags('admin-returns')
@@ -40,7 +44,34 @@ import {
 @ApiForbiddenResponse({ description: 'Can vai tro ADMIN' })
 @ApiBadRequestResponse({ description: 'Query/body/UUID khong hop le' })
 export class AdminReturnsController {
-  constructor(private readonly returns: AdminReturnsService) {}
+  constructor(
+    private readonly returns: AdminReturnsService,
+    private readonly accounts: RefundAccountService,
+    private readonly standalone: PaymentRefundsService,
+  ) {}
+
+  @Get('orders/:id/refund-options')
+  @Header('Cache-Control', 'no-store')
+  options(@Param() { id }: ReturnIdParam) {
+    return this.standalone.options(id);
+  }
+  @Post('refunds/:id/complete')
+  @Header('Cache-Control', 'no-store')
+  finish(
+    @Param() { id }: ReturnIdParam,
+    @CurrentUser() user: CurrentUserType,
+    @Body() input: RefundReturnRequest,
+  ) {
+    return this.standalone.finish(id, user.id, input);
+  }
+
+  @Post('refunds/:id/account')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem tài khoản và VietQR, ghi audit cho mỗi lần xem' })
+  reveal(@CurrentUser() actor: CurrentUserType, @Param() { id }: ReturnIdParam) {
+    return this.accounts.reveal(id, actor.id);
+  }
 
   @Get()
   @Header('Cache-Control', 'no-store')
@@ -113,5 +144,22 @@ export class AdminReturnsController {
     @Body() input: RefundReturnRequest,
   ) {
     return this.returns.refund(id, actor.id, input);
+  }
+}
+
+@ApiTags('admin-payments')
+@Controller('admin/payments')
+@RequireRoles(RoleCode.ADMIN)
+export class AdminRefundsController {
+  constructor(private readonly refunds: PaymentRefundsService) {}
+  @Post(':id/refund')
+  @Header('Cache-Control', 'no-store')
+  @ApiCreatedResponse({ type: OrderResponse })
+  refund(
+    @Param() { id }: ReturnIdParam,
+    @CurrentUser() actor: CurrentUserType,
+    @Body() input: RefundDto,
+  ) {
+    return this.refunds.adminRefund(id, actor.id, input);
   }
 }

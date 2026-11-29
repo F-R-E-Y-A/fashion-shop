@@ -5,7 +5,6 @@ import {
   IsArray,
   IsIn,
   IsInt,
-  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -57,13 +56,6 @@ export class CreateCheckoutDto extends PreviewDto {
 export class RetryPaymentDto {
   @ApiProperty() @IsUUID('4') idempotencyKey!: string;
 }
-export class ReconcileDto {
-  /** Toan bo tham so return URL cua cong (kem chu ky); server xac thuc chu ky truoc khi tin. */
-  @ApiProperty({ type: Object, required: false })
-  @IsOptional()
-  @IsObject()
-  params?: Record<string, string>;
-}
 export class RefundDto {
   @ApiProperty({ required: false, example: '100000.00' })
   @IsOptional()
@@ -85,6 +77,11 @@ export class RefundDto {
     message: 'Mã giao dịch gồm 4-64 ký tự chữ, số, dấu chấm, gạch',
   })
   transferReference?: string;
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9][A-Za-z0-9/_-]{0,250}$/)
+  receiptKey?: string;
 }
 /** Admin chot lenh hoan chua ro ket qua sau khi doi chieu tren cong (merchant portal). */
 export class ResolveRefundDto {

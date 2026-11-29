@@ -180,6 +180,60 @@ describe('AuthProvider refresh is single-flight (no self-inflicted replay)', () 
     expect(vi.mocked(fetch).mock.calls.length).toBe(fetchCalls);
   });
 
+  /** Lan refresh ke tiep gap `failure` (loi mang hay 5xx); cac lan sau van di vao backend gia. */
+  function failNextRefresh(failure: () => Promise<Response>) {
+    const fetchMock = vi.mocked(fetch);
+    const fetchBackend = fetchMock.getMockImplementation()!;
+    let pending = true;
+    fetchMock.mockImplementation(async (url, init) => {
+      if (pathOf(url) === '/auth/refresh' && pending) {
+        pending = false;
+        return failure();
+      }
+      return fetchBackend(url, init);
+    });
+  }
+
+  it('UC-01.4/AC12 a network error on refresh keeps the session, reports it and recovers later', async () => {
+    const backend = installBackend();
+    const app = mount();
+    await ready(app);
+    failNextRefresh(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    backend.validAccess.clear();
+    const currentEpoch = app.auth().getSessionEpoch();
+
+    await expect(app.auth().authenticatedRequest('/orders')).rejects.toThrow('Failed to fetch');
+    expect(app.auth().user?.id).toBe(user.id);
+    expect(app.auth().getSessionEpoch()).toBe(currentEpoch);
+    await expect(app.auth().authenticatedRequest('/orders')).resolves.toEqual({ path: '/orders' });
+  });
+
+  it('UC-01.4/AC12 a 5xx on refresh keeps the session and reports the 5xx, not the original 401', async () => {
+    const backend = installBackend();
+    const app = mount();
+    await ready(app);
+    failNextRefresh(async () =>
+      reply(
+        { statusCode: 503, code: 'UNAVAILABLE', message: 'x', path: '/', timestamp: 'now' },
+        503,
+      ),
+    );
+    backend.validAccess.clear();
+    const currentEpoch = app.auth().getSessionEpoch();
+
+    const failure = await app
+      .auth()
+      .authenticatedRequest('/orders')
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ApiError);
+    expect((failure as ApiError).body.statusCode).toBe(503);
+    expect(app.auth().user?.id).toBe(user.id);
+    expect(app.auth().getSessionEpoch()).toBe(currentEpoch);
+    await expect(app.auth().authenticatedRequest('/orders')).resolves.toEqual({ path: '/orders' });
+  });
+
   it('a retry that is 401 again is reported, never refreshed a second time', async () => {
     const backend = installBackend();
     const app = mount();

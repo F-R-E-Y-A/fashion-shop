@@ -9,6 +9,8 @@ export interface AppliedPromotionState {
   name: string;
   discountAmount: string;
   discountType: string;
+  cartId?: string;
+  automatic?: boolean;
 }
 
 const STORAGE_KEY = 'freya_applied_promotion';
@@ -47,26 +49,33 @@ export function useAppliedPromotion() {
     };
   }, []);
 
-  const applyVoucherResult = useCallback((result: VoucherApplyResult) => {
-    const state: AppliedPromotionState = {
-      kind: 'VOUCHER',
-      id: result.voucherId,
-      code: result.code,
-      name: `Mã ưu đãi ${result.code}`,
-      discountAmount: result.discountAmount,
-      discountType: result.discountType,
-    };
-    saveToStorage(state);
-    setApplied(state);
-  }, []);
+  const applyVoucherResult = useCallback(
+    (result: VoucherApplyResult, cartId?: string, automatic?: boolean) => {
+      const state: AppliedPromotionState = {
+        kind: 'VOUCHER',
+        id: result.voucherId,
+        code: result.code,
+        name: `Mã ưu đãi ${result.code}`,
+        discountAmount: result.discountAmount,
+        discountType: result.discountType,
+        cartId,
+        automatic,
+      };
+      saveToStorage(state);
+      setApplied(state);
+    },
+    [],
+  );
 
-  const applyEvaluatedPromotion = useCallback((item: EvaluatedPromotionItem) => {
+  const applyEvaluatedPromotion = useCallback((item: EvaluatedPromotionItem, cartId?: string) => {
     const state: AppliedPromotionState = {
       kind: 'PROMOTION',
       id: item.promotionId,
       name: item.name,
       discountAmount: item.discountAmount,
       discountType: item.discountType,
+      cartId,
+      automatic: true,
     };
     saveToStorage(state);
     setApplied(state);

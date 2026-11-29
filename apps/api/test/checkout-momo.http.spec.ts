@@ -352,7 +352,7 @@ describe('PH-11 MoMo: HTTP gateway outside PostgreSQL transaction', () => {
     expect(retry.body.payments[0].gateway).toBe('MOMO');
     expect(retry.body.payments[0].checkoutUrl).toContain('/pay?ref=');
   });
-  it('UC-07.4/AC1 UC-08.2/AC7 cancel/expiry releases stock; late paid money goes to PAYMENT_REVIEW', async () => {
+  it('UC-07.4/AC1 UC-08.2/AC11 late payment after expiry enters review and is refunded once', async () => {
     const order = await place();
     const past = new Date(Date.now() - 1000);
     await t.prisma.order.update({ where: { id: order.id }, data: { paymentDueAt: past } });
@@ -365,9 +365,14 @@ describe('PH-11 MoMo: HTTP gateway outside PostgreSQL transaction', () => {
       'CANCELLED',
     );
     await ipn(signed(order)).expect(204);
-    expect((await t.prisma.order.findUniqueOrThrow({ where: { id: order.id } })).status).toBe(
-      'PAYMENT_REVIEW',
-    );
+    await ipn(signed(order)).expect(204);
+    const settled = await t.prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { statusHistory: true },
+    });
+    expect(settled.status).toBe('REFUNDED');
+    expect(settled.statusHistory.filter((row) => row.status === 'PAYMENT_REVIEW')).toHaveLength(1);
+    expect(settled.statusHistory.filter((row) => row.status === 'REFUNDED')).toHaveLength(1);
     expect(await t.prisma.stockMovement.count({ where: { movementType: 'SALE' } })).toBe(0);
   });
   it('UC-07.4/AC4 khách hủy đơn đã trả MoMo: trả kho, hoàn theo transId lúc thu, đơn REFUNDED', async () => {

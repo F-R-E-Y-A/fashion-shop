@@ -47,6 +47,7 @@ export const base: AdminOrder = {
       pendingRefund: null,
     },
   ],
+  surplusAmount: null,
   actions: {
     confirmCod: false,
     startProcessing: false,

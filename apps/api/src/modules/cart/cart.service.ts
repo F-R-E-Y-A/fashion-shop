@@ -61,7 +61,9 @@ export class CartService {
     );
     return (await this.readCart(tx, cart)).items.filter(
       (item) =>
-        item.isSelected || (chosen.has(item.variantId) && item.availability === 'OUT_OF_STOCK'),
+        item.isSelected ||
+        (chosen.has(item.variantId) &&
+          (item.availability === 'OUT_OF_STOCK' || item.previousPrice !== undefined)),
     );
   }
 
@@ -155,10 +157,24 @@ export class CartService {
             : item.quantity > availableQuantity
               ? 'INSUFFICIENT_STOCK'
               : 'AVAILABLE';
-      // Het hang/ngung ban bo chon ben vung; co hang lai khong tu dong mua thay khach.
-      const unavailable = availability === 'OUT_OF_STOCK' || availability === 'INACTIVE';
-      if (unavailable && item.isSelected) {
-        await transaction.cartItem.update({ where: { id: item.id }, data: { isSelected: false } });
+      const acknowledgedPrice = item.acknowledgedPrice && new Decimal(item.acknowledgedPrice);
+      const previousPrice =
+        acknowledgedPrice && !acknowledgedPrice.eq(variant.price)
+          ? acknowledgedPrice.toFixed(2)
+          : undefined;
+      const unselect =
+        availability === 'OUT_OF_STOCK' ||
+        availability === 'INACTIVE' ||
+        previousPrice !== undefined;
+      const initializePrice = item.acknowledgedPrice === null;
+      if (initializePrice || (unselect && item.isSelected)) {
+        await transaction.cartItem.update({
+          where: { id: item.id },
+          data: {
+            acknowledgedPrice: initializePrice ? variant.price : undefined,
+            isSelected: unselect ? false : undefined,
+          },
+        });
       }
       items.push({
         ...variant,
@@ -166,8 +182,9 @@ export class CartService {
         subtotal: calcSubtotal(variant.price, item.quantity),
         availableQuantity,
         availability,
-        isSelected: unavailable ? false : item.isSelected,
-        canCheckout: availability === 'AVAILABLE',
+        ...(previousPrice === undefined ? {} : { previousPrice }),
+        isSelected: unselect ? false : item.isSelected,
+        canCheckout: availability === 'AVAILABLE' && previousPrice === undefined,
       });
     }
     const selected = items.filter((item) => item.isSelected && item.canCheckout);
@@ -191,7 +208,7 @@ export class CartService {
     transaction: Prisma.TransactionClient,
     variantId: string,
     targetQuantity: number,
-  ): Promise<void> {
+  ) {
     const variant = await this.products.getVariantForCart(variantId, transaction);
     if (!variant) throw new NotFoundException('Không tìm thấy biến thể sản phẩm.');
     if (!variant.isActive) throw new BadRequestException('Biến thể sản phẩm này đã ngừng bán.');
@@ -205,6 +222,7 @@ export class CartService {
     if (available !== null && available !== undefined && targetQuantity > available) {
       throw new ConflictException(`Chỉ còn ${available} sản phẩm. Vui lòng kiểm tra lại số lượng.`);
     }
+    return variant;
   }
 
   async addItem(
@@ -220,14 +238,19 @@ export class CartService {
       const existing = await transaction.cartItem.findUnique({
         where: { cartId_productVariantId: { cartId: cart.id, productVariantId: variantId } },
       });
-      await this.ensureStockForTargetQuantity(
+      const variant = await this.ensureStockForTargetQuantity(
         transaction,
         variantId,
         quantity + (existing?.quantity ?? 0),
       );
       await transaction.cartItem.upsert({
         where: { cartId_productVariantId: { cartId: cart.id, productVariantId: variantId } },
-        create: { cartId: cart.id, productVariantId: variantId, quantity },
+        create: {
+          cartId: cart.id,
+          productVariantId: variantId,
+          quantity,
+          acknowledgedPrice: variant.price,
+        },
         update: { quantity: { increment: quantity } },
       });
       return this.readCart(transaction, cart);
@@ -240,8 +263,9 @@ export class CartService {
     userId?: string,
     guestToken?: string,
     isSelected?: boolean,
+    acknowledgePrice?: string,
   ): Promise<CartResponse> {
-    if (quantity === undefined && isSelected === undefined)
+    if (quantity === undefined && isSelected === undefined && acknowledgePrice === undefined)
       throw new BadRequestException('Cần số lượng hoặc trạng thái chọn.');
     return this.withCart(userId, guestToken, async (transaction, cart) => {
       const key = { cartId: cart.id, productVariantId: variantId };
@@ -251,12 +275,23 @@ export class CartService {
       if (!existing) {
         throw new NotFoundException('Không tìm thấy dòng giỏ hàng.');
       }
+      if (acknowledgePrice !== undefined) {
+        if (quantity !== undefined || isSelected !== undefined)
+          throw new BadRequestException('Vui lòng xác nhận giá riêng trước khi chọn mua.');
+        const variant = await this.products.getVariantForCart(variantId, transaction);
+        if (!variant || !new Decimal(variant.price).eq(acknowledgePrice))
+          throw new ConflictException('Giá vừa thay đổi. Vui lòng kiểm tra giá mới.');
+      }
       if (quantity !== undefined && quantity > existing.quantity) {
         await this.ensureStockForTargetQuantity(transaction, variantId, quantity);
       }
       await transaction.cartItem.update({
         where: { cartId_productVariantId: key },
-        data: { quantity, isSelected },
+        data: {
+          quantity,
+          isSelected: acknowledgePrice === undefined ? isSelected : false,
+          ...(acknowledgePrice === undefined ? {} : { acknowledgedPrice: acknowledgePrice }),
+        },
       });
       return this.readCart(transaction, cart);
     });
@@ -319,7 +354,11 @@ export class CartService {
       } else {
         await transaction.cartItem.update({
           where: { cartId_productVariantId: fromKey },
-          data: { productVariantId: toVariantId, isSelected: true },
+          data: {
+            productVariantId: toVariantId,
+            isSelected: true,
+            acknowledgedPrice: target.price,
+          },
         });
       }
       return this.readCart(transaction, cart);
@@ -327,10 +366,42 @@ export class CartService {
   }
 
   async removeItem(variantId: string, userId?: string, guestToken?: string): Promise<CartResponse> {
+    return this.removeItems([variantId], userId, guestToken);
+  }
+
+  async removeItems(
+    variantIds: string[],
+    userId?: string,
+    guestToken?: string,
+  ): Promise<CartResponse> {
     return this.withCart(userId, guestToken, async (transaction, cart) => {
       await transaction.cartItem.deleteMany({
-        where: { cartId: cart.id, productVariantId: variantId },
+        where: { cartId: cart.id, productVariantId: { in: variantIds } },
       });
+      return this.readCart(transaction, cart);
+    });
+  }
+
+  async selectAll(
+    isSelected: boolean,
+    userId?: string,
+    guestToken?: string,
+  ): Promise<CartResponse> {
+    return this.withCart(userId, guestToken, async (transaction, cart) => {
+      const snapshot = await this.readCart(transaction, cart);
+      const changed = snapshot.items.filter(
+        (item) => item.isSelected !== (isSelected && item.canCheckout),
+      );
+      for (const selected of [false, true]) {
+        const ids = changed
+          .filter((item) => (isSelected && item.canCheckout) === selected)
+          .map((item) => item.variantId);
+        if (!ids.length) continue;
+        await transaction.cartItem.updateMany({
+          where: { cartId: cart.id, productVariantId: { in: ids } },
+          data: { isSelected: selected },
+        });
+      }
       return this.readCart(transaction, cart);
     });
   }
@@ -369,7 +440,12 @@ export class CartService {
           }
           await transaction.cartItem.upsert({
             where: { cartId_productVariantId: key },
-            create: { ...key, quantity: item.quantity, isSelected: item.isSelected },
+            create: {
+              ...key,
+              quantity: item.quantity,
+              isSelected: item.isSelected,
+              ...(item.acknowledgedPrice ? { acknowledgedPrice: item.acknowledgedPrice } : {}),
+            },
             update: { quantity: { increment: item.quantity } },
           });
         }

@@ -11,6 +11,7 @@ import {
   type PostCommitHook,
   registerPostCommitHook,
   runPostCommitHooks,
+  statusBeforeReview,
   statusesLeadingTo,
 } from './orders.service.js';
 
@@ -84,12 +85,50 @@ describe('buoc chuyen trang thai don', () => {
     ).rejects.toBeInstanceOf(ConflictException);
     expect(create).not.toHaveBeenCalled();
   });
+
+  it('ADR-165 trang thai truoc khi xet: chi don da chot hang, chua toi tay khach moi tro lai duoc', () => {
+    const history = (...statuses: OrderStatus[]) => statuses.map((status) => ({ status }));
+    expect(statusBeforeReview(history('PENDING_PAYMENT', 'CONFIRMED', 'PAYMENT_REVIEW'))).toBe(
+      'CONFIRMED',
+    );
+    expect(statusBeforeReview(history('PROCESSING', 'SHIPPED', 'PAYMENT_REVIEW'))).toBe('SHIPPED');
+    // Tien ve sau khi het han, sau khi huy, sau khi giao: khong co don dang chay de tro lai.
+    expect(statusBeforeReview(history('PENDING_PAYMENT', 'PAYMENT_REVIEW'))).toBeNull();
+    expect(statusBeforeReview(history('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW'))).toBeNull();
+    expect(statusBeforeReview(history('PROCESSING', 'DELIVERED', 'PAYMENT_REVIEW'))).toBeNull();
+    // Don da roi PAYMENT_REVIEW thi khong con gi de tro lai.
+    expect(statusBeforeReview(history('CONFIRMED', 'PAYMENT_REVIEW', 'CONFIRMED'))).toBeNull();
+    expect(statusBeforeReview([])).toBeNull();
+  });
+
+  it('ADR-165 resumeAfterReview chi nhan don dang PAYMENT_REVIEW; bang chuyen chung khong mo duong nay', async () => {
+    const { tx, updateMany, create } = fakeTx(1);
+    const service = new OrdersService({} as never);
+    await service.resumeAfterReview('o1', 'PROCESSING', tx, 'admin-1');
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'o1', status: { in: ['PAYMENT_REVIEW'] } },
+      data: { status: 'PROCESSING' },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: { orderId: 'o1', status: 'PROCESSING', actorUserId: 'admin-1' },
+    });
+    await expect(service.resumeAfterReview('o1', 'DELIVERED', tx)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(create).toHaveBeenCalledTimes(1);
+    // transition() cua phan he khac (van chuyen) khong keo duoc don ra khoi PAYMENT_REVIEW.
+    expect([...ORDER_TRANSITIONS.PAYMENT_REVIEW].sort()).toEqual([
+      'PARTIALLY_REFUNDED',
+      'REFUNDED',
+    ]);
+  });
 });
 
-describe('thông báo sau transaction (Review PR 74)', () => {
-  it('transition: rollback thì không chạy post-commit hook và không gửi thông báo/mail', async () => {
+describe('thông báo trong transaction, publish sau commit', () => {
+  it('UC-15.1/AC1 transition ghi thông báo trong transaction và chỉ publish qua hook', async () => {
     const mockNotifications = {
-      handleOrderStatusChange: vi.fn().mockResolvedValue(undefined),
+      handleOrderStatusChange: vi.fn().mockResolvedValue(['u1']),
+      publish: vi.fn().mockResolvedValue(undefined),
     };
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const createHistory = vi.fn().mockResolvedValue({});
@@ -114,16 +153,8 @@ describe('thông báo sau transaction (Review PR 74)', () => {
 
     await service.transition('o1', 'SHIPPED', tx, 'admin-1');
 
-    // Trong transaction: hook đã gom lại nhưng CHƯA chạy
-    expect(mockNotifications.handleOrderStatusChange).not.toHaveBeenCalled();
     expect(postCommitHooks).toHaveLength(1);
-
-    // Giả lập transaction rollback (lỗi ở bước sau): không gọi runPostCommitHooks
-    // -> Notifications hoàn toàn không được gọi
-    expect(mockNotifications.handleOrderStatusChange).not.toHaveBeenCalled();
-
-    // Giả lập transaction commit thành công: gọi runPostCommitHooks
-    await runPostCommitHooks(postCommitHooks);
+    expect(mockNotifications.publish).not.toHaveBeenCalled();
     expect(mockNotifications.handleOrderStatusChange).toHaveBeenCalledWith(
       {
         id: 'o1',
@@ -135,12 +166,17 @@ describe('thông báo sau transaction (Review PR 74)', () => {
       },
       'SHIPPED',
       'PROCESSING',
+      undefined,
+      tx,
     );
+    await runPostCommitHooks(postCommitHooks);
+    expect(mockNotifications.publish).toHaveBeenCalledWith(['u1']);
   });
 
-  it('create: rollback thì không gửi thông báo/mail tạo đơn', async () => {
+  it('UC-15.1/AC1 create ghi cùng transaction và đợi commit để publish', async () => {
     const mockNotifications = {
-      handleOrderStatusChange: vi.fn().mockResolvedValue(undefined),
+      handleOrderStatusChange: vi.fn().mockResolvedValue(['u1']),
+      publish: vi.fn().mockResolvedValue(undefined),
     };
     const mockCreated = {
       id: 'o2',
@@ -177,21 +213,22 @@ describe('thông báo sau transaction (Review PR 74)', () => {
       tx,
     );
 
-    // Chưa commit: không gọi thông báo
-    expect(mockNotifications.handleOrderStatusChange).not.toHaveBeenCalled();
+    expect(mockNotifications.publish).not.toHaveBeenCalled();
     expect(postCommitHooks).toHaveLength(1);
-
-    // Giả lập commit
-    await runPostCommitHooks(postCommitHooks);
     expect(mockNotifications.handleOrderStatusChange).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'o2', orderCode: 'FR26111300000002' }),
       'PENDING_PAYMENT',
+      undefined,
+      undefined,
+      tx,
     );
+    await runPostCommitHooks(postCommitHooks);
+    expect(mockNotifications.publish).toHaveBeenCalledWith(['u1']);
   });
 
-  it('bắt lỗi và log khi gửi thông báo thất bại, không để lỗi lọt ra ngoài', async () => {
+  it('UC-15.1/AC1 lỗi ghi dữ liệu thông báo khiến transaction phải rollback', async () => {
     const mockNotifications = {
-      handleOrderStatusChange: vi.fn().mockRejectedValue(new Error('SMTP down')),
+      handleOrderStatusChange: vi.fn().mockRejectedValue(new Error('DB write failed')),
     };
     const updateMany = vi.fn().mockResolvedValue({ count: 1 });
     const createHistory = vi.fn().mockResolvedValue({});
@@ -213,10 +250,10 @@ describe('thông báo sau transaction (Review PR 74)', () => {
     attachPostCommitHooks(tx, postCommitHooks);
 
     const service = new OrdersService({} as never, mockNotifications as never);
-    await service.transition('o1', 'SHIPPED', tx, 'admin-1');
-
-    // Chạy hook không ném lỗi ra ngoài
-    await expect(runPostCommitHooks(postCommitHooks)).resolves.not.toThrow();
+    await expect(service.transition('o1', 'SHIPPED', tx, 'admin-1')).rejects.toThrow(
+      'DB write failed',
+    );
+    expect(postCommitHooks).toHaveLength(0);
   });
 
   it('tách biệt mảng post-commit hook giữa các transaction Proxy của Prisma 7.10 (WeakMap)', async () => {

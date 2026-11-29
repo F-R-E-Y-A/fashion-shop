@@ -1,4 +1,5 @@
-import { apiDel, apiGet, apiPatch, apiPost } from '@/core';
+import { apiDel, apiGet, apiPatch, apiPost, apiRequest, hasAccessToken } from '@/core';
+import type { CartOffers } from '@/features/promotions';
 
 export interface CartItem {
   variantId: string;
@@ -7,6 +8,7 @@ export interface CartItem {
   name: string;
   variantLabel: string;
   price: string;
+  previousPrice?: string;
   imageUrl: string | null;
   quantity: number;
   isActive: boolean;
@@ -36,7 +38,7 @@ function cartHeaders(): Record<string, string> {
 
 /** Dam bao luon co guestToken cho khach vang lai. */
 function ensureGuestToken(): void {
-  if (!localStorage.getItem('guestToken')) {
+  if (!hasAccessToken() && !localStorage.getItem('guestToken')) {
     localStorage.setItem('guestToken', crypto.randomUUID());
   }
 }
@@ -44,6 +46,8 @@ function ensureGuestToken(): void {
 export const cartKeys = {
   all: ['cart'] as const,
   current: () => [...cartKeys.all, 'current'] as const,
+  offers: (cartId: string | undefined, selectionKey: string, code: string | undefined) =>
+    [...cartKeys.all, 'offers', cartId, selectionKey, code] as const,
 };
 
 export const getCart = ({ signal }: { signal?: AbortSignal } = {}): Promise<Cart> => {
@@ -61,6 +65,23 @@ export const updateCartItem = (variantId: string, quantity: number): Promise<Car
 
 export const selectCartItem = (variantId: string, isSelected: boolean): Promise<Cart> =>
   apiPatch<Cart>(`/cart/items/${variantId}`, { isSelected }, cartHeaders());
+
+export const selectAllCartItems = (isSelected: boolean): Promise<Cart> =>
+  apiPatch<Cart>('/cart/selection', { isSelected }, cartHeaders());
+
+export const acknowledgeCartPrice = (variantId: string, acknowledgePrice: string): Promise<Cart> =>
+  apiPatch<Cart>(`/cart/items/${variantId}`, { acknowledgePrice }, cartHeaders());
+
+export const removeCartItems = (variantIds: string[]): Promise<Cart> =>
+  apiPost<Cart>('/cart/items/remove', { variantIds }, cartHeaders());
+
+export const getCartOffers = (code?: string, signal?: AbortSignal): Promise<CartOffers> =>
+  apiRequest<CartOffers>('/promotions/vouchers/available', {
+    method: 'POST',
+    body: { code },
+    headers: cartHeaders(),
+    signal,
+  });
 
 /** Doi dong gio sang bien the khac cung san pham; may chu gop dong neu bien the moi da co. */
 export const switchCartItemVariant = (variantId: string, toVariantId: string): Promise<Cart> =>

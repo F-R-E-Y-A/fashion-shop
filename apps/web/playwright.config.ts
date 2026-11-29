@@ -11,6 +11,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Cong rieng (API 3101, web 5175) de khong dung may chu dev 3001/5174, va khong tai dung may chu
  * dang chay: may chu dev tro vao CSDL that, con seed E2E xoa sach CSDL ma API dang dung.
+ * Worktree chay song song dat E2E_API_PORT va E2E_WEB_PORT theo cong cua lane.
  */
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '../..');
@@ -22,8 +23,8 @@ if (existsSync(envFile)) loadEnvFile(envFile);
 const testUrl = process.env.DATABASE_URL_TEST;
 if (!testUrl) throw new Error('Thieu DATABASE_URL_TEST. Chay: npm run db:test:prepare');
 
-const API_PORT = '3101';
-const WEB_PORT = 5175;
+const API_PORT = process.env.E2E_API_PORT ?? '3101';
+const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 5175);
 
 export default defineConfig({
   testDir: './e2e',

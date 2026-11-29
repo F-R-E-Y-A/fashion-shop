@@ -7,4 +7,12 @@ export {
   type RefundSettled,
   type RefundSettledListener,
 } from './checkout.service.js';
-export { REFUND_INTENT } from './refund-ledger.js';
+export { RefundDto } from './dto/checkout.dto.js';
+export { OrderResponse } from './dto/checkout.response.js';
+export {
+  type PaidRow,
+  paymentsHoldingMoney,
+  REFUND_INTENT,
+  refundSummary,
+  reviewSurplus,
+} from './refund-ledger.js';

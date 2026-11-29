@@ -31,17 +31,20 @@ import {
   SETTLEMENT_BUFFER_MINUTES,
 } from '../payments/index.js';
 import { ProductsService } from '../products/index.js';
-import { PromotionsService } from '../promotions/index.js';
+import { type EvaluatePromotionsDto, PromotionsService } from '../promotions/index.js';
 import { mapGhnStatus, ShippingService } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
 import {
   humanizeGatewayError,
+  paymentsHoldingMoney,
   REFUND_IN_FLIGHT_MS,
   REFUND_INTENT,
   refundedAmountOf,
   refundSummary,
+  reviewSurplus,
 } from './refund-ledger.js';
 
+export const AUTO_REFUND_ACTOR = 'SYSTEM';
 const HOLD_MINUTES = 15;
 /** COD khong co han thanh toan: giu hang cho cua so van hanh, qua han nay worker tu huy. */
 const COD_HOLD_DAYS = 3;
@@ -239,14 +242,19 @@ export class CheckoutService {
   async discount(
     userId: string,
     subtotal: string,
-    items: { variantId: string; price: string; quantity: number }[],
+    items: NonNullable<EvaluatePromotionsDto['items']>,
     input: DiscountInput,
   ): Promise<AppliedDiscount | null> {
     if (input.voucherCode && input.promotionId)
       throw discountInvalid('Mỗi đơn chỉ áp dụng một ưu đãi.');
     try {
       if (input.voucherCode) {
-        const voucher = await this.promotions.validateVoucher(input.voucherCode, subtotal, userId);
+        const voucher = await this.promotions.validateVoucher(
+          input.voucherCode,
+          subtotal,
+          userId,
+          items,
+        );
         return {
           kind: 'VOUCHER',
           id: voucher.voucherId,
@@ -255,31 +263,22 @@ export class CheckoutService {
           amount: new Decimal(voucher.discountAmount).toFixed(2),
         };
       }
-      if (input.promotionId) {
-        const result = await this.promotions.evaluateCart(
-          {
-            subtotal,
-            items: items.map(({ variantId, price, quantity }) => ({
-              variantId,
-              price: new Decimal(price).toFixed(2),
-              quantity,
-            })),
-          },
-          userId,
-        );
-        const promotion = result.applicablePromotions.find(
-          (item) => item.promotionId === input.promotionId,
-        );
-        if (!promotion)
+      const promotion = await this.promotions.automaticPromotion(
+        { subtotal, items },
+        userId,
+        input.promotionId,
+      );
+      if (!promotion) {
+        if (input.promotionId)
           throw discountInvalid('Chương trình khuyến mãi không còn áp dụng cho giỏ này.');
-        return {
-          kind: 'PROMOTION',
-          id: promotion.promotionId,
-          name: promotion.name,
-          amount: new Decimal(promotion.discountAmount).toFixed(2),
-        };
+        return null;
       }
-      return null;
+      return {
+        kind: 'PROMOTION',
+        id: promotion.promotionId,
+        name: promotion.name,
+        amount: new Decimal(promotion.discountAmount).toFixed(2),
+      };
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof NotFoundException)
         throw discountInvalid(error.message);
@@ -330,6 +329,11 @@ export class CheckoutService {
           available: item.availableQuantity ?? 0,
         })),
       );
+    if (items.some((item) => item.previousPrice !== undefined))
+      throw new ConflictException({
+        error: 'QUOTE_CHANGED',
+        message: 'Giá sản phẩm đã đổi. Vui lòng quay lại giỏ để xác nhận giá mới.',
+      });
     if (!items.length || items.some((item) => !item.canCheckout))
       // Ma rieng de web phan biet voi 422 khac cua preview (vd. dia chi chua co bieu phi), Issue #66.
       throw new UnprocessableEntityException({
@@ -641,15 +645,16 @@ export class CheckoutService {
 
   /**
    * Thanh toan online da thu tien, chua hoan dong nao, cong hoan duoc tu dong: khach tu huy don
-   * CONFIRMED (shop chua bat dau xu ly) va nhan hoan tu dong (ADR-038).
+   * CONFIRMED (shop chua bat dau xu ly) va nhan hoan tu dong (ADR-038). Don tung thu thua con mot
+   * luot da hoan het (ADR-165): chi xet luot con giu tien, va chi khi con dung mot luot.
    */
   selfRefundablePayment(order: OrderDetails) {
     if (order.status !== 'CONFIRMED') return null;
     // Khi đơn đang giữ chỗ khởi tạo hoặc chờ đối soát vận đơn (`order.shipment` đã tồn tại),
     // tạm khóa tự hủy/hoàn tiền để tránh đua với yêu cầu tạo vận đơn GHN đang chạy.
     if (order.shipment) return null;
-    const payment = order.payments.find((row) => row.status === 'SUCCEEDED');
-    if (!payment?.gateway || !this.autoRefund(payment.gateway)) return null;
+    const [payment, ...others] = paymentsHoldingMoney(order.payments);
+    if (others.length || !payment?.gateway || !this.autoRefund(payment.gateway)) return null;
     const ledger = refundSummary(payment.transactions);
     return ledger.refunded.isZero() && !ledger.pending ? payment : null;
   }
@@ -990,6 +995,7 @@ export class CheckoutService {
     paymentId: string,
     actor: string,
     input: { amount?: string; reason?: string; transferReference: string },
+    recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
     const { order, userId, adapter } = await this.refundTarget(paymentId);
     // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
@@ -1005,16 +1011,18 @@ export class CheckoutService {
       const ledger = await this.refundLedger(paymentId, tx);
       const remaining = payment.amount.minus(ledger.refunded);
       if (remaining.lte(0)) throw new ConflictException('Thanh toán đã được hoàn đủ.');
-      await this.recordManualRefund(
+      const amount = input.amount ?? remaining.toFixed(2);
+      const receipt = await this.recordManualRefund(
         paymentId,
         actor,
         {
-          amount: input.amount ?? remaining.toFixed(2),
+          amount,
           reference: input.transferReference,
           reason: input.reason ?? 'Hoàn tay bằng chuyển khoản',
         },
         tx,
       );
+      await recordProof(tx, amount, receipt);
     });
     return this.view(await this.orders.get(order.id, userId));
   }
@@ -1063,6 +1071,8 @@ export class CheckoutService {
           },
         });
         if (changed.count !== 1) throw new ConflictException('Lệnh hoàn đã được chốt.');
+        // Lenh treo vua dong co the la thu cuoi cung giu don thu thua o lai PAYMENT_REVIEW (ADR-165).
+        await this.balanceReview(await this.orders.get(order.id, undefined, tx), tx, actor);
       });
     return this.view(await this.orders.get(order.id, userId));
   }
@@ -1187,21 +1197,10 @@ export class CheckoutService {
         where: { id: intent.id },
         data: { status: 'PROCESSED' },
       });
-      const payment = await tx.payment.findUniqueOrThrow({ where: { id: intent.paymentId } });
-      const { refunded } = await this.refundLedger(payment.id, tx);
-      await this.orders.transition(
-        current.id,
-        refunded.gte(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
-        tx,
-        actor,
-        {
-          refundedAmount: claim.amount,
-          ...(claim.reason ? { reason: claim.reason } : {}),
-        },
-      );
+      await this.closeRefund(current.id, tx, actor, claim.amount, claim.reason);
       const event = {
         intentId,
-        paymentId: payment.id,
+        paymentId: intent.paymentId,
         orderId: current.id,
         receipt: result.receipt,
       };
@@ -1303,13 +1302,45 @@ export class CheckoutService {
         },
       },
     });
-    await this.orders.transition(
-      order.id,
-      ledger.refunded.plus(amount).gte(payment.amount) ? 'REFUNDED' : 'PARTIALLY_REFUNDED',
-      tx,
-      actor,
-    );
+    await this.closeRefund(order.id, tx, actor, amount.toFixed(2), input.reason);
     return receipt;
+  }
+
+  /**
+   * Trang thai don sau khi mot lan hoan da ghi so, dung chung cho hoan qua cong va hoan tay. Don
+   * dang xet vi thu thua di theo balanceReview (ADR-165); con lai REFUNDED khi khong luot nao con
+   * giu tien, PARTIALLY_REFUNDED khi con (don hai luot cung thu: hoan het mot luot chua la het).
+   */
+  private async closeRefund(
+    orderId: string,
+    tx: Prisma.TransactionClient,
+    actor: string,
+    refundedAmount: string,
+    reason: string | null,
+  ) {
+    const order = await this.orders.get(orderId, undefined, tx);
+    if (await this.balanceReview(order, tx, actor)) return;
+    await this.orders.transition(
+      orderId,
+      paymentsHoldingMoney(order.payments).length ? 'PARTIALLY_REFUNDED' : 'REFUNDED',
+      tx,
+      actor === AUTO_REFUND_ACTOR ? undefined : actor,
+      { refundedAmount, ...(reason ? { reason } : {}) },
+    );
+  }
+
+  /**
+   * Don PAYMENT_REVIEW vi thu thua tren hang da chot (ADR-165): so dang giu vua bang tong don va
+   * khong con lenh hoan nao chua ro ket qua thi don tro ve trang thai truoc khi xet. Tra true khi
+   * don thuoc truong hop nay va chua hoan qua tay: o lai cho hoan tiep, hoac vua tro ve.
+   */
+  private async balanceReview(order: OrderDetails, tx: Prisma.TransactionClient, actor: string) {
+    const review = reviewSurplus(order);
+    if (!review || review.surplus.isNegative()) return false;
+    const pending = order.payments.some((row) => refundSummary(row.transactions).pending);
+    if (review.surplus.isZero() && !pending)
+      await this.orders.resumeAfterReview(order.id, review.resume, tx, actor);
+    return true;
   }
 
   async retry(id: string, userId: string, key: string, ip: string) {
@@ -1322,7 +1353,11 @@ export class CheckoutService {
         throw new ConflictException('Đơn không còn trong thời hạn thanh toán.');
       const current = await this.payments.latest(id, tx);
       // An uncertain/pending attempt must be reused, never start a second charge after a timeout.
-      if (!current || current.status === 'FAILED')
+      if (
+        !current ||
+        current.status === 'FAILED' ||
+        (current.expiresAt && current.expiresAt <= new Date())
+      )
         await this.payments.create(
           id,
           key,
@@ -1331,6 +1366,7 @@ export class CheckoutService {
           ip,
           tx,
           (current?.gateway ?? 'VNPAY') as GatewayCode,
+          true,
         );
       return this.view(await this.orders.get(id, userId, tx));
     });

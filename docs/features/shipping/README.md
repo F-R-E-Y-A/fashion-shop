@@ -1,6 +1,6 @@
 ---
 title: Shipping — chính sách phí, GHN Sandbox và dự phòng mô phỏng
-updated: 2026-11-22
+updated: 2026-11-29
 status: đã tích hợp GHN Sandbox và dự phòng mô phỏng
 owner: Duy
 ---
@@ -18,7 +18,7 @@ Kiến trúc cổng vận chuyển tách interface `ShippingCarrierGateway` ([sh
 
 1. **Tạo vận đơn thật trên GHN Sandbox (`dev-online-gateway.ghn.vn`)**: Khi có `GHN_TOKEN` và `GHN_SHOP_ID`, `ShippingService` chạy quy trình 2 pha kèm mã định danh lượt chạy (`attemptId`) để tránh xung đột với hủy đơn/hoàn tiền hoặc tiếp quản sau khi quá hạn:
    - **Pha 1 (dưới khóa `OrdersService.lock`)**: ghi nhận bản ghi giữ chỗ `Shipment` (`isMock: false, trackingNumber: null, carrierStatus: 'creating#<attemptId>[:clientCode]'`) trước khi gọi HTTP ra ngoài. Đơn trả trước giữ nguyên ở `CONFIRMED` nhưng bản ghi giữ chỗ chặn tạm thời luồng khách/admin hủy đơn và `startProcessing` dưới cùng khóa đơn.
-   - **Gọi GHN ngoài transaction**: `GhnCarrierGateway` giải địa chỉ 2 cấp qua Master Data v3 (`/v3/master-data/province/all` và `/ward/all-by-province-id`, cache 60 phút), gửi `POST /v2/shipping-order/create` với `is_new_to_address: true`, `cod_amount`, và danh sách sản phẩm mà không giữ kết nối/lock DB.
+   - **Gọi GHN ngoài transaction**: `GhnCarrierGateway` tra ánh xạ đã nạp theo ID xã trong snapshot, gửi `POST /v2/shipping-order/create` với `is_new_to_address: true`, `cod_amount`, và danh sách sản phẩm mà không giữ kết nối/lock DB.
    - **Pha 2 (dưới khóa `OrdersService.lock`, kiểm tra đúng `attemptId`)**: chỉ lượt sở hữu đúng `attemptId` mới được cập nhật mã vận đơn thật + chuyển đơn `CONFIRMED` → `PROCESSING` (hoặc áp dụng trạng thái khôi phục nếu khác `PENDING`), chuyển sang mô phỏng nếu GHN xác nhận chưa tạo đơn (`mode = 'AUTO'`), đánh dấu `create_uncertain` nếu chưa xác minh được (`503`), hoặc xóa/hoàn tác bản ghi giữ chỗ nếu `mode = 'GHN'` bị GHN từ chối rõ ràng (khôi phục ngay quyền tự hủy & hoàn tiền tự động cho đơn `CONFIRMED`).
 2. **Dự phòng mô phỏng (`isMock: true`) và xử lý vận đơn GHN bị hủy trước khi lấy hàng (`cancel`)**:
    - Với `mode = 'AUTO'` (mặc định trên nút `Tạo vận đơn GHN (Sandbox)`): nếu `createOrder` gặp lỗi/timeout, hệ thống tra cứu lại qua `/v2/shipping-order/detail-by-client-code` bằng `client_order_code` để khôi phục vận đơn GHN thật nếu GHN đã kịp tạo (kể cả khi GHN đã chuyển sang `IN_TRANSIT`/`DELIVERED`/`FAILED`/`RETURNED`, áp dụng đồng bộ trạng thái đơn/COD/kho trong cùng giao dịch). Phản hồi HTTP 200 nhưng body không phải JSON hoặc thiếu `data`/`order_code`, hay trang 404 không có envelope JSON hợp lệ đều bị ném `503` (ghi `create_uncertain`, chặn `MOCK` cho đến khi đối soát lại); chỉ tự động rơi về `MockCarrierGateway` (`GHN-SBX-...`, `fallbackUsed: true`) khi GHN xác nhận rõ không tìm thấy đơn (`code_message` nhóm `ORDER_NOT_FOUND`, `ghnCode: 404`, hoặc thông báo không tìm thấy đơn — không coi mọi `HTTP 400` như `CLIENT_NOT_OWNER_OF_SHOP` là không tìm thấy).
@@ -37,3 +37,18 @@ Kiến trúc cổng vận chuyển tách interface `ShippingCarrierGateway` ([sh
    - Admin (`/admin/orders/:id`, [AdminOrderDetailPage.tsx](../../../apps/web/src/features/checkout/admin/AdminOrderDetailPage.tsx)): hiển thị nút tạo GHN Sandbox, nút tạo dự phòng mô phỏng; vận đơn thật (`isMock === false`) chỉ hiện nút `Đồng bộ từ GHN` (ẩn toàn bộ nút mô phỏng và nút chốt giao/giao thất bại thủ công cũ), còn vận đơn mô phỏng (`isMock !== false`) hiện các nút mô phỏng fallback.
 
 [Nhật ký](LOG.md) · [ADR-032](../../LOG.md#adr-032) · [ADR-070](LOG.md#adr-070).
+
+## 3. Ánh xạ địa giới GHN
+
+Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:141-190](../../../apps/web/src/features/account/components/AddressForm.tsx#L141-L190)); snapshot đơn giữ `administrativeAreaId` ([checkout-address.service.ts:21-23](../../../apps/api/src/modules/users/checkout-address.service.ts#L21-L23)). Tạo vận đơn GHN chỉ tra bảng `ghn_area_mappings` theo cặp (ID xã, host GHN) rồi gửi tên tỉnh, tên phường chuẩn của GHN; không còn so tên lúc tạo đơn ([ghn.carrier.ts:177-193](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L177-L193)).
+
+**Đồng bộ.** Sau `npm run areas:import -w apps/api` (hoặc seed), chạy `npm run ghn:sync-areas -w apps/api -- [--overrides=<tệp.json>] [--report=<tệp.json>] [--dry-run]`. Đường dẫn tương đối tính từ `apps/api`. Lệnh dùng `DATABASE_URL` và `GHN_*` hiện hành, in host GHN và CSDL đích, không in mật khẩu hay token ([sync-ghn-areas.ts](../../../apps/api/scripts/sync-ghn-areas.ts)).
+
+- **Theo host:** bảng tách theo host của `GHN_API_URL`; đổi sang production phải đồng bộ lại trên host mới.
+- **Khớp tự động:** chuẩn hoá tên (NFC, chữ thường, gộp khoảng trắng, coi "hoà" và "hòa" là một), so tên đầy đủ rồi tên bỏ tiền tố "Phường/Xã/…"; chỉ nhận đúng một phường GHN đang hoạt động trong tỉnh đã khớp. Hai xã cùng trúng một phường thì cả hai vào báo cáo (`ward_duplicate`), không đoán.
+- **Hiệu chỉnh tay:** ưu tiên tệp hiệu chỉnh, rồi hàng tay đã lưu, rồi khớp tên. Tệp theo mã xã nội bộ, ví dụ `{"26506":{"provinceId":1000001,"wardId":1003646}}`; cặp `districtId` + `legacyWardCode` (đi cùng nhau) chỉ được lưu, chưa có mã nào đọc. Giá trị `null` xoá hàng tay, trả xã về khớp tên. Hàng tay giữ qua các lần chạy; hàng trỏ tới phường GHN không còn hoạt động trong tỉnh đó thì bị bỏ kèm cảnh báo, xã quay về khớp tên.
+- **Chạy lại an toàn:** một giao dịch dưới khoá tư vấn theo host, thay toàn bộ hàng của host đó ([ghn-area-sync.ts](../../../apps/api/src/modules/shipping/ghn-area-sync.ts)). Hiệu chỉnh sai, hai hiệu chỉnh trùng một phường hay danh mục GHN rỗng thì dừng, không ghi gì.
+- **Chưa có `GHN_TOKEN` và `GHN_SHOP_ID`:** chạy thử trên danh mục mẫu `prisma/data/ghn-areas.fixture.json`, không ghi DB. Có một nửa cấu hình, hoặc `NODE_ENV=production` mà thiếu cấu hình, thì dừng.
+- **`--report`** ghi `source`, `generatedAt`, `dryRun`, `total`, `mapped`, `unmatched` (mã, tên, tỉnh, lý do), `staleManual` và `shortNameMatches` (xã chỉ khớp sau khi bỏ tiền tố, nên có người xem lại).
+
+**Khi thiếu mã.** Có cấu hình GHN mà xã chưa có ánh xạ: HTTP 422 nêu tên, mã xã và lệnh đồng bộ; không gọi GHN, không rơi về mô phỏng, xoá lượt giữ chỗ để tạo lại được ([shipping.service.ts:446-459](../../../apps/api/src/modules/shipping/shipping.service.ts#L446-L459)). Snapshot cũ thiếu `administrativeAreaId`: 422 hướng dẫn dùng nút "Tạo vận đơn mô phỏng (Dự phòng)". Chưa cấu hình GHN thì `AUTO` vẫn tạo mô phỏng như cũ. Trang admin hiện nguyên câu 422 ([AdminOrderDetailPage.tsx:339-341](../../../apps/web/src/features/checkout/admin/AdminOrderDetailPage.tsx#L339-L341)). [Tiêu chí chấp nhận](use-cases.md) · [ADR-185](LOG.md#adr-185).

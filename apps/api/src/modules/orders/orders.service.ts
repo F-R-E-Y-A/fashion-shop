@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
-import { skipOf } from '../../common/pagination/page.response.js';
+import { type PageInput, skipOf } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
@@ -74,6 +74,8 @@ const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
  * Buoc chuyen hop le cua don. Caller van tu kiem nghiep vu; day la chot cuoi o tang du lieu de
  * khong ai nhay trang thai (vd don da huy thanh CONFIRMED). Tien ve bat thuong o bat ky dau
  * cung vao PAYMENT_REVIEW, nen settlement khong bao gio bi chan va IPN khong phai gui lai mai.
+ * Duong ra khoi PAYMENT_REVIEW ve lai don dang chay khong nam trong bang nay ma o resumeAfterReview
+ * (ADR-165), de transition() cua phan he khac khong keo duoc don ra khi khoan thua chua hoan.
  */
 export const ORDER_TRANSITIONS: Record<OrderStatus, readonly OrderStatus[]> = {
   PENDING_PAYMENT: ['CONFIRMED', 'PAYMENT_REVIEW', 'CANCELLED'],
@@ -95,6 +97,22 @@ export function statusesLeadingTo(status: OrderStatus): OrderStatus[] {
   return (Object.keys(ORDER_TRANSITIONS) as OrderStatus[]).filter((from) =>
     ORDER_TRANSITIONS[from].includes(status),
   );
+}
+
+/** Don da chot hang, chua toi tay khach: tro lai duoc sau khi xet thanh toan (ADR-165). */
+const RESUMABLE_AFTER_REVIEW: readonly OrderStatus[] = ['CONFIRMED', 'PROCESSING', 'SHIPPED'];
+
+/**
+ * Trang thai ngay truoc lan vao PAYMENT_REVIEW gan nhat, neu tu do don tro lai duoc (ADR-165).
+ * `history` tang dan nhu OrderDetails nap. DELIVERED khong tro lai: reviews tinh cua so danh gia
+ * tu dong DELIVERED duy nhat cua don.
+ */
+export function statusBeforeReview(
+  history: readonly { status: OrderStatus }[],
+): OrderStatus | null {
+  const previous = history.at(-2)?.status;
+  if (history.at(-1)?.status !== 'PAYMENT_REVIEW' || !previous) return null;
+  return RESUMABLE_AFTER_REVIEW.includes(previous) ? previous : null;
 }
 
 /** Ma doc duoc qua dien thoai: FR + yymmdd (gio VN) + 8 ky tu base32 Crockford; cot unique chan trung. */
@@ -124,8 +142,6 @@ export interface NewOrder {
 
 @Injectable()
 export class OrdersService {
-  private readonly logger = new Logger(OrdersService.name);
-
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly notifications?: NotificationsService,
@@ -167,13 +183,20 @@ export class OrdersService {
     });
   }
 
-  list(userId: string) {
-    return this.prisma.order.findMany({
-      where: { userId },
-      include: details,
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+  /** Don cua mot khach theo trang, moi nhat truoc; id giu thu tu on dinh khi trung createdAt. */
+  async list(userId: string, query: PageInput) {
+    const where = { userId };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.order.findMany({
+        where,
+        include: details,
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: skipOf(query),
+        take: query.pageSize,
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    return { items, total };
   }
 
   /** Danh sach cho quan tri: moi khach, loc trang thai va ma don/email, moi nhat truoc. */
@@ -207,7 +230,19 @@ export class OrdersService {
     const [items, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
-        include: details,
+        include: {
+          ...details,
+          payments: {
+            ...details.payments,
+            include: {
+              ...details.payments.include,
+              refunds: {
+                where: { returnId: null, status: 'PENDING' },
+                select: { channel: true },
+              },
+            },
+          },
+        },
         orderBy: { createdAt: 'desc' },
         skip: skipOf(query),
         take: query.pageSize,
@@ -258,24 +293,48 @@ export class OrdersService {
         status: created.status,
         totalAmount: created.totalAmount.toString(),
       };
-      const notifyTask: PostCommitHook = async () => {
-        try {
-          await this.notifications!.handleOrderStatusChange(orderPayload, status);
-        } catch (error) {
-          this.logger.error(
-            `Lỗi gửi thông báo tạo đơn ${orderPayload.orderCode}: ${(error as Error).message}`,
-            (error as Error).stack,
-          );
-        }
-      };
+      const recipients = await this.notifications.handleOrderStatusChange(
+        orderPayload,
+        status,
+        undefined,
+        undefined,
+        tx,
+      );
+      const notifyTask = () => this.notifications!.publish(recipients);
       registerPostCommitHook(tx, notifyTask);
     }
     return created;
   }
 
   /** Update co dieu kien trang thai nguon: buoc khong hop le thi 409, khong ghi lich su. */
-  async transition(
+  transition(
     id: string,
+    status: OrderStatus,
+    tx: Prisma.TransactionClient,
+    actorUserId?: string,
+    notificationContext?: OrderStatusNotificationContext,
+  ): Promise<PostCommitHook | null> {
+    return this.move(id, statusesLeadingTo(status), status, tx, actorUserId, notificationContext);
+  }
+
+  /**
+   * Don PAYMENT_REVIEW vi thu thua tren hang da chot tro ve `status` (lay tu statusBeforeReview) sau
+   * khi khoan thua da hoan (ADR-165). Chi luong hoan tien cua checkout goi; khong qua ORDER_TRANSITIONS.
+   */
+  async resumeAfterReview(
+    id: string,
+    status: OrderStatus,
+    tx: Prisma.TransactionClient,
+    actorUserId?: string,
+  ): Promise<PostCommitHook | null> {
+    if (!RESUMABLE_AFTER_REVIEW.includes(status))
+      throw new ConflictException(`Đơn không thể trở lại ${status} sau khi đối soát.`);
+    return this.move(id, ['PAYMENT_REVIEW'], status, tx, actorUserId);
+  }
+
+  private async move(
+    id: string,
+    from: readonly OrderStatus[],
     status: OrderStatus,
     tx: Prisma.TransactionClient,
     actorUserId?: string,
@@ -297,33 +356,29 @@ export class OrdersService {
     } | null = null;
 
     if (this.notifications && typeof tx.order?.findUnique === 'function') {
-      try {
-        existing = await tx.order.findUnique({
-          where: { id },
-          select: {
-            id: true,
-            orderCode: true,
-            customerEmail: true,
-            userId: true,
-            totalAmount: true,
-            status: true,
-            shipment: {
-              select: {
-                carrierName: true,
-                trackingNumber: true,
-                isMock: true,
-                expectedDeliveryAt: true,
-              },
+      existing = await tx.order.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          orderCode: true,
+          customerEmail: true,
+          userId: true,
+          totalAmount: true,
+          status: true,
+          shipment: {
+            select: {
+              carrierName: true,
+              trackingNumber: true,
+              isMock: true,
+              expectedDeliveryAt: true,
             },
           },
-        });
-      } catch {
-        // ignore lookup errors
-      }
+        },
+      });
     }
 
     const changed = await tx.order.updateMany({
-      where: { id, status: { in: statusesLeadingTo(status) } },
+      where: { id, status: { in: [...from] } },
       data: { status },
     });
     if (changed.count !== 1)
@@ -341,25 +396,14 @@ export class OrdersService {
       };
       const previousStatus = existing.status;
       const mergedContext = buildNotificationContext(existing.shipment, notificationContext);
-      const notifyTask: PostCommitHook = async () => {
-        try {
-          if (mergedContext) {
-            await this.notifications!.handleOrderStatusChange(
-              orderPayload,
-              status,
-              previousStatus,
-              mergedContext,
-            );
-          } else {
-            await this.notifications!.handleOrderStatusChange(orderPayload, status, previousStatus);
-          }
-        } catch (error) {
-          this.logger.error(
-            `Lỗi gửi thông báo chuyển trạng thái đơn ${orderPayload.orderCode} (${previousStatus} -> ${status}): ${(error as Error).message}`,
-            (error as Error).stack,
-          );
-        }
-      };
+      const recipients = await this.notifications.handleOrderStatusChange(
+        orderPayload,
+        status,
+        previousStatus,
+        mergedContext,
+        tx,
+      );
+      const notifyTask = () => this.notifications!.publish(recipients);
       registerPostCommitHook(tx, notifyTask);
       return notifyTask;
     }

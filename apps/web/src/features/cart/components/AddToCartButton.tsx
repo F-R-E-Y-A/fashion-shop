@@ -1,3 +1,5 @@
+import { requestErrorText } from '@/core';
+
 import { addToCart } from '../api/cart.api.js';
 import { useCartMutation } from '../api/useCartMutation.js';
 
@@ -38,7 +40,7 @@ export function AddToCartButton({
         )}
         {mutation.error && (
           <p role="alert" style={{ margin: '4px 0 0' }}>
-            {mutation.error.message}
+            {requestErrorText(mutation.error, 'mutation')}
           </p>
         )}
       </div>

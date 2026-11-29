@@ -67,6 +67,7 @@ function mount(path = '/admin/users') {
               <Route path="reports" element={<h1>Báo cáo bán hàng</h1>} />
               <Route path="reviews" element={<h1>Kiểm duyệt đánh giá</h1>} />
               <Route path="returns" element={<h1>Duyệt trả hàng</h1>} />
+              <Route path="notifications" element={<h1>Hộp thông báo</h1>} />
             </Route>
             <Route path="/" element={<h1>Cửa hàng hiện có</h1>} />
           </Routes>
@@ -77,6 +78,13 @@ function mount(path = '/admin/users') {
 }
 
 describe('UC-02.1/AC9 khung admin — Issue #59', () => {
+  it('UC-15.1/AC3 hiển thị đúng vị trí trên trang thông báo quản trị', () => {
+    media();
+    mount('/admin/notifications');
+    const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    expect(within(breadcrumb).getByText('Thông báo')).toHaveAttribute('aria-current', 'page');
+  });
+
   it('UC-02.1/AC9 drawer trong StrictMode giữ mở, Tab vòng kín và Escape trả focus/khôi phục cuộn', async () => {
     media();
     document.documentElement.style.overflow = 'scroll';
@@ -199,6 +207,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/orders',
       '/admin/reviews',
       '/admin/returns',
+      '/admin/refunds',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');

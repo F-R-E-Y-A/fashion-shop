@@ -97,7 +97,7 @@ describe('UC-14.1 khách gửi yêu cầu trả hàng', () => {
   });
 
   it('UC-14.1/AC9 đơn COD: điều kiện nói shop chuyển khoản vào tài khoản khách nhập', async () => {
-    setup({ refundMethod: 'BANK_TRANSFER' });
+    setup({ refundMethod: 'BANK_TRANSFER', banks: [{ bin: '970436', name: 'Vietcombank' }] });
     const dialog = await openDialog();
     expect(
       within(dialog).getByText('Shop chuyển khoản vào tài khoản bạn nhập.'),
@@ -117,14 +117,14 @@ describe('UC-14.1 khách gửi yêu cầu trả hàng', () => {
   });
 
   it('UC-14.1/AC7 đơn COD: thiếu tài khoản nhận thì không gửi, đủ thì gửi kèm refundAccount', async () => {
-    setup({ refundMethod: 'BANK_TRANSFER' });
+    setup({ refundMethod: 'BANK_TRANSFER', banks: [{ bin: '970436', name: 'Vietcombank' }] });
     const dialog = await openDialog();
     choose(dialog, 'Chân váy');
     reason(dialog, 'Đổi ý');
     send();
     expect(await screen.findByRole('alert')).toHaveTextContent('Nhập tên ngân hàng nhận tiền.');
     fireEvent.change(within(dialog).getByLabelText('Ngân hàng'), {
-      target: { value: 'Vietcombank' },
+      target: { value: '970436' },
     });
     fireEvent.change(within(dialog).getByLabelText('Số tài khoản'), {
       target: { value: '12ab34' },
@@ -140,10 +140,12 @@ describe('UC-14.1 khách gửi yêu cầu trả hàng', () => {
     fireEvent.change(within(dialog).getByLabelText('Tên chủ tài khoản'), {
       target: { value: 'NGUYEN VAN A' },
     });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Tôi đồng ý/ }));
     send();
     await waitFor(() => expect(posts()).toHaveLength(1));
     expect(posts()[0]![1].body.refundAccount).toEqual({
-      bankName: 'Vietcombank',
+      bankName: '970436',
+      consent: true,
       accountNumber: '0123456789',
       accountHolder: 'NGUYEN VAN A',
     });
@@ -222,6 +224,7 @@ describe('UC-14.1 khách gửi yêu cầu trả hàng', () => {
       items: [{ orderItemId: 'oi1', quantity: 2 }],
       reasonCode: 'SIZE_MISMATCH',
       description: 'Áo hơi chật vai',
+      channel: 'ORIGINAL',
     });
   });
 

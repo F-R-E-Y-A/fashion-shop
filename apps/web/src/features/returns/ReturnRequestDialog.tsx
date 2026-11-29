@@ -77,7 +77,12 @@ export function ReturnRequestDialog({
   const create = useCreateReturn(orderId);
   const upload = useUploadReturnPhoto();
   const { items, refundMethod, uploadsEnabled, mediaMax } = eligibility;
-  const bank = refundMethod === 'BANK_TRANSFER';
+  const banks = eligibility.banks ?? [];
+  const [channel, setChannel] = useState<'ORIGINAL' | 'BANK_TRANSFER' | 'VOUCHER'>(
+    refundMethod === 'GATEWAY' ? 'ORIGINAL' : banks.length ? 'BANK_TRANSFER' : 'VOUCHER',
+  );
+  const [consent, setConsent] = useState(false);
+  const bank = channel === 'BANK_TRANSFER';
   const [selected, setSelected] = useState<Record<string, number>>({});
   const [reason, setReason] = useState<ReturnReason | null>(null);
   const [description, setDescription] = useState('');
@@ -172,7 +177,9 @@ export function ReturnRequestDialog({
                     ? 'Số tài khoản gồm 6 đến 20 chữ số.'
                     : bank && !accountHolder.trim()
                       ? 'Nhập tên chủ tài khoản.'
-                      : '';
+                      : bank && !consent
+                        ? 'Cần đồng ý sử dụng tài khoản cho lần hoàn này.'
+                        : '';
     setProblem(issue);
     if (issue || !reason) return;
     const input: ReturnInput = {
@@ -180,9 +187,11 @@ export function ReturnRequestDialog({
       reasonCode: reason,
       ...(description.trim() ? { description: description.trim() } : {}),
       ...(keys.length > 0 ? { mediaKeys: keys } : {}),
+      channel,
       ...(bank
         ? {
             refundAccount: {
+              consent: true,
               bankName: bankName.trim(),
               accountNumber: number,
               accountHolder: accountHolder.trim(),
@@ -203,7 +212,7 @@ export function ReturnRequestDialog({
           ? `Hạn gửi yêu cầu: ${formatReturnDate(eligibility.deadline)} (${eligibility.windowDays} ngày kể từ khi giao).`
           : `Gửi yêu cầu trong ${eligibility.windowDays} ngày kể từ khi giao.`,
         SHIPPING_POLICY,
-        REFUND_METHOD_TEXT[refundMethod],
+        REFUND_METHOD_TEXT[channel === 'ORIGINAL' ? 'GATEWAY' : channel],
       ]}
       confirmLabel="Gửi yêu cầu"
       pendingLabel="Đang gửi…"
@@ -337,17 +346,27 @@ export function ReturnRequestDialog({
           <p className={styles.muted}>Shop chưa bật tải ảnh, hãy mô tả kỹ tình trạng hàng.</p>
         )}
 
+        <label className={styles.field}>
+          <span>Kênh nhận hoàn</span>
+          <select value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)}>
+            {refundMethod === 'GATEWAY' && <option value="ORIGINAL">Về nguồn thanh toán</option>}
+            {!!banks.length && <option value="BANK_TRANSFER">Chuyển khoản</option>}
+            <option value="VOUCHER">Voucher bằng số tiền hoàn</option>
+          </select>
+        </label>
         {bank && (
           <fieldset className={styles.group}>
             <legend>Tài khoản nhận tiền hoàn</legend>
             <label className={styles.field}>
               <span>Ngân hàng</span>
-              <input
-                value={bankName}
-                maxLength={120}
-                autoComplete="off"
-                onChange={(event) => setBankName(event.target.value)}
-              />
+              <select value={bankName} onChange={(event) => setBankName(event.target.value)}>
+                <option value="">Chọn ngân hàng</option>
+                {banks.map((b) => (
+                  <option key={b.bin} value={b.bin}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
             </label>
             <label className={styles.field}>
               <span>Số tài khoản</span>
@@ -368,6 +387,15 @@ export function ReturnRequestDialog({
                 autoComplete="off"
                 onChange={(event) => setAccountHolder(event.target.value)}
               />
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />{' '}
+              Tôi đồng ý dùng tài khoản này cho lần hoàn tiền này và tạo mã VietQR. Shop xóa thông
+              tin sau thời hạn khiếu nại.
             </label>
           </fieldset>
         )}

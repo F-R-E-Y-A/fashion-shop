@@ -45,6 +45,17 @@ describe('ConfirmDialog (ADR-039)', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('open');
   });
 
+  it('nút đóng mặc định là "Hủy", đổi được bằng cancelLabel; đang gửi thì luôn là "Đóng"', () => {
+    const close = () => undefined;
+    const { rerender } = render(<ConfirmDialog open {...props} onClose={close} />);
+    expect(screen.getByRole('button', { name: 'Hủy' })).toBeInTheDocument();
+    rerender(<ConfirmDialog open {...props} cancelLabel="Giữ đơn" onClose={close} />);
+    expect(screen.getByRole('button', { name: 'Giữ đơn' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hủy' })).not.toBeInTheDocument();
+    rerender(<ConfirmDialog open {...props} cancelLabel="Giữ đơn" pending onClose={close} />);
+    expect(screen.getByRole('button', { name: 'Đóng' })).toBeInTheDocument();
+  });
+
   it('trinh duyet tu dong hop (vd Esc lap lai) van bao cha', async () => {
     const onClose = vi.fn();
     render(<ConfirmDialog open {...props} onClose={onClose} />);

@@ -12,6 +12,7 @@ export type NotificationRequestFn = <T>(path: string, options?: ApiRequestOption
 export interface NotificationRequestOptions {
   request?: NotificationRequestFn;
   onForbidden?: () => void;
+  filters?: { page?: number; pageSize?: number; type?: string };
 }
 
 export interface NotificationItem {
@@ -35,6 +36,11 @@ export interface NotificationListResponse {
   pageSize: number;
 }
 
+export interface NotificationPreference {
+  type: string;
+  enabled: boolean;
+}
+
 export const notificationKeys = {
   all: sessionQueryKeys.scope('notifications'),
   userList: (userId?: string) =>
@@ -45,7 +51,13 @@ export const notificationKeys = {
     [...sessionQueryKeys.scope('notifications'), 'user-unread', userId ?? 'guest'] as const,
   adminUnread: (actorId = 'admin') =>
     [...sessionQueryKeys.adminResource('notifications'), actorId, 'unread'] as const,
+  preferences: (userId: string) =>
+    [...sessionQueryKeys.scope('notifications'), 'preferences', userId] as const,
 };
+
+export function notificationListKey(isAdmin: boolean, userId: string) {
+  return isAdmin ? notificationKeys.adminList(userId) : notificationKeys.userList(userId);
+}
 
 export function isForbiddenError(err: unknown): boolean {
   if (classifyRequestError(err, 'list') === 'forbidden') return true;
@@ -98,17 +110,41 @@ export async function getNotifications(
   }
 
   const path = isAdmin ? '/admin/notifications' : '/notifications';
+  const params = options.filters;
   try {
     if (options.request) {
-      return await options.request<NotificationListResponse>(path, { signal });
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(params ?? {})) {
+        if (value !== undefined) query.set(key, String(value));
+      }
+      return await options.request<NotificationListResponse>(
+        query.size ? `${path}?${query}` : path,
+        {
+          signal,
+        },
+      );
     }
-    return await apiGet<NotificationListResponse>(path, undefined, { signal });
+    return await apiGet<NotificationListResponse>(path, params, { signal });
   } catch (err) {
     if (isAdmin && isForbiddenError(err)) {
       options.onForbidden?.();
     }
     throw err;
   }
+}
+
+export function getNotificationPreferences(request: NotificationRequestFn, signal: AbortSignal) {
+  return request<NotificationPreference[]>('/notifications/preferences', { signal });
+}
+
+export function updateNotificationPreference(
+  request: NotificationRequestFn,
+  { type, enabled }: NotificationPreference,
+) {
+  return request<NotificationPreference>(`/notifications/preferences/${encodeURIComponent(type)}`, {
+    method: 'PATCH',
+    body: { enabled },
+  });
 }
 
 export async function markNotificationRead(

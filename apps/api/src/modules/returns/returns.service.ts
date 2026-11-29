@@ -4,6 +4,7 @@ import type { PageQuery } from '../../common/pagination/page.query.js';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CheckoutService } from '../checkout/index.js';
+import { NotificationsService } from '../notifications/index.js';
 import type { OrderDetails } from '../orders/index.js';
 import { type ResolvedMedia, UploadsService } from '../uploads/index.js';
 import type {
@@ -12,6 +13,7 @@ import type {
   ReturnResponse,
 } from './dto/return.response.js';
 import type { CreateReturnRequest } from './dto/return-input.dto.js';
+import { RefundAccountService, wipeAccount } from './refund-account.service.js';
 import {
   invalidReturnItems,
   photoRequiredError,
@@ -25,6 +27,7 @@ import {
 import {
   ACTIVE_RETURN_STATUSES,
   photoRequired,
+  refundBreakdown,
   RETURN_MEDIA_MAX,
   RETURN_WINDOW_DAYS,
   returnDeadline,
@@ -32,12 +35,14 @@ import {
 } from './return-policy.js';
 import {
   type AutoRefund,
+  paymentOf,
   refundMethodOf,
   returnInclude,
   snapshotOf,
   toReturnResponse,
   wipeRefundAccount,
 } from './return-rows.js';
+import { vietQrBanks } from './vietqr-banks.js';
 
 /** Lan don chuyen DELIVERED moi nhat; lich su nap kem don theo thu tu tang dan. */
 function deliveredAtOf(order: OrderDetails): Date | null {
@@ -55,6 +60,8 @@ export class ReturnsService {
     private readonly prisma: PrismaService,
     private readonly checkout: CheckoutService,
     private readonly uploads: UploadsService,
+    private readonly accounts: RefundAccountService,
+    private readonly notifications: NotificationsService,
   ) {}
   private readonly autoRefund: AutoRefund = (gateway) => this.checkout.autoRefund(gateway);
 
@@ -79,6 +86,9 @@ export class ReturnsService {
       deadline: deliveredAt ? returnDeadline(deliveredAt).toISOString() : null,
       existingReturnId: active?.id ?? null,
       refundMethod: refundMethodOf(paid, this.autoRefund),
+      banks: this.accounts.enabled
+        ? vietQrBanks.map(({ bin, shortName }) => ({ bin, name: shortName }))
+        : [],
       uploadsEnabled: this.uploads.enabled,
       windowDays: RETURN_WINDOW_DAYS,
       mediaMax: RETURN_MEDIA_MAX,
@@ -104,7 +114,7 @@ export class ReturnsService {
     // Hoi kho anh truoc, ngoai khoa don: N anh kiem song song, khong giu khoa trong luc cho mang.
     const media: ResolvedMedia[] = await this.uploads.resolveMedia(userId, 'return', keys);
 
-    const id = await this.checkout.withOrder(orderId, userId, async (order, tx) => {
+    const { id, recipients } = await this.checkout.withOrder(orderId, userId, async (order, tx) => {
       const active = await tx.return.findFirst({
         where: { orderId, status: { in: [...ACTIVE_RETURN_STATUSES] } },
         select: { id: true },
@@ -129,7 +139,9 @@ export class ReturnsService {
           throw invalidReturnItems(`Chỉ trả được tối đa ${item.quantity} sản phẩm của món này.`);
       }
       const cod = refundMethodOf(paid, this.autoRefund) === 'BANK_TRANSFER';
-      if (cod && !input.refundAccount) throw refundAccountRequired();
+      const channel = input.channel ?? (cod ? 'BANK_TRANSFER' : 'ORIGINAL');
+      if (channel === 'ORIGINAL' && cod) throw wrongReturnState('Cổng không hỗ trợ hoàn về nguồn.');
+      if (channel === 'BANK_TRANSFER' && !input.refundAccount) throw refundAccountRequired();
 
       await this.uploads.attach(userId, keys, tx);
       const created = await tx.return.create({
@@ -138,13 +150,6 @@ export class ReturnsService {
           userId,
           reasonCode: input.reasonCode,
           reason: input.description || null,
-          ...(cod && input.refundAccount
-            ? {
-                refundBankName: input.refundAccount.bankName,
-                refundAccountNumber: input.refundAccount.accountNumber,
-                refundAccountHolder: input.refundAccount.accountHolder,
-              }
-            : {}),
           items: {
             create: input.items.map((line) => ({
               orderItemId: line.orderItemId,
@@ -154,10 +159,45 @@ export class ReturnsService {
           },
           media: { create: media.map((image) => ({ url: image.url, storageKey: image.key })) },
         },
-        select: { id: true },
+        include: returnInclude,
       });
-      return created.id;
+      const context = 'return:' + created.id;
+      const breakdown = refundBreakdown(order, input.items, input.reasonCode);
+      await tx.refund.create({
+        data: {
+          idempotencyKey: context,
+          returnId: created.id,
+          paymentId: paymentOf(created)!.id,
+          amount: breakdown.total.toFixed(2),
+          channel,
+          ...(channel === 'BANK_TRANSFER'
+            ? this.accounts.encrypt(context, input.refundAccount!)
+            : {}),
+          items: {
+            create: breakdown.items.map((line) => ({
+              returnItemId: created.items.find((i) => i.orderItemId === line.orderItemId)!.id,
+              quantity: line.quantity,
+              amount: line.amount.toFixed(2),
+            })),
+          },
+        },
+      });
+      const recipients = await this.notifications.deliver(
+        [
+          {
+            forAdmin: true,
+            type: 'RETURN_REQUESTED',
+            title: `Đơn hàng ${order.orderCode} có yêu cầu trả hàng`,
+            message: 'Mở yêu cầu trả hàng để xem các món được chọn và lý do khách gửi.',
+            link: `/admin/returns/${created.id}`,
+            orderId,
+          },
+        ],
+        tx,
+      );
+      return { id: created.id, recipients };
     });
+    await this.notifications.publish(recipients);
     return this.get(id, userId);
   }
 
@@ -203,6 +243,10 @@ export class ReturnsService {
       });
       if (changed.count !== 1)
         throw wrongReturnState('Shop đã xử lý yêu cầu này, không huỷ được nữa.');
+      await tx.refund.updateMany({
+        where: { returnId: id, status: 'PENDING' },
+        data: { ...wipeAccount, status: 'CANCELLED' },
+      });
     });
     return this.get(id, userId);
   }

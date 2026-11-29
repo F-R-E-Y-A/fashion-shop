@@ -166,3 +166,23 @@ Thực tế: 22/11, tắt chốt chặn → `expected 409 "Conflict", got 201 "C
 
 ### Điều kiện xem lại
 Cần hoàn ở trang đơn cho khoản không thuộc món trả (phí ship, bù giá) trong lúc yêu cầu còn mở.
+
+<a id="adr-168"></a>
+## 2026-11-25 · ADR-168 — Ghi kênh nhận hoàn theo từng khoản
+
+**Loại:** quyết định · **Phạm vi:** PH-11 · **Trạng thái:** đề xuất · **Người quyết:** Bảo
+
+### Hiện trạng
+Mỗi khoản hoàn gắn với payment. Khi tiền về sau hủy, khoản hoàn có thể đứng độc lập với yêu cầu trả hàng. Biên nhận cũ do admin xác nhận trên portal được phân loại theo sổ giao dịch. Voucher hoàn liên kết với Refund qua khóa ngoại để mã khuyến mãi thông thường vẫn dùng được, kể cả mã bắt đầu bằng HT-. [Kênh hoàn:4](../../../apps/api/prisma/migrations/20261125110000_ph11_refund_channels/migration.sql#L4) · [Đối soát cũ:3](../../../apps/api/prisma/migrations/20261125110100_ph11_refund_channel_history/migration.sql#L3) · [Liên kết voucher:5](../../../apps/api/prisma/migrations/20261125110200_ph11_refund_voucher_relation/migration.sql#L5).
+
+### Phương án
+Mặc định về nguồn cho online; khi cần khách chọn chuyển khoản hoặc nhận voucher riêng. Ghi phương thức trên Refund để giữ chứng từ tương ứng.
+
+### Phản biện
+Tài khoản nhận có đồng ý riêng, mã hóa bằng khóa môi trường và IV riêng. Thiếu khóa vẫn có kênh voucher. Một lần xem số đầy đủ cần quyền ADMIN và bản ghi audit.
+
+### Kết quả mong đợi → thực tế
+Mốc lưu 30 ngày là giả định sandbox để Bảo duyệt; xóa sớm khi khách hủy yêu cầu. [Tài khoản hoàn](../../../apps/api/src/modules/returns/refund-account.service.ts) · [HTTP trả hàng](../../../apps/api/test/returns.http.spec.ts).
+
+### Điều kiện xem lại
+Chốt thời hạn khiếu nại, chính sách xử lý dữ liệu và quy trình xoay khóa trước khi dùng merchant thật.

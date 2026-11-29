@@ -1,27 +1,40 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { JwtService } from '@nestjs/jwt';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
 import type { Env } from '../src/infra/config/env.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
+import { CheckoutService } from '../src/modules/checkout/index.js';
 import { InventoryService } from '../src/modules/inventory/index.js';
 import {
   hmac,
   pipeString,
+  queryString,
   refundResponseFields,
   type VnpParams,
 } from '../src/modules/payments/vnpay-signature.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { FakeImageStorage } from './helpers/fake-image-storage.js';
 
 const secret = 'isolated-test-secret-not-a-merchant-credential';
 const merchant = 'TESTONLY';
 type Mode = 'ok' | 'drop' | 'reject';
 
 describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (PostgreSQL + cổng VNPAY giả)', () => {
+  const storage = new FakeImageStorage();
+  async function proof() {
+    const ticket = await t.http
+      .post('/api/uploads/tickets')
+      .set(as(adminToken))
+      .send({ purpose: 'return' })
+      .expect(200);
+    storage.put(ticket.body.key, {});
+    return ticket.body.key as string;
+  }
   let t: TestApp;
   let server: Server;
   let token: string;
@@ -111,7 +124,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
     const port = (server.address() as { port: number }).port;
     t = await createTestApp({
+      imageStorage: storage,
       config: {
+        REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
         VNPAY_TMN_CODE: merchant,
         VNPAY_HASH_SECRET: secret,
         VNPAY_REFUND_URL: `http://127.0.0.1:${port}/refund`,
@@ -395,11 +410,17 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       await delivered(orderId);
       mode = 'drop';
       await refund(paymentId).expect(503);
-      const blocked = await manual(t.http, paymentId, { transferReference: 'FT26112001' });
+      const blocked = await manual(t.http, paymentId, {
+        transferReference: 'FT26112001',
+        receiptKey: await proof(),
+      });
       expect(blocked.status).toBe(409);
       expect(blocked.body.code).toBe('REFUND_PENDING');
       await resolve(paymentId, 'FAILED').expect(201);
-      await manual(t.http, paymentId, { transferReference: 'FT26112001' }).expect(201);
+      await manual(t.http, paymentId, {
+        transferReference: 'FT26112001',
+        receiptKey: await proof(),
+      }).expect(201);
       expect(await orderStatus(orderId)).toBe('REFUNDED');
       expect(sent).toHaveLength(1);
       const [row] = await ledger();
@@ -410,7 +431,10 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     it('mã chuyển khoản sai dạng 400; đơn CONFIRMED (hàng chưa rời kho) 409', async () => {
       const { orderId, paymentId } = await paidOrder();
       await manual(t.http, paymentId, { transferReference: 'x y' }).expect(400);
-      await manual(t.http, paymentId, { transferReference: 'FT26112009' }).expect(409);
+      await manual(t.http, paymentId, {
+        transferReference: 'FT26112009',
+        receiptKey: await proof(),
+      }).expect(409);
       expect(await orderStatus(orderId)).toBe('CONFIRMED');
       expect(await ledger()).toHaveLength(0);
     });
@@ -420,8 +444,12 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       await delivered(orderId);
       await t.prisma.payment.update({ where: { id: paymentId }, data: { gateway: 'COD' } });
       expect(
-        (await manual(t.http, paymentId, { transferReference: 'FT26112010' }).expect(409)).body
-          .message,
+        (
+          await manual(t.http, paymentId, {
+            transferReference: 'FT26112010',
+            receiptKey: await proof(),
+          }).expect(409)
+        ).body.message,
       ).toContain('trả hàng');
       expect(await ledger()).toHaveLength(0);
     });
@@ -430,7 +458,9 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       let off: TestApp;
       beforeAll(async () => {
         off = await createTestApp({
+          imageStorage: storage,
           config: {
+            REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
             VNPAY_TMN_CODE: merchant,
             VNPAY_HASH_SECRET: secret,
             VNPAY_REFUND_URL: 'http://127.0.0.1:9/refund',
@@ -458,10 +488,17 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         await manual(off.http, paymentId, {
           amount: '100000',
           transferReference: 'FT26112101',
+          receiptKey: await proof(),
         }).expect(201);
         expect(await orderStatus(orderId)).toBe('PARTIALLY_REFUNDED');
-        await manual(off.http, paymentId, { transferReference: 'FT26112101' }).expect(409);
-        await manual(off.http, paymentId, { transferReference: 'FT26112102' }).expect(201);
+        await manual(off.http, paymentId, {
+          transferReference: 'FT26112101',
+          receiptKey: await proof(),
+        }).expect(409);
+        await manual(off.http, paymentId, {
+          transferReference: 'FT26112102',
+          receiptKey: await proof(),
+        }).expect(201);
         expect(await orderStatus(orderId)).toBe('REFUNDED');
         expect(
           (await ledger())
@@ -488,6 +525,241 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         expect(await orderStatus(orderId)).toBe('CONFIRMED');
         expect(sent).toHaveLength(0);
       });
+    });
+  });
+
+  describe('ADR-165: hai lượt cùng thu tiền trên một đơn', () => {
+    type Placed = {
+      id: string;
+      totalAmount: string;
+      payments: { id: string; reference: string }[];
+    };
+    const ipn = (order: Placed, success: boolean, receipt = '0') => {
+      const params: VnpParams = {
+        vnp_TmnCode: merchant,
+        vnp_TxnRef: order.payments[0]!.reference,
+        vnp_Amount: String(Number(order.totalAmount) * 100),
+        vnp_ResponseCode: success ? '00' : '24',
+        vnp_TransactionStatus: success ? '00' : '02',
+        vnp_TransactionNo: receipt,
+      };
+      return t.http
+        .get('/api/payments/vnpay/ipn')
+        .query({ ...params, vnp_SecureHash: hmac(secret, queryString(params)) })
+        .expect(200);
+    };
+    /** Luot dau that bai, khach mo luot hai: hai luot cua cung mot don, chua luot nao thu tien. */
+    async function twoAttempts() {
+      const quote = (
+        await t.http.post('/api/checkout/preview').set(as(token)).send({ addressId }).expect(201)
+      ).body;
+      const first = (
+        await t.http
+          .post('/api/checkout/orders')
+          .set(as(token))
+          .send({ addressId, fingerprint: quote.fingerprint, idempotencyKey: randomUUID() })
+          .expect(201)
+      ).body as Placed;
+      await ipn(first, false);
+      const second = (
+        await t.http
+          .post(`/api/orders/${first.id}/payments`)
+          .set(as(token))
+          .send({ idempotencyKey: randomUUID() })
+          .expect(201)
+      ).body as Placed;
+      return {
+        orderId: first.id,
+        first,
+        second,
+        older: first.payments[0]!.id,
+        newer: second.payments[0]!.id,
+      };
+    }
+    /** IPN co chu ky nhu that: luot hai chot don va tru kho, luot dau ve tien muon (UC-08.2/AC7). */
+    async function overpaidOrder() {
+      const order = await twoAttempts();
+      expect(order.newer).not.toBe(order.older);
+      await ipn(order.second, true, '22222222');
+      expect(await orderStatus(order.orderId)).toBe('CONFIRMED');
+      await ipn(order.first, true, '11111111');
+      expect(await orderStatus(order.orderId)).toBe('PAYMENT_REVIEW');
+      return order;
+    }
+    const detail = async (orderId: string) =>
+      (await t.http.get(`/api/admin/orders/${orderId}`).set(as(adminToken)).expect(200)).body;
+    const adminStep = (orderId: string, path: string, body: object = {}) =>
+      t.http.post(`/api/admin/orders/${orderId}/${path}`).set(as(adminToken)).send(body);
+    const manual = (paymentId: string, body: Record<string, string>) =>
+      t.http.post(`/api/admin/payments/${paymentId}/refund`).set(as(adminToken)).send(body);
+    const onHand = async () => (await t.prisma.inventory.findFirstOrThrow()).quantityOnHand;
+
+    it('UC-14.3/AC10 hoàn tay trọn lượt về muộn: đơn trở lại CONFIRMED, kho không đổi, xử lý tiếp được', async () => {
+      const { orderId, older } = await overpaidOrder();
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: '230000.00',
+        actions: { startProcessing: false },
+      });
+      await manual(older, { transferReference: 'FT26112201', receiptKey: await proof() }).expect(
+        201,
+      );
+      const after = await detail(orderId);
+      expect(after).toMatchObject({
+        status: 'CONFIRMED',
+        surplusAmount: null,
+        actions: { startProcessing: true, cancelRefund: true },
+      });
+      expect(after.history.map((row: { status: string }) => row.status).slice(-3)).toEqual([
+        'CONFIRMED',
+        'PAYMENT_REVIEW',
+        'CONFIRMED',
+      ]);
+      expect(await t.prisma.stockMovement.count()).toBe(1);
+      expect(await onHand()).toBe(9);
+      await adminStep(orderId, 'start-processing').expect(201);
+      expect(await orderStatus(orderId)).toBe('PROCESSING');
+      expect(sent).toHaveLength(0);
+    });
+
+    it('UC-14.3/AC11 hoàn chưa hết khoản thừa hoặc còn lệnh hoàn chờ đối soát: đơn ở lại PAYMENT_REVIEW', async () => {
+      const { orderId, older, newer } = await overpaidOrder();
+      await manual(older, {
+        amount: '100000',
+        transferReference: 'FT26112202',
+        receiptKey: await proof(),
+      }).expect(201);
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: '130000.00',
+      });
+      // Lenh hoan qua cong cua luot kia treo: tien co the da ra hoac chua, don chua duoc di tiep.
+      mode = 'drop';
+      await refund(newer, { amount: '130000' }).expect(503);
+      await manual(older, { transferReference: 'FT26112203', receiptKey: await proof() }).expect(
+        201,
+      );
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: null,
+      });
+      await resolve(newer, 'FAILED').expect(201);
+      expect(await orderStatus(orderId)).toBe('CONFIRMED');
+      expect(await onHand()).toBe(9);
+    });
+
+    it('UC-14.3/AC12 hoàn qua cổng lượt đã chốt đơn rồi hủy và hoàn: lệnh sau đi vào lượt còn giữ tiền', async () => {
+      const { orderId, first, second, newer } = await overpaidOrder();
+      await refund(newer).expect(201);
+      expect(await orderStatus(orderId)).toBe('CONFIRMED');
+      expect(
+        (await t.http.get(`/api/orders/${orderId}`).set(as(token)).expect(200)).body,
+      ).toMatchObject({ canCancel: true, cancelRefunds: true });
+      const after = (
+        await adminStep(orderId, 'cancel-refund', { reason: 'Khách gọi báo hủy' }).expect(201)
+      ).body;
+      expect(after).toMatchObject({ status: 'REFUNDED', actions: { cancelRefund: false } });
+      expect(sent.map((row) => row.vnp_TxnRef)).toEqual([
+        second.payments[0]!.reference,
+        first.payments[0]!.reference,
+      ]);
+      expect(await onHand()).toBe(10);
+    });
+
+    it('UC-14.3/AC12 đơn đang xử lý nhận thêm tiền: hoàn khoản thừa thì trở lại PROCESSING và giao tiếp được', async () => {
+      const { orderId, first, second, older } = await twoAttempts();
+      await ipn(second, true, '22222222');
+      await adminStep(orderId, 'start-processing').expect(201);
+      await ipn(first, true, '11111111');
+      expect(await orderStatus(orderId)).toBe('PAYMENT_REVIEW');
+      await refund(older).expect(201);
+      expect(await orderStatus(orderId)).toBe('PROCESSING');
+      await adminStep(orderId, 'delivered').expect(201);
+      expect(await orderStatus(orderId)).toBe('DELIVERED');
+      expect(
+        await t.prisma.orderStatusHistory.count({ where: { orderId, status: 'DELIVERED' } }),
+      ).toBe(1);
+      expect(await onHand()).toBe(9);
+    });
+
+    it.each(['ok', 'reject'] as const)(
+      'UC-08.2/AC11 hủy khi link sống, IPN lặp, hoàn qua cổng %s đúng một lần',
+      async (outcome) => {
+        const { first, orderId } = await twoAttempts();
+        await t.http.post(`/api/orders/${orderId}/cancel`).set(as(token)).expect(201);
+        mode = outcome;
+        expect((await ipn(first, true, '11111111')).body.RspCode).toBe('00');
+        expect((await ipn(first, true, '11111111')).body.RspCode).toBe('02');
+        expect(sent).toHaveLength(1);
+        expect(await orderStatus(orderId)).toBe(outcome === 'ok' ? 'REFUNDED' : 'PAYMENT_REVIEW');
+        expect(await intents(outcome === 'ok' ? 'PROCESSED' : 'RECEIVED')).toHaveLength(1);
+        expect(await ledger()).toHaveLength(outcome === 'ok' ? 1 : 0);
+        expect(await t.prisma.stockMovement.count()).toBe(0);
+      },
+    );
+
+    it('UC-14.3/AC17 hoàn dự phòng sau hủy: chỉ chủ đơn chọn kênh, chỉ admin phát voucher một lần', async () => {
+      const { first, orderId, older } = await twoAttempts();
+      await t.http
+        .post('/api/orders/' + orderId + '/cancel')
+        .set(as(token))
+        .expect(201);
+      mode = 'reject';
+      await ipn(first, true, '32111111');
+      const url = '/api/orders/' + orderId + '/returns/refund-options/' + older;
+      await t.http.post(url).set(as(token)).send({ channel: 'VOUCHER' }).expect(409);
+      await resolve(older, 'FAILED').expect(201);
+      await t.http.post(url).set(as(adminToken)).send({ channel: 'VOUCHER' }).expect(404);
+      const selected = await t.http
+        .post(url)
+        .set(as(token))
+        .send({ channel: 'VOUCHER' })
+        .expect(201);
+      const queue = await t.http
+        .get('/api/admin/orders?attention=true')
+        .set(as(adminToken))
+        .expect(200);
+      expect(
+        queue.body.items.find((row: { id: string }) => row.id === orderId)?.refundChannel,
+      ).toBe('VOUCHER');
+      const instruction = selected.body.items.find(
+        (i: { paymentId: string }) => i.paymentId === older,
+      ).instruction;
+      const finish = '/api/admin/returns/refunds/' + instruction.id + '/complete';
+      await t.http.post(finish).set(as(token)).send({}).expect(403);
+      const completed = await t.http.post(finish).set(as(adminToken)).send({}).expect(201);
+      expect(completed.body.items[0].instruction.voucherCode).toMatch(/^HT-/);
+      await t.http.post(finish).set(as(adminToken)).send({}).expect(409);
+      expect((await ledger()).length).toBe(1);
+      expect(await orderStatus(orderId)).toBe('REFUNDED');
+    });
+    it('UC-14.3/AC13 hai lượt cùng về sau khi hết hạn giữ hàng: hoàn hết một lượt là PARTIALLY_REFUNDED, hoàn nốt mới REFUNDED', async () => {
+      const { orderId, first, second, older, newer } = await twoAttempts();
+      const auto = vi.spyOn(t.app.get(CheckoutService), 'autoRefund').mockReturnValue(false);
+      const past = new Date(Date.now() - 1000);
+      await t.prisma.order.update({ where: { id: orderId }, data: { paymentDueAt: past } });
+      await t.prisma.inventoryReservation.updateMany({
+        where: { orderId },
+        data: { expiresAt: past, createdAt: new Date(past.getTime() - 15 * 60_000) },
+      });
+      await ipn(second, true, '22222222');
+      await ipn(first, true, '11111111');
+      auto.mockRestore();
+      // Hang da nha, khong co don dang chay de tro lai: ca hai luot deu phai hoan.
+      expect(await detail(orderId)).toMatchObject({
+        status: 'PAYMENT_REVIEW',
+        surplusAmount: null,
+      });
+      await refund(older).expect(201);
+      const partly = await detail(orderId);
+      expect(partly.status).toBe('PARTIALLY_REFUNDED');
+      expect(
+        partly.ledgers.find((row: { paymentId: string }) => row.paymentId === newer),
+      ).toMatchObject({ refundableAmount: '230000.00' });
+      await refund(newer).expect(201);
+      expect(await orderStatus(orderId)).toBe('REFUNDED');
+      expect(await t.prisma.stockMovement.count()).toBe(0);
+      expect(await onHand()).toBe(10);
     });
   });
 });

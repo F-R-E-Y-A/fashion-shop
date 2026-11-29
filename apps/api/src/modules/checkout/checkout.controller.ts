@@ -19,6 +19,8 @@ import {
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
 
+import { PageQuery } from '../../common/pagination/page.query.js';
+import { toPage } from '../../common/pagination/page.response.js';
 import {
   AuthGuard,
   CurrentUser,
@@ -38,8 +40,6 @@ import {
 import {
   CreateCheckoutDto,
   PreviewDto,
-  ReconcileDto,
-  RefundDto,
   ResolveRefundDto,
   RetryPaymentDto,
 } from './dto/checkout.dto.js';
@@ -49,6 +49,7 @@ import {
   QuoteResponse,
   RefundCheckResponse,
 } from './dto/checkout.response.js';
+import { OrderPageResponse } from './dto/order-page.response.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { SettlementService } from './settlement.service.js';
 
@@ -91,13 +92,13 @@ export class OrdersController {
     private readonly settlement: SettlementService,
     private readonly rateLimit: CheckoutRateLimitService,
   ) {}
-  @ApiOkResponse({ type: [OrderResponse] })
+  @ApiOkResponse({ type: OrderPageResponse })
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentUser() user: CurrentUserType) {
-    return this.checkout.withProductLinks(
-      (await this.checkout.orders.list(user.id)).map((order) => this.checkout.view(order)),
-    );
+  async list(@CurrentUser() user: CurrentUserType, @Query() query: PageQuery) {
+    const { items, total } = await this.checkout.orders.list(user.id, query);
+    const views = items.map((order) => this.checkout.view(order));
+    return toPage(await this.checkout.withProductLinks(views), total, query);
   }
   @ApiOkResponse({ type: OrderResponse })
   @Get('by-payment/:reference')
@@ -142,19 +143,10 @@ export class OrdersController {
   @ApiCreatedResponse({ type: OrderResponse })
   @Post(':id/reconcile')
   @Header('Cache-Control', 'no-store')
-  async reconcile(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() notice: ReconcileDto = {},
-  ) {
+  async reconcile(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     const order = await this.checkout.orders.get(id, user.id);
     for (const payment of order.payments)
-      if (payment.reference) {
-        const concluded = notice.params
-          ? await this.settlement.returnNotice(payment.reference, notice.params)
-          : false;
-        if (!concluded) await this.settlement.reconcile(payment.reference);
-      }
+      if (payment.reference) await this.settlement.reconcile(payment.reference);
     return this.checkout.withProductLink(
       this.checkout.view(await this.checkout.orders.get(id, user.id)),
     );
@@ -193,19 +185,6 @@ export class MomoController {
 @Controller('admin/payments')
 export class AdminPaymentsController {
   constructor(private readonly checkout: CheckoutService) {}
-  @ApiCreatedResponse({ type: OrderResponse })
-  @Post(':id/refund')
-  @Header('Cache-Control', 'no-store')
-  refund(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: RefundDto,
-  ) {
-    const { transferReference, ...rest } = input;
-    return transferReference
-      ? this.checkout.refundManually(id, user.id, { ...rest, transferReference })
-      : this.checkout.refundPayment(id, user.id, rest);
-  }
   @ApiCreatedResponse({ type: OrderResponse })
   @Post(':id/refund/resolve')
   @Header('Cache-Control', 'no-store')

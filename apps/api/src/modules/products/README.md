@@ -46,6 +46,8 @@ export interface VariantForCart {
   name: string; // ten san pham
   variantLabel: string; // "M / Đen"; bo phan mac dinh: mu co FREE ra "Đen", bien the mac dinh ra ""
   price: string; // gia dang ban, chuoi Decimal; salePrice neu co, khong thi listPrice
+  categorySlug?: string; // danh muc la de bao gia uu dai
+  parentCategorySlug?: string; // danh muc cha neu co
   imageUrl: string | null; // anh cua mau do, khong co thi anh dai dien
   isActive: boolean; // false khi san pham hoac bien the ngung ban: gio hang bao "het ban"
 }

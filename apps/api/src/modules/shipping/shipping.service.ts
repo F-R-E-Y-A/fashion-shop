@@ -34,7 +34,7 @@ import {
   type ShipmentStatus,
   type ShipmentWebhookDto,
 } from './dto/shipment.dto.js';
-import { GhnCarrierGateway } from './ghn.carrier.js';
+import { GhnAreaMissingError, GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
 import type {
   CarrierMode,
@@ -444,7 +444,10 @@ export class ShippingService {
         try {
           externalResult = await this.ghn.createOrder(phase1.carrierInput);
         } catch (err) {
-          const postLookup = await tryLookupByClientCode();
+          const postLookup =
+            err instanceof GhnAreaMissingError
+              ? { outcome: 'not_found' as const }
+              : await tryLookupByClientCode();
           if (postLookup.outcome === 'found') {
             this.logger.log(
               `Khôi phục được vận đơn GHN thật ${postLookup.result.trackingNumber} cho đơn ${phase1.clientOrderCode} theo client_order_code sau lỗi tạo đơn.`,
@@ -452,7 +455,7 @@ export class ShippingService {
             externalResult = postLookup.result;
           } else if (postLookup.outcome === 'failed') {
             verificationFailed = true;
-          } else if (mode === 'GHN') {
+          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError) {
             cleanupIntentAndThrow = err;
           } else {
             fallbackReason = err instanceof Error ? err.message : String(err);
@@ -739,22 +742,22 @@ export class ShippingService {
             expectedDeliveryAt: carrierResult.expectedDeliveryAt,
           });
         } else if (order.status === 'PROCESSING' && this.notifications) {
-          postCommitHooks.push(() =>
-            this.notifications!.notifyShipmentCreated(
-              {
-                id: order.id,
-                orderCode: order.orderCode,
-                customerEmail: order.customerEmail,
-                userId: order.userId,
-              },
-              {
-                carrierName: carrierResult.carrierName,
-                trackingNumber: carrierResult.trackingNumber,
-                isMock: carrierResult.isMock,
-                expectedDeliveryAt: carrierResult.expectedDeliveryAt,
-              },
-            ),
+          const recipients = await this.notifications.notifyShipmentCreated(
+            {
+              id: order.id,
+              orderCode: order.orderCode,
+              customerEmail: order.customerEmail,
+              userId: order.userId,
+            },
+            {
+              carrierName: carrierResult.carrierName,
+              trackingNumber: carrierResult.trackingNumber,
+              isMock: carrierResult.isMock,
+              expectedDeliveryAt: carrierResult.expectedDeliveryAt,
+            },
+            tx,
           );
+          postCommitHooks.push(() => this.notifications!.publish(recipients));
         }
 
         return this.toResponse(shipment, fallbackMeta);
@@ -1037,22 +1040,22 @@ export class ShippingService {
             expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
           });
         } else if (shouldFillTracking && order.status === 'PROCESSING' && this.notifications) {
-          postCommitHooks.push(() =>
-            this.notifications!.notifyShipmentCreated(
-              {
-                id: order.id,
-                orderCode: order.orderCode,
-                customerEmail: order.customerEmail,
-                userId: order.userId,
-              },
-              {
-                carrierName: refreshed.carrierName,
-                trackingNumber: refreshed.trackingNumber,
-                isMock: refreshed.isMock ?? false,
-                expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
-              },
-            ),
+          const recipients = await this.notifications.notifyShipmentCreated(
+            {
+              id: order.id,
+              orderCode: order.orderCode,
+              customerEmail: order.customerEmail,
+              userId: order.userId,
+            },
+            {
+              carrierName: refreshed.carrierName,
+              trackingNumber: refreshed.trackingNumber,
+              isMock: refreshed.isMock ?? false,
+              expectedDeliveryAt: refreshed.expectedDeliveryAt?.toISOString() ?? null,
+            },
+            tx,
           );
+          postCommitHooks.push(() => this.notifications!.publish(recipients));
         }
         return this.toResponse(refreshed);
       }
@@ -1146,8 +1149,8 @@ export class ShippingService {
         );
       }
       if (this.notifications) {
-        postCommitHooks.push(() =>
-          this.notifications!.notifyShipmentFailed({
+        const recipients = await this.notifications.notifyShipmentFailed(
+          {
             id: order.id,
             orderCode: order.orderCode,
             customerEmail: order.customerEmail,
@@ -1155,8 +1158,10 @@ export class ShippingService {
             carrierName: updatedShipment.carrierName,
             trackingNumber: updatedShipment.trackingNumber,
             note,
-          }),
+          },
+          tx,
         );
+        postCommitHooks.push(() => this.notifications!.publish(recipients));
       }
     } else if (status === 'RETURNED') {
       let effectiveOrderStatus = order.status;
@@ -1192,8 +1197,8 @@ export class ShippingService {
           });
         }
       } else if (this.notifications) {
-        postCommitHooks.push(() =>
-          this.notifications!.notifyShipmentFailed({
+        const recipients = await this.notifications.notifyShipmentFailed(
+          {
             id: order.id,
             orderCode: order.orderCode,
             customerEmail: order.customerEmail,
@@ -1201,8 +1206,10 @@ export class ShippingService {
             carrierName: updatedShipment.carrierName,
             trackingNumber: updatedShipment.trackingNumber,
             note: note ?? 'Hàng hoàn về kho — bộ phận CSKH sẽ liên hệ xử lý hoàn tiền.',
-          }),
+          },
+          tx,
         );
+        postCommitHooks.push(() => this.notifications!.publish(recipients));
       }
     }
 
@@ -1454,6 +1461,8 @@ export class ShippingService {
       recipientName: typeof addr.recipientName === 'string' ? addr.recipientName : 'Khách hàng',
       phone: typeof addr.phone === 'string' ? addr.phone : '',
       detailAddress: typeof addr.detailAddress === 'string' ? addr.detailAddress : '',
+      administrativeAreaId:
+        typeof addr.administrativeAreaId === 'string' ? addr.administrativeAreaId : undefined,
       commune: typeof addr.commune === 'string' ? addr.commune : '',
       province: typeof addr.province === 'string' ? addr.province : '',
       codAmount,
