@@ -18,6 +18,13 @@ owner: Duy
 
 ---
 
+## UC-07.2 · Ưu đãi theo món đang chọn
+
+- **UC-07.2/AC4** Báo giá giỏ trả tiền giảm và lý do theo danh mục, hạn, hạn mức toàn hệ thống, từng khách và đơn tối thiểu. Khi thiếu đơn tối thiểu, hiển thị số tiền cần mua thêm.
+- **UC-07.2/AC5** Giỏ và checkout dùng cùng phép tính khuyến mãi tự động trên các món đang chọn. Checkout áp chương trình tốt nhất khi khách không gửi mã hay chương trình cụ thể.
+- **UC-07.2/AC6** Giỏ tự áp ưu đãi giảm nhiều tiền nhất. Khách có thể chọn mã khác và giữ mã đó khi còn đủ điều kiện. Checkout nhận mã đã áp và tính lại số tiền.
+- **UC-07.2/AC7** Sau khi đổi lựa chọn, biến thể hoặc số lượng, giỏ tính lại. Nếu mã đang dùng mất điều kiện, giỏ bỏ mã và báo lý do.
+
 ## UC-10.2 · Quản trị mã giảm giá (Admin Vouchers)
 
 ### Câu chuyện người dùng

@@ -12,6 +12,7 @@ export {
   apiRequest,
   type ApiRequestOptions,
   apiStream,
+  hasAccessToken,
   openEventStream,
   type Page,
   postExternalForm,
@@ -23,6 +24,7 @@ export {
   classifyRequestError,
   requestErrorCode,
   type RequestErrorKind,
+  requestErrorText,
   type RequestTarget,
   shouldRetryRequest,
 } from './request-errors.js';

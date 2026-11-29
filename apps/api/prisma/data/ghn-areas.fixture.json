@@ -1,0 +1,43 @@
+{
+  "_source": "Chep nguyen vi du tu developer.ghn.vn/vi/docs/master-data/get-province-new va get-ward-new, tai ngay 2026-11-28. Chi de chay thu khi chua co GHN_TOKEN; _id that lay tu GHN.",
+  "provinces": {
+    "code": 200,
+    "message": "Success",
+    "data": [
+      {
+        "_id": 1000001,
+        "name": "Hồ Chí Minh",
+        "extension_names": [
+          "hồ chí minh",
+          "tp.hồ chí minh",
+          "thành phố hồ chí minh",
+          "hcm",
+          "ho chi minh"
+        ],
+        "type": "province",
+        "parent_id": 1,
+        "status": 1
+      }
+    ]
+  },
+  "wards": {
+    "code": 200,
+    "message": "Success",
+    "data": [
+      {
+        "_id": 1003646,
+        "name": "Phường Vũng Tàu",
+        "extension_names": [
+          "phường vũng tàu",
+          "p.vũng tàu",
+          "vũng tàu",
+          "vung tau",
+          "phuong vung tau"
+        ],
+        "type": "ward",
+        "parent_id": 1000001,
+        "status": 1
+      }
+    ]
+  }
+}

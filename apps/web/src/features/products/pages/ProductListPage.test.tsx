@@ -126,4 +126,24 @@ describe('ProductListPage (PH-03 Kham pha san pham)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Loi tai trang moi');
     expect(screen.queryByText('Ao thun co tron basic')).not.toBeInTheDocument();
   });
+
+  it('ADR-115 khong ket noi duoc may chu: bao cau co dinh kem nut thu lai, bam thi hien san pham', async () => {
+    vi.mocked(fetch)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => page([product]),
+      } as Response);
+
+    renderPage();
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(
+      'Không kết nối được tới máy chủ. Kiểm tra kết nối rồi thử lại.',
+    );
+    expect(alert).not.toHaveTextContent('Failed to fetch');
+    fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
+    expect(await screen.findByText('Ao thun co tron basic')).toBeInTheDocument();
+  });
 });

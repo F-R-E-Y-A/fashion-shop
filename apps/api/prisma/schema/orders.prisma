@@ -115,6 +115,7 @@ model CartItem {
   productVariantId String   @map("product_variant_id") @db.Uuid
   quantity         Int      @default(1)
   isSelected       Boolean  @default(true) @map("is_selected")
+  acknowledgedPrice Decimal? @map("acknowledged_price") @db.Decimal(12, 2)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 

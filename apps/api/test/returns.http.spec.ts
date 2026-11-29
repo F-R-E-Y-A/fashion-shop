@@ -454,6 +454,14 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     const publicCodes = (await service.getAvailableVouchers()).map((row) => row.code);
     expect(publicCodes).toContain('HT-SHOP');
     expect(publicCodes).not.toContain(voucher.code);
+    // Bao gia gio (L11) khong lo hay tu ap ma hoan tien cua nguoi khac; chu don van thay ma cua minh.
+    const cart = { subtotal: '500000', items: [] };
+    const offered = async (userId: string) =>
+      (await service.quoteCartOffers(cart, userId)).offers.map((offer) => offer.voucher.code);
+    expect(await offered(w.admin.id)).not.toContain(voucher.code);
+    expect(await offered(w.buyer.id)).toContain(voucher.code);
+    const typed = await service.quoteCartOffers(cart, w.admin.id, voucher.code);
+    expect(typed.requestedVoucher?.eligible).toBe(false);
     await expect(service.validateVoucher(voucher.code, '500000', w.admin.id)).rejects.toThrow();
     expect((await service.validateVoucher(voucher.code, '500000', w.buyer.id)).code).toBe(
       voucher.code,

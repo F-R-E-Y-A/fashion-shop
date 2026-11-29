@@ -34,7 +34,7 @@ import {
   type ShipmentStatus,
   type ShipmentWebhookDto,
 } from './dto/shipment.dto.js';
-import { GhnCarrierGateway } from './ghn.carrier.js';
+import { GhnAreaMissingError, GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
 import type {
   CarrierMode,
@@ -444,7 +444,10 @@ export class ShippingService {
         try {
           externalResult = await this.ghn.createOrder(phase1.carrierInput);
         } catch (err) {
-          const postLookup = await tryLookupByClientCode();
+          const postLookup =
+            err instanceof GhnAreaMissingError
+              ? { outcome: 'not_found' as const }
+              : await tryLookupByClientCode();
           if (postLookup.outcome === 'found') {
             this.logger.log(
               `Khôi phục được vận đơn GHN thật ${postLookup.result.trackingNumber} cho đơn ${phase1.clientOrderCode} theo client_order_code sau lỗi tạo đơn.`,
@@ -452,7 +455,7 @@ export class ShippingService {
             externalResult = postLookup.result;
           } else if (postLookup.outcome === 'failed') {
             verificationFailed = true;
-          } else if (mode === 'GHN') {
+          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError) {
             cleanupIntentAndThrow = err;
           } else {
             fallbackReason = err instanceof Error ? err.message : String(err);
@@ -1458,6 +1461,8 @@ export class ShippingService {
       recipientName: typeof addr.recipientName === 'string' ? addr.recipientName : 'Khách hàng',
       phone: typeof addr.phone === 'string' ? addr.phone : '',
       detailAddress: typeof addr.detailAddress === 'string' ? addr.detailAddress : '',
+      administrativeAreaId:
+        typeof addr.administrativeAreaId === 'string' ? addr.administrativeAreaId : undefined,
       commune: typeof addr.commune === 'string' ? addr.commune : '',
       province: typeof addr.province === 'string' ? addr.province : '',
       codAmount,

@@ -15,6 +15,9 @@ export interface CartItemResponse {
   name: string;
   variantLabel: string;
   price: string;
+  categorySlug?: string;
+  parentCategorySlug?: string;
+  previousPrice?: string;
   imageUrl: string | null;
   quantity: number;
   isActive: boolean;

@@ -23,6 +23,7 @@ interface VariantPickerProps {
   variants: readonly PickerVariant[];
   currentVariantId: string;
   pending: boolean;
+  showStockBySize?: boolean;
   onConfirm(variantId: string): void;
   onCancel(): void;
 }
@@ -39,6 +40,7 @@ export function VariantPicker({
   variants,
   currentVariantId,
   pending,
+  showStockBySize = false,
   onConfirm,
   onCancel,
 }: VariantPickerProps) {
@@ -124,10 +126,20 @@ export function VariantPicker({
               className={styles.option}
               aria-pressed={variant.sizeCode === sizeCode}
               aria-label={soldOut(variant) ? `${variant.sizeCode}, hết hàng` : variant.sizeCode}
+              aria-describedby={showStockBySize ? `${sizeLabelId}-${variant.id}` : undefined}
               disabled={pending || soldOut(variant)}
               onClick={() => setSizeCode(variant.sizeCode)}
             >
               {variant.sizeCode}
+              {showStockBySize && (
+                <small id={`${sizeLabelId}-${variant.id}`} className={styles.stock}>
+                  {soldOut(variant)
+                    ? 'Hết hàng'
+                    : variant.availableQuantity === null
+                      ? 'Chưa rõ tồn'
+                      : `Còn ${variant.availableQuantity}`}
+                </small>
+              )}
             </button>
           ))}
         </div>

@@ -457,6 +457,17 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
     });
     const replayLogged = () =>
       warn.mock.calls.filter(([message]) => String(message).includes('thu hoi ca family')).length;
+    // Viec 67 (ADR-197): moi 401 cua refresh ghi mot dong `reason=<MA>`; MISSING_COOKIE o muc debug.
+    let debug: { mock: { calls: unknown[][] }; mockRestore(): void };
+    beforeEach(() => {
+      debug = vi.spyOn(Logger.prototype, 'debug');
+    });
+    afterEach(() => {
+      debug.mockRestore();
+    });
+    const linesWith = (spy: { mock: { calls: unknown[][] } }, reason: string) =>
+      spy.mock.calls.filter(([message]) => String(message).includes(`reason=${reason}`)).length;
+    const rejected = (reason: string) => linesWith(warn, reason);
 
     it('R1 -> R2, replaying R1 is rejected and R2 (same family) can no longer be used', async () => {
       const session = await flows.activateAndLogin('replay-a@example.com');
@@ -465,6 +476,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
 
       await flows.refresh(session.refreshToken).expect(401);
       expect(replayLogged()).toBe(1);
+      expect(rejected('REPLAY')).toBe(1);
 
       await flows.refresh(replacement).expect(401);
       const family = await familyTokens(session.refreshToken);
@@ -509,6 +521,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
         await flows.refresh(winnerToken).expect(401);
       }
       expect(replayLogged()).toBe(5);
+      expect(rejected('REPLAY')).toBe(5);
     });
 
     it("replaying one family does not touch the same user's other family", async () => {
@@ -541,6 +554,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
         await t.prisma.refreshToken.count({ where: { userId: session.id, revokedAt: null } }),
       ).toBe(activeBefore);
       expect(replayLogged()).toBe(0);
+      expect(rejected('UNKNOWN')).toBe(3);
       await flows.refresh(session.refreshToken).expect(200);
     });
 
@@ -556,6 +570,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       await flows.refresh(session.refreshToken).expect(401);
 
       expect(replayLogged()).toBe(0);
+      expect(rejected('REVOKED')).toBe(1);
       await flows.refresh(other.refreshToken).expect(200);
     });
 
@@ -570,6 +585,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       await flows.refresh(session.refreshToken).expect(401);
 
       expect(replayLogged()).toBe(0);
+      expect(rejected('REVOKED')).toBe(1);
     });
 
     it('an expired active token is a plain 401 and revokes nothing', async () => {
@@ -582,6 +598,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       await flows.refresh(session.refreshToken).expect(401);
 
       expect(replayLogged()).toBe(0);
+      expect(rejected('EXPIRED')).toBe(1);
       expect(
         await t.prisma.refreshToken.count({ where: { userId: session.id, revokedAt: null } }),
       ).toBe(1);
@@ -596,6 +613,115 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       const logged = warn.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
       expect(logged).not.toContain(session.refreshToken);
       expect(logged).not.toContain(hash);
+    });
+
+    it('UC-01.4/AC11 a missing cookie is logged at debug level, not as a warning', async () => {
+      await t.http.post('/api/auth/refresh').expect(401);
+
+      expect(linesWith(debug, 'MISSING_COOKIE')).toBe(1);
+      expect(rejected('MISSING_COOKIE')).toBe(0);
+    });
+
+    it('UC-01.4/AC11 a live token of a locked account is logged as INACTIVE', async () => {
+      const session = await flows.activateAndLogin('refresh-locked@example.com');
+      await t.prisma.user.update({
+        where: { id: session.id },
+        data: { status: UserStatus.LOCKED },
+      });
+
+      await flows.refresh(session.refreshToken).expect(401);
+
+      expect(rejected('INACTIVE')).toBe(1);
+      expect(replayLogged()).toBe(0);
+    });
+
+    it('UC-01.4/AC11 replaying a rotated token of a locked account still revokes its family', async () => {
+      const session = await flows.activateAndLogin('refresh-locked-replay@example.com');
+      const replacement = refreshCookieValue(
+        (await flows.refresh(session.refreshToken).expect(200)).headers,
+      );
+      await t.prisma.user.update({
+        where: { id: session.id },
+        data: { status: UserStatus.LOCKED },
+      });
+
+      await flows.refresh(session.refreshToken).expect(401);
+
+      expect(rejected('REPLAY')).toBe(1);
+      expect(rejected('INACTIVE')).toBe(0);
+      expect(replayLogged()).toBe(1);
+      const family = await familyTokens(replacement);
+      expect(family).toHaveLength(2);
+      expect(family.every((token) => token.revokedAt !== null)).toBe(true);
+    });
+
+    it('UC-01.4/AC11 every reason gets the same public 401 and one log line without credentials', async () => {
+      const email = 'refresh-reasons@example.com';
+      const session = await flows.activateAndLogin(email);
+      const replacement = refreshCookieValue(
+        (await flows.refresh(session.refreshToken).expect(200)).headers,
+      );
+      const expiring = await flows.loginAgain(email);
+      const locking = await flows.loginAgain(email);
+      const warnBefore = warn.mock.calls.length;
+      const debugBefore = debug.mock.calls.length;
+
+      const responses = [
+        await t.http.post('/api/auth/refresh').expect(401), // MISSING_COOKIE
+        await flows.refresh('not-a-token').expect(401), // UNKNOWN
+        await flows.refresh(session.refreshToken).expect(401), // REPLAY
+        await flows.refresh(replacement).expect(401), // REVOKED: family thu hoi boi replay
+      ];
+      await t.prisma.refreshToken.update({
+        where: { tokenHash: createHash('sha256').update(expiring.refreshToken).digest('hex') },
+        data: { expiresAt: new Date(Date.now() - 1_000) },
+      });
+      responses.push(await flows.refresh(expiring.refreshToken).expect(401)); // EXPIRED
+      await t.prisma.user.update({
+        where: { id: session.id },
+        data: { status: UserStatus.LOCKED },
+      });
+      responses.push(await flows.refresh(locking.refreshToken).expect(401)); // INACTIVE
+
+      const publicPart = (body: { statusCode: unknown; code: unknown; message: unknown }) => ({
+        statusCode: body.statusCode,
+        code: body.code,
+        message: body.message,
+      });
+      for (const response of responses) {
+        expect(publicPart(response.body)).toEqual(publicPart(responses[0]!.body));
+      }
+
+      const calls = [...warn.mock.calls.slice(warnBefore), ...debug.mock.calls.slice(debugBefore)];
+      const reasonLines = calls
+        .map(([message]) => message)
+        .filter((message) => String(message).includes('reason='));
+      expect(reasonLines.map((line) => /reason=(\w+)/.exec(String(line))?.[1]).sort()).toEqual([
+        'EXPIRED',
+        'INACTIVE',
+        'MISSING_COOKIE',
+        'REPLAY',
+        'REVOKED',
+        'UNKNOWN',
+      ]);
+      expect(reasonLines.every((line) => typeof line === 'string' && !line.includes('\n'))).toBe(
+        true,
+      );
+      const logged = calls.map((call) => call.map(String).join(' ')).join('\n');
+      const tokens = [
+        session.refreshToken,
+        replacement,
+        expiring.refreshToken,
+        locking.refreshToken,
+      ];
+      for (const secret of [
+        email,
+        session.id,
+        ...tokens,
+        ...tokens.map((token) => createHash('sha256').update(token).digest('hex')),
+      ]) {
+        expect(logged).not.toContain(secret);
+      }
     });
   });
 

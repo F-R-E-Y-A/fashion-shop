@@ -37,7 +37,20 @@ export interface ApiRequestOptions {
   /** Huy yeu cau dang bay, vd goi y tim kiem khi khach go tiep. */
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  /** Thay han cho mac dinh (READ_TIMEOUT_MS / WRITE_TIMEOUT_MS) cho rieng yeu cau nay. */
+  timeoutMs?: number;
 }
+
+/**
+ * Han cho mac dinh cua moi yeu cau, tinh tu luc gui toi luc doc xong than (LOG#adr-115).
+ * - Doc (GET) 45 giay: queryClient thu lai mot lan, nen khach cho toi da khoang 91 giay truoc khi
+ *   thay loi, du de may chu staging dang ngu thuc day (khoang mot phut).
+ * - Ghi 75 giay: dai hon viec lau nhat phia may chu (giao dich kiem ke 60 giay, cho MoMo 35 giay),
+ *   de trinh duyet khong bao "chua ro ket qua" khi may chu con dang lam.
+ * Man nao dat han ngan hon cho thao tac cua minh (15 giay o quan tri) thi han do no truoc.
+ */
+export const READ_TIMEOUT_MS = 45_000;
+export const WRITE_TIMEOUT_MS = 75_000;
 
 let accessTokenGetter: (() => string | null) | null = null;
 
@@ -45,10 +58,37 @@ export function setAccessTokenGetter(getter: (() => string | null) | null): void
   accessTokenGetter = getter;
 }
 
+export function hasAccessToken(): boolean {
+  return Boolean(accessTokenGetter?.());
+}
+
+/**
+ * Gop tin hieu huy cua noi goi voi dong ho het gio. Noi goi huy thi giu nguyen ly do cua noi goi;
+ * het gio thi huy bang DOMException ten TimeoutError (request-errors.ts nhan ra ten nay).
+ */
+function withDeadline(outer: AbortSignal | undefined, timeoutMs: number) {
+  const controller = new AbortController();
+  const forward = () => controller.abort(outer?.reason);
+  if (outer?.aborted) forward();
+  else outer?.addEventListener('abort', forward, { once: true });
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('Hết giờ chờ phản hồi từ máy chủ', 'TimeoutError')),
+    timeoutMs,
+  );
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', forward);
+    },
+  };
+}
+
 async function requestResponse(path: string, options: ApiRequestOptions): Promise<Response> {
   const token = options.accessToken ?? accessTokenGetter?.();
+  const method = options.method ?? 'GET';
   const response = await fetch(`${BASE_URL}${path}`, {
-    method: options.method ?? 'GET',
+    method,
     credentials: options.credentials,
     signal: options.signal,
     headers: {
@@ -61,7 +101,10 @@ async function requestResponse(path: string, options: ApiRequestOptions): Promis
   });
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as ApiErrorBody | null;
+    const body = (await response.json().catch(() => {
+      options.signal?.throwIfAborted();
+      return null;
+    })) as ApiErrorBody | null;
     throw new ApiError(
       body ?? {
         statusCode: response.status,
@@ -77,9 +120,24 @@ async function requestResponse(path: string, options: ApiRequestOptions): Promis
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
-  const response = await requestResponse(path, options);
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  const deadline = withDeadline(
+    options.signal,
+    options.timeoutMs ??
+      (options.method === undefined || options.method === 'GET'
+        ? READ_TIMEOUT_MS
+        : WRITE_TIMEOUT_MS),
+  );
+  // Dong ho chi duoc go sau khi doc xong than: than treo cung phai bi cat.
+  try {
+    const response = await requestResponse(path, { ...options, signal: deadline.signal });
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  } catch (error) {
+    deadline.signal.throwIfAborted();
+    throw error;
+  } finally {
+    deadline.dispose();
+  }
 }
 
 export async function apiStream(

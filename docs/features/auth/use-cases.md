@@ -1,6 +1,6 @@
 ---
 title: UC-01 Tài khoản và xác thực — đặc tả use case
-updated: 2026-11-14
+updated: 2026-11-28
 status: nháp
 owner: Tài
 ---
@@ -92,9 +92,16 @@ thúc phiên. Không thêm bảng hay cột.
 - [ ] **AC9** Đăng nhập, đăng xuất, làm mới và đổi mật khẩu xếp hàng qua một khóa, kiểm lại tính hợp lệ ngay
   trước khi gửi, không lồng khóa; đổi mật khẩu hay đăng xuất không xóa phiên mà tab khác vừa tạo.
 - [ ] **AC10** Khôi phục phiên lúc tải trang nhận phiên của cookie hiện có.
+- [ ] **AC11** (âm) Mỗi lần làm mới trả 401 ghi một dòng log có mã lý do (`reason=…`), phản hồi công khai vẫn
+  là một 401 chung. Log không chứa token, hash của token, email hay mã người dùng; `familyId` (UUID ngẫu
+  nhiên) thì được ghi.
+- [ ] **AC12** (biên) Làm mới giữa phiên gặp lỗi mạng hay 5xx thì giữ phiên và trả lỗi đó cho yêu cầu; chỉ 401
+  mới kết thúc phiên. Yêu cầu sau làm mới lại được nếu máy chủ chưa xoay token; máy chủ đã xoay mà phản hồi bị
+  mất thì lần làm mới sau là replay và phiên vẫn kết thúc ([ADR-197](LOG.md#adr-197)).
 
 AC1–AC3 đã có hành vi và bài kiểm thử từ PH3.4 (`auth.http.spec.ts`, `auth-hardening.http.spec.ts`) nhưng tên
-bài chưa ghi mã; AC4–AC10 ghi mã trong tên bài.
+bài chưa ghi mã; AC4–AC12 ghi mã trong tên bài (AC11 ở `auth-hardening.http.spec.ts`, AC12 ở
+`refresh-single-flight.test.tsx`).
 
 ## Câu hỏi còn treo
 

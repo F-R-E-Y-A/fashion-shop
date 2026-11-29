@@ -54,3 +54,31 @@ Web tải biến thể bằng `getProductDetail` của products chỉ khi khách
 
 Bằng chứng: `npm run check` exit 0 (API 620, web 652; log ngoài kho). Bốn bài HTTP mới trong [cart.http.spec.ts](../../../apps/api/test/cart.http.spec.ts) chưa chạy ở máy, chạy ở CI khi PR vào `develop`.
 
+
+<a id="adr-161"></a>
+
+## 2026-11-25 · ADR-161 — Ghi nhận giá theo dòng giỏ và xác nhận lại khi đổi giá
+
+**Loại:** quyết định · **Phạm vi:** Cart, Catalog, Checkout · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+Giỏ đọc giá bán hiện tại và so với giá đã ghi nhận. Giá đổi khiến dòng bị bỏ chọn và chờ khách xác nhận giá mới. [cart.service.ts:160](../../../apps/api/src/modules/cart/cart.service.ts#L160)
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+| --- | --- | --- | --- |
+| A. Nhớ giá ở trình duyệt | Không cần migration | Mất mốc khi đổi thiết bị, tab hoặc phiên | Có |
+| **B. Ghi giá đã xác nhận trên dòng giỏ** | Cùng trạng thái qua các tab, áp dụng được ở checkout | Thêm cột và backfill | Có |
+
+**Chọn B.** Backfill dùng giá hiện tại lúc migration. Giá đổi tiếp giữa lúc hiển thị và lúc xác nhận trả xung đột. Khách chọn lại sau khi xác nhận.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: kiểm thay đổi giá, chọn lại và thao tác hàng loạt trong `cart-live.http.spec.ts`.
+Thực tế: xem báo cáo nghiệm thu lane L11.
+
+### Điều kiện xem lại
+
+Khi sản phẩm có nhiều loại giá theo khách hoặc khi quy định xác nhận giá đổi.

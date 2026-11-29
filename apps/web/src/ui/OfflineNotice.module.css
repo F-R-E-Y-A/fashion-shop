@@ -1,0 +1,21 @@
+/* Noi co dinh o day man hinh: khong day bo cuc va khong bi header dinh che (o trang chu, noi dung
+   truot len duoi header nen mot bang nam giua header va main se bi khuat). */
+.notice {
+  position: fixed;
+  left: 50%;
+  bottom: 16px;
+  z-index: 60;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  margin: 0;
+  padding: 10px 16px;
+  /* Vien sang de bang khong chim vao footer cung mau espresso. */
+  border: 1px solid color-mix(in srgb, var(--on-dark) 32%, transparent);
+  border-radius: var(--radius);
+  background: var(--espresso);
+  color: var(--on-dark);
+  font-size: var(--s-1);
+  line-height: 1.5;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.18);
+}

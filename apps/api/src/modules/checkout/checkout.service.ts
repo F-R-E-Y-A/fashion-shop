@@ -31,7 +31,7 @@ import {
   SETTLEMENT_BUFFER_MINUTES,
 } from '../payments/index.js';
 import { ProductsService } from '../products/index.js';
-import { PromotionsService } from '../promotions/index.js';
+import { type EvaluatePromotionsDto, PromotionsService } from '../promotions/index.js';
 import { mapGhnStatus, ShippingService } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
 import {
@@ -242,14 +242,19 @@ export class CheckoutService {
   async discount(
     userId: string,
     subtotal: string,
-    items: { variantId: string; price: string; quantity: number }[],
+    items: NonNullable<EvaluatePromotionsDto['items']>,
     input: DiscountInput,
   ): Promise<AppliedDiscount | null> {
     if (input.voucherCode && input.promotionId)
       throw discountInvalid('Mỗi đơn chỉ áp dụng một ưu đãi.');
     try {
       if (input.voucherCode) {
-        const voucher = await this.promotions.validateVoucher(input.voucherCode, subtotal, userId);
+        const voucher = await this.promotions.validateVoucher(
+          input.voucherCode,
+          subtotal,
+          userId,
+          items,
+        );
         return {
           kind: 'VOUCHER',
           id: voucher.voucherId,
@@ -258,31 +263,22 @@ export class CheckoutService {
           amount: new Decimal(voucher.discountAmount).toFixed(2),
         };
       }
-      if (input.promotionId) {
-        const result = await this.promotions.evaluateCart(
-          {
-            subtotal,
-            items: items.map(({ variantId, price, quantity }) => ({
-              variantId,
-              price: new Decimal(price).toFixed(2),
-              quantity,
-            })),
-          },
-          userId,
-        );
-        const promotion = result.applicablePromotions.find(
-          (item) => item.promotionId === input.promotionId,
-        );
-        if (!promotion)
+      const promotion = await this.promotions.automaticPromotion(
+        { subtotal, items },
+        userId,
+        input.promotionId,
+      );
+      if (!promotion) {
+        if (input.promotionId)
           throw discountInvalid('Chương trình khuyến mãi không còn áp dụng cho giỏ này.');
-        return {
-          kind: 'PROMOTION',
-          id: promotion.promotionId,
-          name: promotion.name,
-          amount: new Decimal(promotion.discountAmount).toFixed(2),
-        };
+        return null;
       }
-      return null;
+      return {
+        kind: 'PROMOTION',
+        id: promotion.promotionId,
+        name: promotion.name,
+        amount: new Decimal(promotion.discountAmount).toFixed(2),
+      };
     } catch (error) {
       if (error instanceof BadRequestException || error instanceof NotFoundException)
         throw discountInvalid(error.message);
@@ -333,6 +329,11 @@ export class CheckoutService {
           available: item.availableQuantity ?? 0,
         })),
       );
+    if (items.some((item) => item.previousPrice !== undefined))
+      throw new ConflictException({
+        error: 'QUOTE_CHANGED',
+        message: 'Giá sản phẩm đã đổi. Vui lòng quay lại giỏ để xác nhận giá mới.',
+      });
     if (!items.length || items.some((item) => !item.canCheckout))
       // Ma rieng de web phan biet voi 422 khac cua preview (vd. dia chi chua co bieu phi), Issue #66.
       throw new UnprocessableEntityException({

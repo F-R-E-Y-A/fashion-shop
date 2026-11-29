@@ -182,6 +182,7 @@ describe('ProductsService (UC-03.1 catalog)', () => {
       name: 'Ao thun co tron basic',
       variantLabel: 'M / Đen',
       price: '149000',
+      categorySlug: 'ao',
       imageUrl: 'https://example.test/black.jpg',
       isActive: true,
     });

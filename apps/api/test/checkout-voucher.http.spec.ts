@@ -15,6 +15,7 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
   let token: string;
   let addressId: string;
   let voucherId: string;
+  let selectedId: string;
   const auth = () => ({ Authorization: `Bearer ${token}` });
   const preview = (body: Record<string, unknown> = {}) =>
     t.http
@@ -26,6 +27,8 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
       .post('/api/checkout/orders')
       .set(auth())
       .send({ addressId, fingerprint, idempotencyKey: randomUUID(), gateway: 'COD', ...body });
+  const cartOffers = (code?: string) =>
+    t.http.post('/api/promotions/vouchers/available').set(auth()).send({ code });
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -57,6 +60,7 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
     await seedShipping(t.prisma);
     const variantId = (await t.prisma.productVariant.findFirstOrThrow({ orderBy: { id: 'asc' } }))
       .id;
+    selectedId = variantId;
     // 2 x 260.000 = 520.000: khong voucher thi mien ship, tru 30.000 thi duoi nguong 500.000.
     await t.prisma.productVariant.update({
       where: { id: variantId },
@@ -92,6 +96,107 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
       appliedDiscount: { kind: 'VOUCHER', id: voucherId, code: 'GIAM30K' },
     });
     expect(quote.fingerprint).not.toBe(plain.fingerprint);
+  });
+
+  it('UC-07.2/AC4 giỏ trả lý do theo danh mục, hạn, đơn tối thiểu và hạn mức dùng', async () => {
+    const { product } = await t.prisma.productVariant.findUniqueOrThrow({
+      where: { id: selectedId },
+      include: { product: { include: { category: true } } },
+    });
+    const extra = await t.prisma.productVariant.findFirstOrThrow({
+      where: { product: { categoryId: { not: product.categoryId } } },
+    });
+    await t.prisma.inventory.create({ data: { productVariantId: extra.id, quantityOnHand: 10 } });
+    await t.http
+      .post('/api/cart/items')
+      .set(auth())
+      .send({ variantId: extra.id, quantity: 1 })
+      .expect(201);
+    await t.http
+      .patch(`/api/cart/items/${extra.id}`)
+      .set(auth())
+      .send({ isSelected: false })
+      .expect(200);
+
+    await t.prisma.voucher.update({
+      where: { id: voucherId },
+      data: { categorySlug: product.category.slug, minOrderAmount: 600000 },
+    });
+    const base = {
+      status: VoucherStatus.ACTIVE,
+      discountType: DiscountType.FIXED_AMOUNT,
+      discountValue: 10000,
+    };
+    await t.prisma.voucher.createMany({
+      data: [
+        { ...base, code: 'WRONGCAT', categorySlug: 'danh-muc-khac' },
+        { ...base, code: 'EXPIRED', endsAt: new Date('2000-01-01') },
+        { ...base, code: 'CUSTOMER', perUserLimit: 1 },
+      ],
+    });
+    const first = await cartOffers('giam30k').expect(200).expect('Cache-Control', 'no-store');
+    expect(first.body).toMatchObject({
+      subtotal: '520000.00',
+      requestedVoucher: { eligible: false, reasonCode: 'MIN_ORDER', missingAmount: '80000' },
+      offers: expect.arrayContaining([
+        expect.objectContaining({
+          voucher: expect.objectContaining({ code: 'WRONGCAT' }),
+          reasonCode: 'CATEGORY_MISMATCH',
+        }),
+        expect.objectContaining({
+          voucher: expect.objectContaining({ code: 'EXPIRED' }),
+          reasonCode: 'EXPIRED',
+        }),
+      ]),
+    });
+    await preview({ voucherCode: 'WRONGCAT' }).expect(422);
+    await t.prisma.voucher.update({ where: { id: voucherId }, data: { minOrderAmount: 500000 } });
+    const voucher = (await cartOffers('giam30k').expect(200)).body.requestedVoucher;
+    const quote = (await preview({ voucherCode: 'GIAM30K' }).expect(201)).body;
+    expect(voucher).toMatchObject({ eligible: true, discountAmount: '30000' });
+    expect(Number(voucher.discountAmount)).toBe(Number(quote.discountAmount));
+
+    const customerQuote = (await preview({ voucherCode: 'CUSTOMER' }).expect(201)).body;
+    const order = (
+      await createCod(customerQuote.fingerprint, { voucherCode: 'CUSTOMER' }).expect(201)
+    ).body;
+    const customer = await t.prisma.voucher.findUniqueOrThrow({ where: { code: 'CUSTOMER' } });
+    expect(
+      await t.prisma.voucherUsage.count({ where: { voucherId: customer.id, orderId: order.id } }),
+    ).toBe(1);
+    const afterUse = (await cartOffers('CUSTOMER').expect(200)).body;
+    expect(afterUse.requestedVoucher).toMatchObject({
+      eligible: false,
+      reasonCode: 'CUSTOMER_LIMIT',
+    });
+    await t.prisma.voucher.update({ where: { id: customer.id }, data: { usageLimit: 1 } });
+    expect((await cartOffers('CUSTOMER').expect(200)).body.requestedVoucher).toMatchObject({
+      eligible: false,
+      reasonCode: 'USAGE_LIMIT',
+    });
+  });
+
+  it('UC-07.2/AC5 giỏ, preview và đơn COD áp cùng khuyến mãi tự động theo danh mục', async () => {
+    const { product } = await t.prisma.productVariant.findUniqueOrThrow({
+      where: { id: selectedId },
+      include: { product: { include: { category: true } } },
+    });
+    const promotion = await t.prisma.promotion.create({
+      data: {
+        name: 'Giảm tự động',
+        status: 'ACTIVE',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 40000,
+        conditions: { type: 'CATEGORY', categorySlugs: [product.category.slug] },
+      },
+    });
+    expect((await cartOffers().expect(200)).body.automaticPromotion).toMatchObject({
+      promotionId: promotion.id,
+      discountAmount: '40000',
+    });
+    const quote = (await preview().expect(201)).body;
+    expect(quote.appliedDiscount).toMatchObject({ id: promotion.id, amount: '40000.00' });
+    expect((await createCod(quote.fingerprint).expect(201)).body.discountAmount).toBe('40000.00');
   });
 
   it('UC-07.2/AC2 dat don luu discountAmount va ghi mot luot; huy don tra luot', async () => {

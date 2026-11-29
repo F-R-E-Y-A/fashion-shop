@@ -11,6 +11,7 @@ export { Empty, ErrorNote, Loading } from './Feedback.js';
 export { SearchIcon } from './icons.js';
 export { default as layout } from './Layout.module.css';
 export { Lightbox, type LightboxImage } from './Lightbox.js';
+export { OfflineNotice } from './OfflineNotice.js';
 export { Pager } from './Pager.js';
 export { SkeletonDetail, SkeletonGrid } from './Skeleton.js';
 export { type PickerColor, type PickerVariant, VariantPicker } from './VariantPicker.js';

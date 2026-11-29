@@ -1,7 +1,14 @@
-import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../infra/config/env.js';
+import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { mapGhnStatus } from './ghn-status.map.js';
 import type {
   CarrierStatusEvent,
@@ -59,46 +66,86 @@ export function isGhnNotFoundError(err: unknown): boolean {
   );
 }
 
-interface GhnProvinceV3 {
-  _id?: number | string;
-  province_id?: number;
-  ProvinceID?: number;
-  name?: string;
-  province_name?: string;
-  ProvinceName?: string;
+/** Dia chi chua co ma GHN: tra 422 kem cach sua, khong roi ve mo phong de admin biet ma con thieu. */
+export class GhnAreaMissingError extends UnprocessableEntityException {
+  constructor(place: {
+    administrativeAreaId?: string;
+    commune?: string;
+    province?: string;
+    areaCode?: string;
+  }) {
+    // Ten xa da mang tien to ("Phuong X", "Xa Y"), nen chi them chu "Xa/phuong" khi snapshot thieu ten.
+    const name = [place.commune, place.province].filter(Boolean).join(', ');
+    super(
+      place.administrativeAreaId
+        ? `${name || 'Xã/phường của đơn'}${place.areaCode ? ` (mã ${place.areaCode})` : ''} chưa có mã GHN tương ứng nên chưa tạo được vận đơn GHN. Cách sửa: chạy đồng bộ địa giới GHN (npm run ghn:sync-areas -w apps/api) hoặc thêm hiệu chỉnh tay cho mã xã này, rồi tạo lại vận đơn.`
+        : `Địa chỉ ${name || 'của đơn'} được lưu trước khi có mã xã/phường nên không tạo được vận đơn GHN tự động. Cách sửa: tạo vận đơn mô phỏng (Dự phòng) cho đơn này; đơn mới chọn xã/phường từ danh sách sẽ có mã.`,
+    );
+  }
+}
+
+export interface GhnPlace {
+  _id: number;
+  name: string;
   extension_names?: string[];
-  name_extensions?: string[];
-  NameExtension?: string[];
+  parent_id?: number;
+  status: number;
 }
 
-interface GhnWardV3 {
-  _id?: number | string;
-  ward_code?: string;
-  WardCode?: string;
-  name?: string;
-  ward_name?: string;
-  WardName?: string;
-  extension_names?: string[];
-  name_extensions?: string[];
-  NameExtension?: string[];
-}
-
-interface CachedMasterData<T> {
-  expiresAt: number;
-  data: T;
-}
-
-const MASTER_DATA_TTL_MS = 60 * 60 * 1000;
 const DEFAULT_GHN_URL = 'https://dev-online-gateway.ghn.vn/shiip/public-api';
+// Tran limit cua API master-data v3.
+const GHN_PAGE_SIZE = 200;
 
 @Injectable()
 export class GhnCarrierGateway implements ShippingCarrierGateway {
   readonly code = 'GHN';
   private readonly logger = new Logger(GhnCarrierGateway.name);
-  private provinceCache: CachedMasterData<GhnProvinceV3[]> | null = null;
-  private readonly wardCache = new Map<number, CachedMasterData<GhnWardV3[]>>();
+  constructor(
+    @Optional() private readonly config?: ConfigService<Env, true>,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
-  constructor(@Optional() private readonly config?: ConfigService<Env, true>) {}
+  /** Nguon anh xa theo host GHN: staging va production danh ma _id rieng, khong dung chung bang. */
+  mappingSource(): string {
+    return new URL(this.apiUrl()).host;
+  }
+
+  /** Doc danh muc 2 cap (v3) cho lenh dong bo; chi tra muc dang hoat dong (status 1). */
+  async listPlaces(provinceId?: number): Promise<GhnPlace[]> {
+    const { apiUrl, token, shopId } = this.credentials();
+    const path = provinceId ? 'ward/all-by-province-id' : 'province/all';
+    const places = new Map<number, GhnPlace>();
+    for (let offset = 0; ; offset += GHN_PAGE_SIZE) {
+      const query = new URLSearchParams({ limit: String(GHN_PAGE_SIZE), offset: String(offset) });
+      if (provinceId) query.set('province_id', String(provinceId));
+      const res = await this.requestJson<GhnPlace[]>(`${apiUrl}/v3/master-data/${path}?${query}`, {
+        method: 'GET',
+        token,
+        shopId,
+      });
+      // GHN tra HTTP 200 kem data null khi sai province_id, nen trang dau rong la loi.
+      if (!Array.isArray(res.data) || (offset === 0 && res.data.length === 0)) {
+        throw new ServiceUnavailableException(
+          `GHN trả về danh mục trống${provinceId ? ` cho tỉnh ${provinceId}` : ''}.`,
+        );
+      }
+      for (const place of res.data) {
+        // Trung _id nghia la GHN bo qua offset: dung han thay vi lap vo han.
+        if (
+          !Number.isSafeInteger(place?._id) ||
+          typeof place.name !== 'string' ||
+          !place.name.trim() ||
+          places.has(place._id)
+        ) {
+          throw new ServiceUnavailableException('Danh mục GHN không hợp lệ.');
+        }
+        places.set(place._id, place);
+      }
+      if (res.data.length < GHN_PAGE_SIZE) {
+        return [...places.values()].filter((place) => place.status === 1);
+      }
+    }
+  }
 
   configured(): boolean {
     const token = this.getConfig('GHN_TOKEN')?.trim();
@@ -114,12 +161,35 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     if (!this.configured()) {
       throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
     }
-    const rawUrl = String(this.getConfig('GHN_API_URL') || DEFAULT_GHN_URL);
     return {
-      apiUrl: this.trustedUrl(rawUrl).replace(/\/+$/u, ''),
+      apiUrl: this.apiUrl(),
       token: String(this.getConfig('GHN_TOKEN')).trim(),
       shopId: String(this.getConfig('GHN_SHOP_ID')).trim(),
     };
+  }
+
+  private apiUrl(): string {
+    const rawUrl = String(this.getConfig('GHN_API_URL') || DEFAULT_GHN_URL);
+    return this.trustedUrl(rawUrl).replace(/\/+$/u, '');
+  }
+
+  /** Tra anh xa da dong bo theo ma xa noi bo; luc tao don khong con khop ten. */
+  private async findMappedArea(input: CreateCarrierShipmentInput) {
+    const areaId = input.administrativeAreaId;
+    if (!areaId) throw new GhnAreaMissingError(input);
+    if (!this.prisma) {
+      throw new ServiceUnavailableException('Chưa nối được bảng ánh xạ địa giới GHN.');
+    }
+    const mapping = await this.prisma.ghnAreaMapping.findUnique({
+      where: { areaId_source: { areaId, source: this.mappingSource() } },
+      select: { provinceName: true, wardName: true },
+    });
+    if (mapping) return mapping;
+    const area = await this.prisma.administrativeArea.findUnique({
+      where: { id: areaId },
+      select: { code: true },
+    });
+    throw new GhnAreaMissingError({ ...input, areaCode: area?.code });
   }
 
   private trustedUrl(value: string): string {
@@ -138,13 +208,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
 
   async createOrder(input: CreateCarrierShipmentInput): Promise<CreateCarrierShipmentResult> {
     const { apiUrl, token, shopId } = this.credentials();
-    const resolvedArea = await this.resolveReceiverArea(
-      apiUrl,
-      token,
-      shopId,
-      input.province,
-      input.commune,
-    );
+    const resolvedArea = await this.findMappedArea(input);
 
     const totalWeight = Math.max(
       200,
@@ -375,98 +439,6 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     };
   }
 
-  private async resolveReceiverArea(
-    apiUrl: string,
-    token: string,
-    shopId: string,
-    province: string,
-    commune: string,
-  ): Promise<{ provinceName: string; wardName: string }> {
-    try {
-      const provinces = await this.fetchV3Provinces(apiUrl, token, shopId);
-      const matchedProvince = matchAreaName(
-        province,
-        provinces,
-        (p) => p.name ?? p.province_name ?? p.ProvinceName ?? '',
-        (p) => p.extension_names ?? p.name_extensions ?? p.NameExtension ?? [],
-      );
-      if (matchedProvince) {
-        const rawProvinceId =
-          matchedProvince._id ?? matchedProvince.province_id ?? matchedProvince.ProvinceID;
-        const provinceId = Number(rawProvinceId);
-        const resolvedProvinceName =
-          matchedProvince.name ??
-          matchedProvince.province_name ??
-          matchedProvince.ProvinceName ??
-          province;
-        if (Number.isInteger(provinceId) && provinceId > 0) {
-          const wards = await this.fetchV3Wards(apiUrl, token, shopId, provinceId);
-          const matchedWard = matchAreaName(
-            commune,
-            wards,
-            (w) => w.name ?? w.ward_name ?? w.WardName ?? '',
-            (w) => w.extension_names ?? w.name_extensions ?? w.NameExtension ?? [],
-          );
-          if (matchedWard) {
-            return {
-              provinceName: resolvedProvinceName,
-              wardName:
-                matchedWard.name ?? matchedWard.ward_name ?? matchedWard.WardName ?? commune,
-            };
-          }
-        }
-        return { provinceName: resolvedProvinceName, wardName: commune };
-      }
-    } catch (error) {
-      this.logger.warn(
-        `Không tra cứu được Master Data GHN v3, dùng trực tiếp tên địa phương (${error instanceof Error ? error.message : 'unknown'}).`,
-      );
-    }
-    return { provinceName: province, wardName: commune };
-  }
-
-  private async fetchV3Provinces(
-    apiUrl: string,
-    token: string,
-    shopId: string,
-  ): Promise<GhnProvinceV3[]> {
-    const now = Date.now();
-    if (this.provinceCache && this.provinceCache.expiresAt > now) {
-      return this.provinceCache.data;
-    }
-    const res = await this.requestJson<GhnProvinceV3[]>(
-      `${apiUrl}/v3/master-data/province/all?offset=0&limit=200`,
-      { method: 'GET', token, shopId },
-    );
-    const list = Array.isArray(res.data) ? res.data : [];
-    if (list.length > 0) {
-      this.provinceCache = { expiresAt: now + MASTER_DATA_TTL_MS, data: list };
-    }
-    return list;
-  }
-
-  private async fetchV3Wards(
-    apiUrl: string,
-    token: string,
-    shopId: string,
-    provinceId: number,
-  ): Promise<GhnWardV3[]> {
-    const now = Date.now();
-    const cached = this.wardCache.get(provinceId);
-    if (cached && cached.expiresAt > now) {
-      return cached.data;
-    }
-    const res = await this.requestJson<GhnWardV3[]>(
-      `${apiUrl}/v3/master-data/ward/all-by-province-id?province_id=${provinceId}`,
-      { method: 'GET', token, shopId },
-    );
-    const list = Array.isArray(res.data) ? res.data : [];
-    if (list.length > 0) {
-      this.wardCache.set(provinceId, { expiresAt: now + MASTER_DATA_TTL_MS, data: list });
-    }
-    return list;
-  }
-
   private async requestJson<T>(
     url: string,
     options: {
@@ -522,29 +494,4 @@ function readStringField(source: Record<string, unknown>, keys: string[]): strin
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
   return undefined;
-}
-
-function normalizeVietnamesePlace(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .replace(/đ/giu, 'd')
-    .toLowerCase()
-    .replace(/^(tinh|thanh pho|tp\.?|phuong|xa|thi tran|dac khu)\s+/u, '')
-    .replace(/[^a-z0-9]+/gu, ' ')
-    .trim();
-}
-
-function matchAreaName<T>(
-  target: string,
-  candidates: T[],
-  getName: (item: T) => string,
-  getExtensions: (item: T) => string[],
-): T | undefined {
-  const normTarget = normalizeVietnamesePlace(target);
-  if (!normTarget) return undefined;
-  return candidates.find((item) => {
-    const names = [getName(item), ...getExtensions(item)];
-    return names.some((candidate) => normalizeVietnamesePlace(candidate) === normTarget);
-  });
 }

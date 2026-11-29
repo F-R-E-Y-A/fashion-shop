@@ -3,9 +3,17 @@ import { expect, type Page } from '@playwright/test';
 /** Hinh dang dong JSON ma apps/api/test/e2e/seed.ts in ra. */
 export interface E2eFixture {
   customer: { email: string; password: string };
+  cartCustomer: { email: string; password: string };
   admin: { email: string; password: string };
   product: { slug: string; color: string; size: string; stock: number };
   variantId: string;
+  cartOffers: {
+    product: { slug: string; color: string; size: string };
+    extra: { slug: string; color: string; size: string };
+    alternativeSize: string;
+    alternativeId: string;
+    code: string;
+  };
 }
 
 export function fixture(): E2eFixture {
