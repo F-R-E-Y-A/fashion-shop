@@ -1170,6 +1170,9 @@ export class ShippingService {
         effectiveOrderStatus = 'PROCESSING';
       }
       const cod = orderPayments.find((p) => p.gateway === 'COD' && p.status === 'PENDING');
+      const hasSucceededPrepaid = orderPayments.some(
+        (p) => p.gateway !== 'COD' && p.status === 'SUCCEEDED',
+      );
       if (cod && ['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
         if (this.payments) {
           await this.payments.record(
@@ -1194,6 +1197,25 @@ export class ShippingService {
             ...sharedContext,
             cancelSource: 'DELIVERY_FAILED',
             reason: note ?? 'Giao hàng không thành công, hàng đã hoàn về kho',
+          });
+        }
+      } else if (hasSucceededPrepaid && ['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
+        if (this.inventory) {
+          const stockItems = orderItems.map((i) => ({
+            variantId: i.productVariantId,
+            quantity: i.quantity,
+          }));
+          await this.inventory.restock(orderId, stockItems, tx);
+        }
+        await this.promotions?.releaseVoucherUsage(orderId, tx);
+        if (this.orders) {
+          await this.orders.transition(orderId, 'CANCELLED', tx, actorUserId, {
+            ...sharedContext,
+            cancelSource: 'DELIVERY_FAILED',
+            prepaid: true,
+            reason:
+              note ??
+              'Giao hàng không thành công, hàng đã hoàn về kho — chờ xử lý hoàn tiền cho khách',
           });
         }
       } else if (this.notifications) {
