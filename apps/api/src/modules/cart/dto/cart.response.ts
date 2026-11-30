@@ -21,6 +21,7 @@ export interface CartItemResponse {
   imageUrl: string | null;
   quantity: number;
   isActive: boolean;
+  productAvailable: boolean;
   subtotal: string;
   availableQuantity: number | null;
   availability: 'AVAILABLE' | 'OUT_OF_STOCK' | 'INSUFFICIENT_STOCK' | 'INACTIVE' | 'UNKNOWN';

@@ -64,13 +64,14 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
       .expect(200);
     expect(first.body.cartId).not.toBe(source.id);
     expect(first.body.items).toEqual([]);
-    expect((await stored(a.id))?.guestToken).toBeNull();
+    expect(await stored(a.id)).toBeNull();
     const headers = { ...a.headers, 'x-guest-token': 'guest-token' };
     await t.http
       .post('/api/cart/items')
       .set(headers)
       .send({ variantId: variants[0], quantity: 3 })
       .expect(201);
+    expect((await stored(a.id))?.guestToken).toBeNull();
     expect(
       (
         await t.http
