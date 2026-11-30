@@ -32,6 +32,9 @@ const quantityNumber = ({ obj, key }: { obj: Record<string, unknown>; key: strin
   return NaN;
 };
 
+const lowercaseUuid = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
+
 export class LowStockQuery {
   @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 100 })
   @Transform(optionalInteger)
@@ -93,6 +96,7 @@ export class InventoryPageQuery extends PageQuery {
 
 export class InventoryVariantParam {
   @ApiProperty({ format: 'uuid' })
+  @Transform(lowercaseUuid)
   @IsUUID()
   id!: string;
 }
@@ -185,6 +189,7 @@ export class AdminAdjustStockDto {
     description: 'Khóa idempotency chống cộng trùng tồn kho khi gửi lại do mất phản hồi',
   })
   @IsOptional()
+  @Transform(lowercaseUuid)
   @IsUUID(undefined, { message: 'requestKey phai la UUID hop le' })
   requestKey?: string;
 }

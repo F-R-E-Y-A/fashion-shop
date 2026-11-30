@@ -4,8 +4,12 @@ import type { Prisma } from '../../generated/prisma/client.js';
 
 export type StockItem = { variantId: string; quantity: number };
 
+export function normalizeVariantId(id: string): string {
+  return id.trim().toLowerCase();
+}
+
 export async function lockStock(tx: Prisma.TransactionClient, items: StockItem[]) {
-  for (const id of [...new Set(items.map((item) => item.variantId))].sort()) {
+  for (const id of [...new Set(items.map((item) => normalizeVariantId(item.variantId)))].sort()) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`inventory:${id}`}, 0))`;
   }
 }
@@ -16,14 +20,18 @@ export async function commitStock(
   orderId: string,
   items: StockItem[],
 ) {
-  await lockStock(tx, items);
+  const normalizedItems = items.map((item) => ({
+    ...item,
+    variantId: normalizeVariantId(item.variantId),
+  }));
+  await lockStock(tx, normalizedItems);
   const holds = await tx.inventoryReservation.findMany({ where: { orderId } });
   const stock = await tx.inventory.findMany({
-    where: { productVariantId: { in: items.map((item) => item.variantId) } },
+    where: { productVariantId: { in: normalizedItems.map((item) => item.variantId) } },
   });
   const now = new Date();
   if (
-    items.some((item) => {
+    normalizedItems.some((item) => {
       const hold = holds.find((row) => row.productVariantId === item.variantId);
       return (
         !hold ||
@@ -36,7 +44,7 @@ export async function commitStock(
     })
   )
     return false;
-  for (const item of items) {
+  for (const item of normalizedItems) {
     const changed = await tx.inventory.updateMany({
       where: { productVariantId: item.variantId, quantityOnHand: { gte: item.quantity } },
       data: { quantityOnHand: { decrement: item.quantity } },
