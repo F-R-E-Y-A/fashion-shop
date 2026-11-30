@@ -162,8 +162,11 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
       201, 201,
     ]);
     const counts = await Promise.all([stored(a.id), stored(b.id)]);
+    expect(counts.filter((cart) => cart === null)).toHaveLength(1);
     expect(
-      counts.map((cart) => cart!.items.reduce((sum, item) => sum + item.quantity, 0)).sort(),
+      counts
+        .map((cart) => (cart?.items ?? []).reduce((sum, item) => sum + item.quantity, 0))
+        .sort(),
     ).toEqual([0, 2]);
   });
 
