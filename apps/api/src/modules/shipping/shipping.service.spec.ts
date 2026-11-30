@@ -579,6 +579,24 @@ describe('ShippingService', () => {
       },
     );
 
+    it.each(['DELIVERED', 'REFUNDED'] as const)(
+      'BUG-053: đơn đã ở trạng thái kết thúc %s bị chặn cập nhật vận chuyển sang trạng thái khác',
+      async (terminalStatus) => {
+        const t = setupReturnFlow({
+          orderStatus: terminalStatus,
+          shipmentStatus: 'IN_TRANSIT',
+          payments: cod,
+        });
+
+        await expect(t.service.updateShipmentStatus('ord-1', 'RETURNED')).rejects.toThrow(
+          new ConflictException(
+            'Đơn hàng đã ở trạng thái kết thúc, không thể cập nhật vận chuyển.',
+          ),
+        );
+        expect(t.update).not.toHaveBeenCalled();
+      },
+    );
+
     it('chạy post-commit hook thông báo sau khi updateShipmentStatus commit', async () => {
       const now = new Date();
       const events: string[] = [];

@@ -962,6 +962,11 @@ export class ShippingService {
     if (order.status === 'CANCELLED' && status !== 'FAILED' && status !== 'RETURNED') {
       throw new ConflictException('Đơn hàng đã bị hủy, không thể cập nhật vận chuyển.');
     }
+    if ((order.status === 'DELIVERED' && status !== 'DELIVERED') || order.status === 'REFUNDED') {
+      throw new ConflictException(
+        'Đơn hàng đã ở trạng thái kết thúc, không thể cập nhật vận chuyển.',
+      );
+    }
 
     const currentStatus = shipment.status as ShipmentStatus;
     const incomingEventAt = parseEventTime(meta?.occurredAt);

@@ -382,4 +382,138 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
     expect(await t.prisma.order.count()).toBe(1);
   });
+
+  it('BUG-051 / RT-16: chuẩn hóa UUID hoa/thường trong POST /checkout/orders không 409 giả khi retry và không 500 P2002 khi 2 user trùng key khác hoa/thường', async () => {
+    const quote = await preview().expect(201);
+    const lowerKey = randomUUID().toLowerCase();
+    const upperKey = lowerKey.toUpperCase();
+    const upperAddressId = addressId.toUpperCase();
+
+    const first = await t.http
+      .post('/api/checkout/orders')
+      .set(auth())
+      .send({
+        addressId,
+        fingerprint: quote.body.fingerprint,
+        idempotencyKey: lowerKey,
+        gateway: 'COD',
+      })
+      .expect(201);
+
+    // Retry cùng key và addressId dạng chữ hoa -> trả lại đúng đơn cũ, không 409 giả
+    const replay = await t.http
+      .post('/api/checkout/orders')
+      .set(auth())
+      .send({
+        addressId: upperAddressId,
+        fingerprint: quote.body.fingerprint,
+        idempotencyKey: upperKey,
+        gateway: 'COD',
+      })
+      .expect(201);
+    expect(replay.body.id).toBe(first.body.id);
+
+    // User thứ 2 dùng đồng thời cùng idempotencyKey khác hoa/thường -> 409 sạch, không 500 P2002
+    const other = await t.prisma.user.create({
+      data: { email: 'other-bug051@fixture.test', passwordHash: 'x', status: 'ACTIVE' },
+    });
+    const otherToken = await t.app.get(JwtService).signAsync({ sub: other.id, ver: 0 });
+    const otherAuth = { Authorization: `Bearer ${otherToken}` };
+    const commune = await t.prisma.administrativeArea.findFirstOrThrow({
+      where: { level: 'COMMUNE' },
+    });
+    const otherAddress = await t.prisma.address.create({
+      data: {
+        userId: other.id,
+        administrativeAreaId: commune.id,
+        recipientName: 'Khách 2',
+        phone: '0901234568',
+        detailAddress: 'Địa chỉ 2',
+        isDefault: true,
+      },
+    });
+    await t.http
+      .post('/api/cart/items')
+      .set(otherAuth)
+      .send({ variantId, quantity: 1 })
+      .expect(201);
+    const otherQuote = await t.http
+      .post('/api/checkout/preview')
+      .set(otherAuth)
+      .send({ addressId: otherAddress.id })
+      .expect(201);
+
+    const sharedKeyLower = randomUUID().toLowerCase();
+    const sharedKeyUpper = sharedKeyLower.toUpperCase();
+    await t.http.post('/api/cart/items').set(auth()).send({ variantId, quantity: 1 }).expect(201);
+    const quote2 = await preview().expect(201);
+
+    const [resA, resB] = await Promise.all([
+      t.http.post('/api/checkout/orders').set(auth()).send({
+        addressId,
+        fingerprint: quote2.body.fingerprint,
+        idempotencyKey: sharedKeyLower,
+        gateway: 'COD',
+      }),
+      t.http.post('/api/checkout/orders').set(otherAuth).send({
+        addressId: otherAddress.id,
+        fingerprint: otherQuote.body.fingerprint,
+        idempotencyKey: sharedKeyUpper,
+        gateway: 'COD',
+      }),
+    ]);
+
+    expect([resA.status, resB.status].sort()).toEqual([201, 409]);
+  });
+
+  it('BUG-053: markDelivered va deliveryFailed dong bo Shipment mock va chan sua shipment sau khi don ket thuc', async () => {
+    // 1. Đơn COD có vận đơn mock -> bấm markDelivered đồng bộ Shipment sang DELIVERED và chặn sửa tiếp
+    const order1 = await createCod();
+    await t.http
+      .post(`/api/admin/orders/${order1.id}/confirm-cod`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({})
+      .expect(201);
+    await t.http
+      .post(`/api/admin/orders/${order1.id}/shipment`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({ mode: 'MOCK' })
+      .expect(201);
+    await t.http
+      .post(`/api/admin/orders/${order1.id}/delivered`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({})
+      .expect(201);
+
+    const ship1 = await t.prisma.shipment.findUniqueOrThrow({ where: { orderId: order1.id } });
+    expect(ship1.status).toBe('DELIVERED');
+    await t.http
+      .patch(`/api/admin/orders/${order1.id}/shipment/status`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({ status: 'IN_TRANSIT' })
+      .expect(409);
+
+    // 2. Đơn COD thứ 2 có vận đơn mock -> bấm deliveryFailed đồng bộ Shipment sang RETURNED
+    await t.http.post('/api/cart/items').set(auth()).send({ variantId, quantity: 1 }).expect(201);
+    const order2 = await createCod();
+    await t.http
+      .post(`/api/admin/orders/${order2.id}/confirm-cod`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({})
+      .expect(201);
+    await t.http
+      .post(`/api/admin/orders/${order2.id}/shipment`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({ mode: 'MOCK' })
+      .expect(201);
+    await t.http
+      .post(`/api/admin/orders/${order2.id}/delivery-failed`)
+      .set({ Authorization: `Bearer ${adminToken}` })
+      .send({ reason: 'Khách bom hàng' })
+      .expect(201);
+
+    const ship2 = await t.prisma.shipment.findUniqueOrThrow({ where: { orderId: order2.id } });
+    expect(ship2.status).toBe('RETURNED');
+    expect(ship2.statusNote).toBe('Khách bom hàng');
+  });
 });
