@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
@@ -17,8 +17,11 @@ import {
 
 import { type GatewayCode, gatewayCodes } from '../../payments/index.js';
 
+const lowercaseUuid = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
+
 export class PreviewDto {
-  @ApiProperty() @IsUUID('4') addressId!: string;
+  @ApiProperty() @Transform(lowercaseUuid) @IsUUID('4') addressId!: string;
   @ApiProperty({ required: false, description: 'Mã voucher khách nhập (UC-07.2)' })
   @IsOptional()
   @IsString()
@@ -26,11 +29,12 @@ export class PreviewDto {
   voucherCode?: string;
   @ApiProperty({ required: false, description: 'Chương trình khuyến mãi tự động khách chọn' })
   @IsOptional()
+  @Transform(lowercaseUuid)
   @IsUUID('4')
   promotionId?: string;
 }
 export class ConfirmedLineDto {
-  @ApiProperty() @IsUUID('4') variantId!: string;
+  @ApiProperty() @Transform(lowercaseUuid) @IsUUID('4') variantId!: string;
   @ApiProperty() @IsInt() @Min(1) @Max(2_147_483_647) quantity!: number;
 }
 export class CreateCheckoutDto extends PreviewDto {
@@ -39,7 +43,7 @@ export class CreateCheckoutDto extends PreviewDto {
   @IsIn(gatewayCodes)
   gateway: GatewayCode = 'VNPAY';
   @ApiProperty() @IsString() @Matches(/^[a-f0-9]{64}$/u) fingerprint!: string;
-  @ApiProperty() @IsUUID('4') idempotencyKey!: string;
+  @ApiProperty() @Transform(lowercaseUuid) @IsUUID('4') idempotencyKey!: string;
   @ApiProperty({
     type: [ConfirmedLineDto],
     required: false,
@@ -54,7 +58,7 @@ export class CreateCheckoutDto extends PreviewDto {
   items?: ConfirmedLineDto[];
 }
 export class RetryPaymentDto {
-  @ApiProperty() @IsUUID('4') idempotencyKey!: string;
+  @ApiProperty() @Transform(lowercaseUuid) @IsUUID('4') idempotencyKey!: string;
 }
 export class RefundDto {
   @ApiProperty({ required: false, example: '100000.00' })
