@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { assertTestDatabaseConnection, parseDbIdentity } from './database-url-safety.js';
+import {
+  assertLiveTestDatabaseName,
+  assertSafeTestDatabaseUrl,
+  assertTestDatabaseConnection,
+  parseDbIdentity,
+} from './database-url-safety.js';
 
 describe('database-url-safety', () => {
   beforeEach(() => vi.stubEnv('CI', 'false'));
@@ -41,6 +46,65 @@ describe('database-url-safety', () => {
         'postgresql://fashion:secret@localhost:5432/fashion_shop_test',
       ),
     ).toThrow('NGUY HIEM: DATABASE_URL_TEST dang tro vao cung database');
+  });
+
+  it('BUG-081: rejects query-param bypass, IPv6 loopback, and default port differences on the same DB', () => {
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        'postgresql://fashion:secret@localhost/fashion_shop_test?schema=public&application_name=bypass',
+        'postgresql://fashion:secret@[::1]:5432/fashion_shop_test?schema=public',
+      ),
+    ).toThrow('NGUY HIEM: DATABASE_URL_TEST dang tro vao cung database');
+
+    expect(() =>
+      assertSafeTestDatabaseUrl(
+        'postgresql://fashion:secret@localhost:5432/fashion_shop?application_name=bypass',
+        'postgresql://fashion:secret@localhost:5432/fashion_shop?schema=public',
+        { allowNonTestNameInCi: true },
+      ),
+    ).toThrow('Co so du lieu test khong hop le (fashion_shop)');
+  });
+
+  it('BUG-081: allows local disposable CI database only when allowNonTestNameInCi and loopback host', () => {
+    vi.stubEnv('CI', 'true');
+    const localCiUrl = 'postgresql://fashion:fashion@localhost:5432/fashion_shop?schema=public';
+    expect(assertSafeTestDatabaseUrl(localCiUrl, localCiUrl, { allowNonTestNameInCi: true })).toBe(
+      localCiUrl,
+    );
+
+    const remoteUrl = 'postgresql://fashion:secret@dpg-prod.render.com:5432/fashion_shop';
+    expect(() =>
+      assertSafeTestDatabaseUrl(remoteUrl, remoteUrl, { allowNonTestNameInCi: true }),
+    ).toThrow('Co so du lieu test khong hop le');
+  });
+
+  it('BUG-081: assertLiveTestDatabaseName blocks resetDatabase on non-test or mismatched live DB', () => {
+    expect(() =>
+      assertLiveTestDatabaseName('fashion_shop', {
+        testUrl: 'postgresql://localhost:5432/fashion_shop_test',
+        primaryUrl: 'postgresql://localhost:5432/fashion_shop',
+      }),
+    ).toThrow('NGUY HIEM: current_database() (fashion_shop) khong khop DATABASE_URL_TEST');
+
+    expect(() =>
+      assertLiveTestDatabaseName('fashion_shop', {
+        primaryUrl: 'postgresql://localhost:5432/fashion_shop',
+      }),
+    ).toThrow('NGUY HIEM: Tu choi resetDatabase() tren co so du lieu khong phai test');
+
+    expect(() =>
+      assertLiveTestDatabaseName('fashion_shop_test', {
+        testUrl: 'postgresql://localhost:5432/fashion_shop_test',
+        primaryUrl: 'postgresql://127.0.0.1:5432/fashion_shop_test',
+      }),
+    ).toThrow('NGUY HIEM: Tu choi resetDatabase() vi CSDL dang ket noi trung voi DATABASE_URL');
+
+    expect(() =>
+      assertLiveTestDatabaseName('fashion_shop_test', {
+        testUrl: 'postgresql://localhost:5432/fashion_shop_test',
+        primaryUrl: 'postgresql://localhost:5432/fashion_shop',
+      }),
+    ).not.toThrow();
   });
 
   it('accepts valid distinct test database URL', () => {
