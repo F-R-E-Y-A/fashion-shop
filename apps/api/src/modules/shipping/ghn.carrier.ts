@@ -12,6 +12,7 @@ import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { mapGhnStatus } from './ghn-status.map.js';
 import type {
+  CarrierCodInfo,
   CarrierStatusEvent,
   CreateCarrierShipmentInput,
   CreateCarrierShipmentResult,
@@ -337,6 +338,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       carrierStatus: mapped.carrierStatus,
       note,
       occurredAt: readStringField(detail, ['updated_date', 'UpdatedDate']),
+      cod: readCod(detail),
     };
   }
 
@@ -533,6 +535,36 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     }
     return raw;
   }
+}
+
+/**
+ * Truong tien thu ho trong chi tiet van don GHN (developer.ghn.vn/en/docs/order/info): `cod_amount`,
+ * `is_cod_collected`, `cod_collect_date`, `is_cod_transferred`, `cod_transfer_date`, `cod_failed_amount`.
+ * Thieu `cod_amount` thi coi nhu khong co du lieu doi soat. Ngay null, rong hoac ngay 0001-01-01 la chua.
+ */
+function readCod(detail: Record<string, unknown>): CarrierCodInfo | undefined {
+  const amount = readMoney(detail.cod_amount);
+  if (amount === undefined) return undefined;
+  const collectedAt = readCarrierDate(detail.cod_collect_date);
+  const transferredAt = readCarrierDate(detail.cod_transfer_date);
+  return {
+    amount,
+    collected: detail.is_cod_collected === true || collectedAt !== null,
+    collectedAt,
+    transferred: detail.is_cod_transferred === true || transferredAt !== null,
+    transferredAt,
+    failedAmount: readMoney(detail.cod_failed_amount) ?? 0,
+  };
+}
+
+function readMoney(value: unknown): number | undefined {
+  const num = typeof value === 'string' && value.trim() ? Number(value) : value;
+  return typeof num === 'number' && Number.isFinite(num) && num >= 0 ? Math.round(num) : undefined;
+}
+
+function readCarrierDate(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim() || value.startsWith('0001-01-01')) return null;
+  return Number.isNaN(Date.parse(value)) ? null : value.trim();
 }
 
 function readStringField(source: Record<string, unknown>, keys: string[]): string | undefined {

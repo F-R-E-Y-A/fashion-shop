@@ -56,3 +56,11 @@ Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:141-1
 - **`--report`** ghi `source`, `generatedAt`, `dryRun`, `total`, `mapped`, `unmatched` (mã, tên, tỉnh, lý do), `staleManual` và `shortNameMatches` (xã chỉ khớp sau khi bỏ tiền tố, nên có người xem lại).
 
 **Khi thiếu mã.** Có cấu hình GHN mà xã chưa có ánh xạ: HTTP 422 nêu tên, mã xã và lệnh đồng bộ; không gọi GHN, không rơi về mô phỏng, xoá lượt giữ chỗ để tạo lại được ([shipping.service.ts:446-459](../../../apps/api/src/modules/shipping/shipping.service.ts#L446-L459)). Snapshot cũ thiếu `administrativeAreaId`: 422 hướng dẫn dùng nút "Tạo vận đơn mô phỏng (Dự phòng)". Chưa cấu hình GHN thì `AUTO` vẫn tạo mô phỏng như cũ. Trang admin hiện nguyên câu 422 ([AdminOrderDetailPage.tsx:339-341](../../../apps/web/src/features/checkout/admin/AdminOrderDetailPage.tsx#L339-L341)). [Tiêu chí chấp nhận](use-cases.md) · [ADR-185](LOG.md#adr-185).
+
+## 4. Đối soát tiền thu hộ với GHN
+
+Sau mỗi lượt poll, `CodReconciliationService.reconcilePending` hỏi GHN tiền thu hộ của vận đơn thật đã giao, so với số shop cần thu và ghi bảng `cod_reconciliations` ([shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64)). Admin xem ở `/admin/cod-reconciliation` (menu `Đối soát COD`), hỏi lại GHN từng dòng hoặc đánh dấu đã xử lý kèm ghi chú; API dưới `admin/cod-reconciliations` ([admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23)).
+
+- `COD_RECORDED_GRACE_HOURS` (mặc định 24): shop ghi đã thu quá số giờ này mà GHN chưa thu thì coi là lệch.
+- `COD_RECHECK_HOURS` (mặc định 6): dòng chưa kết thúc được hỏi lại sau số giờ này. Tắt poll (`GHN_POLL_INTERVAL_MS=0`) thì cũng không đối soát tự động.
+- Đơn hoàn hay giao thất bại chưa đối soát ([ND-27](../../TECH_DEBT.md)). [Tiêu chí chấp nhận](use-cases.md) AC14–AC16 · [ADR-202](LOG.md#adr-202).

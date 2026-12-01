@@ -191,6 +191,59 @@ describe('GhnCarrierGateway', () => {
     );
   });
 
+  it('UC-12.2/AC14 queryOrder đọc tiền thu hộ; ngày null hoặc 0001-01-01 là chưa, thiếu cod_amount thì không có khối cod', async () => {
+    const detail = (data: Record<string, unknown>) =>
+      new Response(
+        JSON.stringify({ code: 200, data: { order_code: 'L146', status: 'delivered', ...data } }),
+        {
+          status: 200,
+        },
+      );
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          detail({
+            cod_amount: 250000,
+            is_cod_collected: true,
+            cod_collect_date: '2026-11-28T09:00:00Z',
+            is_cod_transferred: false,
+            cod_transfer_date: '0001-01-01T00:00:00Z',
+            cod_failed_amount: 0,
+          }),
+        )
+        .mockResolvedValueOnce(detail({ cod_amount: '0', cod_collect_date: null }))
+        .mockResolvedValueOnce(detail({})),
+    );
+    const gateway = new GhnCarrierGateway(
+      makeConfig({
+        NODE_ENV: 'test',
+        GHN_API_URL: 'https://dev-online-gateway.ghn.vn/shiip/public-api',
+        GHN_TOKEN: 'sandbox-tok',
+        GHN_SHOP_ID: '190001',
+      }),
+    );
+
+    expect((await gateway.queryOrder('L146'))?.cod).toEqual({
+      amount: 250000,
+      collected: true,
+      collectedAt: '2026-11-28T09:00:00Z',
+      transferred: false,
+      transferredAt: null,
+      failedAmount: 0,
+    });
+    expect((await gateway.queryOrder('L146'))?.cod).toEqual({
+      amount: 0,
+      collected: false,
+      collectedAt: null,
+      transferred: false,
+      transferredAt: null,
+      failedAmount: 0,
+    });
+    expect((await gateway.queryOrder('L146'))?.cod).toBeUndefined();
+  });
+
   it('R3-P2.2: queryOrderByClientCode báo 503 khi HTTP 200 trả thân không phải JSON, thiếu data, thiếu order_code hoặc trang HTML 404 (không trả null)', async () => {
     const fetchMock = vi
       .fn()

@@ -183,6 +183,10 @@ export const envSchema = z
     GHN_FROM_WARD_CODE: z.string().default(''),
     // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
     GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
+    // Viec 146 (ADR-202): shop ghi da thu COD ma GHN chua bao thu qua so gio nay moi coi la lech.
+    COD_RECORDED_GRACE_HOURS: z.coerce.number().int().min(1).default(24),
+    // Viec 146: dong doi soat chua ket thuc duoc hoi lai GHN sau so gio nay.
+    COD_RECHECK_HOURS: z.coerce.number().int().min(1).default(6),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {

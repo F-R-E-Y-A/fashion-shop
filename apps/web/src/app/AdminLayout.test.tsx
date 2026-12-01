@@ -208,6 +208,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/reviews',
       '/admin/returns',
       '/admin/refunds',
+      '/admin/cod-reconciliation',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');

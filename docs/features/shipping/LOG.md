@@ -165,3 +165,42 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 - GHN đổi danh sách trạng thái cho phép của ba lệnh.
 - Cần vận đơn chiều ngược để lấy hàng đổi trả từ khách (việc 122).
 - Muốn tự hoàn tiền ngay khi hàng về kho.
+
+<a id="adr-202"></a>
+## 2026-12-01 · ADR-202 — Đối soát tiền thu hộ với GHN: chỉ đơn đã giao, ngưỡng theo env, "đã xử lý" chỉ lưu ghi chú
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, bảng `cod_reconciliations`, trang `/admin/cod-reconciliation`; admin vận hành · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Shop ghi COD đã thu khi GHN báo `delivered` (README mục 2, ý 4) nhưng không biết GHN thu thật bao nhiêu, đã chuyển tiền chưa. Lệch tiền chỉ lộ khi người đọc trang GHN.
+- Chi tiết vận đơn GHN có `cod_amount`, `is_cod_collected`, `cod_collect_date`, `is_cod_transferred`, `cod_transfer_date`, `cod_failed_amount` ([order/info](https://developer.ghn.vn/en/docs/order/info)). Poll định kỳ đã gọi `shipping-order/detail` ([ADR-200](#adr-200)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **A. Bảng `cod_reconciliations` một dòng mỗi đơn; chạy sau mỗi lượt poll và khi admin hỏi lại; chỉ đơn `DELIVERED`; ngưỡng theo env; "đã xử lý" chỉ lưu ghi chú (chọn)** | Admin thấy danh sách lệch kèm lý do; không đụng sổ tiền; đổi ngưỡng không cần sửa mã | Đơn hoàn hay giao thất bại chưa đối soát (ND-27); sửa lệch vẫn là việc tay | Dễ: bỏ bảng, controller, lời gọi trong worker |
+| B. "Đã xử lý" sửa luôn số tiền COD hoặc ghi bút toán điều chỉnh | Sổ tiền khớp GHN | Thêm luồng ghi tiền ngoài thanh toán, khó kiểm và dễ ghi sai | Khó |
+| C. Đối soát cả đơn hoàn, thất bại và phí GHN | Đủ bức tranh tiền với GHN | Phí và tiền hoàn chưa có trường đáng tin trong `detail`; phạm vi lớn hơn việc 146 | Trung bình |
+
+**Chọn A** vì việc cần trước là thấy lệch, còn sửa lệch cần người đọc chứng từ GHN. Trade-off chấp nhận: đơn hoàn và phí ghi vào [ND-27](../../TECH_DEBT.md).
+
+- Lệch (`MISMATCH`) khi: số GHN thu hộ khác số shop cần thu (`AMOUNT_DIFF`); GHN đã thu mà shop chưa ghi (`COLLECTED_NOT_RECORDED`); shop ghi đã thu quá `COD_RECORDED_GRACE_HOURS` mà GHN chưa thu (`RECORDED_NOT_COLLECTED`). Đơn trả trước cần thu là 0.
+- Lượt định kỳ hỏi lại dòng chưa kết thúc (`PENDING`, `AWAITING_TRANSFER`, `MISMATCH`) đã kiểm cách đây quá `COD_RECHECK_HOURS`. Mặc định 24 và 6 giờ; khai trong `.env.example` và `render.yaml`, chưa đặt giá trị trên Render.
+- `RESOLVED` giữ nguyên khi hỏi lại vẫn lệch; GHN khớp hẳn thì sang `MATCHED`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Bảo | Hai ngưỡng 24 và 6 giờ không nên viết cứng | nhận: chuyển sang env có mặc định |
+| Bảo | "Đã xử lý" có nên sửa tiền không | bỏ: chỉ lưu ghi chú, người và lúc xử lý (phương án B) |
+
+**Kết luận:** đề xuất A; chờ Bảo chốt.
+**Bằng chứng:** chưa đẩy nên chưa có link theo mã. [cod-reconciliation.ts:41](../../../apps/api/src/modules/shipping/cod-reconciliation.ts#L41) `assessCod`; [cod-reconciliation.service.ts:153](../../../apps/api/src/modules/shipping/cod-reconciliation.service.ts#L153) `reconcilePending`, `:233` `resolve`; [ghn.carrier.ts:545](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L545) `readCod`; [shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64); [env.ts:187](../../../apps/api/src/infra/config/env.ts#L187) hai ngưỡng; [admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23). Ngày 01/12: `npm run test:http -w apps/api -- shipping-cod-reconciliation shipping-ghn` → `Test Files 2 passed (2)`, `Tests 19 passed (19)` · `npm run check` → API `Tests 836 passed (836)`, web `Tests 952 passed (952)`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên GHN sandbox thật, một đơn COD đã giao hiện `Chờ thu` hoặc `Chờ GHN chuyển tiền`, rồi `Đã khớp` khi GHN chuyển tiền.
+Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với token sandbox.
+
+### Điều kiện xem lại
+- GHN đổi hoặc bỏ các trường `cod_*` trong `shipping-order/detail`.
+- Cần đối soát phí GHN hay đơn hoàn (ND-27), hoặc số đơn đã giao vượt trần mỗi lượt.

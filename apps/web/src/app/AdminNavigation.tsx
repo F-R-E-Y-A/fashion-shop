@@ -37,6 +37,7 @@ export function AdminNavigation({ onNavigate }: { onNavigate?: () => void }) {
           { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews' },
           { path: '/admin/returns', label: 'Trả hàng', icon: 'returns' },
           { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns' },
+          { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'orders' },
         ] as const
       ).map((item) => (
         <NavLink

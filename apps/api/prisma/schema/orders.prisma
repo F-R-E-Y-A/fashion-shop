@@ -64,7 +64,7 @@ model StockMovement {
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
 
   productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
-  order          Order? @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  order          Order?         @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([orderId, productVariantId, movementType])
   @@map("stock_movements")
@@ -110,14 +110,14 @@ model Cart {
 
 /// Dong trong gio hang — PH-02, Phan Ngoc Duy.
 model CartItem {
-  id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  cartId           String   @map("cart_id") @db.Uuid
-  productVariantId String   @map("product_variant_id") @db.Uuid
-  quantity         Int      @default(1)
-  isSelected       Boolean  @default(true) @map("is_selected")
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cartId            String   @map("cart_id") @db.Uuid
+  productVariantId  String   @map("product_variant_id") @db.Uuid
+  quantity          Int      @default(1)
+  isSelected        Boolean  @default(true) @map("is_selected")
   acknowledgedPrice Decimal? @map("acknowledged_price") @db.Decimal(12, 2)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   cart           Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
@@ -126,7 +126,6 @@ model CartItem {
   @@map("cart_items")
   @@schema("public")
 }
-
 
 model Order {
   id                      String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
@@ -153,6 +152,7 @@ model Order {
   items                 OrderItem[]
   statusHistory         OrderStatusHistory[]
   shipment              Shipment?
+  codReconciliation     CodReconciliation?
   payments              Payment[]
   voucherUsage          VoucherUsage?
   returns               Return[]
@@ -220,6 +220,45 @@ model Shipment {
   @@schema("public")
 }
 
+/// Doi soat tien thu ho theo van don GHN (viec 146, ADR-202).
+enum CodReconciliationStatus {
+  PENDING
+  AWAITING_TRANSFER
+  MATCHED
+  MISMATCH
+  RESOLVED
+
+  @@map("cod_reconciliation_status")
+  @@schema("public")
+}
+
+model CodReconciliation {
+  id                   String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId              String                  @unique @map("order_id") @db.Uuid
+  trackingNumber       String                  @map("tracking_number") @db.VarChar
+  expectedAmount       Decimal                 @map("expected_amount") @db.Decimal(12, 2)
+  carrierCodAmount     Decimal                 @map("carrier_cod_amount") @db.Decimal(12, 2)
+  carrierFailedAmount  Decimal                 @default(0) @map("carrier_failed_amount") @db.Decimal(12, 2)
+  carrierCollected     Boolean                 @default(false) @map("carrier_collected")
+  carrierCollectedAt   DateTime?               @map("carrier_collected_at") @db.Timestamptz(3)
+  carrierTransferred   Boolean                 @default(false) @map("carrier_transferred")
+  carrierTransferredAt DateTime?               @map("carrier_transferred_at") @db.Timestamptz(3)
+  status               CodReconciliationStatus
+  issue                String?                 @db.VarChar(40)
+  checkedAt            DateTime                @map("checked_at") @db.Timestamptz(3)
+  resolvedBy           String?                 @map("resolved_by") @db.Uuid
+  resolvedAt           DateTime?               @map("resolved_at") @db.Timestamptz(3)
+  resolutionNote       String?                 @map("resolution_note") @db.VarChar(500)
+  createdAt            DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime                @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@index([status, checkedAt])
+  @@map("cod_reconciliations")
+  @@schema("public")
+}
+
 enum NotificationType {
   ORDER_STATUS_CHANGED
   ORDER_CREATED
@@ -255,10 +294,10 @@ model Notification {
   user  User?  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   order Order? @relation(fields: [orderId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  @@unique([userId, forAdmin, eventKey])
   @@index([userId, isRead, createdAt])
   @@index([forAdmin, isRead, createdAt])
   @@index([userId, forAdmin, sequence])
-  @@unique([userId, forAdmin, eventKey])
   @@map("notifications")
   @@schema("public")
 }
