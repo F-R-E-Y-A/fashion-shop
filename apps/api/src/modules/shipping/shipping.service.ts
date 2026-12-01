@@ -1312,7 +1312,10 @@ export class ShippingService {
           hasRichContext ? sharedContext : undefined,
         );
       }
-      if (this.notifications) {
+      // GHN `cancel` la shop huy van don (huy don qua GHN, hoac huy de tao lai), khong phai shipper
+      // giao that bai: khong bao khach "giao chua thanh cong". Huy don thi orders.transition gui
+      // thong bao huy; van don FAILED + ghi chu doi soat van hien cho admin (viec 145).
+      if (this.notifications && updatedShipment.carrierStatus !== 'cancel') {
         const recipients = await this.notifications.notifyShipmentFailed(
           {
             id: order.id,

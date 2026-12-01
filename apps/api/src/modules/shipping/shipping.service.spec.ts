@@ -1561,6 +1561,76 @@ describe('ShippingService', () => {
       );
     });
 
+    it('UC-12.2/AC11 GHN báo cancel (shop huỷ vận đơn) thì vận đơn FAILED nhưng không gửi thông báo giao chưa thành công', async () => {
+      const now = new Date();
+      const currentShipment = {
+        id: 'ship-ghn-1',
+        orderId: 'ord-ghn-1',
+        carrierName: 'GHN',
+        trackingNumber: 'L145CANCEL',
+        status: 'PENDING',
+        isMock: false,
+        carrierStatus: 'ready_to_pick',
+        statusNote: null,
+        expectedDeliveryAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const mockPrisma = {
+        shipment: { findUnique: vi.fn().mockResolvedValue(currentShipment) },
+        $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+          fn({
+            order: {
+              findUnique: vi.fn().mockResolvedValue({
+                id: 'ord-ghn-1',
+                orderCode: 'FR2612010001',
+                userId: 'u1',
+                customerEmail: 'khach@freya.test',
+                status: 'PROCESSING',
+                shipment: currentShipment,
+                items: [],
+                payments: [],
+              }),
+            },
+            shipment: {
+              update: vi.fn().mockResolvedValue({
+                ...currentShipment,
+                status: 'FAILED',
+                carrierStatus: 'cancel',
+              }),
+            },
+          }),
+        ),
+      } as unknown as PrismaService;
+      const mockNotifications = {
+        notifyShipmentFailed: vi.fn().mockResolvedValue(['customer']),
+        publish: vi.fn().mockResolvedValue(undefined),
+      } as unknown as NotificationsService;
+      const mockGhn = {
+        configured: vi.fn().mockReturnValue(true),
+        queryOrder: vi.fn().mockResolvedValue({
+          trackingNumber: 'L145CANCEL',
+          status: 'FAILED',
+          carrierStatus: 'cancel',
+          note: 'Vận đơn đã bị hủy trên GHN',
+        }),
+      } as unknown as GhnCarrierGateway;
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        mockNotifications,
+        mockGhn,
+      );
+
+      const res = await service.syncShipmentFromCarrier('ord-ghn-1', 'admin-1');
+
+      expect(res).toMatchObject({ status: 'FAILED', carrierStatus: 'cancel' });
+      expect(mockNotifications.notifyShipmentFailed).not.toHaveBeenCalled();
+      expect(mockNotifications.publish).not.toHaveBeenCalled();
+    });
+
     it('handleGhnWebhook chuyển đổi payload GHN (OrderCode + Status=delivered) sang DELIVERED', async () => {
       const now = new Date();
       const mockShipment = {

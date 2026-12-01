@@ -1535,6 +1535,15 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
         expect(order.shipment).toMatchObject({ status: 'FAILED', carrierStatus: 'cancel' });
         expect(order.payments[0]?.status).toBe('CANCELLED');
         expect(await stockOf()).toBe(before);
+        // Viec 145: shop huy van don khong phai giao that bai; khach chi nhan thong bao huy.
+        const titles = (
+          await t.prisma.notification.findMany({
+            where: { orderId, forAdmin: false },
+            orderBy: { createdAt: 'asc' },
+          })
+        ).map((n) => n.title);
+        expect(titles.some((title) => title.includes('giao hàng chưa thành công'))).toBe(false);
+        expect(titles.some((title) => /huỷ|hủy/i.test(title))).toBe(true);
       } finally {
         fetchStub.spy.mockRestore();
         configured.mockRestore();
