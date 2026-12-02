@@ -30,6 +30,27 @@ const gatewayHints: Record<GatewayCode, string> = {
   COD: 'Nhân viên giao hàng thu tiền mặt khi bạn nhận hàng.',
 };
 
+const deliveryDateFormatter = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+function formatEstimatedDeliveryDate(iso: string): string {
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? iso : deliveryDateFormatter.format(parsed);
+}
+
+function shippingSummaryNote(quote: Quote): string {
+  const threshold = quote.freeShippingThreshold ?? 500_000;
+  const freeClause =
+    threshold > 0 ? `; miễn phí từ ${formatPrice(String(threshold))} tiền hàng sau giảm giá.` : '.';
+  return quote.shippingFeeSource === 'GHN'
+    ? `Phí giao hàng tính theo GHN${freeClause}`
+    : `Biểu phí giao hàng tiêu chuẩn${freeClause}`;
+}
+
 export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
   const steps = ['Giỏ hàng', 'Xác nhận', 'Thanh toán'];
   return (
@@ -461,9 +482,13 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>{formatPrice(quote.shippingFeeAmount)}</span>
             </p>
-            <p className={styles.summaryNote}>
-              Phí giao hàng nội địa 30.000đ; miễn phí từ 500.000đ tiền hàng sau giảm giá.
-            </p>
+            {quote.estimatedDeliveryAt && (
+              <p className={styles.row}>
+                <span>Dự kiến giao</span>
+                <span>{formatEstimatedDeliveryDate(quote.estimatedDeliveryAt)}</span>
+              </p>
+            )}
+            <p className={styles.summaryNote}>{shippingSummaryNote(quote)}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>{formatPrice(quote.totalAmount)}</strong>
