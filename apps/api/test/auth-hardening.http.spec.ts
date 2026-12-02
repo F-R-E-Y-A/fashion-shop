@@ -551,7 +551,8 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       };
 
       try {
-        const rotatePromise = flows.refresh(r1);
+        // Supertest la lazy thenable: goi .then(...) de gui HTTP request ngay lap tuc truoc khi cho r2Inserted.
+        const rotatePromise = flows.refresh(r1).then((res) => res);
         await r2Inserted;
         const replayPromise = flows.refresh(r0).then((res) => {
           signalReplayFinished();
