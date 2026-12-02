@@ -63,13 +63,13 @@ export const RATE_LIMIT_POLICY = {
     identity: { limit: 5, windowSeconds: FIFTEEN_MINUTES },
     onStoreError: 'ALLOW',
   },
-  // Chan spam cookie gia gay mo giao dich lookup khong gioi han (BUG-023).
+  // Chan spam cookie gia gay mo giao dich lookup khong gioi han (BUG-023), du rong cho NAT/Wi-Fi dung chung.
   REFRESH: {
-    ip: { limit: 60, windowSeconds: FIFTEEN_MINUTES },
+    ip: { limit: 300, windowSeconds: FIFTEEN_MINUTES },
     onStoreError: 'ALLOW',
   },
   LOGOUT: {
-    ip: { limit: 60, windowSeconds: FIFTEEN_MINUTES },
+    ip: { limit: 300, windowSeconds: FIFTEEN_MINUTES },
     onStoreError: 'ALLOW',
   },
 } as const satisfies Record<string, EndpointRateLimit>;

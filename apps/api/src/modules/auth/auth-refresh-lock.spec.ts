@@ -167,12 +167,18 @@ describe('AuthService.refresh family lock (BUG-004)', () => {
     ]);
   });
 
-  it('BUG-023 logout ap dung rate-limit theo IP truoc khi cham DB', async () => {
-    const { service, calls } = createHarness();
+  it('BUG-023 logout voi cookie gia ap dung rate-limit theo IP truoc khi cham DB va bo qua khi thieu cookie', async () => {
+    const { service, tx, calls } = createHarness();
+    tx.refreshToken.findUnique.mockImplementationOnce(async () => {
+      calls.push('findOwner');
+      return null;
+    });
 
     await service.logout(undefined, '203.0.113.11');
+    expect(calls).toEqual([]);
 
-    expect(calls).toEqual(['rateLimit:LOGOUT']);
+    await service.logout('fake-cookie-token', '203.0.113.11');
+    expect(calls).toEqual(['rateLimit:LOGOUT', 'findOwner']);
   });
 
   it('BUG-011 verifyEmail hop nhat EXPIRED va ATTEMPTS_EXCEEDED thanh cung 400 OTP_INVALID', async () => {

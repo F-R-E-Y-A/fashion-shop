@@ -598,8 +598,9 @@ export class AuthService {
    * revocation must persist while the request still fails, and a throw would roll it back.
    */
   async refresh(refreshToken: string | undefined, ip?: string): Promise<AuthenticationResult> {
-    await this.limits.enforce('REFRESH', { ip });
+    // Khach chua dang nhap (khong co cookie) khong mo giao dich DB nen khong dot han muc IP (BUG-023).
     if (!refreshToken) throw this.invalidRefreshToken('MISSING_COOKIE');
+    await this.limits.enforce('REFRESH', { ip });
 
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
     const now = new Date();
@@ -698,8 +699,8 @@ export class AuthService {
    * nang luc nao. Token la thi khong lam gi.
    */
   async logout(refreshToken: string | undefined, ip?: string): Promise<void> {
-    await this.limits.enforce('LOGOUT', { ip });
     if (!refreshToken) return;
+    await this.limits.enforce('LOGOUT', { ip });
 
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
     await this.prisma.$transaction(async (transaction) => {
