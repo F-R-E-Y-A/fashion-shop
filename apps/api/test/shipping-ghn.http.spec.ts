@@ -1268,6 +1268,7 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
       vnpay.refund = origVnpRefund;
     }
   });
+
   describe('vận hành GHN: in nhãn, poll, production', () => {
     const isGhnUrl = (url: unknown) => String(url).includes('ghn.vn');
 
@@ -1805,5 +1806,231 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
     releaseFirst();
     await secondTx;
     expect(timeline).toEqual(['first-acquired', 'first-releasing', 'second-acquired']);
+  });
+
+  describe('PH-02 Issue #194: báo giá phí ship GHN, QUOTE_CHANGED, rơi về bảng phí và lưu cước vào đơn', () => {
+    it('tính phí GHN khác nhau theo hai xã ở hai tỉnh, lưu cước thật vào đơn, trả QUOTE_CHANGED khi phí đổi và rơi về bảng phí khi GHN lỗi', async () => {
+      const { GhnCarrierGateway } = await import('../src/modules/shipping/ghn.carrier.js');
+      const { ShippingService } = await import('../src/modules/shipping/shipping.service.js');
+      const { syncGhnAreas } = await import('../src/modules/shipping/ghn-area-sync.js');
+
+      const gateway = t.app.get(GhnCarrierGateway);
+      const shippingService = t.app.get(ShippingService);
+
+      // Tạo thêm một tỉnh/xã thứ hai (Hà Nội) và gán vào cùng zone nội địa
+      const hanoi = await t.prisma.administrativeArea.create({
+        data: { code: 'S02', name: 'Thành phố Hà Nội', level: 'PROVINCE' },
+      });
+      const hoanKiem = await t.prisma.administrativeArea.create({
+        data: { code: 'S0201', name: 'Phường Hoàn Kiếm', level: 'COMMUNE', parentId: hanoi.id },
+      });
+      const customer = await t.prisma.user.findUniqueOrThrow({
+        where: { email: 'ship-customer@fixture.test' },
+      });
+      const hanoiAddress = await t.prisma.address.create({
+        data: {
+          userId: customer.id,
+          administrativeAreaId: hoanKiem.id,
+          recipientName: 'Khách Hà Nội',
+          phone: '0909888777',
+          detailAddress: '10 Đinh Tiên Hoàng',
+          isDefault: false,
+        },
+      });
+      await seedShipping(t.prisma);
+
+      await syncGhnAreas({
+        prisma: t.prisma,
+        source: gateway.mappingSource(),
+        catalog: {
+          provinces: [
+            { _id: 1000001, name: 'Thành phố Hồ Chí Minh', status: 1 },
+            { _id: 1000002, name: 'Thành phố Hà Nội', status: 1 },
+          ],
+          wards: [
+            { _id: 1003001, name: 'Phường Bến Nghé', parent_id: 1000001, status: 1 },
+            { _id: 1004001, name: 'Phường Hoàn Kiếm', parent_id: 1000002, status: 1 },
+          ],
+        },
+      });
+
+      const configuredSpy = vi.spyOn(gateway, 'configured').mockReturnValue(true);
+      let hcmFee = 22000;
+      let ghnShouldFail = false;
+      const realFetch = globalThis.fetch;
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        const str = String(url);
+        if (!str.includes('ghn.vn')) return realFetch(url, init);
+        if (ghnShouldFail) {
+          return new Response(JSON.stringify({ code: 500, message: 'GHN down' }), { status: 500 });
+        }
+        const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {};
+        if (str.endsWith('/v2/shipping-order/fee')) {
+          const total = body.to_ward_id_v2 === 1004001 ? 38000 : hcmFee;
+          return new Response(JSON.stringify({ code: 200, data: { total } }), { status: 200 });
+        }
+        if (str.endsWith('/v2/shipping-order/leadtime')) {
+          const estimate =
+            body.to_ward_id_v2 === 1004001 ? '2026-12-08T10:00:00Z' : '2026-12-05T10:00:00Z';
+          return new Response(
+            JSON.stringify({ code: 200, data: { leadtime_order: { to_estimate_date: estimate } } }),
+            { status: 200 },
+          );
+        }
+        throw new Error(`Unexpected GHN URL: ${str}`);
+      });
+
+      try {
+        shippingService.clearQuoteCache();
+
+        // 1. Hai xã ở hai tỉnh nhận phí GHN và ngày giao dự kiến khác nhau
+        const hcmPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId })
+          .expect(201);
+        expect(hcmPreview.body).toMatchObject({
+          shippingFeeAmount: '22000.00',
+          shippingFeeSource: 'GHN',
+          estimatedDeliveryAt: '2026-12-05T10:00:00.000Z',
+          totalAmount: '422000.00',
+        });
+
+        const hnPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId: hanoiAddress.id })
+          .expect(201);
+        expect(hnPreview.body).toMatchObject({
+          shippingFeeAmount: '38000.00',
+          shippingFeeSource: 'GHN',
+          estimatedDeliveryAt: '2026-12-08T10:00:00.000Z',
+          totalAmount: '438000.00',
+        });
+
+        // 2. Phí GHN thay đổi giữa preview và create -> 409 QUOTE_CHANGED
+        hcmFee = 29000;
+        shippingService.clearQuoteCache();
+        const changedRes = await t.http
+          .post('/api/checkout/orders')
+          .set(customerAuth())
+          .send({
+            addressId,
+            fingerprint: hcmPreview.body.fingerprint,
+            idempotencyKey: randomUUID(),
+            gateway: 'COD',
+          })
+          .expect(409);
+        expect(changedRes.body.code).toBe('QUOTE_CHANGED');
+
+        // Preview lại nhận phí mới 29000 -> đặt đơn thành công và lưu cước vào bảng orders
+        const freshPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId })
+          .expect(201);
+        expect(freshPreview.body.shippingFeeAmount).toBe('29000.00');
+        const createdOrder = await t.http
+          .post('/api/checkout/orders')
+          .set(customerAuth())
+          .send({
+            addressId,
+            fingerprint: freshPreview.body.fingerprint,
+            idempotencyKey: randomUUID(),
+            gateway: 'COD',
+          })
+          .expect(201);
+        expect(createdOrder.body).toMatchObject({
+          shippingFeeAmount: '29000.00',
+          shippingFeeSource: 'GHN',
+          estimatedDeliveryAt: '2026-12-05T10:00:00.000Z',
+        });
+        expect(createdOrder.body.carrierShippingFee).toBeUndefined();
+
+        const adminDetail = await t.http
+          .get(`/api/admin/orders/${createdOrder.body.id}`)
+          .set(adminAuth())
+          .expect(200);
+        expect(adminDetail.body).toMatchObject({
+          shippingFeeAmount: '29000.00',
+          carrierShippingFee: '29000.00',
+          shippingFeeSource: 'GHN',
+          estimatedDeliveryAt: '2026-12-05T10:00:00.000Z',
+        });
+
+        // 3. Tắt/lỗi GHN -> rơi về biểu phí 30.000đ và đặt hàng vẫn thành công
+        ghnShouldFail = true;
+        shippingService.clearQuoteCache();
+        const fallbackPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId: hanoiAddress.id })
+          .expect(201);
+        expect(fallbackPreview.body).toMatchObject({
+          shippingFeeAmount: '30000.00',
+          shippingFeeSource: 'RATE_TABLE',
+          estimatedDeliveryAt: null,
+          totalAmount: '430000.00',
+        });
+        const fallbackOrder = await t.http
+          .post('/api/checkout/orders')
+          .set(customerAuth())
+          .send({
+            addressId: hanoiAddress.id,
+            fingerprint: fallbackPreview.body.fingerprint,
+            idempotencyKey: randomUUID(),
+            gateway: 'COD',
+          })
+          .expect(201);
+        expect(fallbackOrder.body).toMatchObject({
+          shippingFeeAmount: '30000.00',
+          shippingFeeSource: 'RATE_TABLE',
+          estimatedDeliveryAt: null,
+        });
+
+        // 4. Đơn đạt ngưỡng miễn phí ship (>= 500k): khách trả 0đ, admin vẫn thấy cước GHN thật để đối chiếu
+        ghnShouldFail = false;
+        shippingService.clearQuoteCache();
+        await t.http
+          .post('/api/cart/items')
+          .set(customerAuth())
+          .send({ variantId, quantity: 1 })
+          .expect(201); // tổng 3 món * 200k = 600k >= 500k
+        const freePreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId: hanoiAddress.id })
+          .expect(201);
+        expect(freePreview.body).toMatchObject({
+          subtotalAmount: '600000.00',
+          shippingFeeAmount: '0.00',
+          shippingFeeSource: 'GHN',
+          totalAmount: '600000.00',
+        });
+        const freeOrder = await t.http
+          .post('/api/checkout/orders')
+          .set(customerAuth())
+          .send({
+            addressId: hanoiAddress.id,
+            fingerprint: freePreview.body.fingerprint,
+            idempotencyKey: randomUUID(),
+            gateway: 'COD',
+          })
+          .expect(201);
+        const freeAdminDetail = await t.http
+          .get(`/api/admin/orders/${freeOrder.body.id}`)
+          .set(adminAuth())
+          .expect(200);
+        expect(freeAdminDetail.body).toMatchObject({
+          shippingFeeAmount: '0.00',
+          carrierShippingFee: '38000.00',
+          shippingFeeSource: 'GHN',
+        });
+      } finally {
+        shippingService.clearQuoteCache();
+        configuredSpy.mockRestore();
+        fetchSpy.mockRestore();
+      }
+    });
   });
 });
