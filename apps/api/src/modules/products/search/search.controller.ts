@@ -8,6 +8,7 @@ import {
 } from '@nestjs/swagger';
 
 import { CatalogSearchService } from './catalog-search.service.js';
+import { SearchHintsResponse } from './dto/search-hints.response.js';
 import { SuggestQuery } from './dto/suggest.query.js';
 import { SuggestResponse } from './dto/suggest.response.js';
 import { SuggestRateLimitService } from './suggest-rate-limit.service.js';
@@ -23,6 +24,15 @@ export class SearchController {
     private readonly catalog: CatalogSearchService,
     private readonly rateLimit: SuggestRateLimitService,
   ) {}
+
+  @Get('hints')
+  @ApiOperation({
+    summary: 'Cac chip goi y tim kiem duoc loc tu du lieu danh muc hien tai',
+  })
+  @ApiOkResponse({ type: SearchHintsResponse })
+  hints(): Promise<SearchHintsResponse> {
+    return this.catalog.hints();
+  }
 
   @Get('suggest')
   @ApiOperation({

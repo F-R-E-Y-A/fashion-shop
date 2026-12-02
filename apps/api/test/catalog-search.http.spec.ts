@@ -505,4 +505,42 @@ describe('GET /api/categories: productCount (UC-03.1)', () => {
       });
     }
   });
+
+  it('UC-03.3/AC3 Issue #192: loc co loai bien the het ton kho (BUG-030), tra hints va sort bestselling/rating', async () => {
+    const targetProduct = await t.prisma.product.findFirstOrThrow({
+      where: { variants: { some: { size: { code: 'M' }, isActive: true } } },
+      include: { variants: { include: { size: true } } },
+      orderBy: { slug: 'asc' },
+    });
+    const mVariants = targetProduct.variants.filter((v) => v.size.code === 'M');
+    const createdInventoryIds: string[] = [];
+    try {
+      for (const variant of mVariants) {
+        const inv = await t.prisma.inventory.upsert({
+          where: { productVariantId: variant.id },
+          update: { quantityOnHand: 0 },
+          create: { productVariantId: variant.id, quantityOnHand: 0 },
+        });
+        createdInventoryIds.push(inv.id);
+      }
+
+      const sizeRes = await t.http.get('/api/products').query({ sizes: 'M' }).expect(200);
+      const slugsM = (sizeRes.body.items as Array<{ slug: string }>).map((item) => item.slug);
+      expect(slugsM).not.toContain(targetProduct.slug);
+
+      const hintsRes = await t.http.get('/api/search/hints').expect(200);
+      expect(Array.isArray(hintsRes.body.hints)).toBe(true);
+      expect(hintsRes.body.hints.length).toBeGreaterThan(0);
+
+      const bestRes = await t.http.get('/api/products').query({ sort: 'bestselling' }).expect(200);
+      expect(bestRes.body.items.length).toBeGreaterThan(0);
+
+      const ratingRes = await t.http.get('/api/products').query({ sort: 'rating' }).expect(200);
+      expect(ratingRes.body.items.length).toBeGreaterThan(0);
+    } finally {
+      if (createdInventoryIds.length > 0) {
+        await t.prisma.inventory.deleteMany({ where: { id: { in: createdInventoryIds } } });
+      }
+    }
+  });
 });

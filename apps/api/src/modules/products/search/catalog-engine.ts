@@ -16,6 +16,15 @@ import { PRICE_BUCKETS } from './price-buckets.js';
  * loc trong tien trinh la du nhanh (do p95 o cong nghiem thu); nguong nang cap ghi o ADR-019.
  */
 
+/** Bien the dang ban cua san pham, giu cap (ho mau, co, ton) de loc khong cheo bien the (BUG-030). */
+export interface CatalogVariant {
+  id: string;
+  colorFamily: ColorFamily | null;
+  size: string;
+  /** true khi con ton hoac chua theo doi ton; false khi availableQuantity === 0. */
+  inStock: boolean;
+}
+
 /** Mot san pham hien thi duoc, da rut gon de tim kiem. */
 export interface CatalogRow {
   id: string;
@@ -31,6 +40,13 @@ export interface CatalogRow {
   colors: string[];
   /** Ma co cua cac bien the dang ban. */
   sizes: string[];
+  /** Danh sach bien the theo tung to hop mau x co x ton kho (BUG-030 / ND-14). */
+  variants?: CatalogVariant[];
+  /** Tong so luong ban rong (SALE - RETURN) de sap xep ban chay nhat. */
+  soldCount?: number;
+  /** Diem danh gia trung binh va so luot danh gia da duyet. */
+  ratingAverage?: number;
+  ratingCount?: number;
   featured: boolean;
   description: string | null;
 }
@@ -131,6 +147,32 @@ const uniq = <T>(a: T[]): T[] => [...new Set(a)];
 
 type Skip = 'category' | 'audience' | 'color' | 'size' | 'price' | null;
 
+function matchesColorAndSize(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
+  const wantColor = skip !== 'color' && f.colors.length > 0;
+  const wantSize = skip !== 'size' && f.sizes.length > 0;
+  if (!wantColor && !wantSize) return true;
+
+  if (p.variants) {
+    if (wantColor && wantSize) {
+      return p.variants.some(
+        (v) =>
+          v.inStock &&
+          v.colorFamily !== null &&
+          f.colors.includes(v.colorFamily) &&
+          f.sizes.includes(v.size),
+      );
+    }
+    if (wantSize) {
+      return p.variants.some((v) => v.inStock && f.sizes.includes(v.size));
+    }
+    return p.variants.some((v) => v.colorFamily !== null && f.colors.includes(v.colorFamily));
+  }
+
+  if (wantColor && !p.families.some((c) => f.colors.includes(c))) return false;
+  if (wantSize && !p.sizes.some((s) => f.sizes.includes(s))) return false;
+  return true;
+}
+
 function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
   if (f.featured && !p.featured) return false;
   if (
@@ -141,12 +183,7 @@ function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
     return false;
   }
   if (skip !== 'audience' && f.audience && p.audience !== f.audience) return false;
-  if (skip !== 'color' && f.colors.length && !p.families.some((c) => f.colors.includes(c))) {
-    return false;
-  }
-  if (skip !== 'size' && f.sizes.length && !p.sizes.some((s) => f.sizes.includes(s))) {
-    return false;
-  }
+  if (!matchesColorAndSize(p, f, skip)) return false;
   if (skip !== 'price') {
     if (f.minPrice !== null && p.price < f.minPrice) return false;
     if (f.maxPrice !== null && p.price > f.maxPrice) return false;
@@ -201,8 +238,31 @@ function countFacets(
   return {
     audience: count(pick('audience'), (p) => (p.audience ? [p.audience] : [])),
     category: count(pick('category'), (p) => uniq([p.cat, p.root])),
-    color: count(pick('color'), (p) => p.families),
-    size: count(pick('size'), (p) => p.sizes),
+    color: count(pick('color'), (p) => {
+      if (p.variants && f.sizes.length > 0) {
+        return uniq(
+          p.variants
+            .filter((v) => v.inStock && f.sizes.includes(v.size) && v.colorFamily !== null)
+            .map((v) => v.colorFamily as string),
+        );
+      }
+      return p.families;
+    }),
+    size: count(pick('size'), (p) => {
+      if (p.variants) {
+        return uniq(
+          p.variants
+            .filter(
+              (v) =>
+                v.inStock &&
+                (f.colors.length === 0 ||
+                  (v.colorFamily !== null && f.colors.includes(v.colorFamily))),
+            )
+            .map((v) => v.size),
+        );
+      }
+      return p.sizes;
+    }),
     price: count(pick('price'), (p) =>
       PRICE_BUCKETS.filter(
         (b) => (b.min === null || p.price >= b.min) && (b.max === null || p.price <= b.max),
@@ -211,7 +271,8 @@ function countFacets(
   };
 }
 
-export type SortKey = 'relevance' | 'newest' | 'price_asc' | 'price_desc';
+export type SortKey =
+  'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'bestselling' | 'rating';
 
 interface Hit {
   p: PreparedProduct;
@@ -224,6 +285,14 @@ const SORTS: Record<SortKey, (a: Hit, b: Hit) => number> = {
   newest: (a, b) => a.p.i - b.p.i,
   price_asc: (a, b) => a.p.price - b.p.price || a.p.i - b.p.i,
   price_desc: (a, b) => b.p.price - a.p.price || a.p.i - b.p.i,
+  bestselling: (a, b) =>
+    (b.p.soldCount ?? 0) - (a.p.soldCount ?? 0) ||
+    Number(b.p.featured) - Number(a.p.featured) ||
+    a.p.i - b.p.i,
+  rating: (a, b) =>
+    (b.p.ratingAverage ?? 0) - (a.p.ratingAverage ?? 0) ||
+    (b.p.ratingCount ?? 0) - (a.p.ratingCount ?? 0) ||
+    a.p.i - b.p.i,
 };
 
 export interface SearchState {
