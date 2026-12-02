@@ -598,6 +598,11 @@ export class ShippingService {
       options?.carrierQuote?.source === 'GHN' &&
       options.carrierQuote.fee !== null &&
       Number.isFinite(options.carrierQuote.fee);
+    if (!options?.carrierQuote) {
+      this.logger.warn(
+        `[shipping-quote] source=RATE_TABLE reason=${this.ghn?.configured() ? 'no_carrier_quote' : 'ghn_unconfigured'} areaId=${areaId}`,
+      );
+    }
     const baseFee = useGhn ? new Decimal(options!.carrierQuote!.fee!) : tableFee;
     const freeShippingThreshold = this.freeShippingThreshold();
     const freeApplied =

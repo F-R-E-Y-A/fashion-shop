@@ -46,7 +46,7 @@ export class CartService {
     return lockCartOwners(tx, [cartOwnerKey(userId)]);
   }
 
-  /** Doc nhe tong so luong va gia tri cac mon dang chon (khong khoa, khong sua gio) de bao gia phi ship ngoai transaction. */
+  /** Doc nhe tong so luong va gia tri cac mon dang chon (khong khoa, khong sua gio, khong goi Products) de bao gia phi ship ngoai transaction. */
   async selectedPackageSnapshot(
     userId: string,
   ): Promise<{ totalQuantity: number; estimatedValue: string }> {
@@ -55,22 +55,18 @@ export class CartService {
       select: {
         items: {
           where: { isSelected: true },
-          select: { productVariantId: true, quantity: true },
+          select: { quantity: true, acknowledgedPrice: true },
         },
       },
     });
     if (!cart?.items.length) return { totalQuantity: 0, estimatedValue: '0.00' };
-    const variants = new Map(
-      (await this.products.getVariantsForCart(cart.items.map((item) => item.productVariantId))).map(
-        (v) => [v.variantId, v],
-      ),
-    );
     let totalQuantity = 0;
     let value = new Decimal(0);
     for (const item of cart.items) {
       totalQuantity += item.quantity;
-      const price = variants.get(item.productVariantId)?.price;
-      if (price) value = value.plus(new Decimal(price).times(item.quantity));
+      if (item.acknowledgedPrice) {
+        value = value.plus(new Decimal(item.acknowledgedPrice.toString()).times(item.quantity));
+      }
     }
     return { totalQuantity, estimatedValue: value.toFixed(2) };
   }

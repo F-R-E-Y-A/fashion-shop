@@ -326,7 +326,8 @@ export class CheckoutService {
   ): Promise<{ areaId: string; weightGrams: number; quote: ResolvedCarrierQuote } | undefined> {
     if (
       typeof this.shipping.resolveCarrierQuote !== 'function' ||
-      typeof this.cart.selectedPackageSnapshot !== 'function'
+      typeof this.cart.selectedPackageSnapshot !== 'function' ||
+      !this.shipping.getCarrierConfig?.().ghnConfigured
     ) {
       return undefined;
     }
