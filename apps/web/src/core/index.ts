@@ -7,6 +7,7 @@ export {
   type ApiErrorBody,
   apiGet,
   type ApiGetOptions,
+  apiOptionalAuthRequest,
   apiPatch,
   apiPost,
   apiRequest,
@@ -18,7 +19,9 @@ export {
   postExternalForm,
   type QueryParams,
   setAccessTokenGetter,
+  setAuthenticatedRequester,
 } from './http.js';
+export { responsiveImageProps } from './image.js';
 export { configureUncertainQueryDefaults, queryClient } from './queryClient.js';
 export {
   classifyRequestError,

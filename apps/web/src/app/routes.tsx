@@ -1,4 +1,4 @@
-import { Suspense } from 'react';
+import { lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import {
@@ -38,7 +38,6 @@ import {
   CategoryPage,
   HomePage,
   ProductDetailPage,
-  ProductListPage,
   SearchPage,
 } from '@/features/products';
 import {
@@ -59,10 +58,13 @@ import {
 import { AdminReviewsPage, MyReviewsPage } from '@/features/reviews';
 import { Loading } from '@/ui';
 
-import { AdminLayout } from './AdminLayout.js';
 import { AuthLayout } from './AuthLayout.js';
 import { ScrollManager } from './ScrollManager.js';
 import { StoreLayout } from './StoreLayout.js';
+
+const AdminLayout = lazy(() =>
+  import('./AdminLayout.js').then((module) => ({ default: module.AdminLayout })),
+);
 
 function NotFoundPage() {
   return (
@@ -111,7 +113,6 @@ export function AppRoutes() {
 
             <Route path="danh-muc/:slug" element={<CategoryPage />} />
             <Route path="tim-kiem" element={<SearchPage />} />
-            <Route path="san-pham" element={<ProductListPage />} />
             <Route path="san-pham/:slug" element={<ProductDetailPage />} />
 
             <Route path="gio-hang" element={<CartPage />} />

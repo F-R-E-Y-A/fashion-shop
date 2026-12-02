@@ -8,6 +8,8 @@ export interface Product {
   slug: string;
   description: string | null;
   price: string;
+  /** true khi cac bien the dang ban co nhieu muc gia khac nhau (hien "Tu X d"). */
+  hasPriceRange?: boolean;
   listPrice: string | null;
   imageUrl: string | null;
   brandName: string | null;
@@ -69,7 +71,8 @@ export interface CategoryDetail {
   breadcrumb: CategoryCrumb[];
   children: CategoryCrumb[];
 }
-export type ProductSort = 'relevance' | 'newest' | 'price_asc' | 'price_desc';
+export type ProductSort =
+  'relevance' | 'newest' | 'bestselling' | 'rating' | 'price_asc' | 'price_desc';
 export type Audience = 'nam' | 'nu';
 export type ListProductsParams = {
   page?: number;
@@ -102,6 +105,7 @@ export const productKeys = {
   detail: (slug: string) => [...productKeys.all, 'detail', slug] as const,
   related: (slug: string) => [...productKeys.all, 'related', slug] as const,
   suggest: (q: string) => [...productKeys.all, 'suggest', q] as const,
+  hints: () => [...productKeys.all, 'hints'] as const,
 };
 export const categoryKeys = {
   all: ['categories'] as const,

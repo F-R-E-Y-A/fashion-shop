@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { formatPrice } from '@/core';
+import { formatPrice, responsiveImageProps } from '@/core';
 import { RatingBadge } from '@/features/reviews';
 
 import type { Product } from '../api/index.js';
@@ -34,26 +34,33 @@ export function ProductCard({
   const [hoverFailed, setHoverFailed] = useState(false);
   const percent = discountPercent(product);
   const showHover = product.hoverImageUrl && !hoverFailed && !imageFailed;
+  const cardSizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw';
+  const primaryImg = product.imageUrl ? responsiveImageProps(product.imageUrl, cardSizes) : null;
+  const hoverImg = product.hoverImageUrl
+    ? responsiveImageProps(product.hoverImageUrl, cardSizes)
+    : null;
   return (
     <li className={styles.card}>
       <Link to={`/san-pham/${product.slug}${variantQuery ?? ''}`}>
         <div className={styles.image}>
-          {product.imageUrl && !imageFailed ? (
+          {primaryImg && !imageFailed ? (
             <img
-              src={product.imageUrl}
+              {...primaryImg}
               alt={product.name}
               loading="lazy"
+              decoding="async"
               onError={() => setImageFailed(true)}
             />
           ) : (
             <span className={styles.missing}>Ảnh không khả dụng</span>
           )}
-          {showHover && (
+          {showHover && hoverImg && (
             <img
               className={styles.hover}
-              src={product.hoverImageUrl ?? undefined}
+              {...hoverImg}
               alt=""
               loading="lazy"
+              decoding="async"
               onError={() => setHoverFailed(true)}
             />
           )}
@@ -66,7 +73,9 @@ export function ProductCard({
         {product.stockStatus === 'OUT_OF_STOCK' && <p>Hết hàng</p>}
         <div className={styles.meta}>
           <p className={styles.price}>
-            {formatPrice(product.price)}
+            {product.hasPriceRange
+              ? `Từ ${formatPrice(product.price)}`
+              : formatPrice(product.price)}
             {product.listPrice && <s>{formatPrice(product.listPrice)}</s>}
           </p>
           {product.colorSwatches.length > 0 && (
