@@ -532,19 +532,40 @@ describe('ShippingService', () => {
       );
     });
 
-    it('RETURNED với đơn trả trước (đã có payment SUCCEEDED): không tự hủy, không trả kho, để admin hoàn tiền', async () => {
+    it('BUG-045: RETURNED với đơn trả trước (đã có payment SUCCEEDED) trả kho, nhả voucher và chuyển CANCELLED để vào hàng đợi hoàn tiền', async () => {
       const t = setupReturnFlow({
         orderStatus: 'SHIPPED',
         shipmentStatus: 'FAILED',
         payments: [{ id: 'pay-2', gateway: 'VNPAY', status: 'SUCCEEDED' }],
       });
 
-      const res = await t.service.updateShipmentStatus('ord-1', 'RETURNED');
+      const res = await t.service.updateShipmentStatus(
+        'ord-1',
+        'RETURNED',
+        undefined,
+        'Hàng đã hoàn về kho',
+      );
 
       expect(res.status).toBe('RETURNED');
+      // Không đánh FAILED payment đã thu thành công để vẫn hoàn tiền được cho khách
       expect(t.payments.record).not.toHaveBeenCalled();
-      expect(t.inventory.restock).not.toHaveBeenCalled();
-      expect(t.orders.transition).not.toHaveBeenCalled();
+      expect(t.inventory.restock).toHaveBeenCalledTimes(1);
+      expect(t.inventory.restock).toHaveBeenCalledWith(
+        'ord-1',
+        [{ variantId: 'var-1', quantity: 2 }],
+        expect.anything(),
+      );
+      expect(t.orders.transition).toHaveBeenCalledWith(
+        'ord-1',
+        'CANCELLED',
+        expect.anything(),
+        undefined,
+        expect.objectContaining({
+          cancelSource: 'DELIVERY_FAILED',
+          prepaid: true,
+          reason: 'Hàng đã hoàn về kho',
+        }),
+      );
     });
 
     it('đơn đã hủy (shop bấm Giao thất bại trước): vẫn xác nhận RETURNED nhưng không hoàn kho hay ghi thanh toán lần nữa', async () => {

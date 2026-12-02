@@ -82,8 +82,9 @@ export class AdminNotificationsController {
   stream(
     @CurrentUser() user: CurrentUserType,
     @Headers('last-event-id') lastEventId: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
     @Res() response: Response,
   ) {
-    return this.streams.open(response, user.id, true, lastEventId);
+    return this.streams.open(response, user.id, true, lastEventId, authorization);
   }
 }

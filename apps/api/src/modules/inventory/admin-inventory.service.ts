@@ -17,7 +17,7 @@ import {
   InventoryPageQuery,
   LowStockQuery,
 } from './dto/admin-inventory.dto.js';
-import { lockStock } from './inventory-operations.js';
+import { lockStock, normalizeVariantId } from './inventory-operations.js';
 
 const selection = {
   id: true,
@@ -139,13 +139,17 @@ export class AdminInventoryService {
   }
 
   detail(id: string, query: InventoryPageQuery): Promise<AdminInventoryDetail> {
+    const variantId = normalizeVariantId(id);
     return this.prisma.$transaction(
       async (tx) => {
         const asOf = new Date();
-        const variant = await tx.productVariant.findUnique({ where: { id }, select: selection });
+        const variant = await tx.productVariant.findUnique({
+          where: { id: variantId },
+          select: selection,
+        });
         if (!variant) throw new NotFoundException('Không tìm thấy biến thể');
         const items = await tx.stockMovement.findMany({
-          where: { productVariantId: id },
+          where: { productVariantId: variantId },
           select: {
             id: true,
             movementType: true,
@@ -157,7 +161,7 @@ export class AdminInventoryService {
           skip: skipOf(query),
           take: query.pageSize,
         });
-        const total = await tx.stockMovement.count({ where: { productVariantId: id } });
+        const total = await tx.stockMovement.count({ where: { productVariantId: variantId } });
         const [row] = await this.rows(tx, [variant], asOf);
         return {
           ...row!,
@@ -181,15 +185,17 @@ export class AdminInventoryService {
     dto: AdminAdjustStockDto,
     actorUserId?: string,
   ): Promise<AdminInventoryDetail> {
+    const variantId = normalizeVariantId(id);
+    const requestKey = dto.requestKey ? normalizeVariantId(dto.requestKey) : undefined;
     return this.prisma.$transaction(
       async (tx) => {
         // Khoa bien the cung thu tu voi Checkout de tranh race condition;
         // dung ReadCommitted de sau khi lay duoc lock thi doc snapshot moi nhat (bao gom luong dat giu vua commit).
-        await lockStock(tx, [{ variantId: id, quantity: 0 }]);
+        await lockStock(tx, [{ variantId, quantity: 0 }]);
         const asOf = new Date();
 
         const variant = await tx.productVariant.findUnique({
-          where: { id },
+          where: { id: variantId },
           select: selection,
         });
         if (!variant) throw new NotFoundException('Không tìm thấy biến thể');
@@ -197,13 +203,13 @@ export class AdminInventoryService {
         const currentQty = variant.inventory?.quantityOnHand ?? null;
         const trimmedReason = dto.reason.trim();
 
-        if (dto.requestKey && typeof tx.stockMovement.findUnique === 'function') {
+        if (requestKey && typeof tx.stockMovement.findUnique === 'function') {
           const prior = await tx.stockMovement.findUnique({
-            where: { requestKey: dto.requestKey },
+            where: { requestKey },
           });
           if (prior) {
             if (
-              prior.productVariantId !== id ||
+              prior.productVariantId !== variantId ||
               prior.movementType !== dto.type ||
               prior.reason !== trimmedReason ||
               (dto.type === 'RECEIPT' && prior.quantityDelta !== dto.quantity) ||
@@ -216,7 +222,7 @@ export class AdminInventoryService {
             const held = await tx.inventoryReservation.groupBy({
               by: ['productVariantId'],
               where: {
-                productVariantId: id,
+                productVariantId: variantId,
                 releasedAt: null,
                 expiresAt: { gt: asOf },
               },
@@ -224,7 +230,7 @@ export class AdminInventoryService {
             });
             const reservedQuantity = held[0]?._sum.quantity ?? 0;
             const items = await tx.stockMovement.findMany({
-              where: { productVariantId: id },
+              where: { productVariantId: variantId },
               select: {
                 id: true,
                 movementType: true,
@@ -235,7 +241,7 @@ export class AdminInventoryService {
               orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
               take: 12,
             });
-            const total = await tx.stockMovement.count({ where: { productVariantId: id } });
+            const total = await tx.stockMovement.count({ where: { productVariantId: variantId } });
             const effectiveQty = currentQty ?? 0;
             const availableQuantity = Math.max(0, effectiveQty - reservedQuantity);
             return {
@@ -293,7 +299,7 @@ export class AdminInventoryService {
         const held = await tx.inventoryReservation.groupBy({
           by: ['productVariantId'],
           where: {
-            productVariantId: id,
+            productVariantId: variantId,
             releasedAt: null,
             expiresAt: { gt: asOf },
           },
@@ -308,20 +314,20 @@ export class AdminInventoryService {
         }
 
         await tx.inventory.upsert({
-          where: { productVariantId: id },
-          create: { productVariantId: id, quantityOnHand: afterQty },
+          where: { productVariantId: variantId },
+          create: { productVariantId: variantId, quantityOnHand: afterQty },
           update: { quantityOnHand: afterQty },
         });
 
         try {
           await tx.stockMovement.create({
             data: {
-              productVariantId: id,
+              productVariantId: variantId,
               movementType: dto.type,
               quantityDelta: delta,
               reason: trimmedReason,
               actorUserId: actorUserId ?? null,
-              ...(dto.requestKey ? { requestKey: dto.requestKey } : {}),
+              ...(requestKey ? { requestKey } : {}),
             },
           });
         } catch (error) {
@@ -334,7 +340,7 @@ export class AdminInventoryService {
         }
 
         const items = await tx.stockMovement.findMany({
-          where: { productVariantId: id },
+          where: { productVariantId: variantId },
           select: {
             id: true,
             movementType: true,
@@ -345,7 +351,7 @@ export class AdminInventoryService {
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 12,
         });
-        const total = await tx.stockMovement.count({ where: { productVariantId: id } });
+        const total = await tx.stockMovement.count({ where: { productVariantId: variantId } });
         const availableQuantity = Math.max(0, afterQty - reservedQuantity);
 
         return {
