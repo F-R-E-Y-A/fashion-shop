@@ -79,3 +79,21 @@ describe('TRUST_PROXY_HOPS', () => {
     expect(envSchema.safeParse({ ...required, TRUST_PROXY_HOPS: value }).success).toBe(false);
   });
 });
+
+describe('BUG-088 reporting worker environment', () => {
+  it('defaults REPORTING_WORKER_ENABLED to false and REPORTING_WORKER_INTERVAL_MS to 5 minutes', () => {
+    const parsed = envSchema.parse(required);
+    expect(parsed.REPORTING_WORKER_ENABLED).toBe(false);
+    expect(parsed.REPORTING_WORKER_INTERVAL_MS).toBe(300_000);
+  });
+
+  it('parses REPORTING_WORKER_ENABLED=true and custom positive interval', () => {
+    const parsed = envSchema.parse({
+      ...required,
+      REPORTING_WORKER_ENABLED: 'true',
+      REPORTING_WORKER_INTERVAL_MS: '60000',
+    });
+    expect(parsed.REPORTING_WORKER_ENABLED).toBe(true);
+    expect(parsed.REPORTING_WORKER_INTERVAL_MS).toBe(60_000);
+  });
+});

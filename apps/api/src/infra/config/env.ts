@@ -172,6 +172,16 @@ export const envSchema = z
     GHN_FROM_PROVINCE_NAME: z.string().default('Ho Chi Minh'),
     GHN_FROM_DISTRICT_ID: z.union([z.literal(''), z.coerce.number().int().positive()]).default(''),
     GHN_FROM_WARD_CODE: z.string().default(''),
+    /** Worker tong hop snapshot bao cao dinh ky (BUG-088): mac dinh tat o local/test, bat o staging/prod. */
+    REPORTING_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .default(false),
+    REPORTING_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 60 * 1000),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {
