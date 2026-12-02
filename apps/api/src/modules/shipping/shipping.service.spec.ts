@@ -532,17 +532,24 @@ describe('ShippingService', () => {
       );
     });
 
-    it('UC-12.2/AC12 RETURNED với đơn trả trước: cộng kho, huỷ đơn để vào hàng đợi hoàn tiền, không ghi thanh toán', async () => {
+    it('BUG-045: RETURNED với đơn trả trước (đã có payment SUCCEEDED) trả kho, nhả voucher và chuyển CANCELLED để vào hàng đợi hoàn tiền', async () => {
       const t = setupReturnFlow({
         orderStatus: 'SHIPPED',
         shipmentStatus: 'FAILED',
         payments: [{ id: 'pay-2', gateway: 'VNPAY', status: 'SUCCEEDED' }],
       });
 
-      const res = await t.service.updateShipmentStatus('ord-1', 'RETURNED');
+      const res = await t.service.updateShipmentStatus(
+        'ord-1',
+        'RETURNED',
+        undefined,
+        'Hàng đã hoàn về kho',
+      );
 
       expect(res.status).toBe('RETURNED');
+      // Không đánh FAILED payment đã thu thành công để vẫn hoàn tiền được cho khách
       expect(t.payments.record).not.toHaveBeenCalled();
+      expect(t.inventory.restock).toHaveBeenCalledTimes(1);
       expect(t.inventory.restock).toHaveBeenCalledWith(
         'ord-1',
         [{ variantId: 'var-1', quantity: 2 }],
@@ -553,7 +560,11 @@ describe('ShippingService', () => {
         'CANCELLED',
         expect.anything(),
         undefined,
-        expect.objectContaining({ cancelSource: 'DELIVERY_FAILED' }),
+        expect.objectContaining({
+          cancelSource: 'DELIVERY_FAILED',
+          prepaid: true,
+          reason: 'Hàng đã hoàn về kho',
+        }),
       );
     });
 
@@ -584,6 +595,24 @@ describe('ShippingService', () => {
 
         await expect(t.service.updateShipmentStatus('ord-1', status)).rejects.toThrow(
           new ConflictException('Đơn hàng đã bị hủy, không thể cập nhật vận chuyển.'),
+        );
+        expect(t.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['DELIVERED', 'REFUNDED'] as const)(
+      'BUG-053: đơn đã ở trạng thái kết thúc %s bị chặn cập nhật vận chuyển sang trạng thái khác',
+      async (terminalStatus) => {
+        const t = setupReturnFlow({
+          orderStatus: terminalStatus,
+          shipmentStatus: 'IN_TRANSIT',
+          payments: cod,
+        });
+
+        await expect(t.service.updateShipmentStatus('ord-1', 'RETURNED')).rejects.toThrow(
+          new ConflictException(
+            'Đơn hàng đã ở trạng thái kết thúc, không thể cập nhật vận chuyển.',
+          ),
         );
         expect(t.update).not.toHaveBeenCalled();
       },

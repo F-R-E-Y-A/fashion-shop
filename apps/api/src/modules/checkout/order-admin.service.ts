@@ -130,6 +130,15 @@ export class OrderAdminService {
           { collectedAt: new Date().toISOString(), actor },
           tx,
         );
+      if (order.shipment && order.shipment.isMock !== false) {
+        await tx.shipment.update({
+          where: { orderId: id },
+          data: {
+            status: 'DELIVERED',
+            statusNote: 'Shop đã xác nhận giao hàng thành công.',
+          },
+        });
+      }
       await this.checkout.orders.transition(id, 'DELIVERED', tx, actor);
     });
   }
@@ -156,6 +165,15 @@ export class OrderAdminService {
         tx,
       );
       await this.checkout.promotions.releaseVoucherUsage(id, tx);
+      if (order.shipment && order.shipment.isMock !== false) {
+        await tx.shipment.update({
+          where: { orderId: id },
+          data: {
+            status: 'RETURNED',
+            statusNote: reason,
+          },
+        });
+      }
       await this.checkout.orders.transition(id, 'CANCELLED', tx, actor, {
         cancelSource: 'DELIVERY_FAILED',
         reason,

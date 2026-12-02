@@ -1126,6 +1126,11 @@ export class ShippingService {
     if (order.status === 'CANCELLED' && status !== 'FAILED' && status !== 'RETURNED') {
       throw new ConflictException('Đơn hàng đã bị hủy, không thể cập nhật vận chuyển.');
     }
+    if ((order.status === 'DELIVERED' && status !== 'DELIVERED') || order.status === 'REFUNDED') {
+      throw new ConflictException(
+        'Đơn hàng đã ở trạng thái kết thúc, không thể cập nhật vận chuyển.',
+      );
+    }
 
     const currentStatus = shipment.status as ShipmentStatus;
     const incomingEventAt = parseEventTime(meta?.occurredAt);
@@ -1337,6 +1342,9 @@ export class ShippingService {
         effectiveOrderStatus = 'PROCESSING';
       }
       const cod = orderPayments.find((p) => p.gateway === 'COD' && p.status === 'PENDING');
+      const hasSucceededPrepaid = orderPayments.some(
+        (p) => p.gateway !== 'COD' && p.status === 'SUCCEEDED',
+      );
       if (cod && ['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
         if (this.payments) {
           await this.payments.record(
@@ -1363,26 +1371,25 @@ export class ShippingService {
             reason: note ?? 'Giao hàng không thành công, hàng đã hoàn về kho',
           });
         }
-      } else if (['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
-        // Don tra truoc hang ve kho (ADR-201): cong kho, tra luot voucher, huy don. Don CANCELLED con
-        // giu payment SUCCEEDED nen tu vao hang doi hoan tien (tab Can xu ly) va duoc hoan o do;
-        // khong goi cong hoan trong giao dich webhook. restock idempotent theo don.
+      } else if (hasSucceededPrepaid && ['PROCESSING', 'SHIPPED'].includes(effectiveOrderStatus)) {
         if (this.inventory) {
-          await this.inventory.restock(
-            orderId,
-            orderItems.map((i) => ({ variantId: i.productVariantId, quantity: i.quantity })),
-            tx,
-          );
+          const stockItems = orderItems.map((i) => ({
+            variantId: i.productVariantId,
+            quantity: i.quantity,
+          }));
+          await this.inventory.restock(orderId, stockItems, tx);
         }
         await this.promotions?.releaseVoucherUsage(orderId, tx);
         if (this.orders) {
           await this.orders.transition(orderId, 'CANCELLED', tx, actorUserId, {
             ...sharedContext,
             cancelSource: 'DELIVERY_FAILED',
-            reason: note ?? 'Giao hàng không thành công, hàng đã hoàn về kho',
+            prepaid: true,
+            reason:
+              note ??
+              'Giao hàng không thành công, hàng đã hoàn về kho — chờ xử lý hoàn tiền cho khách',
           });
         }
-        // Thong bao huy (cancelSource DELIVERY_FAILED) do orders.transition gui, da noi hoan tien.
       } else if (this.notifications) {
         const recipients = await this.notifications.notifyShipmentFailed(
           {

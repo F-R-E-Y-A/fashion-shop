@@ -12,7 +12,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { Decimal } from 'decimal.js';
 
-import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
+import { type OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CartService } from '../cart/index.js';
@@ -263,13 +263,14 @@ export class CheckoutService {
           amount: new Decimal(voucher.discountAmount).toFixed(2),
         };
       }
+      const promotionId = input.promotionId?.trim().toLowerCase();
       const promotion = await this.promotions.automaticPromotion(
         { subtotal, items },
         userId,
-        input.promotionId,
+        promotionId,
       );
       if (!promotion) {
-        if (input.promotionId)
+        if (promotionId)
           throw discountInvalid('Chương trình khuyến mãi không còn áp dụng cho giỏ này.');
         return null;
       }
@@ -500,144 +501,170 @@ export class CheckoutService {
     ip: string,
   ) {
     const code = input.gateway ?? 'VNPAY';
+    const idempotencyKey = input.idempotencyKey.trim().toLowerCase();
+    const addressId = input.addressId.trim().toLowerCase();
+    const promotionId = input.promotionId?.trim().toLowerCase();
+    const confirmedItems = input.items?.map((item) => ({
+      ...item,
+      variantId: item.variantId.trim().toLowerCase(),
+    }));
+    const normalizedInput = {
+      ...input,
+      idempotencyKey,
+      addressId,
+      promotionId,
+      items: confirmedItems,
+    };
     const postCommitHooks: PostCommitHook[] = [];
-    const result = await this.prisma.$transaction(
-      async (tx) => {
-        attachPostCommitHooks(tx, postCommitHooks);
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`checkout:${input.idempotencyKey}`}, 0))`;
-        await this.cart.lockForCheckout(user.id, tx);
-        const prior = await this.orders.byKey(input.idempotencyKey, tx);
-        if (prior) {
-          if (
-            prior.userId !== user.id ||
-            prior.checkoutFingerprint !== input.fingerprint ||
-            (prior.shippingAddressSnapshot as { id?: string }).id !== input.addressId ||
-            prior.payments[0]?.gateway !== code
-          )
-            throw new ConflictException('Mã yêu cầu đã sử dụng cho nội dung khác.');
-          return this.view(prior);
-        }
-        // Gui lai cung gio voi key moi: tra don dang cho thay vi tao don trung.
-        const pending = await this.orders.pending(user.id, tx);
-        const same = [pending, ...(await this.orders.pendingCod(user.id, tx))].find(
-          (order) => order?.checkoutFingerprint === input.fingerprint,
-        );
-        if (same) {
-          if (same.payments[0]?.gateway !== code)
-            throw new ConflictException(
-              'Đơn chờ đang dùng cổng khác. Tiếp tục đơn đó hoặc hủy trước khi đổi cổng.',
-            );
-          return this.view(same);
-        }
-        // Mot don tra truoc moi khach: don thu hai co the bi tra tien cung luc va mua trung. Don
-        // COD cho xac nhan khong chan o day; tran so don COD nam trong codBlock (ADR-040).
-        if (pending)
-          throw new ConflictException({
-            error: 'PENDING_ORDER_EXISTS',
-            message:
-              'Bạn còn một đơn đang chờ thanh toán. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.',
-          });
-        const quote = await this.quote(user.id, input.addressId, tx, input).catch(async (error) => {
-          // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
-          if (isSelectionRequired(error))
-            throw (await this.lostLines(user.id, input.items, tx)) ?? error;
-          if (error instanceof OutOfStockConflict)
-            throw await this.ownHold(user.id, null, error, tx);
-          throw error;
-        });
-        if (quote.fingerprint !== input.fingerprint)
-          throw (
-            (await this.lostLines(user.id, input.items, tx)) ??
-            new ConflictException({
-              error: 'QUOTE_CHANGED',
-              message: 'Giá, giỏ hàng hoặc địa chỉ đã đổi. Kiểm tra và xác nhận lại.',
-            })
-          );
-        const cod = code === 'COD';
-        const codGateway = quote.gateways.find((gateway) => gateway.code === 'COD');
-        if (cod && codGateway && 'unavailableReason' in codGateway)
-          throw new ConflictException({
-            error: 'COD_UNAVAILABLE',
-            message: codGateway.unavailableReason,
-          });
-        const due = new Date(Date.now() + (cod ? COD_HOLD_DAYS * 24 * 60 : HOLD_MINUTES) * 60_000);
-        const order = await this.orders.create(
-          {
-            userId: user.id,
-            email: user.email,
-            key: input.idempotencyKey,
-            fingerprint: quote.fingerprint,
-            due,
-            status: cod ? 'PENDING_CONFIRMATION' : undefined,
-            address: quote.address,
-            shippingRateId: quote.shippingRateId,
-            subtotal: quote.subtotalAmount,
-            discount: quote.discountAmount,
-            shipping: quote.shippingFeeAmount,
-            total: quote.totalAmount,
-            items: quote.items.map((item) => ({
-              variantId: item.variantId,
-              quantity: item.quantity,
-              price: item.price,
-              snapshot: {
-                name: item.name,
-                variantLabel: item.variantLabel,
-                imageUrl: item.imageUrl,
-                productSlug: item.productSlug,
-              },
-            })),
-          },
-          tx,
-        );
-        // Ghi luot voucher cung transaction tao don: khoa dong voucher (FOR UPDATE) va dem lai luot.
-        // Het luot giua preview va create thi rollback ca don; 409 de web tai lai preview va hien ly do.
-        if (quote.appliedDiscount?.kind === 'VOUCHER') {
-          try {
-            await this.promotions.recordVoucherUsage(
-              {
-                voucherId: quote.appliedDiscount.id,
-                orderId: order.id,
-                userId: user.id,
-                discountAmount: quote.discountAmount,
-              },
-              tx,
-            );
-          } catch (error) {
-            if (error instanceof BadRequestException || error instanceof NotFoundException)
-              throw new ConflictException({ error: 'DISCOUNT_INVALID', message: error.message });
-            throw error;
+    let result: ReturnType<CheckoutService['view']>;
+    try {
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          attachPostCommitHooks(tx, postCommitHooks);
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`checkout:${idempotencyKey}`}, 0))`;
+          await this.cart.lockForCheckout(user.id, tx);
+          const prior = await this.orders.byKey(idempotencyKey, tx);
+          if (prior) {
+            if (
+              prior.userId !== user.id ||
+              prior.checkoutFingerprint !== input.fingerprint ||
+              (prior.shippingAddressSnapshot as { id?: string }).id?.toLowerCase() !== addressId ||
+              prior.payments[0]?.gateway !== code
+            )
+              throw new ConflictException('Mã yêu cầu đã sử dụng cho nội dung khác.');
+            return this.view(prior);
           }
-        }
-        // Chi validate/ky local; loi cau hinh rollback don va hold. MoMo goi mang sau commit.
-        await this.payments.create(
-          order.id,
-          input.idempotencyKey,
-          quote.totalAmount,
-          due,
-          ip,
-          tx,
-          code,
-        );
-        // Hai khach cung qua quote roi tranh don vi cuoi: khoa ton xep hang, nguoi sau nhan ten mon.
-        await this.inventory.reserve(order.id, quote.items, due, tx).catch((error) => {
-          if (!(error instanceof StockShortageError)) throw error;
-          throw new OutOfStockConflict(
-            error.shortages.map((short) => {
-              const item = quote.items.find((line) => line.variantId === short.variantId);
-              return {
-                variantId: short.variantId,
-                name: item?.name ?? 'Sản phẩm',
-                variantLabel: item?.variantLabel ?? '',
-                available: short.available,
-              };
-            }),
-            true,
+          // Gui lai cung gio voi key moi: tra don dang cho thay vi tao don trung.
+          const pending = await this.orders.pending(user.id, tx);
+          const same = [pending, ...(await this.orders.pendingCod(user.id, tx))].find(
+            (order) => order?.checkoutFingerprint === input.fingerprint,
           );
-        });
-        return this.view(await this.orders.get(order.id, user.id, tx));
-      },
-      { timeout: 15_000 },
-    );
+          if (same) {
+            if (same.payments[0]?.gateway !== code)
+              throw new ConflictException(
+                'Đơn chờ đang dùng cổng khác. Tiếp tục đơn đó hoặc hủy trước khi đổi cổng.',
+              );
+            return this.view(same);
+          }
+          // Mot don tra truoc moi khach: don thu hai co the bi tra tien cung luc va mua trung. Don
+          // COD cho xac nhan khong chan o day; tran so don COD nam trong codBlock (ADR-040).
+          if (pending)
+            throw new ConflictException({
+              error: 'PENDING_ORDER_EXISTS',
+              message:
+                'Bạn còn một đơn đang chờ thanh toán. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.',
+            });
+          const quote = await this.quote(user.id, addressId, tx, normalizedInput).catch(
+            async (error) => {
+              // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
+              if (isSelectionRequired(error))
+                throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
+              if (error instanceof OutOfStockConflict)
+                throw await this.ownHold(user.id, null, error, tx);
+              throw error;
+            },
+          );
+          if (quote.fingerprint !== input.fingerprint)
+            throw (
+              (await this.lostLines(user.id, confirmedItems, tx)) ??
+              new ConflictException({
+                error: 'QUOTE_CHANGED',
+                message: 'Giá, giỏ hàng hoặc địa chỉ đã đổi. Kiểm tra và xác nhận lại.',
+              })
+            );
+          const cod = code === 'COD';
+          const codGateway = quote.gateways.find((gateway) => gateway.code === 'COD');
+          if (cod && codGateway && 'unavailableReason' in codGateway)
+            throw new ConflictException({
+              error: 'COD_UNAVAILABLE',
+              message: codGateway.unavailableReason,
+            });
+          const due = new Date(
+            Date.now() + (cod ? COD_HOLD_DAYS * 24 * 60 : HOLD_MINUTES) * 60_000,
+          );
+          const order = await this.orders.create(
+            {
+              userId: user.id,
+              email: user.email,
+              key: idempotencyKey,
+              fingerprint: quote.fingerprint,
+              due,
+              status: cod ? 'PENDING_CONFIRMATION' : undefined,
+              address: quote.address,
+              shippingRateId: quote.shippingRateId,
+              subtotal: quote.subtotalAmount,
+              discount: quote.discountAmount,
+              shipping: quote.shippingFeeAmount,
+              total: quote.totalAmount,
+              items: quote.items.map((item) => ({
+                variantId: item.variantId,
+                quantity: item.quantity,
+                price: item.price,
+                snapshot: {
+                  name: item.name,
+                  variantLabel: item.variantLabel,
+                  imageUrl: item.imageUrl,
+                  productSlug: item.productSlug,
+                },
+              })),
+            },
+            tx,
+          );
+          // Ghi luot voucher cung transaction tao don: khoa dong voucher (FOR UPDATE) va dem lai luot.
+          // Het luot giua preview va create thi rollback ca don; 409 de web tai lai preview va hien ly do.
+          if (quote.appliedDiscount?.kind === 'VOUCHER') {
+            try {
+              await this.promotions.recordVoucherUsage(
+                {
+                  voucherId: quote.appliedDiscount.id,
+                  orderId: order.id,
+                  userId: user.id,
+                  discountAmount: quote.discountAmount,
+                },
+                tx,
+              );
+            } catch (error) {
+              if (error instanceof BadRequestException || error instanceof NotFoundException)
+                throw new ConflictException({ error: 'DISCOUNT_INVALID', message: error.message });
+              throw error;
+            }
+          }
+          // Chi validate/ky local; loi cau hinh rollback don va hold. MoMo goi mang sau commit.
+          await this.payments.create(
+            order.id,
+            idempotencyKey,
+            quote.totalAmount,
+            due,
+            ip,
+            tx,
+            code,
+          );
+          // Hai khach cung qua quote roi tranh don vi cuoi: khoa ton xep hang, nguoi sau nhan ten mon.
+          await this.inventory.reserve(order.id, quote.items, due, tx).catch((error) => {
+            if (!(error instanceof StockShortageError)) throw error;
+            throw new OutOfStockConflict(
+              error.shortages.map((short) => {
+                const item = quote.items.find((line) => line.variantId === short.variantId);
+                return {
+                  variantId: short.variantId,
+                  name: item?.name ?? 'Sản phẩm',
+                  variantLabel: item?.variantLabel ?? '',
+                  available: short.available,
+                };
+              }),
+              true,
+            );
+          });
+          return this.view(await this.orders.get(order.id, user.id, tx));
+        },
+        { timeout: 15_000 },
+      );
+    } catch (error) {
+      if (isCheckoutKeyUniqueViolation(error)) {
+        throw new ConflictException('Mã yêu cầu đã sử dụng cho nội dung khác.');
+      }
+      throw error;
+    }
     if (code !== 'COD') await this.payments.launchLatest(result.id, ip);
     await runPostCommitHooks(postCommitHooks);
     return this.view(await this.orders.get(result.id, user.id));
@@ -1344,6 +1371,7 @@ export class CheckoutService {
   }
 
   async retry(id: string, userId: string, key: string, ip: string) {
+    const normalizedKey = key.trim().toLowerCase();
     await this.withOrder(id, userId, async (order, tx) => {
       if (
         order.status !== 'PENDING_PAYMENT' ||
@@ -1360,7 +1388,7 @@ export class CheckoutService {
       )
         await this.payments.create(
           id,
-          key,
+          normalizedKey,
           order.totalAmount.toFixed(2),
           order.paymentDueAt,
           ip,
@@ -1373,6 +1401,20 @@ export class CheckoutService {
     await this.payments.launchLatest(id, ip);
     return this.view(await this.orders.get(id, userId));
   }
+}
+
+function isCheckoutKeyUniqueViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') {
+    return false;
+  }
+  const target = error.meta?.target;
+  if (Array.isArray(target)) {
+    return target.some((col) => col === 'checkout_key' || col === 'checkoutKey');
+  }
+  if (typeof target === 'string') {
+    return target.includes('checkout_key') || target.includes('checkoutKey');
+  }
+  return error.message.includes('checkout_key');
 }
 
 type OrderView = { items: readonly { snapshot: unknown }[] };
