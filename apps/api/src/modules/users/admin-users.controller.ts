@@ -62,7 +62,9 @@ export class AdminUsersController {
   @ApiOkResponse({ type: AdminUserResponse })
   @ApiNotFoundResponse({ description: 'Khong co tai khoan voi id nay' })
   @ApiConflictResponse({ description: 'USER_NOT_ACTIVE: tai khoan khong o trang thai ACTIVE' })
-  @ApiUnprocessableEntityResponse({ description: 'CANNOT_LOCK_SELF: tu khoa chinh minh' })
+  @ApiUnprocessableEntityResponse({
+    description: 'CANNOT_LOCK_SELF: tu khoa chinh minh; CANNOT_LOCK_ADMIN: khoa tai khoan ADMIN',
+  })
   lock(
     @Param() { id }: AdminUserIdParam,
     @CurrentUser() actor: CurrentUserType,
