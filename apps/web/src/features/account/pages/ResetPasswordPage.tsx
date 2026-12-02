@@ -4,7 +4,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/core';
 
 import { forgotPassword, resetPassword, verifyPasswordResetOtp } from '../api/index.js';
-import { OTP_ERROR_MESSAGES, passwordRequirements, validatePassword } from '../auth-form.js';
+import {
+  authErrorMessage,
+  OTP_ERROR_MESSAGES,
+  passwordRequirements,
+  validatePassword,
+} from '../auth-form.js';
 
 interface ResetPasswordLocationState {
   email?: string;
@@ -143,10 +148,16 @@ export function ResetPasswordPage() {
     } catch (submitError) {
       if (requestGenRef.current !== gen || activeEmailRef.current !== trimmedEmail) return;
       const errCode = submitError instanceof ApiError ? submitError.body.code : undefined;
-      setError(
-        (errCode && OTP_ERROR_MESSAGES[errCode]) ??
-          'Mã xác thực không đúng. Hãy kiểm tra lại email và mã.',
-      );
+      if (errCode && Object.hasOwn(OTP_ERROR_MESSAGES, errCode)) {
+        setError(OTP_ERROR_MESSAGES[errCode]!);
+      } else {
+        setError(
+          authErrorMessage(
+            submitError,
+            'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
+          ),
+        );
+      }
     } finally {
       if (requestGenRef.current === gen && activeEmailRef.current === trimmedEmail) {
         setIsSubmitting(false);
@@ -196,8 +207,18 @@ export function ResetPasswordPage() {
         setResetToken(null);
         setStep('otp');
         syncLocationStep('otp');
+      } else if (errCode === 'RESET_GRANT_INVALID') {
+        setError('Phiên đặt lại mật khẩu không hợp lệ. Vui lòng yêu cầu mã mới.');
+        setResetToken(null);
+        setStep('otp');
+        syncLocationStep('otp');
       } else {
-        setError('Không thể đặt lại mật khẩu. Hãy kiểm tra lại thông tin và thử lại.');
+        setError(
+          authErrorMessage(
+            submitError,
+            'Không thể đặt lại mật khẩu. Hãy kiểm tra lại thông tin và thử lại.',
+          ),
+        );
       }
     } finally {
       setIsSubmitting(false);

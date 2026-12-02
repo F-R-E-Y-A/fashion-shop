@@ -142,7 +142,9 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
       fillRegister(password);
       submitRegister();
       expect(screen.getByLabelText('Mật khẩu')).toHaveAttribute('aria-invalid', 'true');
-      expect(screen.getByText(/Mật khẩu cần tối thiểu 8 ký tự/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Mật khẩu cần từ 8 ký tự đến tối đa 72 byte UTF-8/),
+      ).toBeInTheDocument();
       expect(screen.getByLabelText('Mật khẩu')).toHaveFocus();
       expect(request).not.toHaveBeenCalled();
     },
@@ -298,9 +300,12 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
   });
 
   it.each([
-    ['OTP_INVALID', 'Mã xác thực không đúng.'],
-    ['OTP_EXPIRED', 'Mã xác thực đã hết hạn.'],
-    ['OTP_ATTEMPTS_EXCEEDED', 'Bạn đã nhập sai quá số lần cho phép.'],
+    [
+      'OTP_INVALID',
+      'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
+    ],
+    ['OTP_EXPIRED', 'Mã xác thực đã hết hạn. Hãy bấm gửi lại mã.'],
+    ['OTP_ATTEMPTS_EXCEEDED', 'Bạn đã nhập sai quá số lần cho phép. Hãy bấm gửi lại mã.'],
   ])('maps %s below OTP and clears it when email context changes', async (code, message) => {
     request.mockResolvedValue(apiError(code));
     renderFlow('/xac-thuc-email', { email: 'customer@example.com' });

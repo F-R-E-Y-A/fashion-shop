@@ -74,20 +74,30 @@ export class AuthController {
   }
 
   @Post('refresh')
+  @ApiTooManyRequestsResponse({
+    description: 'Vuot gioi han toc do theo IP; xem header Retry-After (giay).',
+  })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Lam moi access token bang refresh cookie' })
   @ApiOkResponse({ type: AuthResponse })
   @ApiUnauthorizedResponse({ description: 'Phien dang nhap khong hop le' })
   async refresh(
     @Req() request: Request,
+    @Ip() ip: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<AuthResponse> {
-    const result = await this.auth.refresh(refreshTokenFromCookieHeader(request.headers.cookie));
+    const result = await this.auth.refresh(
+      refreshTokenFromCookieHeader(request.headers.cookie),
+      ip,
+    );
     this.setRefreshCookie(response, result.refreshToken);
     return { accessToken: result.accessToken, user: result.user };
   }
 
   @Post('logout')
+  @ApiTooManyRequestsResponse({
+    description: 'Vuot gioi han toc do theo IP; xem header Retry-After (giay).',
+  })
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Dang xuat: huy ca family cua refresh token trong cookie (ke ca token vua xoay)',
@@ -97,9 +107,10 @@ export class AuthController {
   })
   async logout(
     @Req() request: Request,
+    @Ip() ip: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.auth.logout(refreshTokenFromCookieHeader(request.headers.cookie));
+    await this.auth.logout(refreshTokenFromCookieHeader(request.headers.cookie), ip);
     response.clearCookie(
       REFRESH_TOKEN_COOKIE_NAME,
       clearRefreshCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),

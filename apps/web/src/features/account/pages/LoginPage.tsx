@@ -1,15 +1,15 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { ApiError } from '@/core';
 
-import { readAuthNavigation } from '../auth-form.js';
+import { authErrorMessage, readAuthNavigation } from '../auth-form.js';
 import { useAuth } from '../AuthProvider.js';
 import { AuthField, AuthNotice, AuthSubmitButton, PasswordField } from '../components/AuthForm.js';
 import styles from '../components/AuthForm.module.css';
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, clearLoginNotice } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const context = readAuthNavigation(location.state);
@@ -18,6 +18,10 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    clearLoginNotice();
+  }, [clearLoginNotice]);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,7 +35,7 @@ export function LoginPage() {
       if (submitError instanceof ApiError && submitError.body.code === 'EMAIL_NOT_VERIFIED') {
         setUnverifiedEmail(email);
       } else {
-        setError('Email hoặc mật khẩu không đúng.');
+        setError(authErrorMessage(submitError, 'Email hoặc mật khẩu không đúng.'));
       }
     } finally {
       setIsSubmitting(false);
@@ -42,6 +46,7 @@ export function LoginPage() {
     <section className={styles.page}>
       <h1>Đăng nhập</h1>
       <p className={styles.intro}>Đăng nhập bằng email và mật khẩu để tiếp tục.</p>
+      {context.notice && !error && <p role="status">{context.notice}</p>}
       <form className={styles.form} onSubmit={onSubmit} aria-busy={isSubmitting}>
         <AuthField
           id="login-email"

@@ -63,6 +63,15 @@ export const RATE_LIMIT_POLICY = {
     identity: { limit: 5, windowSeconds: FIFTEEN_MINUTES },
     onStoreError: 'ALLOW',
   },
+  // Chan spam cookie gia gay mo giao dich lookup khong gioi han (BUG-023).
+  REFRESH: {
+    ip: { limit: 60, windowSeconds: FIFTEEN_MINUTES },
+    onStoreError: 'ALLOW',
+  },
+  LOGOUT: {
+    ip: { limit: 60, windowSeconds: FIFTEEN_MINUTES },
+    onStoreError: 'ALLOW',
+  },
 } as const satisfies Record<string, EndpointRateLimit>;
 
 export type RateLimitedEndpoint = keyof typeof RATE_LIMIT_POLICY;

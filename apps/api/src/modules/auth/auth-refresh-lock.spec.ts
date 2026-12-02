@@ -48,16 +48,27 @@ describe('AuthService.refresh family lock (BUG-004)', () => {
       signAccessToken: vi.fn(async () => 'signed-access-token'),
     } as unknown as TokenService;
 
+    const rateLimit = {
+      enforce: vi.fn(async (endpoint: string) => {
+        calls.push(`rateLimit:${endpoint}`);
+      }),
+      resetIdentity: vi.fn(async () => undefined),
+    } as unknown as AuthRateLimitService;
+
+    const otp = {
+      verify: vi.fn(),
+    } as unknown as OtpService;
+
     const service = new AuthService(
       prisma,
       {} as PasswordHasherService,
       tokens,
-      {} as OtpService,
+      otp,
       {} as MailService,
-      {} as AuthRateLimitService,
+      rateLimit,
     );
 
-    return { service, tx, calls };
+    return { service, tx, calls, rateLimit, otp };
   }
 
   it('BUG-004 refresh xoay token phai khoa users FOR SHARE roi khoa doc quyen refresh-family truoc khi doc/cap nhat', async () => {
@@ -98,9 +109,10 @@ describe('AuthService.refresh family lock (BUG-004)', () => {
       return {};
     });
 
-    await service.refresh('raw-r1');
+    await service.refresh('raw-r1', '203.0.113.10');
 
     expect(calls).toEqual([
+      'rateLimit:REFRESH',
       'findOwner',
       'lockUserForSession',
       `lockRefreshFamily:refresh-family:${FAMILY_ID}`,
@@ -141,14 +153,47 @@ describe('AuthService.refresh family lock (BUG-004)', () => {
       return { count: 2 };
     });
 
-    await expect(service.refresh('raw-r0')).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(service.refresh('raw-r0', '203.0.113.10')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
 
     expect(calls).toEqual([
+      'rateLimit:REFRESH',
       'findOwner',
       'lockUserForSession',
       `lockRefreshFamily:refresh-family:${FAMILY_ID}`,
       'findCurrent',
       'revokeFamily',
     ]);
+  });
+
+  it('BUG-023 logout ap dung rate-limit theo IP truoc khi cham DB', async () => {
+    const { service, calls } = createHarness();
+
+    await service.logout(undefined, '203.0.113.11');
+
+    expect(calls).toEqual(['rateLimit:LOGOUT']);
+  });
+
+  it('BUG-011 verifyEmail hop nhat EXPIRED va ATTEMPTS_EXCEEDED thanh cung 400 OTP_INVALID', async () => {
+    const { service, tx, otp } = createHarness();
+    (tx as unknown as Record<string, unknown>).user = {
+      findUnique: vi.fn().mockResolvedValue({
+        id: USER_ID,
+        status: UserStatus.PENDING_VERIFICATION,
+      }),
+    };
+
+    for (const status of ['EXPIRED', 'ATTEMPTS_EXCEEDED', 'INVALID'] as const) {
+      vi.mocked(otp.verify).mockResolvedValueOnce({ status });
+      await expect(
+        service.verifyEmail({ email: 'a@example.test', code: '000000' }, '203.0.113.12'),
+      ).rejects.toMatchObject({
+        response: {
+          error: 'OTP_INVALID',
+          message: 'Ma xac thuc khong hop le hoac da het han',
+        },
+      });
+    }
   });
 });

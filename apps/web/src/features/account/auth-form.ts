@@ -3,11 +3,14 @@ import isEmail from 'validator/lib/isEmail.js';
 
 import { ApiError } from '@/core';
 
+export const PASSWORD_MAX_BYTES = 72;
+
 export const AUTH_MESSAGES = {
   emailRequired: 'Vui lòng nhập email.',
   emailInvalid: 'Email chưa đúng định dạng.',
   passwordRequired: 'Vui lòng nhập mật khẩu.',
-  passwordPolicy: 'Mật khẩu cần tối thiểu 8 ký tự, một chữ hoa A–Z và một số 0–9.',
+  passwordPolicy:
+    'Mật khẩu cần từ 8 ký tự đến tối đa 72 byte UTF-8, một chữ hoa A–Z và một số 0–9.',
   confirmationRequired: 'Vui lòng xác nhận mật khẩu.',
   confirmationMismatch: 'Mật khẩu xác nhận không khớp.',
   otpRequired: 'Vui lòng nhập mã xác thực.',
@@ -26,10 +29,15 @@ export function validateEmail(email: string): string | undefined {
   if (!isEmail(normalizeEmail(email), {})) return AUTH_MESSAGES.emailInvalid;
 }
 
-// Giữ đúng cách đếm và các điều kiện hiện tại của backend; migration policy cần duyệt riêng.
+// Dong bo voi backend password-policy.ts (gom tran 72 byte UTF-8 cua bcrypt - BUG-012).
+export function passwordByteLength(password: string): number {
+  return new TextEncoder().encode(password).length;
+}
+
 export function passwordRequirements(password: string) {
   return [
     { label: 'Tối thiểu 8 ký tự', met: password.length >= 8 },
+    { label: 'Tối đa 72 byte UTF-8', met: passwordByteLength(password) <= PASSWORD_MAX_BYTES },
     { label: 'Có ít nhất một chữ hoa A–Z', met: /[A-Z]/u.test(password) },
     { label: 'Có ít nhất một số 0–9', met: /\d/u.test(password) },
   ];
@@ -61,7 +69,8 @@ export function authErrorMessage(error: unknown, fallback: string): string {
 }
 
 export const OTP_ERROR_MESSAGES: Record<string, string> = {
-  OTP_INVALID: 'Mã xác thực không đúng. Hãy kiểm tra email và mã.',
+  OTP_INVALID:
+    'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
   OTP_EXPIRED: 'Mã xác thực đã hết hạn. Hãy bấm gửi lại mã.',
   OTP_ATTEMPTS_EXCEEDED: 'Bạn đã nhập sai quá số lần cho phép. Hãy bấm gửi lại mã.',
 };
@@ -72,6 +81,8 @@ const authReturnRoutes = [
   '/xac-thuc-email',
   '/quen-mat-khau',
   '/dat-lai-mat-khau',
+  '/tai-khoan/doi-mat-khau',
+  '/doi-mat-khau',
 ].map((path) => ({ path }));
 
 export function safeReturnLocation(value: unknown): string | undefined {
@@ -102,6 +113,7 @@ export function readAuthNavigation(state: unknown) {
   return {
     email: typeof context.email === 'string' ? normalizeEmail(context.email) : '',
     from: safeReturnLocation(context.from),
+    notice: typeof context.notice === 'string' ? context.notice : undefined,
     resendAvailableAt:
       typeof context.resendAvailableAt === 'number' && Number.isFinite(context.resendAvailableAt)
         ? Math.min(context.resendAvailableAt, Date.now() + 60_000)
