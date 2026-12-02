@@ -508,16 +508,6 @@ export function AdminPromotionDetailPage() {
             />
           )}
 
-          {statusAction.notice && (
-            <ActionFeedback
-              noticeKey={statusAction.notice.key}
-              sessionScope={statusAction.sessionScope}
-              tone={statusAction.notice.error ? 'error' : 'success'}
-              message={statusAction.notice.text}
-              onDismiss={statusAction.clearNotice}
-            />
-          )}
-
           <form onSubmit={handleSave} noValidate>
             <section className={styles.formSection}>
               <div className={styles.formGrid}>
