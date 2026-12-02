@@ -37,6 +37,7 @@ const cartVariantInclude = {
     include: {
       category: { include: { parent: true } },
       images: { orderBy: { sortOrder: 'asc' } },
+      variants: { where: { isActive: true }, select: { id: true }, take: 1 },
     },
   },
 } as const;
@@ -54,6 +55,7 @@ export interface VariantForCart {
   parentCategorySlug?: string;
   imageUrl: string | null;
   isActive: boolean;
+  productAvailable?: boolean;
 }
 
 type ImportSuccess = Extract<ImportRowResult, { status: 'created' | 'updated' }>;
@@ -557,6 +559,9 @@ export class ProductsService {
 
     const category = variant.product.category;
     const isCategoryActive = category.isActive && (!category.parent || category.parent.isActive);
+    const hasActiveVariant = variant.isActive || (variant.product.variants?.length ?? 0) > 0;
+    const productAvailable =
+      variant.product.isActive && isCategoryActive && images.length > 0 && hasActiveVariant;
 
     return {
       variantId: variant.id,
@@ -569,6 +574,7 @@ export class ProductsService {
       ...(category.parent ? { parentCategorySlug: category.parent.slug } : {}),
       imageUrl: image?.url ?? null,
       isActive: variant.isActive && variant.product.isActive && isCategoryActive,
+      productAvailable,
     };
   }
 

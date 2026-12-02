@@ -25,6 +25,15 @@ export function calcSubtotal(price: string, quantity: number): string {
   return new Decimal(price).times(quantity).toFixed(2);
 }
 
+const emptyCart = (): CartResponse => ({
+  cartId: '',
+  items: [],
+  total: '0.00',
+  discountAmount: '0.00',
+  selectedItemCount: 0,
+  itemCount: 0,
+});
+
 @Injectable()
 export class CartService {
   constructor(
@@ -40,7 +49,9 @@ export class CartService {
   /** Moi mon trong gio, ke ca mon da bo chon, de Checkout giai thich vi sao bao gia doi (ADR-120). */
   async checkoutItems(userId: string, tx: Prisma.TransactionClient) {
     await this.lockForCheckout(userId, tx);
-    return (await this.readCart(tx, await this.findOrCreateCart(tx, userId))).items;
+    const cart = await this.findExistingCart(tx, userId);
+    if (!cart) return [];
+    return (await this.readCart(tx, cart)).items;
   }
 
   /**
@@ -50,7 +61,8 @@ export class CartService {
    */
   async checkoutSelection(userId: string, tx: Prisma.TransactionClient) {
     await this.lockForCheckout(userId, tx);
-    const cart = await this.findOrCreateCart(tx, userId);
+    const cart = await this.findExistingCart(tx, userId);
+    if (!cart) return [];
     const chosen = new Set(
       (
         await tx.cartItem.findMany({
@@ -101,12 +113,12 @@ export class CartService {
     });
   }
 
-  /** Chi goi sau khi transaction da khoa chu so huu. */
-  private async findOrCreateCart(
+  /** Chi goi sau khi transaction da khoa chu so huu. Khong tao dong Cart rong. */
+  private async findExistingCart(
     transaction: Prisma.TransactionClient,
     userId?: string,
     guestToken?: string,
-  ): Promise<{ id: string }> {
+  ): Promise<{ id: string } | null> {
     const existing = await transaction.cart.findFirst({
       where: userId ? { userId } : { guestToken, userId: null },
     });
@@ -114,6 +126,17 @@ export class CartService {
     if (!userId && (await transaction.cart.findUnique({ where: { guestToken } }))) {
       throw new ConflictException('Định danh giỏ khách không còn sử dụng được.');
     }
+    return null;
+  }
+
+  /** Chi goi khi thao tac ghi can dong Cart (addItem / mergeCarts co nguon). */
+  private async findOrCreateCart(
+    transaction: Prisma.TransactionClient,
+    userId?: string,
+    guestToken?: string,
+  ): Promise<{ id: string }> {
+    const existing = await this.findExistingCart(transaction, userId, guestToken);
+    if (existing) return existing;
     return transaction.cart.create({
       data: userId ? { userId, guestToken: null } : { userId: null, guestToken },
     });
@@ -127,6 +150,18 @@ export class CartService {
     const owner = cartOwnerKey(userId, guestToken);
     return cartTransaction(this.prisma, [owner], async (transaction) => {
       const cart = await this.findOrCreateCart(transaction, userId, guestToken);
+      return work(transaction, cart);
+    });
+  }
+
+  private withExistingCart<T>(
+    userId: string | undefined,
+    guestToken: string | undefined,
+    work: (transaction: Prisma.TransactionClient, cart: { id: string } | null) => Promise<T>,
+  ): Promise<T> {
+    const owner = cartOwnerKey(userId, guestToken);
+    return cartTransaction(this.prisma, [owner], async (transaction) => {
+      const cart = await this.findExistingCart(transaction, userId, guestToken);
       return work(transaction, cart);
     });
   }
@@ -178,6 +213,7 @@ export class CartService {
       }
       items.push({
         ...variant,
+        productAvailable: variant.productAvailable ?? variant.isActive,
         quantity: item.quantity,
         subtotal: calcSubtotal(variant.price, item.quantity),
         availableQuantity,
@@ -199,8 +235,8 @@ export class CartService {
   }
 
   async getCart(userId?: string, guestToken?: string): Promise<CartResponse> {
-    return this.withCart(userId, guestToken, (transaction, cart) =>
-      this.readCart(transaction, cart),
+    return this.withExistingCart(userId, guestToken, async (transaction, cart) =>
+      cart ? this.readCart(transaction, cart) : emptyCart(),
     );
   }
 
@@ -267,7 +303,10 @@ export class CartService {
   ): Promise<CartResponse> {
     if (quantity === undefined && isSelected === undefined && acknowledgePrice === undefined)
       throw new BadRequestException('Cần số lượng hoặc trạng thái chọn.');
-    return this.withCart(userId, guestToken, async (transaction, cart) => {
+    return this.withExistingCart(userId, guestToken, async (transaction, cart) => {
+      if (!cart) {
+        throw new NotFoundException('Không tìm thấy dòng giỏ hàng.');
+      }
       const key = { cartId: cart.id, productVariantId: variantId };
       const existing = await transaction.cartItem.findUnique({
         where: { cartId_productVariantId: key },
@@ -307,7 +346,8 @@ export class CartService {
     userId?: string,
     guestToken?: string,
   ): Promise<CartResponse> {
-    return this.withCart(userId, guestToken, async (transaction, cart) => {
+    return this.withExistingCart(userId, guestToken, async (transaction, cart) => {
+      if (!cart) throw new NotFoundException('Không tìm thấy dòng giỏ hàng.');
       const fromKey = { cartId: cart.id, productVariantId: fromVariantId };
       const from = await transaction.cartItem.findUnique({
         where: { cartId_productVariantId: fromKey },
@@ -374,7 +414,8 @@ export class CartService {
     userId?: string,
     guestToken?: string,
   ): Promise<CartResponse> {
-    return this.withCart(userId, guestToken, async (transaction, cart) => {
+    return this.withExistingCart(userId, guestToken, async (transaction, cart) => {
+      if (!cart) return emptyCart();
       await transaction.cartItem.deleteMany({
         where: { cartId: cart.id, productVariantId: { in: variantIds } },
       });
@@ -387,7 +428,8 @@ export class CartService {
     userId?: string,
     guestToken?: string,
   ): Promise<CartResponse> {
-    return this.withCart(userId, guestToken, async (transaction, cart) => {
+    return this.withExistingCart(userId, guestToken, async (transaction, cart) => {
+      if (!cart) return emptyCart();
       const snapshot = await this.readCart(transaction, cart);
       const changed = snapshot.items.filter(
         (item) => item.isSelected !== (isSelected && item.canCheckout),
@@ -407,9 +449,10 @@ export class CartService {
   }
 
   async clearCart(userId?: string, guestToken?: string): Promise<void> {
-    await this.withCart(userId, guestToken, (transaction, cart) =>
-      transaction.cartItem.deleteMany({ where: { cartId: cart.id } }),
-    );
+    await this.withExistingCart(userId, guestToken, async (transaction, cart) => {
+      if (!cart) return;
+      await transaction.cartItem.deleteMany({ where: { cartId: cart.id } });
+    });
   }
 
   /** Nguon guest va dich account cung khoa, cung transaction: retry khong cong lai nguon da xoa. */
@@ -422,38 +465,40 @@ export class CartService {
       if (guestCart?.userId) {
         throw new ConflictException('Định danh giỏ khách không còn sử dụng được.');
       }
-      const userCart = await this.findOrCreateCart(transaction, userId);
-      if (guestCart) {
-        if (guestCart.id === userCart.id) {
-          throw new ConflictException('Không thể gộp giỏ hàng vào chính nó.');
-        }
-        const guestItems = await transaction.cartItem.findMany({ where: { cartId: guestCart.id } });
-        for (const item of guestItems) {
-          const key = { cartId: userCart.id, productVariantId: item.productVariantId };
-          const existing = await transaction.cartItem.findUnique({
-            where: { cartId_productVariantId: key },
-          });
-          const combined = (existing?.quantity ?? 0) + item.quantity;
-          // Int cua PostgreSQL co gioi han; khong cat bot so luong hay de tran so lam mat nguon.
-          if (item.quantity < 1 || combined < 1 || combined > 2_147_483_647) {
-            throw new ConflictException('Số lượng sau khi gộp vượt giới hạn hỗ trợ.');
-          }
-          await transaction.cartItem.upsert({
-            where: { cartId_productVariantId: key },
-            create: {
-              ...key,
-              quantity: item.quantity,
-              isSelected: item.isSelected,
-              ...(item.acknowledgedPrice ? { acknowledgedPrice: item.acknowledgedPrice } : {}),
-            },
-            update: { quantity: { increment: item.quantity } },
-          });
-        }
-        const deleted = await transaction.cart.deleteMany({
-          where: { id: guestCart.id, userId: null },
-        });
-        if (deleted.count !== 1) throw new ConflictException('Chủ sở hữu giỏ hàng vừa thay đổi.');
+      if (!guestCart) {
+        const existingUserCart = await this.findExistingCart(transaction, userId);
+        return existingUserCart ? this.readCart(transaction, existingUserCart) : emptyCart();
       }
+      const userCart = await this.findOrCreateCart(transaction, userId);
+      if (guestCart.id === userCart.id) {
+        throw new ConflictException('Không thể gộp giỏ hàng vào chính nó.');
+      }
+      const guestItems = await transaction.cartItem.findMany({ where: { cartId: guestCart.id } });
+      for (const item of guestItems) {
+        const key = { cartId: userCart.id, productVariantId: item.productVariantId };
+        const existing = await transaction.cartItem.findUnique({
+          where: { cartId_productVariantId: key },
+        });
+        const combined = (existing?.quantity ?? 0) + item.quantity;
+        // Int cua PostgreSQL co gioi han; khong cat bot so luong hay de tran so lam mat nguon.
+        if (item.quantity < 1 || combined < 1 || combined > 2_147_483_647) {
+          throw new ConflictException('Số lượng sau khi gộp vượt giới hạn hỗ trợ.');
+        }
+        await transaction.cartItem.upsert({
+          where: { cartId_productVariantId: key },
+          create: {
+            ...key,
+            quantity: item.quantity,
+            isSelected: item.isSelected,
+            ...(item.acknowledgedPrice ? { acknowledgedPrice: item.acknowledgedPrice } : {}),
+          },
+          update: { quantity: { increment: item.quantity } },
+        });
+      }
+      const deleted = await transaction.cart.deleteMany({
+        where: { id: guestCart.id, userId: null },
+      });
+      if (deleted.count !== 1) throw new ConflictException('Chủ sở hữu giỏ hàng vừa thay đổi.');
       return this.readCart(transaction, userCart);
     });
   }

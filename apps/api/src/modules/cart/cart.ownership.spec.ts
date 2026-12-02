@@ -43,8 +43,22 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
     prisma.productVariant.findUnique.mockResolvedValue(null);
   });
 
-  it('guest tao va doc gio rieng voi userId null', async () => {
-    expect((await service.getCart(undefined, 'existing-guest-token')).cartId).toBe('new-cart');
+  it('BUG-036: getCart, removeItem va clearCart khong tao dong Cart rong trong DB', async () => {
+    expect(await service.getCart(undefined, 'fresh-guest-token')).toMatchObject({
+      cartId: '',
+      items: [],
+      itemCount: 0,
+      total: '0.00',
+    });
+    await service.removeItem('variant', undefined, 'fresh-guest-token');
+    await service.clearCart(undefined, 'fresh-guest-token');
+    expect(prisma.cart.create).not.toHaveBeenCalled();
+  });
+
+  it('guest tao va doc gio rieng voi userId null khi them san pham', async () => {
+    expect((await service.addItem('variant', 1, undefined, 'existing-guest-token')).cartId).toBe(
+      'new-cart',
+    );
     expect(prisma.cart.findFirst).toHaveBeenCalledWith({
       where: { guestToken: 'existing-guest-token', userId: null },
     });
@@ -54,7 +68,7 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
   });
 
   it('request dau sau login khong sao chep token dang thuoc gio guest', async () => {
-    await service.getCart('user-a', 'existing-guest-token');
+    await service.addItem('variant', 1, 'user-a', 'existing-guest-token');
     expect(prisma.cart.findFirst).toHaveBeenCalledWith({ where: { userId: 'user-a' } });
     expect(prisma.cart.create).toHaveBeenCalledWith({
       data: { userId: 'user-a', guestToken: null },
@@ -98,7 +112,7 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
   );
 
   it('principal hop le bo qua token guest sai dinh dang', async () => {
-    await service.getCart('user-a', 'token with spaces');
+    await service.addItem('variant', 1, 'user-a', 'token with spaces');
     expect(prisma.cart.create).toHaveBeenCalledWith({
       data: { userId: 'user-a', guestToken: null },
     });
@@ -107,7 +121,9 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
   it('P2002 tao dong thoi chi doc lai gio guest dung ownership', async () => {
     prisma.cart.create.mockRejectedValue(uniqueError());
     prisma.cart.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'guest-cart' });
-    expect((await service.getCart(undefined, 'guest-token')).cartId).toBe('guest-cart');
+    expect((await service.addItem('variant', 1, undefined, 'guest-token')).cartId).toBe(
+      'guest-cart',
+    );
     expect(prisma.cart.findFirst).toHaveBeenLastCalledWith({
       where: { guestToken: 'guest-token', userId: null },
     });
@@ -115,7 +131,7 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
 
   it('P2002 khong tim duoc gio dung ownership tra 409, khong tra gio account', async () => {
     prisma.cart.create.mockRejectedValue(uniqueError());
-    await expect(service.getCart(undefined, 'guest-token')).rejects.toBeInstanceOf(
+    await expect(service.addItem('variant', 1, undefined, 'guest-token')).rejects.toBeInstanceOf(
       ConflictException,
     );
     expect(prisma.cartItem.findMany).not.toHaveBeenCalled();
@@ -124,13 +140,13 @@ describe('PH-02 regression: Cart ownership (unit)', () => {
   it('P2002 account doc lai bang principal, khong dung token guest', async () => {
     prisma.cart.create.mockRejectedValue(uniqueError());
     prisma.cart.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'account-cart' });
-    expect((await service.getCart('user-a', 'old')).cartId).toBe('account-cart');
+    expect((await service.addItem('variant', 1, 'user-a', 'old')).cartId).toBe('account-cart');
     expect(prisma.cart.findFirst).toHaveBeenLastCalledWith({ where: { userId: 'user-a' } });
   });
 
   it('khong che loi CSDL khac thanh ownership conflict', async () => {
     const error = new Error('database unavailable');
     prisma.cart.create.mockRejectedValue(error);
-    await expect(service.getCart('user-a')).rejects.toBe(error);
+    await expect(service.addItem('variant', 1, 'user-a')).rejects.toBe(error);
   });
 });
