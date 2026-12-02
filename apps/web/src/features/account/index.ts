@@ -19,6 +19,11 @@ export {
 } from './api/profile-address.api.js';
 export { AuthProvider, useAuth, useOptionalAuth } from './AuthProvider.js';
 export { AddressForm } from './components/AddressForm.js';
+export { ForgotPasswordPage } from './pages/ForgotPasswordPage.js';
+export { LoginPage } from './pages/LoginPage.js';
+export { RegisterPage } from './pages/RegisterPage.js';
+export { ResetPasswordPage } from './pages/ResetPasswordPage.js';
+export { VerifyEmailPage } from './pages/VerifyEmailPage.js';
 export { RequireAdmin } from './RequireAdmin.js';
 export { RequireAuth } from './RequireAuth.js';
 export { SessionChangedError } from './session-sync.js';
@@ -48,21 +53,6 @@ export const AddressPage = lazy(() =>
 export const ChangePasswordPage = lazy(() =>
   import('./pages/ChangePasswordPage.js').then((m) => ({ default: m.ChangePasswordPage })),
 );
-export const ForgotPasswordPage = lazy(() =>
-  import('./pages/ForgotPasswordPage.js').then((m) => ({ default: m.ForgotPasswordPage })),
-);
-export const LoginPage = lazy(() =>
-  import('./pages/LoginPage.js').then((m) => ({ default: m.LoginPage })),
-);
 export const ProfilePage = lazy(() =>
   import('./pages/ProfilePage.js').then((m) => ({ default: m.ProfilePage })),
-);
-export const RegisterPage = lazy(() =>
-  import('./pages/RegisterPage.js').then((m) => ({ default: m.RegisterPage })),
-);
-export const ResetPasswordPage = lazy(() =>
-  import('./pages/ResetPasswordPage.js').then((m) => ({ default: m.ResetPasswordPage })),
-);
-export const VerifyEmailPage = lazy(() =>
-  import('./pages/VerifyEmailPage.js').then((m) => ({ default: m.VerifyEmailPage })),
 );
