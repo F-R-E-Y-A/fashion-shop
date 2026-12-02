@@ -411,7 +411,7 @@ export function AdminReportsPage() {
                 </div>
               </div>
 
-              {ordersByStatusList.length === 0 ? (
+              {ordersByStatusList.length === 0 || (data.summary?.totalOrdersInCohort ?? 0) === 0 ? (
                 <div className={styles.emptyState}>
                   Chưa có đơn hàng nào được tạo trong khoảng ngày này.
                 </div>

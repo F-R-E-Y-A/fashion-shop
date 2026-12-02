@@ -241,9 +241,18 @@ export const adminCatalogKeys = {
   uncertainImagesUpdate: (actorId: string, epoch: number, productId: string) =>
     ['uncertain', 'admin', 'products', actorId, 'images-update', epoch, productId] as const,
   uncertainVariantCreate: (actorId: string, epoch: number, productId: string) =>
-    ['uncertain', 'admin-catalog', 'variant-create', actorId, epoch, productId] as const,
+    ['uncertain', 'admin', 'products', actorId, 'variant-create', epoch, productId] as const,
   uncertainVariantUpdate: (actorId: string, epoch: number, productId: string, variantId: string) =>
-    ['uncertain', 'admin-catalog', 'variant-update', actorId, epoch, productId, variantId] as const,
+    [
+      'uncertain',
+      'admin',
+      'products',
+      actorId,
+      'variant-update',
+      epoch,
+      productId,
+      variantId,
+    ] as const,
 };
 const detailGenerations = new WeakMap<QueryClient, Map<string, number>>();
 function detailGenScopeKey(actorId: string, productId: string): string {
@@ -436,6 +445,14 @@ export function variantMutationErrorText(error: unknown): string {
         return 'Không thể tắt biến thể hoạt động cuối cùng khi sản phẩm đang mở bán. Vui lòng ngừng bán sản phẩm trước.';
       case 'NO_ACTIVE_VARIANTS_FOR_ACTIVE_PRODUCT':
         return 'Không thể mở bán sản phẩm khi chưa có ít nhất một biến thể hoạt động.';
+    }
+    if (error.body.statusCode === 400) {
+      const msg = Array.isArray(error.body.message)
+        ? error.body.message.filter((item) => typeof item === 'string' && item.trim()).join('. ')
+        : typeof error.body.message === 'string'
+          ? error.body.message.trim()
+          : '';
+      return msg || 'Dữ liệu biến thể không hợp lệ. Vui lòng kiểm tra lại.';
     }
   }
   return 'Thao tác không thành công. Vui lòng kiểm tra lại kết nối và thử lại.';

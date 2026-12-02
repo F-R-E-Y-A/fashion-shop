@@ -364,4 +364,26 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
 
     expect(reportError(error)).toBe('Khoảng ngày hoặc tham số báo cáo không hợp lệ.');
   });
+
+  it('BUG-067 hien trang thai rong cho bang Don hang theo trang thai khi totalOrdersInCohort = 0 du BE tra du dong count = 0', async () => {
+    setup('/admin/reports', adminActor, () =>
+      reply({
+        ...mockSummaryReady,
+        summary: {
+          ...mockSummaryReady.summary!,
+          totalOrdersInCohort: 0,
+        },
+        ordersByStatus: [
+          { status: 'DELIVERED', count: 0, percentage: 0 },
+          { status: 'CONFIRMED', count: 0, percentage: 0 },
+          { status: 'CANCELLED', count: 0, percentage: 0 },
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByText('Chưa có đơn hàng nào được tạo trong khoảng ngày này.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('orders-status-chart')).not.toBeInTheDocument();
+  });
 });

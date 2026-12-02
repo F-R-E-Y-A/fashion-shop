@@ -5,7 +5,11 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/core';
 
-import { adminOrderKeys, formatPendingRefundError } from './admin-orders.api.js';
+import {
+  adminOrderErrorText,
+  adminOrderKeys,
+  formatPendingRefundError,
+} from './admin-orders.api.js';
 import { AdminOrderDetailPage } from './AdminOrderDetailPage.js';
 import { AdminOrdersPage } from './AdminOrdersPage.js';
 import { RefundQueuePage } from './RefundQueuePage.js';
@@ -772,5 +776,17 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     expect(formatPendingRefundError('socket hang up')).toBe(
       'Không thể kết nối tới cổng thanh toán.',
     );
+  });
+
+  it('BUG-087 adminOrderErrorText khong bao 400 cua mutation la Khong tim thay don hang', () => {
+    const err400 = new ApiError({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Số tiền hoàn không hợp lệ.',
+      path: '/api/admin/payments/p1/refund',
+      timestamp: '2026-11-13T00:00:00.000Z',
+    });
+    expect(adminOrderErrorText(err400, 'mutation')).toBe('Số tiền hoàn không hợp lệ.');
+    expect(adminOrderErrorText(err400, 'list')).toBe('Bộ lọc đơn hàng không hợp lệ.');
   });
 });

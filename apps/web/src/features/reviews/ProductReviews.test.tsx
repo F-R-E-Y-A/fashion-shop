@@ -310,4 +310,35 @@ describe('UC-11.3 khu đánh giá trên trang sản phẩm', () => {
     expect(screen.queryByRole('button', { name: /Hữu ích/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Báo cáo' })).not.toBeInTheDocument();
   });
+
+  it('BUG-067 dong ReportDialog va mo cho danh gia khac khong ro ly do hay ghi chu cu', async () => {
+    stubServer((call) => {
+      if (call.path === '/auth/refresh') return json({ accessToken: 'tok1', user });
+      if (call.path === '/products/ao-thun/reviews/summary') return json(summary);
+      if (call.path.startsWith('/products/ao-thun/reviews?')) {
+        return json(
+          page([
+            review({ id: 'r1', reviewerName: 'Minh Anh' }),
+            review({ id: 'r2', reviewerName: 'Lan Chi' }),
+          ]),
+        );
+      }
+    });
+    show({ signedIn: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem đánh giá' }));
+
+    const reportBtns = await screen.findAllByRole('button', { name: 'Báo cáo' });
+    fireEvent.click(reportBtns[0]!);
+    const dialog1 = screen.getByRole('dialog');
+    fireEvent.click(within(dialog1).getByRole('radio', { name: 'Lộ thông tin cá nhân' }));
+    fireEvent.change(within(dialog1).getByRole('textbox', { name: /Ghi chú thêm/ }), {
+      target: { value: 'Ghi chu rieng cho r1' },
+    });
+    fireEvent.click(within(dialog1).getByRole('button', { name: 'Hủy' }));
+
+    fireEvent.click(reportBtns[1]!);
+    const dialog2 = screen.getByRole('dialog');
+    expect(within(dialog2).getByRole('textbox', { name: /Ghi chú thêm/ })).toHaveValue('');
+    expect(within(dialog2).getByRole('radio', { name: 'Lộ thông tin cá nhân' })).not.toBeChecked();
+  });
 });

@@ -148,6 +148,11 @@ export function adminOrderErrorText(error: unknown, target: RequestTarget): stri
     case 'not-found':
       return 'Không tìm thấy đơn hàng này.';
     case 'invalid':
+      if (target === 'mutation') {
+        return error instanceof ApiError && error.message
+          ? error.message
+          : 'Dữ liệu gửi lên không hợp lệ.';
+      }
       return 'Bộ lọc đơn hàng không hợp lệ.';
     case 'conflict':
     case 'rejected': {
