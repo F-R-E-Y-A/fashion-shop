@@ -22,6 +22,7 @@ export function ProductCard({
   showBrand = false,
   terms,
   variantQuery,
+  imageLoading = 'lazy',
 }: {
   product: Product;
   showBrand?: boolean;
@@ -29,25 +30,33 @@ export function ProductCard({
   terms?: readonly string[];
   /** Deep-link bien the: '?color=den' khi ket qua loc dang chon dung mot mau, de trang chi tiet mo san mau do. */
   variantQuery?: string;
+  /** Chien luoc tai anh chinh: 'high' cho 2 the dau (LCP), 'eager' cho hang dau, 'lazy' cho cac hang sau. */
+  imageLoading?: 'high' | 'eager' | 'lazy';
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const [hoverFailed, setHoverFailed] = useState(false);
+  const [hoverIntent, setHoverIntent] = useState(false);
   const percent = discountPercent(product);
-  const showHover = product.hoverImageUrl && !hoverFailed && !imageFailed;
+  const showHover = hoverIntent && product.hoverImageUrl && !hoverFailed && !imageFailed;
   const cardSizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw';
   const primaryImg = product.imageUrl ? responsiveImageProps(product.imageUrl, cardSizes) : null;
-  const hoverImg = product.hoverImageUrl
-    ? responsiveImageProps(product.hoverImageUrl, cardSizes)
-    : null;
+  const hoverImg =
+    showHover && product.hoverImageUrl
+      ? responsiveImageProps(product.hoverImageUrl, cardSizes)
+      : null;
+  const enableHover = () => {
+    if (!hoverIntent && product.hoverImageUrl) setHoverIntent(true);
+  };
   return (
-    <li className={styles.card}>
+    <li className={styles.card} onMouseEnter={enableHover} onFocus={enableHover}>
       <Link to={`/san-pham/${product.slug}${variantQuery ?? ''}`}>
         <div className={styles.image}>
           {primaryImg && !imageFailed ? (
             <img
               {...primaryImg}
               alt={product.name}
-              loading="lazy"
+              loading={imageLoading === 'lazy' ? 'lazy' : 'eager'}
+              fetchPriority={imageLoading === 'high' ? 'high' : undefined}
               decoding="async"
               onError={() => setImageFailed(true)}
             />

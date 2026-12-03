@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { type ComponentType, lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import {
@@ -25,9 +25,7 @@ import {
   OrdersPage,
   RefundQueuePage,
 } from '@/features/checkout';
-import { AdminInventoryDetailPage, AdminInventoryPage } from '@/features/inventory';
 import { NotificationPage } from '@/features/notifications';
-import { AdminOverviewPage } from '@/features/overview';
 import {
   AdminCatalogDetailPage,
   AdminCatalogPage,
@@ -41,21 +39,6 @@ import {
   ProductDetailPage,
   SearchPage,
 } from '@/features/products';
-import {
-  AdminPromotionDetailPage,
-  AdminPromotionNewPage,
-  AdminPromotionsPage,
-  AdminVoucherDetailPage,
-  AdminVoucherNewPage,
-  AdminVouchersPage,
-} from '@/features/promotions';
-import { AdminReportsPage } from '@/features/reporting';
-import {
-  AdminReturnDetailPage,
-  AdminReturnsPage,
-  MyReturnsPage,
-  ReturnDetailPage,
-} from '@/features/returns';
 import { AdminReviewsPage, MyReviewsPage } from '@/features/reviews';
 import { Loading } from '@/ui';
 
@@ -63,9 +46,43 @@ import { AuthLayout } from './AuthLayout.js';
 import { ScrollManager } from './ScrollManager.js';
 import { StoreLayout } from './StoreLayout.js';
 
+function lazyExport<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T) {
+  return lazy(async () => {
+    const mod = await load();
+    const Comp = mod[name] as ComponentType;
+    return {
+      default: function LazyFeatureRoute() {
+        return <Comp />;
+      },
+    };
+  });
+}
+
 const AdminLayout = lazy(() =>
   import('./AdminLayout.js').then((module) => ({ default: module.AdminLayout })),
 );
+
+const loadInventory = () => import('@/features/inventory');
+const AdminInventoryDetailPage = lazyExport(loadInventory, 'AdminInventoryDetailPage');
+const AdminInventoryPage = lazyExport(loadInventory, 'AdminInventoryPage');
+
+const AdminOverviewPage = lazyExport(() => import('@/features/overview'), 'AdminOverviewPage');
+
+const loadPromotions = () => import('@/features/promotions');
+const AdminPromotionDetailPage = lazyExport(loadPromotions, 'AdminPromotionDetailPage');
+const AdminPromotionNewPage = lazyExport(loadPromotions, 'AdminPromotionNewPage');
+const AdminPromotionsPage = lazyExport(loadPromotions, 'AdminPromotionsPage');
+const AdminVoucherDetailPage = lazyExport(loadPromotions, 'AdminVoucherDetailPage');
+const AdminVoucherNewPage = lazyExport(loadPromotions, 'AdminVoucherNewPage');
+const AdminVouchersPage = lazyExport(loadPromotions, 'AdminVouchersPage');
+
+const AdminReportsPage = lazyExport(() => import('@/features/reporting'), 'AdminReportsPage');
+
+const loadReturns = () => import('@/features/returns');
+const AdminReturnDetailPage = lazyExport(loadReturns, 'AdminReturnDetailPage');
+const AdminReturnsPage = lazyExport(loadReturns, 'AdminReturnsPage');
+const MyReturnsPage = lazyExport(loadReturns, 'MyReturnsPage');
+const ReturnDetailPage = lazyExport(loadReturns, 'ReturnDetailPage');
 
 function NotFoundPage() {
   return (
