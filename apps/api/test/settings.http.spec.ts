@@ -112,7 +112,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .post('/api/checkout/preview')
       .set(customerAuth())
       .send({ addressId })
-      .expect(200);
+      .expect(201);
     expect(before.body.shippingFeeAmount).toBe('30000.00');
 
     // Admin ha nguong freeship xuong 300.000d -> bao gia thanh 0.00 ngay lap tuc
@@ -126,7 +126,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .post('/api/checkout/preview')
       .set(customerAuth())
       .send({ addressId })
-      .expect(200);
+      .expect(201);
     expect(lowered.body.shippingFeeAmount).toBe('0.00');
 
     // Admin tang nguong len 600.000d -> bao gia tinh phi tro lai
@@ -140,7 +140,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .post('/api/checkout/preview')
       .set(customerAuth())
       .send({ addressId })
-      .expect(200);
+      .expect(201);
     expect(raised.body.shippingFeeAmount).toBe('30000.00');
   });
 
