@@ -1,6 +1,6 @@
 ---
 title: Shipping — nhật ký
-updated: 2026-11-29
+updated: 2026-12-03
 status: đang dùng
 owner: Duy
 ---
@@ -184,8 +184,9 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 
 **Chọn A** vì việc cần trước là thấy lệch, còn sửa lệch cần người đọc chứng từ GHN. Trade-off chấp nhận: đơn hoàn và phí ghi vào [ND-27](../../TECH_DEBT.md).
 
-- Lệch (`MISMATCH`) khi: số GHN thu hộ khác số shop cần thu (`AMOUNT_DIFF`); GHN đã thu mà shop chưa ghi (`COLLECTED_NOT_RECORDED`); shop ghi đã thu quá `COD_RECORDED_GRACE_HOURS` mà GHN chưa thu (`RECORDED_NOT_COLLECTED`). Đơn trả trước cần thu là 0.
-- Lượt định kỳ hỏi lại dòng chưa kết thúc (`PENDING`, `AWAITING_TRANSFER`, `MISMATCH`) đã kiểm cách đây quá `COD_RECHECK_HOURS`. Mặc định 24 và 6 giờ; khai trong `.env.example` và `render.yaml`, chưa đặt giá trị trên Render.
+- Lệch (`MISMATCH`) khi: số GHN thu hộ khác số shop cần thu (`AMOUNT_DIFF`); GHN đã thu mà shop chưa ghi (`COLLECTED_NOT_RECORDED`); shop ghi đã thu quá `COD_RECORDED_GRACE_HOURS` mà GHN chưa thu (`RECORDED_NOT_COLLECTED`). Đơn trả trước cần thu là 0. GHN báo đã chuyển tiền thì tính là đã thu, kể cả khi thiếu cờ `is_cod_collected`.
+- Admin hỏi lại tay cũng chỉ nhận vận đơn `DELIVERED` của đơn chưa huỷ, còn lại trả 409 và không gọi GHN: đơn huỷ có số cần thu 0 trong khi GHN vẫn trả `cod_amount`, chấm sẽ ra lệch giả.
+- Lượt định kỳ hỏi lại dòng chưa kết thúc (`PENDING`, `AWAITING_TRANSFER`, `MISMATCH`) đã kiểm cách đây quá `COD_RECHECK_HOURS`. Mặc định 24 và 6 giờ; khai trong `.env.example` và `render.yaml`, chưa đặt giá trị trên Render. Khai mà để trống thì dùng mặc định.
 - `RESOLVED` giữ nguyên khi hỏi lại vẫn lệch; GHN khớp hẳn thì sang `MATCHED`.
 
 ### Phản biện
@@ -193,9 +194,10 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 |---|---|---|
 | Bảo | Hai ngưỡng 24 và 6 giờ không nên viết cứng | nhận: chuyển sang env có mặc định |
 | Bảo | "Đã xử lý" có nên sửa tiền không | bỏ: chỉ lưu ghi chú, người và lúc xử lý (phương án B) |
+| Tài (review PR #182, 03/12) | Hai biến giờ để trống làm API không khởi động; hỏi lại tay chưa chặn đơn chưa giao hay đã huỷ; GHN báo đã chuyển tiền mà thiếu cờ đã thu bị coi là khớp; ghi chú toàn khoảng trắng lọt qua | nhận cả bốn: sửa kèm test, xem Bằng chứng |
 
 **Kết luận:** đề xuất A; chờ Bảo chốt.
-**Bằng chứng:** chưa đẩy nên chưa có link theo mã. [cod-reconciliation.ts:41](../../../apps/api/src/modules/shipping/cod-reconciliation.ts#L41) `assessCod`; [cod-reconciliation.service.ts:153](../../../apps/api/src/modules/shipping/cod-reconciliation.service.ts#L153) `reconcilePending`, `:233` `resolve`; [ghn.carrier.ts:545](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L545) `readCod`; [shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64); [env.ts:187](../../../apps/api/src/infra/config/env.ts#L187) hai ngưỡng; [admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23). Ngày 01/12: `npm run test:http -w apps/api -- shipping-cod-reconciliation shipping-ghn` → `Test Files 2 passed (2)`, `Tests 19 passed (19)` · `npm run check` → API `Tests 836 passed (836)`, web `Tests 952 passed (952)`.
+**Bằng chứng:** chưa đẩy nên chưa có link theo mã. [cod-reconciliation.ts:42](../../../apps/api/src/modules/shipping/cod-reconciliation.ts#L42) `assessCod`; [cod-reconciliation.service.ts:162](../../../apps/api/src/modules/shipping/cod-reconciliation.service.ts#L162) `reconcilePending`, `:93` chặn hỏi lại đơn chưa giao hoặc đã huỷ, `:242` `resolve`; [ghn.carrier.ts:545](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L545) `readCod`; [shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64); [env.ts:195](../../../apps/api/src/infra/config/env.ts#L195) hai ngưỡng; [admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23). Ngày 01/12: `npm run test:http -w apps/api -- shipping-cod-reconciliation shipping-ghn` → `Test Files 2 passed (2)`, `Tests 19 passed (19)` · `npm run check` → API `Tests 836 passed (836)`, web `Tests 952 passed (952)`. Ngày 03/12, sau khi gộp `develop` và sửa theo review: cùng lệnh test HTTP → `Test Files 2 passed (2)`, `Tests 22 passed (22)` · `npm run check` → API `Tests 870 passed (870)`, web `Tests 962 passed (962)` · `npm run build` và `npm run db:drift -w apps/api` thoát 0.
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: trên GHN sandbox thật, một đơn COD đã giao hiện `Chờ thu` hoặc `Chờ GHN chuyển tiền`, rồi `Đã khớp` khi GHN chuyển tiền.
