@@ -454,11 +454,12 @@ export class CheckoutService {
   }
 
   async preview(userId: string, input: { addressId: string } & DiscountInput) {
-    const prefetchedCarrier = await this.prepareCarrierQuote(userId, input.addressId);
+    const addressId = input.addressId.trim().toLowerCase();
+    const prefetchedCarrier = await this.prepareCarrierQuote(userId, addressId);
     return this.prisma.$transaction(async (tx) => {
       const pending = await this.orders.pending(userId, tx);
       try {
-        const quote = await this.quote(userId, input.addressId, tx, input, prefetchedCarrier);
+        const quote = await this.quote(userId, addressId, tx, input, prefetchedCarrier);
         const { carrierShippingFee: _carrierShippingFee, ...customerQuote } = quote;
         return {
           ...customerQuote,

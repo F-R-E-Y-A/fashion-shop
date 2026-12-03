@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -914,5 +914,51 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     expect(
       screen.queryByRole('button', { name: 'Tạo vận đơn mô phỏng (Dự phòng)' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('PH-02 Issue #194: hiển thị Cước hãng (GHN / Biểu phí dự phòng) và Dự kiến giao (lúc đặt) trên chi tiết đơn quản trị', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX', mockAllowed: true };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          shippingFeeAmount: '0.00',
+          carrierShippingFee: '38000.00',
+          shippingFeeSource: 'GHN',
+          estimatedDeliveryAt: '2026-12-08T10:00:00.000Z',
+          shipment: null,
+        };
+      }
+      return {};
+    });
+
+    const client = show('/admin/orders/o1');
+    expect(await screen.findByText('Cước hãng (GHN)')).toBeInTheDocument();
+    expect(screen.getByText(/38\.000/)).toBeInTheDocument();
+    expect(screen.getByText('Dự kiến giao (lúc đặt)')).toBeInTheDocument();
+    client.clear();
+    cleanup();
+
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: false, mode: 'MOCK_ONLY', mockAllowed: true };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          shippingFeeAmount: '30000.00',
+          carrierShippingFee: '30000.00',
+          shippingFeeSource: 'RATE_TABLE',
+          estimatedDeliveryAt: null,
+          shipment: null,
+        };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    expect(await screen.findByText('Cước hãng (Biểu phí dự phòng)')).toBeInTheDocument();
   });
 });

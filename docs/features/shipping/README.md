@@ -12,7 +12,7 @@ owner: Duy
 
 1. **Báo giá động qua GHN (Issue #194, [ADR-203](LOG.md#adr-203))**:
    - Trước khi mở `$transaction` ở `CheckoutService.preview` và `create`, hệ thống gọi `ShippingService.resolveCarrierQuote` ([shipping.service.ts](../../../apps/api/src/modules/shipping/shipping.service.ts)) để tra phí từ `POST /v2/shipping-order/fee` theo phường/xã đã ánh xạ (`ghn_area_mappings`, gửi `to_ward_id_v2` hoặc `to_district_id` + `to_ward_code` nếu có) kèm gọi song song `POST /v2/shipping-order/leadtime` (best-effort lấy ngày giao dự kiến).
-   - Cân nặng ước lượng mặc định **200 g / sản phẩm** (tối thiểu 200 g), khớp mức mặc định của `createOrder`. Cache trong bộ nhớ theo `(host, areaId, weightGrams)` với TTL `GHN_QUOTE_CACHE_TTL_MS` (mặc định 5 phút) và timeout ngắn `GHN_QUOTE_TIMEOUT_MS` (mặc định 2,5 giây).
+   - Cân nặng ước lượng mặc định **200 g / sản phẩm** (tối thiểu 200 g), khớp mức mặc định của `createOrder`. Cache trong bộ nhớ theo `(host, areaId, weightGrams, insuranceValue)` kèm gom yêu cầu đồng thời (single-flight) với TTL `GHN_QUOTE_CACHE_TTL_MS` (mặc định 5 phút) và timeout ngắn `GHN_QUOTE_TIMEOUT_MS` (mặc định 2,5 giây).
    - Khi thiếu cấu hình GHN, xã chưa ánh xạ, timeout hoặc GHN lỗi: ghi log cảnh báo rõ `source=RATE_TABLE` cùng lý do và rơi về bảng `shipping_rates` hiện có (30.000đ), không chặn luồng đặt hàng.
 2. **Biểu phí dự phòng, miễn phí ship và đối chiếu cước**:
    - Seed tạo zone nội địa và rate 30.000đ cho xã/phường hoạt động; chạy lại không ghi đè rate đã chỉnh ([shipping.seed.ts](../../../apps/api/prisma/seed/shipping.seed.ts)). Địa chỉ thiếu rate vẫn bị chặn HTTP 422.

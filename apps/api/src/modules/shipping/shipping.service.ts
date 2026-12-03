@@ -50,6 +50,7 @@ import type {
 
 export const DEFAULT_ITEM_WEIGHT_GRAMS = 200;
 export const DEFAULT_FREE_SHIPPING_THRESHOLD = 500_000;
+const MAX_INSURANCE_VALUE = 5_000_000;
 const DEFAULT_QUOTE_TIMEOUT_MS = 2_500;
 const DEFAULT_QUOTE_CACHE_TTL_MS = 300_000;
 const MAX_QUOTE_CACHE_ENTRIES = 1_000;
@@ -309,6 +310,7 @@ export class ShippingService {
     string,
     { expiresAt: number; fee: number; expectedDeliveryAt: string | null }
   >();
+  private readonly inFlightQuotes = new Map<string, Promise<ResolvedCarrierQuote>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -454,6 +456,7 @@ export class ShippingService {
 
   clearQuoteCache(): void {
     this.quoteCache.clear();
+    this.inFlightQuotes.clear();
   }
 
   private freeShippingThreshold(): number {
@@ -478,8 +481,9 @@ export class ShippingService {
   }
 
   /**
-   * Tra phi va ngay giao du kien tu GHN ngoai transaction (co cache theo (xa, can nang) va timeout ngan).
-   * Moi loi/timeout/chua cau hinh/chua anh xa deu ghi log va tra nguon RATE_TABLE de khong chan dat hang.
+   * Tra phi va ngay giao du kien tu GHN ngoai transaction (co cache theo (host, xa, can nang, gia tri bao hiem),
+   * single-flight cho request dong thoi, va timeout ngan). Moi loi/timeout/chua cau hinh/chua anh xa deu
+   * ghi log va tra nguon RATE_TABLE de khong chan dat hang.
    */
   async resolveCarrierQuote(input: {
     areaId: string;
@@ -487,7 +491,13 @@ export class ShippingService {
     insuranceValue?: number;
   }): Promise<ResolvedCarrierQuote> {
     const weightGrams = Math.max(DEFAULT_ITEM_WEIGHT_GRAMS, Math.round(input.weightGrams));
-    if (!this.ghn?.configured() || typeof this.ghn.quoteFee !== 'function') {
+    const rawInsurance =
+      typeof input.insuranceValue === 'number' && Number.isFinite(input.insuranceValue)
+        ? input.insuranceValue
+        : 0;
+    const insuranceValue = Math.min(MAX_INSURANCE_VALUE, Math.max(0, Math.round(rawInsurance)));
+    const ghn = this.ghn;
+    if (!ghn?.configured() || typeof ghn.quoteFee !== 'function') {
       this.logger.warn(
         `[shipping-quote] source=RATE_TABLE reason=ghn_unconfigured areaId=${input.areaId} weight=${weightGrams}g`,
       );
@@ -500,15 +510,14 @@ export class ShippingService {
     }
 
     const ttlMs = this.quoteCacheTtlMs();
-    const sourceHost =
-      typeof this.ghn.mappingSource === 'function' ? this.ghn.mappingSource() : 'ghn';
-    const cacheKey = `${sourceHost}:${input.areaId}:${weightGrams}`;
+    const sourceHost = typeof ghn.mappingSource === 'function' ? ghn.mappingSource() : 'ghn';
+    const cacheKey = `${sourceHost}:${input.areaId}:${weightGrams}:${insuranceValue}`;
     const now = Date.now();
     if (ttlMs > 0) {
       const cached = this.quoteCache.get(cacheKey);
       if (cached && cached.expiresAt > now) {
         this.logger.log(
-          `[shipping-quote] source=GHN cache=HIT areaId=${input.areaId} weight=${weightGrams}g fee=${cached.fee}`,
+          `[shipping-quote] source=GHN cache=HIT areaId=${input.areaId} weight=${weightGrams}g insurance=${insuranceValue} fee=${cached.fee}`,
         );
         return {
           source: 'GHN',
@@ -520,18 +529,47 @@ export class ShippingService {
       if (cached) this.quoteCache.delete(cacheKey);
     }
 
+    const existingInFlight = this.inFlightQuotes.get(cacheKey);
+    if (existingInFlight) return existingInFlight;
+
+    const pending = this.fetchCarrierQuote(
+      ghn.quoteFee.bind(ghn),
+      input.areaId,
+      weightGrams,
+      insuranceValue,
+      cacheKey,
+      ttlMs,
+    );
+    this.inFlightQuotes.set(cacheKey, pending);
     try {
-      const quoted = await this.ghn.quoteFee(
+      return await pending;
+    } finally {
+      if (this.inFlightQuotes.get(cacheKey) === pending) {
+        this.inFlightQuotes.delete(cacheKey);
+      }
+    }
+  }
+
+  private async fetchCarrierQuote(
+    quoteFee: NonNullable<GhnCarrierGateway['quoteFee']>,
+    areaId: string,
+    weightGrams: number,
+    insuranceValue: number,
+    cacheKey: string,
+    ttlMs: number,
+  ): Promise<ResolvedCarrierQuote> {
+    try {
+      const quoted = await quoteFee(
         {
-          administrativeAreaId: input.areaId,
+          administrativeAreaId: areaId,
           weightGrams,
-          insuranceValue: input.insuranceValue ?? 0,
+          insuranceValue,
         },
         { timeoutMs: this.quoteTimeoutMs() },
       );
       if (!quoted) {
         this.logger.warn(
-          `[shipping-quote] source=RATE_TABLE reason=area_unmapped areaId=${input.areaId} weight=${weightGrams}g`,
+          `[shipping-quote] source=RATE_TABLE reason=area_unmapped areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue}`,
         );
         return {
           source: 'RATE_TABLE',
@@ -546,13 +584,13 @@ export class ShippingService {
           if (oldestKey !== undefined) this.quoteCache.delete(oldestKey);
         }
         this.quoteCache.set(cacheKey, {
-          expiresAt: now + ttlMs,
+          expiresAt: Date.now() + ttlMs,
           fee: quoted.fee,
           expectedDeliveryAt: quoted.expectedDeliveryAt,
         });
       }
       this.logger.log(
-        `[shipping-quote] source=GHN cache=MISS areaId=${input.areaId} weight=${weightGrams}g fee=${quoted.fee} eta=${quoted.expectedDeliveryAt ?? 'none'}`,
+        `[shipping-quote] source=GHN cache=MISS areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue} fee=${quoted.fee} eta=${quoted.expectedDeliveryAt ?? 'none'}`,
       );
       return {
         source: 'GHN',
@@ -563,7 +601,7 @@ export class ShippingService {
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       this.logger.warn(
-        `[shipping-quote] source=RATE_TABLE reason=ghn_error areaId=${input.areaId} weight=${weightGrams}g error="${reason}"`,
+        `[shipping-quote] source=RATE_TABLE reason=ghn_error areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue} error="${reason}"`,
       );
       return {
         source: 'RATE_TABLE',

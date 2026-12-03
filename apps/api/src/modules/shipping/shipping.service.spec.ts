@@ -215,6 +215,76 @@ describe('ShippingService', () => {
       expect(quotedNoFree.fee).toBe('41000.00');
       expect(quotedNoFree.source).toBe('GHN');
     });
+
+    it('resolveCarrierQuote tách khóa cache theo insuranceValue và gộp yêu cầu đồng thời (single-flight)', async () => {
+      const mockPrisma = {} as unknown as PrismaService;
+      let releaseFirst!: (val: { fee: number; expectedDeliveryAt: string | null }) => void;
+      const quoteFee = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              releaseFirst = resolve;
+            }),
+        )
+        .mockResolvedValueOnce({ fee: 54000, expectedDeliveryAt: '2026-12-06T10:00:00.000Z' })
+        .mockResolvedValueOnce({ fee: 62000, expectedDeliveryAt: '2026-12-06T10:00:00.000Z' });
+      const mockGhn = {
+        configured: () => true,
+        mappingSource: () => 'dev-online-gateway.ghn.vn',
+        quoteFee,
+      } as unknown as GhnCarrierGateway;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockGhn,
+      );
+
+      // 1. Hai request dong thoi cung (areaId, weightGrams, insuranceValue) -> chi goi GHN 1 lan (single-flight).
+      const p1 = service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 200_000,
+      });
+      const p2 = service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 200_000,
+      });
+      releaseFirst({ fee: 22000, expectedDeliveryAt: '2026-12-05T10:00:00.000Z' });
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(quoteFee).toHaveBeenCalledTimes(1);
+      expect(r1).toMatchObject({ source: 'GHN', fee: 22000 });
+      expect(r2).toMatchObject({ source: 'GHN', fee: 22000 });
+
+      // 2. Cung xa + can nang nhung insuranceValue khac (4.5M) -> khong trung cache cua don 200k.
+      const highValue = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 4_500_000,
+      });
+      expect(quoteFee).toHaveBeenCalledTimes(2);
+      expect(highValue).toMatchObject({ source: 'GHN', fee: 54000, cacheHit: false });
+
+      // 3. insuranceValue vuot tran 5M duoc kep ve 5M nen 5M va 6M dung chung mot o cache.
+      const capFive = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 5_000_000,
+      });
+      const capSix = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 6_000_000,
+      });
+      expect(quoteFee).toHaveBeenCalledTimes(3);
+      expect(capFive).toMatchObject({ source: 'GHN', fee: 62000, cacheHit: false });
+      expect(capSix).toMatchObject({ source: 'GHN', fee: 62000, cacheHit: true });
+    });
   });
 
   describe('createShipment', () => {
