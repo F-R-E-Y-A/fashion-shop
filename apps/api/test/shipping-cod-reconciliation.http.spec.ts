@@ -293,4 +293,42 @@ describe('PH-02 doi soat COD GHN (PostgreSQL)', () => {
       .set(adminAuth())
       .expect(409);
   });
+
+  it('UC-12.2/AC14 hỏi lại chỉ nhận vận đơn đã giao của đơn chưa huỷ: đơn đang giao hoặc đã huỷ trả 409, không hỏi GHN, không sinh dòng lệch giả', async () => {
+    await addToCart();
+    const transit = await deliveredOrder('L146TRANSIT');
+    await addToCart();
+    const returned = await deliveredOrder('L146RETURN');
+    await addToCart();
+    const cancelledDelivered = await deliveredOrder('L146CANCELDLV');
+    await t.prisma.order.update({ where: { id: transit.orderId }, data: { status: 'SHIPPED' } });
+    await t.prisma.shipment.update({
+      where: { orderId: transit.orderId },
+      data: { status: 'IN_TRANSIT', carrierStatus: 'delivering' },
+    });
+    // Don huy: thanh toan COD da CANCELLED nen so shop can thu la 0, con GHN van tra cod_amount.
+    for (const id of [returned.orderId, cancelledDelivered.orderId]) {
+      await t.prisma.order.update({ where: { id }, data: { status: 'CANCELLED' } });
+      await t.prisma.payment.updateMany({ where: { orderId: id }, data: { status: 'CANCELLED' } });
+    }
+    // Mot don huy co van don hoan ve, don kia van ghi DELIVERED (du lieu lech pha).
+    await t.prisma.shipment.update({
+      where: { orderId: returned.orderId },
+      data: { status: 'RETURNED', carrierStatus: 'returned' },
+    });
+    const ghnCalls = stubGhn();
+    ghnCod = { cod_amount: returned.amount };
+
+    for (const orderId of [transit.orderId, returned.orderId, cancelledDelivered.orderId]) {
+      const res = await t.http
+        .post(`/api/admin/cod-reconciliations/${orderId}/recheck`)
+        .set(adminAuth())
+        .expect(409);
+      expect(res.body.message).toBe(
+        'Chỉ đối soát tiền thu hộ của vận đơn đã giao và đơn chưa huỷ.',
+      );
+    }
+    expect(ghnCalls()).toBe(0);
+    expect(await t.prisma.codReconciliation.count()).toBe(0);
+  });
 });

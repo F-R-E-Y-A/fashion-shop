@@ -62,14 +62,20 @@ export class CodReconciliationService {
     this.recheckAfterMs = hours('COD_RECHECK_HOURS', COD_RECHECK_HOURS_DEFAULT);
   }
 
+  /**
+   * Cham mot don. Ca worker lan admin "Hoi lai GHN" deu qua day, nen dieu kien van don da giao va
+   * don chua huy kiem o day: don huy co so can thu 0 trong khi GHN van tra cod_amount, cham se ra lech gia.
+   */
   async reconcileOrder(orderId: string, now = new Date()): Promise<CodReconciliationResponse> {
     const shipment = await this.prisma.shipment.findUnique({
       where: { orderId },
       select: {
         trackingNumber: true,
         isMock: true,
+        status: true,
         order: {
           select: {
+            status: true,
             payments: {
               where: { gateway: 'COD', status: { in: ['PENDING', 'SUCCEEDED'] } },
               select: { status: true, amount: true, updatedAt: true },
@@ -83,6 +89,9 @@ export class CodReconciliationService {
     if (!shipment) throw new NotFoundException('Đơn chưa có vận đơn.');
     if (shipment.isMock || !shipment.trackingNumber) {
       throw new ConflictException('Vận đơn mô phỏng, không đối soát tiền thu hộ với GHN.');
+    }
+    if (shipment.status !== 'DELIVERED' || shipment.order.status === 'CANCELLED') {
+      throw new ConflictException('Chỉ đối soát tiền thu hộ của vận đơn đã giao và đơn chưa huỷ.');
     }
     if (!this.ghn.configured()) throw new ServiceUnavailableException('Chưa cấu hình GHN.');
     // Goi GHN ngoai giao dich.
