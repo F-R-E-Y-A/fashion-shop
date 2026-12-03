@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { type Prisma } from '../../generated/prisma/client.js';
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { RoleCode } from '../auth/index.js';
@@ -38,6 +39,9 @@ interface Planned {
   lowDue: boolean;
   rearm: boolean;
 }
+
+/** Mot dong moc se ghi xuong notification_cart_alerts. */
+type MarkRow = { cartItemId: string } & ReturnType<typeof nextMark>;
 
 /**
  * Bao mon trong gio giam gia / sap het (UC-15.1/AC7-AC10, ADR-195). Moi luot quet het gio cua tai
@@ -101,17 +105,13 @@ export class CartAlertsService {
             tx,
           ),
         );
-        for (const plan of live) {
+        const marks = live.flatMap((plan): MarkRow[] => {
           const sentPrice = plan.priceDue && priceSent.has(plan.userId);
           const sentLow = plan.lowDue && lowSent.has(plan.userId);
-          if (!sentPrice && !sentLow && !plan.rearm) continue;
-          const next = nextMark(plan, sentPrice, sentLow, now);
-          await tx.notificationCartAlert.upsert({
-            where: { cartItemId: plan.cartItemId },
-            create: { cartItemId: plan.cartItemId, ...next },
-            update: next,
-          });
-        }
+          if (!sentPrice && !sentLow && !plan.rearm) return [];
+          return [{ cartItemId: plan.cartItemId, ...nextMark(plan, sentPrice, sentLow, now) }];
+        });
+        await this.saveMarks(tx, marks);
         return [...new Set([...priceSent, ...lowSent])];
       },
       { timeout: 15_000 },
@@ -181,6 +181,41 @@ export class CartAlertsService {
       };
       return plan.priceDue || plan.lowDue || plan.rearm ? [plan] : [];
     });
+  }
+
+  /**
+   * Ghi moc cua ca trang bang MOT lenh INSERT ... ON CONFLICT: so lenh trong transaction khong tang
+   * theo so dong gio. Ca lo di qua mot tham so JSON de o trong, gia va gio do Postgres ep kieu. Moi
+   * dong gio chi co mot moc trong lo (ON CONFLICT khong cho cham mot dong hai lan).
+   */
+  private async saveMarks(tx: Prisma.TransactionClient, marks: MarkRow[]): Promise<void> {
+    if (marks.length === 0) return;
+    const rows = JSON.stringify(
+      marks.map((mark) => ({
+        cart_item_id: mark.cartItemId,
+        variant_id: mark.variantId,
+        baseline_price: mark.baselinePrice,
+        notified_price: mark.notifiedPrice,
+        low_stock_notified_at: mark.lowStockNotifiedAt,
+      })),
+    );
+    await tx.$executeRaw`
+      INSERT INTO public.notification_cart_alerts
+        (cart_item_id, variant_id, baseline_price, notified_price, low_stock_notified_at, updated_at)
+      SELECT cart_item_id, variant_id, baseline_price, notified_price, low_stock_notified_at, now()
+      FROM jsonb_to_recordset(${rows}::jsonb) AS mark(
+        cart_item_id uuid,
+        variant_id uuid,
+        baseline_price numeric(12, 2),
+        notified_price numeric(12, 2),
+        low_stock_notified_at timestamptz(3)
+      )
+      ON CONFLICT (cart_item_id) DO UPDATE SET
+        variant_id = EXCLUDED.variant_id,
+        baseline_price = EXCLUDED.baseline_price,
+        notified_price = EXCLUDED.notified_price,
+        low_stock_notified_at = EXCLUDED.low_stock_notified_at,
+        updated_at = EXCLUDED.updated_at`;
   }
 }
 
