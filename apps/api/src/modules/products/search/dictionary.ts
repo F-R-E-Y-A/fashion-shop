@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORY_SEARCH } from './default-category-search.js';
-import { ascii, lower } from './normalize-vi.js';
+import { ascii, hasAccent, lower } from './normalize-vi.js';
 
 /**
  * Tu dien cua bo hieu truy van. Moi cum tu co ban viet CO DAU. Khach go co dau thi so khop ban
@@ -262,6 +262,21 @@ export interface CategoryDictSource {
   searchAliases: readonly string[];
 }
 
+/** Moi ky tu khong phai chu hay so thanh khoang trang: "ao-thun" va "t-shirt" thanh hai tu. */
+const spaced = (text: string): string =>
+  lower(text)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Nhu spaced() nhung giu gach ngang o giua tu, vi tokenize() cung giu: "t-shirt" la mot tu. */
+const hyphenated = (text: string): string =>
+  lower(text)
+    .replace(/[^\p{L}\p{N}-]+/gu, ' ')
+    .split(' ')
+    .map((word) => word.replace(/^-+|-+$/g, ''))
+    .filter(Boolean)
+    .join(' ');
+
 /** Muc sai hinh dang bi bo qua; tu dien trong ma luon con nguyen. Cum dai duoc xet truoc cum ngan. */
 export function buildDictionary(
   extraOccasions: unknown[] = [],
@@ -269,21 +284,21 @@ export function buildDictionary(
 ): DictEntry[] {
   const list = [...BASE_DICT];
   for (const category of categories) {
-    const phrases = [category.name, category.slug, ...category.searchAliases]
-      .map((phrase) =>
-        lower(phrase)
-          .replace(/[^\p{L}\p{N}]+/gu, ' ')
-          .trim(),
-      )
-      .filter(Boolean);
-    // Slug va ten thuong trung nhau khi bo dau: giu cum dau tien (ten, co dau) cho moi dang khong dau.
-    const seen = new Set<string>();
-    const unique = phrases.filter((phrase) => {
-      const key = ascii(phrase);
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    // Ten va alias co gach ngang vao tu dien theo ca hai cach khach go: lien gach ("t-shirt", mot
+    // tu) va tach roi ("t shirt"). Slug chi la ten bo dau noi bang gach nen chi lay ban tach roi.
+    const phrases = [
+      spaced(category.name),
+      spaced(category.slug),
+      ...category.searchAliases.map(spaced),
+      ...[category.name, ...category.searchAliases].map(hyphenated),
+    ].filter(Boolean);
+    // Ban khong dau la thua khi cung danh muc co ban co dau cua no (slug so voi ten, "somi" so voi
+    // "sơmi"): khach go khong dau thi matchAt() so ban khong dau cua chinh muc co dau, con muc
+    // khong dau thi khong bao gio khop khi khach go co dau. Vi vay giu ban co dau, bo ban khong dau.
+    const accented = new Set(phrases.filter(hasAccent).map(ascii));
+    const unique = [...new Set(phrases)].filter(
+      (phrase) => hasAccent(phrase) || !accented.has(phrase),
+    );
     list.push(...entriesOf('category', category.slug, category.name, unique));
   }
   for (const o of extraOccasions) {
