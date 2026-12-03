@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { SizeChartResponse } from '../sizing/sizing.dto.js';
 import { ProductResponse } from './product.response.js';
 
 export class CategoryCrumbResponse {
@@ -37,4 +38,5 @@ export class ProductDetailResponse extends ProductResponse {
   @ApiProperty({ type: [ProductColorResponse] }) colors!: ProductColorResponse[];
   @ApiProperty({ type: [ProductImageResponse] }) images!: ProductImageResponse[];
   @ApiProperty({ type: [ProductVariantResponse] }) variants!: ProductVariantResponse[];
+  @ApiProperty({ type: SizeChartResponse, nullable: true }) sizeChart!: SizeChartResponse | null;
 }

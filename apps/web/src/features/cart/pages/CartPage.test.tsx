@@ -496,4 +496,26 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Tăng số lượng Áo thử' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Chỉ còn 2 sản phẩm.');
   });
+
+  it('BUG-072: sản phẩm đã ngừng bán (productAvailable: false) hiển thị chữ thường, không gắn link 404', async () => {
+    const base = fixture();
+    const cart = {
+      ...base,
+      items: [
+        {
+          ...base.items[0]!,
+          isActive: false,
+          productAvailable: false,
+          availability: 'INACTIVE' as const,
+          isSelected: false,
+          canCheckout: false,
+        },
+      ],
+      selectedItemCount: 0,
+      total: '0.00',
+    };
+    renderCart(async () => ok(cart));
+    expect(await screen.findByText('Áo thử')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Áo thử' })).not.toBeInTheDocument();
+  });
 });

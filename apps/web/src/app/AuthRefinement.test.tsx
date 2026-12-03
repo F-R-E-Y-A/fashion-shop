@@ -18,6 +18,7 @@ vi.mock('@/features/products', () => ({
   ProductListPage: () => null,
   ProductDetailPage: () => null,
   AdminCatalogPage: () => null,
+  AdminSizeChartsPage: () => null,
   AdminCatalogDetailPage: () => null,
   AdminProductNewPage: () => null,
   AdminCategoriesPage: () => null,

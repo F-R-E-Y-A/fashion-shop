@@ -1664,4 +1664,146 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
       }
     });
   });
+
+  it('BUG-045: đơn trả trước (VNPAY SUCCEEDED) bị GHN hoàn hàng (returned) trả kho, nhả voucher, chuyển CANCELLED vào ?attention=true và mở khóa hoàn tiền', async () => {
+    const voucher = await t.prisma.voucher.create({
+      data: {
+        code: 'PREPAIDRETURN50K',
+        status: 'ACTIVE',
+        discountType: 'FIXED_AMOUNT',
+        discountValue: '50000.00',
+        usageLimit: 1,
+        perUserLimit: 1,
+      },
+    });
+
+    const quote = await t.http
+      .post('/api/checkout/preview')
+      .set(customerAuth())
+      .send({ addressId, voucherCode: voucher.code })
+      .expect(201);
+    const created = await t.http
+      .post('/api/checkout/orders')
+      .set(customerAuth())
+      .send({
+        addressId,
+        voucherCode: voucher.code,
+        fingerprint: quote.body.fingerprint,
+        idempotencyKey: randomUUID(),
+        gateway: 'COD',
+      })
+      .expect(201);
+    const orderId = created.body.id as string;
+    const orderCode = created.body.orderCode as string;
+
+    await t.http
+      .post(`/api/admin/orders/${orderId}/confirm-cod`)
+      .set(adminAuth())
+      .send({})
+      .expect(201);
+    // Giả lập đơn trả trước VNPAY SUCCEEDED đang SHIPPED với vận đơn GHN thật
+    await t.prisma.order.update({ where: { id: orderId }, data: { status: 'SHIPPED' } });
+    await t.prisma.payment.updateMany({
+      where: { orderId },
+      data: { gateway: 'VNPAY', status: 'SUCCEEDED' },
+    });
+    await t.prisma.shipment.create({
+      data: {
+        orderId,
+        carrierName: 'GHN',
+        trackingNumber: 'L4PREPAIDRET01',
+        status: 'FAILED',
+        isMock: false,
+        carrierStatus: 'returning',
+      },
+    });
+
+    expect(
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand,
+    ).toBe(8);
+    expect(await t.prisma.voucherUsage.count({ where: { orderId } })).toBe(1);
+
+    // GHN gửi webhook `returned` (hàng đã hoàn về tới kho shop)
+    const webhookRes = await t.http
+      .post('/api/shipping/webhook/ghn')
+      .set('x-carrier-token', 'test-ghn-webhook-secret')
+      .send({
+        OrderCode: 'L4PREPAIDRET01',
+        ClientOrderCode: orderCode,
+        Status: 'returned',
+        Description: 'Đã hoàn hàng về kho shop',
+      })
+      .expect(200);
+    expect(webhookRes.body).toMatchObject({
+      processed: true,
+      status: 'RETURNED',
+      carrierStatus: 'returned',
+    });
+
+    // 1. Tồn kho được hoàn lại đủ (8 -> 10) và lượt voucher được nhả (1 -> 0)
+    expect(
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand,
+    ).toBe(10);
+    expect(await t.prisma.voucherUsage.count({ where: { orderId } })).toBe(0);
+
+    // 2. Đơn chuyển CANCELLED, payment vẫn SUCCEEDED để admin/khách xử lý hoàn tiền
+    const updatedOrder = await t.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { payments: true },
+    });
+    expect(updatedOrder.status).toBe('CANCELLED');
+    expect(updatedOrder.payments[0]?.status).toBe('SUCCEEDED');
+
+    // 3. Xuất hiện trong hàng đợi cần xử lý của admin (?attention=true)
+    const attentionRes = await t.http
+      .get('/api/admin/orders?attention=true')
+      .set(adminAuth())
+      .expect(200);
+    expect(attentionRes.body.items.some((item: { id: string }) => item.id === orderId)).toBe(true);
+
+    // 4. Luồng chọn kênh hoàn tiền đã mở khóa (không còn kẹt 0đ / 409)
+    const optionsRes = await t.http
+      .get(`/api/orders/${orderId}/returns/refund-options`)
+      .set(customerAuth())
+      .expect(200);
+    expect(optionsRes.body.items).toHaveLength(1);
+    expect(Number(optionsRes.body.items[0].amount)).toBeGreaterThan(0);
+  });
+
+  it('BUG-047 / RT-15: OrdersService.lock chuẩn hóa UUID hoa/thường dùng chung khóa advisory trên PostgreSQL thật', async () => {
+    const { OrdersService } = await import('../src/modules/orders/orders.service.js');
+    const ordersService = t.app.get(OrdersService);
+    const { orderId } = await createProcessingCodOrder();
+    const upperId = orderId.toUpperCase();
+    const lowerId = orderId.toLowerCase();
+    expect(upperId).not.toBe(lowerId);
+
+    const timeline: string[] = [];
+    let releaseFirst!: () => void;
+    const firstAcquired = new Promise<void>((resolve) => {
+      void t.prisma.$transaction(async (tx) => {
+        await ordersService.lock(upperId, tx);
+        timeline.push('first-acquired');
+        resolve();
+        await new Promise<void>((done) => {
+          releaseFirst = done;
+        });
+        timeline.push('first-releasing');
+      });
+    });
+
+    await firstAcquired;
+    const secondTx = t.prisma.$transaction(async (tx) => {
+      await ordersService.lock(lowerId, tx);
+      timeline.push('second-acquired');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(timeline).toEqual(['first-acquired']);
+    releaseFirst();
+    await secondTx;
+    expect(timeline).toEqual(['first-acquired', 'first-releasing', 'second-acquired']);
+  });
 });

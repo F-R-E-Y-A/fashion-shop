@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { AdminInventoryService } from './admin-inventory.service.js';
 import { LowStockQuery } from './dto/admin-inventory.dto.js';
+import { lockStock } from './inventory-operations.js';
 
 function setup() {
   const variant = {
@@ -456,6 +457,65 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
 
       expect(tx.inventory.upsert).not.toHaveBeenCalled();
       expect(tx.stockMovement.create).not.toHaveBeenCalled();
+    });
+
+    it('BUG-026: lockStock chuẩn hóa UUID hoa/thường thành cùng một khóa advisory chữ thường', async () => {
+      const executeRaw = vi.fn().mockResolvedValue(1);
+      const upper = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
+      const lower = upper.toLowerCase();
+
+      await lockStock({ $executeRaw: executeRaw } as never, [
+        { variantId: upper, quantity: 1 },
+        { variantId: lower, quantity: 2 },
+      ]);
+
+      expect(executeRaw).toHaveBeenCalledTimes(1);
+      const args = executeRaw.mock.calls[0]!;
+      expect(args[1]).toBe(`inventory:${lower}`);
+    });
+
+    it('BUG-026: adjust chuẩn hóa UUID hoa/thường cho variantId và requestKey khi đối chiếu idempotency', async () => {
+      const { service, tx } = setup();
+      const lowerId = '11111111-2222-4333-8444-555555555555';
+      const upperId = lowerId.toUpperCase();
+      const lowerKey = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb';
+      const upperKey = lowerKey.toUpperCase();
+
+      tx.productVariant.findUnique.mockResolvedValue({
+        id: lowerId,
+        sku: 'SKU-01',
+        product: { name: 'Áo sơ mi' },
+        color: { name: 'Trắng' },
+        size: { code: 'M' },
+        inventory: { quantityOnHand: 25 },
+      });
+      tx.stockMovement.findUnique.mockResolvedValue({
+        id: 'sm-existing',
+        productVariantId: lowerId,
+        movementType: 'RECEIPT',
+        quantityDelta: 15,
+        reason: 'Nhập lô hàng',
+        requestKey: lowerKey,
+        createdAt: new Date('2026-11-14T08:00:00Z'),
+      });
+
+      const result = await service.adjust(
+        upperId,
+        {
+          type: 'RECEIPT',
+          quantity: 15,
+          reason: 'Nhập lô hàng',
+          requestKey: upperKey,
+        },
+        'admin-user-1',
+      );
+
+      expect(tx.$executeRaw.mock.calls[0]?.[1]).toBe(`inventory:${lowerId}`);
+      expect(tx.stockMovement.findUnique).toHaveBeenCalledWith({
+        where: { requestKey: lowerKey },
+      });
+      expect(tx.inventory.upsert).not.toHaveBeenCalled();
+      expect(result.quantityOnHand).toBe(25);
     });
   });
 });

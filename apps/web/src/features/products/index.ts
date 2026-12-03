@@ -51,6 +51,9 @@ export const AdminCatalogDetailPage = lazy(() =>
 export const AdminCategoriesPage = lazy(() =>
   import('./admin/AdminCategoriesPage.js').then((m) => ({ default: m.AdminCategoriesPage })),
 );
+export const AdminSizeChartsPage = lazy(() =>
+  import('./sizing/AdminSizeChartsPage.js').then((m) => ({ default: m.AdminSizeChartsPage })),
+);
 export const AdminCategoryNewPage = lazy(() =>
   import('./admin/AdminCategoryNewPage.js').then((m) => ({ default: m.AdminCategoryNewPage })),
 );

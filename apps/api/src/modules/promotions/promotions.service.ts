@@ -1336,33 +1336,36 @@ export class PromotionsService {
 
   /**
    * Tính toán các chỉ số khách hàng phục vụ phân khúc (NEW, VIP, LOYAL).
+   * - `isNewCustomer` (BUG-027): tính trên mọi đơn chưa hủy/chưa hoàn toàn bộ (gồm cả PENDING_PAYMENT,
+   *   PENDING_CONFIRMATION, PAYMENT_REVIEW) để không lạm dụng ưu đãi khách mới trên nhiều đơn COD chờ.
+   * - `orderCount` & `totalSpent` (VIP/LOYAL): giữ nguyên chỉ tính trên đơn đã xác nhận/đang giao/đã giao.
    */
   async getCustomerMetrics(userId: string): Promise<CustomerMetrics> {
-    const [orderCount, sumAggregate] = await Promise.all([
+    const confirmedStatuses = [
+      OrderStatus.CONFIRMED,
+      OrderStatus.PROCESSING,
+      OrderStatus.SHIPPED,
+      OrderStatus.DELIVERED,
+    ];
+    const [orderCount, nonCancelledOrderCount, sumAggregate] = await Promise.all([
+      this.prisma.order.count({
+        where: {
+          userId,
+          status: { in: confirmedStatuses },
+        },
+      }),
       this.prisma.order.count({
         where: {
           userId,
           status: {
-            in: [
-              OrderStatus.CONFIRMED,
-              OrderStatus.PROCESSING,
-              OrderStatus.SHIPPED,
-              OrderStatus.DELIVERED,
-            ],
+            notIn: [OrderStatus.CANCELLED, OrderStatus.REFUNDED],
           },
         },
       }),
       this.prisma.order.aggregate({
         where: {
           userId,
-          status: {
-            in: [
-              OrderStatus.CONFIRMED,
-              OrderStatus.PROCESSING,
-              OrderStatus.SHIPPED,
-              OrderStatus.DELIVERED,
-            ],
-          },
+          status: { in: confirmedStatuses },
         },
         _sum: {
           totalAmount: true,
@@ -1371,7 +1374,7 @@ export class PromotionsService {
     ]);
 
     const totalSpent = sumAggregate._sum.totalAmount ?? new Decimal(0);
-    const isNewCustomer = orderCount === 0;
+    const isNewCustomer = nonCancelledOrderCount === 0;
     const isVipCustomer = totalSpent.gte(2_000_000) || orderCount >= 3;
 
     return {

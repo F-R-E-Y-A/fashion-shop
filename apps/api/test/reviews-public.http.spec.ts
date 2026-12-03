@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedSizing } from '../prisma/seed/sizing.seed.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { FakeImageStorage } from './helpers/fake-image-storage.js';
 import { type ReviewWorld, setupReviewWorld, uploadPhoto } from './helpers/review-flow.js';
@@ -95,6 +96,33 @@ describe('UC-11.3 xem, binh chon va bao cao danh gia (PostgreSQL)', () => {
     const unvote = () => t.http.delete(`/api/reviews/${review.id}/helpful`).set(w.other.auth);
     expect((await unvote().expect(200)).body).toEqual({ helpfulCount: 0, voted: false });
     expect((await unvote().expect(200)).body).toEqual({ helpfulCount: 0, voted: false });
+  });
+
+  it('UC-03.5/AC8 chia sẻ tập đánh giá đã duyệt giữa thanh độ vừa và gợi ý cỡ', async () => {
+    const measured = await setupReviewWorld(t, 'ao-thun-co-tron-basic');
+    await seedSizing(t.prisma);
+    for (let index = 0; index < 10; index += 1) {
+      const fitFeedback = index < 7 ? 'TOO_SMALL' : 'TRUE_TO_SIZE';
+      await measured.review({ rating: 5, fitFeedback });
+    }
+    await t.resetRateLimits();
+    const rejected = await measured.review({ rating: 5, fitFeedback: 'TOO_LARGE' });
+    await t.prisma.review.update({
+      where: { id: rejected.id },
+      data: { moderationStatus: 'REJECTED' },
+    });
+    const deleted = await measured.review({ rating: 5, fitFeedback: 'TOO_LARGE' });
+    await t.prisma.review.update({ where: { id: deleted.id }, data: { deletedAt: new Date() } });
+    const summary = await t.http
+      .get(`/api/products/${measured.productSlug}/reviews/summary`)
+      .expect(200);
+    expect(summary.body.fit).toEqual({ tooSmall: 7, trueToSize: 3, tooLarge: 0, total: 10 });
+    const result = await t.http
+      .post('/api/size-recommendations')
+      .send({ productId: measured.productId, measurements: { heightCm: 165, weightKg: 60 } })
+      .expect(200);
+    expect(result.body.sizeCode).toBe('L');
+    expect(result.body.explanation).toContain('70% trong 10 phản hồi nói chật');
   });
 
   it('UC-11.3/AC2 danh gia chua duyet: khong binh chon, khong bao cao duoc (404)', async () => {

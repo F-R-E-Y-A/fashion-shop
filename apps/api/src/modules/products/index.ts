@@ -9,3 +9,4 @@ export type { ImportProductRow, ImportRowResult, ImportVariantRow } from './impo
 export { ProductsModule } from './products.module.js';
 export type { VariantForCart } from './products.service.js';
 export { ProductsService } from './products.service.js';
+export type { SizeChartResponse } from './sizing/sizing.dto.js';

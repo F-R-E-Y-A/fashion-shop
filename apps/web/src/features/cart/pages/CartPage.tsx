@@ -116,7 +116,11 @@ function CartItemRow({
       )}
       <div className={styles.info}>
         <h3 className={styles.name}>
-          <Link to={`/san-pham/${item.productSlug}`}>{item.name}</Link>
+          {item.productAvailable === false ? (
+            <span>{item.name}</span>
+          ) : (
+            <Link to={`/san-pham/${item.productSlug}`}>{item.name}</Link>
+          )}
         </h3>
         <button
           ref={toggleRef}

@@ -1,0 +1,42 @@
+.fit {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 16px;
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+.bar {
+  display: flex;
+  height: 8px;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: var(--radius);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink);
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.legend span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.small {
+  background: var(--accent);
+}
+.right {
+  background: var(--success);
+}
+.large {
+  background: var(--muted);
+}

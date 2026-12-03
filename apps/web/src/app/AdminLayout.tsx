@@ -39,7 +39,9 @@ export function AdminLayout() {
                       ? 'Trả hàng'
                       : pathname.startsWith('/admin/notifications')
                         ? 'Thông báo'
-                        : 'Tổng quan';
+                        : pathname === '/admin/size-charts'
+                          ? 'Bảng cỡ'
+                          : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);
