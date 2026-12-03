@@ -333,7 +333,7 @@ describe('ResetPasswordPage 3-step UI', () => {
     await user.click(screen.getByRole('button', { name: 'Xác thực mã' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Bạn đã gửi quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.',
+      'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
     );
 
     await user.click(screen.getByRole('button', { name: 'Xác thực mã' }));

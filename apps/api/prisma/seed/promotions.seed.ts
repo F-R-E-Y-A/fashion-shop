@@ -63,36 +63,10 @@ export const SAMPLE_PROMOTIONS = [
 export async function seedPromotions(
   prisma: PrismaClient,
 ): Promise<{ vouchers: number; promotions: number }> {
-  for (const v of SAMPLE_VOUCHERS) {
-    await prisma.voucher.upsert({
-      where: { code: v.code },
-      update: {
-        status: v.status,
-        discountType: v.discountType,
-        discountValue: v.discountValue,
-        maxDiscountAmount: v.maxDiscountAmount,
-        minOrderAmount: v.minOrderAmount,
-        usageLimit: v.usageLimit,
-        perUserLimit: v.perUserLimit,
-      },
-      create: v,
-    });
-  }
-
-  for (const p of SAMPLE_PROMOTIONS) {
-    await prisma.promotion.upsert({
-      where: { id: p.id },
-      update: {
-        name: p.name,
-        discountType: p.discountType,
-        discountValue: p.discountValue,
-        maxDiscountAmount: p.maxDiscountAmount,
-        minOrderAmount: p.minOrderAmount,
-        status: p.status,
-      },
-      create: p,
-    });
-  }
+  // BUG-082: dung createMany + skipDuplicates thay vi upsert theo code voi UUID co dinh
+  // de khong ghi de cau hinh admin da sua/tat va khong dung PK khi admin doi ma FREYA10 luc boot.
+  await prisma.voucher.createMany({ data: SAMPLE_VOUCHERS, skipDuplicates: true });
+  await prisma.promotion.createMany({ data: SAMPLE_PROMOTIONS, skipDuplicates: true });
 
   return { vouchers: SAMPLE_VOUCHERS.length, promotions: SAMPLE_PROMOTIONS.length };
 }

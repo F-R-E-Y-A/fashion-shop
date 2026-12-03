@@ -21,6 +21,7 @@ import {
 
 import { PageQuery } from '../../common/pagination/page.query.js';
 import { toPage } from '../../common/pagination/page.response.js';
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import {
   AuthGuard,
   CurrentUser,
@@ -154,6 +155,7 @@ export class OrdersController {
 }
 
 @ApiTags('payments')
+@SkipGlobalRateLimit()
 @Controller('payments/vnpay')
 export class VnpayController {
   constructor(private readonly settlement: SettlementService) {}
@@ -166,6 +168,7 @@ export class VnpayController {
 }
 
 @ApiTags('payments')
+@SkipGlobalRateLimit()
 @Controller('payments/momo')
 export class MomoController {
   constructor(private readonly settlement: SettlementService) {}
@@ -251,6 +254,16 @@ export class AdminOrdersController {
     @Body() input: CancelRefundDto,
   ) {
     return this.admin.cancelRefund(id, user.id, input.reason);
+  }
+  @ApiCreatedResponse({ type: AdminOrderResponse })
+  @Post(':id/cancel-with-carrier')
+  @Header('Cache-Control', 'no-store')
+  cancelWithCarrier(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CancelRefundDto,
+  ) {
+    return this.admin.cancelWithCarrier(id, user.id, input.reason);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/delivered')

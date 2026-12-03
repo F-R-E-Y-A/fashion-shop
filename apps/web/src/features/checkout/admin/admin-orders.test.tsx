@@ -647,6 +647,89 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     });
   });
 
+  it('UC-12.2/AC11 vận đơn GHN chưa lấy hàng: nút Huỷ đơn bắt nhập lý do rồi gửi POST cancel-with-carrier', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX' };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          status: 'PROCESSING',
+          actions: { ...base.actions, cancelWithCarrier: true },
+          shipment: {
+            id: 's-real',
+            carrierName: 'GHN',
+            trackingNumber: 'L145CANCEL',
+            status: 'PENDING',
+            isMock: false,
+            carrierStatus: 'ready_to_pick',
+            createdAt: '2026-11-29T03:00:00.000Z',
+            updatedAt: '2026-11-29T03:00:00.000Z',
+          },
+        };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Huỷ đơn (huỷ vận đơn GHN)' }));
+    expect(screen.queryByRole('button', { name: 'Yêu cầu GHN giao lại' })).not.toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Huỷ đơn (huỷ vận đơn GHN)' });
+    const confirm = within(dialog).getByRole('button', { name: 'Huỷ đơn (huỷ vận đơn GHN)' });
+    expect(within(dialog).getByText('Nhập nội dung trước khi xác nhận.')).toBeVisible();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Khách gọi huỷ' } });
+    fireEvent.click(confirm);
+
+    await waitFor(() => {
+      const call = request.mock.calls.find(
+        ([path, opts]) =>
+          path === '/admin/orders/o1/cancel-with-carrier' && opts?.method === 'POST',
+      );
+      expect(call?.[1]?.body).toEqual({ reason: 'Khách gọi huỷ' });
+    });
+  });
+
+  it('UC-12.2/AC13 vận đơn GHN đang lưu kho hiện nút giao lại và hoàn về shop', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX' };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          status: 'SHIPPED',
+          shipment: {
+            id: 's-real',
+            carrierName: 'GHN',
+            trackingNumber: 'L145AGAIN',
+            status: 'IN_TRANSIT',
+            isMock: false,
+            carrierStatus: 'storing',
+            createdAt: '2026-11-29T03:00:00.000Z',
+            updatedAt: '2026-11-29T03:00:00.000Z',
+          },
+        };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    expect(await screen.findByRole('button', { name: 'Yêu cầu GHN hoàn về shop' })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Yêu cầu GHN giao lại' }));
+    const title = 'Yêu cầu GHN giao lại';
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: title })).getByRole('button', { name: title }),
+    );
+
+    await waitFor(() => {
+      const call = request.mock.calls.find(
+        ([path, opts]) => path === '/admin/orders/o1/shipment/redeliver' && opts?.method === 'POST',
+      );
+      expect(call).toBeDefined();
+    });
+  });
+
   it('R3-P2.3: vận đơn GHN bị hủy trước lúc lấy hàng (cancel) hiện nút tạo vận đơn thay thế và Giao thất bại, ẩn Đồng bộ từ GHN và Đã giao', async () => {
     request.mockImplementation(async (path: string) => {
       if (path === '/admin/orders/shipping/config') {
@@ -788,5 +871,64 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     });
     expect(adminOrderErrorText(err400, 'mutation')).toBe('Số tiền hoàn không hợp lệ.');
     expect(adminOrderErrorText(err400, 'list')).toBe('Bộ lọc đơn hàng không hợp lệ.');
+  });
+
+  it('UC-12.2/AC8 vận đơn GHN thật có nút In nhãn A5, bấm thì mở trang in GHN ở tab mới', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX', mockAllowed: true };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          status: 'PROCESSING',
+          shipment: {
+            id: 's-real',
+            carrierName: 'GHN',
+            trackingNumber: 'L81LABEL',
+            status: 'PENDING',
+            isMock: false,
+            carrierStatus: 'ready_to_pick',
+          },
+        };
+      }
+      if (path === '/admin/orders/o1/shipment/label') {
+        return { url: 'https://dev-online-gateway.ghn.vn/a5/public-api/printA5?token=t1' };
+      }
+      return {};
+    });
+    const tab = { opener: {} as unknown, location: { href: '' }, close: vi.fn() };
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+    try {
+      show('/admin/orders/o1');
+      fireEvent.click(await screen.findByRole('button', { name: 'In nhãn A5' }));
+      await waitFor(() =>
+        expect(tab.location.href).toBe(
+          'https://dev-online-gateway.ghn.vn/a5/public-api/printA5?token=t1',
+        ),
+      );
+      expect(openSpy).toHaveBeenCalledWith('', '_blank');
+      expect(tab.opener).toBeNull();
+    } finally {
+      openSpy.mockRestore();
+    }
+  });
+
+  it('UC-12.2/AC10 production (mockAllowed=false) ẩn nút tạo vận đơn mô phỏng', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: true, mode: 'GHN_SANDBOX', mockAllowed: false };
+      }
+      if (path === '/admin/orders/o1') {
+        return { ...base, status: 'PROCESSING', shipment: null };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    expect(await screen.findByRole('button', { name: 'Tạo vận đơn GHN (Sandbox)' })).toBeEnabled();
+    expect(
+      screen.queryByRole('button', { name: 'Tạo vận đơn mô phỏng (Dự phòng)' }),
+    ).not.toBeInTheDocument();
   });
 });

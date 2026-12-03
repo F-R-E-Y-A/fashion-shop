@@ -229,7 +229,7 @@ export class CheckoutService {
     readonly orders: OrdersService,
     readonly payments: PaymentsService,
     private readonly addresses: CheckoutAddressService,
-    private readonly shipping: ShippingService,
+    readonly shipping: ShippingService,
     private readonly config: ConfigService<Env, true>,
     readonly promotions: PromotionsService,
     private readonly products: ProductsService,

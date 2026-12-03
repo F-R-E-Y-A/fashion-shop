@@ -21,5 +21,6 @@ import { ReviewsService } from './reviews.service.js';
   imports: [AuthModule, OrdersModule, ProductsModule, UploadsModule, NotificationsModule],
   controllers: [ProductReviewsController, ReviewsController, AdminReviewsController],
   providers: [ReviewsService, AdminReviewsService, ReviewRatingService, OptionalAuthGuard],
+  exports: [ReviewsService],
 })
 export class ReviewsModule {}

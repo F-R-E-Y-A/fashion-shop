@@ -25,6 +25,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import type { Env } from '../../infra/config/env.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
@@ -73,6 +74,7 @@ export class AuthController {
     return user;
   }
 
+  @SkipGlobalRateLimit()
   @Post('refresh')
   @ApiTooManyRequestsResponse({
     description: 'Vuot gioi han toc do theo IP; xem header Retry-After (giay).',

@@ -44,7 +44,7 @@ export interface ReviewWorld {
  * Dung the gioi cho bai kiem thu danh gia bang LUONG THAT: gio hang -> bao gia -> don COD -> shop
  * xac nhan -> giao xong. Ban chup san pham cua dong don vi vay giong het production.
  */
-export async function setupReviewWorld(t: TestApp): Promise<ReviewWorld> {
+export async function setupReviewWorld(t: TestApp, productSlug?: string): Promise<ReviewWorld> {
   await resetDatabase(t.prisma);
   await t.resetRateLimits();
   const jwt = t.app.get(JwtService);
@@ -80,7 +80,7 @@ export async function setupReviewWorld(t: TestApp): Promise<ReviewWorld> {
   ).id;
   await seedShipping(t.prisma);
   const variant = await t.prisma.productVariant.findFirstOrThrow({
-    where: { isActive: true, product: { isActive: true, images: { some: {} } } },
+    where: { isActive: true, product: { slug: productSlug, isActive: true, images: { some: {} } } },
     orderBy: { id: 'asc' },
     select: { id: true, product: { select: { id: true, slug: true } } },
   });

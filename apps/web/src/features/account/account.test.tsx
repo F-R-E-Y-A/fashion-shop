@@ -727,7 +727,7 @@ describe('Account authentication (PH3)', () => {
       await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        'Bạn đã gửi quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.',
+        'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
       );
     });
 

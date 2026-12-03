@@ -290,6 +290,7 @@ export function CartPage() {
   const selectedIds = cart.items.filter((item) => item.isSelected).map((item) => item.variantId);
   const allSelected = ready.length > 0 && ready.every((item) => item.isSelected);
   const discount = offers.voucher ?? offers.promotion;
+  const nextOffer = offers.pending ? null : offers.quote?.nextOffer;
   const renderRow = (item: Cart['items'][number]) => (
     <CartItemRow
       key={item.variantId}
@@ -373,6 +374,12 @@ export function CartPage() {
               <button type="button" className={styles.linkButton} onClick={offers.retry}>
                 Thử lại
               </button>
+            </p>
+          )}
+          {nextOffer && (
+            <p className={styles.nudge}>
+              Mua thêm {formatPrice(nextOffer.missingAmount)} để giảm{' '}
+              {formatPrice(nextOffer.discountAmount)} với mã {nextOffer.code}.
             </p>
           )}
           <p className={styles.row}>

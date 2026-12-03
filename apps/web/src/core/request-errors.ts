@@ -49,6 +49,21 @@ export function shouldRetryRequest(failureCount: number, error: unknown): boolea
   return failureCount < 1;
 }
 
+/** Cung cau voi RateLimitedException cua may chu (ADR-128). */
+export const RATE_LIMITED_MESSAGE = 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.';
+
+export function isRateLimited(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.body.statusCode === 429;
+}
+
+/** Cau bao 429, kem thoi gian cho khi doc duoc Retry-After. */
+export function rateLimitedMessage(error: unknown): string {
+  const seconds = error instanceof ApiError ? error.retryAfterSeconds : null;
+  if (seconds === null || seconds <= 0) return RATE_LIMITED_MESSAGE;
+  const wait = seconds < 60 ? `${seconds} giây` : `${Math.ceil(seconds / 60)} phút`;
+  return `Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau ${wait}.`;
+}
+
 export function requestErrorCode(error: unknown): string | undefined {
   return error instanceof ApiError ? error.body.code : undefined;
 }

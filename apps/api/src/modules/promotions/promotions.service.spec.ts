@@ -39,6 +39,10 @@ function makePrisma() {
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
+    order: {
+      count: vi.fn(),
+      aggregate: vi.fn(),
+    },
   };
 
   return { prisma, service: new PromotionsService(prisma as unknown as PrismaService) };
@@ -935,6 +939,18 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
 
       const available = await service.getAvailableVouchers();
       expect(available.map((v) => v.code)).toEqual(['FRESH20']);
+    });
+
+    it('BUG-027: getCustomerMetrics tính isNewCustomer=false khi có đơn chờ (PENDING_CONFIRMATION) nhưng không cộng vào VIP orderCount', async () => {
+      prisma.order.count
+        .mockResolvedValueOnce(0) // confirmedStatuses
+        .mockResolvedValueOnce(1); // nonCancelled (PENDING_CONFIRMATION)
+      prisma.order.aggregate.mockResolvedValue({ _sum: { totalAmount: null } });
+
+      const metrics = await service.getCustomerMetrics('user-pending-cod');
+      expect(metrics.isNewCustomer).toBe(false);
+      expect(metrics.orderCount).toBe(0);
+      expect(metrics.isVipCustomer).toBe(false);
     });
   });
 });

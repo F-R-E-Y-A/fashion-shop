@@ -53,4 +53,6 @@ export interface ShippingCarrierGateway {
   createOrder(input: CreateCarrierShipmentInput): Promise<CreateCarrierShipmentResult>;
   queryOrder?(trackingNumber: string): Promise<CarrierStatusEvent | null>;
   queryOrderByClientCode?(clientOrderCode: string): Promise<CreateCarrierShipmentResult | null>;
+  printLabelUrl?(trackingNumber: string): Promise<string>;
+  switchStatus?(action: 'cancel' | 'storing' | 'return', trackingNumber: string): Promise<void>;
 }

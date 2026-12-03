@@ -44,7 +44,15 @@ export class TieredDiscountStrategy implements DiscountStrategy {
       calculatedDiscount = new Decimal(matchedTier.discount);
     }
 
-    const discountAmount = Decimal.min(calculatedDiscount, subtotal);
+    const maxDiscount =
+      config.maxDiscountAmount !== null && config.maxDiscountAmount !== undefined
+        ? new Decimal(config.maxDiscountAmount as string | number)
+        : null;
+    if (maxDiscount && calculatedDiscount.gt(maxDiscount)) {
+      calculatedDiscount = maxDiscount;
+    }
+
+    const discountAmount = Decimal.min(Decimal.max(calculatedDiscount, new Decimal(0)), subtotal);
     const finalAmount = subtotal.sub(discountAmount);
 
     return {
@@ -52,6 +60,7 @@ export class TieredDiscountStrategy implements DiscountStrategy {
       finalAmount,
       breakdown: {
         matchedTier,
+        maxDiscountAmount: maxDiscount ? maxDiscount.toString() : null,
       },
     };
   }

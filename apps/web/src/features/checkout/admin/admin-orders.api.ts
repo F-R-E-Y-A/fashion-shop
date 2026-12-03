@@ -60,6 +60,8 @@ export interface AdminOrder extends OrderView {
     cancelRefund: boolean;
     markDelivered: boolean;
     deliveryFailed: boolean;
+    /** Don co van don GHN that chua lay hang: huy van don tren GHN, tra kho, huy don (ADR-201). */
+    cancelWithCarrier: boolean;
   };
 }
 
@@ -79,6 +81,8 @@ export type OrderTab = (typeof ORDER_TABS)[number]['key'];
 export interface CarrierConfig {
   ghnConfigured: boolean;
   mode: 'GHN_SANDBOX' | 'MOCK_ONLY';
+  /** false o production: an nut tao van don mo phong (viec 81). */
+  mockAllowed?: boolean;
 }
 
 export const adminShippingConfigKey = (actorId: string) =>

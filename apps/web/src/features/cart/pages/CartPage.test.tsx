@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -245,6 +245,23 @@ describe('PH-11 Cart storefront', () => {
       code: 'BEST80',
       automatic: true,
     });
+  });
+
+  it('UC-07.2/AC8 hiện gợi ý mua thêm để giảm nhiều hơn ở tóm tắt giỏ', async () => {
+    setup(fixture(), () => ({
+      offers: [offer('NOW30', '30000')],
+      nextOffer: { code: 'GAN40K', missingAmount: '30000', discountAmount: '40000' },
+    }));
+    const summary = await screen.findByRole('complementary', { name: 'Tóm tắt giỏ hàng' });
+    expect(
+      await within(summary).findByText(/Mua thêm 30\.000.* để giảm 40\.000.* với mã GAN40K/u),
+    ).toBeInTheDocument();
+  });
+
+  it('UC-07.2/AC8 không có gợi ý thì không hiện dòng mua thêm', async () => {
+    setup(fixture(), () => ({ offers: [offer('NOW30', '30000')], nextOffer: null }));
+    expect(await screen.findByText(/Đã áp mã NOW30/u)).toBeInTheDocument();
+    expect(screen.queryByText(/Mua thêm/u)).not.toBeInTheDocument();
   });
 
   it('UC-07.2/AC7 giữ mã chọn tay rồi gỡ và báo lý do khi thay món làm mất điều kiện', async () => {

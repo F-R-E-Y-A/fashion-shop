@@ -15,6 +15,7 @@ model Category {
   parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   children Category[] @relation("CategoryTree")
   products Product[]
+  defaultSizeChart SizeChart?
 
   @@index([parentId])
   @@map("categories")
@@ -52,11 +53,13 @@ model Color {
 model Size {
   id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   code      String   @unique @db.VarChar
+  system    SizeSystem @default(ALPHA)
   sortOrder Int      @default(0) @map("sort_order")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   variants ProductVariant[]
+  chartEntries SizeChartEntry[]
 
   @@map("sizes")
   @@schema("public")
@@ -65,6 +68,8 @@ model Size {
 model Product {
   id               String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   categoryId       String   @map("category_id") @db.Uuid
+  sizeChartId      String?  @map("size_chart_id") @db.Uuid
+  sizeChartManagedByAdmin Boolean @default(false) @map("size_chart_managed_by_admin")
   brandId          String?  @map("brand_id") @db.Uuid
   name             String   @db.VarChar
   slug             String   @unique @db.VarChar
@@ -96,6 +101,7 @@ model Product {
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   category       Category         @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  sizeChart      SizeChart?       @relation(fields: [sizeChartId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   variants       ProductVariant[]
   images         ProductImage[]
@@ -104,6 +110,7 @@ model Product {
   recentlyViewed RecentlyViewed[]
 
   @@index([categoryId])
+  @@index([sizeChartId])
   @@index([brandId])
   @@index([isActive, createdAt(sort: Desc)])
   @@index([isActive, priceFrom])

@@ -54,5 +54,6 @@ export const base: AdminOrder = {
     cancelRefund: false,
     markDelivered: false,
     deliveryFailed: false,
+    cancelWithCarrier: false,
   },
 };

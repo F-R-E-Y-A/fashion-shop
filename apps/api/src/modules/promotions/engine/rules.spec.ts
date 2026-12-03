@@ -65,6 +65,18 @@ describe('Promotion Rules & Specification Pattern', () => {
       const oldCustomerResult = rule.isSatisfiedBy(baseContext);
       expect(oldCustomerResult.passed).toBe(false);
       expect(oldCustomerResult.reason).toContain('khách hàng mới');
+
+      // BUG-027: khach co don cho xac nhan (orderCount=0 nhung isNewCustomer=false) cung bi chan
+      const pendingOrderResult = rule.isSatisfiedBy({
+        ...baseContext,
+        customerMetrics: {
+          orderCount: 0,
+          totalSpent: new Decimal(0),
+          isNewCustomer: false,
+          isVipCustomer: false,
+        },
+      });
+      expect(pendingOrderResult.passed).toBe(false);
     });
 
     it('VIP_CUSTOMER: thỏa mãn khi đạt ngưỡng chi tiêu hoặc số đơn', () => {

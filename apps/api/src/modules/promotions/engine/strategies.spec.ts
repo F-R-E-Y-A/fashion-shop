@@ -90,6 +90,23 @@ describe('Discount Strategies & Strategy Pattern', () => {
       expect(result.discountAmount.toString()).toBe('150000');
       expect(result.finalAmount.toString()).toBe('1050000');
     });
+
+    it('BUG-025: áp dụng trần maxDiscountAmount cho bậc phần trăm và bậc tiền cố định', () => {
+      const pctResult = strategy.calculate(new Decimal(1_000_000), {
+        maxDiscountAmount: '10000',
+        tiers: [{ minAmount: 500_000, discount: 50, isPercentage: true }],
+      });
+      // 50% cua 1.000.000 la 500.000 nhung bi tran 10.000
+      expect(pctResult.discountAmount.toString()).toBe('10000');
+      expect(pctResult.finalAmount.toString()).toBe('990000');
+
+      const fixedResult = strategy.calculate(new Decimal(1_200_000), {
+        maxDiscountAmount: '50000',
+        tiers: [{ minAmount: 1_000_000, discount: 150_000 }],
+      });
+      expect(fixedResult.discountAmount.toString()).toBe('50000');
+      expect(fixedResult.finalAmount.toString()).toBe('1150000');
+    });
   });
 
   describe('DiscountStrategyFactory', () => {
