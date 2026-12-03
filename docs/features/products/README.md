@@ -45,7 +45,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 | Trang chi tiết đầy đủ: thư viện ảnh, chọn biến thể, giá đổi theo biến thể | UC-03.4/AC1, AC2, AC5 | Có thể trượt S3 |
 | Sản phẩm liên quan; đã xem gần đây (lưu ở trình duyệt) | UC-03.4 | Có thể trượt S3 |
 | Tìm kiếm hiểu câu tiếng Việt, bộ lọc giá, màu, cỡ, đối tượng, danh mục, ô tìm kiếm toàn cục, trang chủ mới | UC-03.2, UC-03.3 | **Xong** ở đợt 2 (`feature/ph-01-search-discovery`) |
-| Bảng size | UC-03.5 | Ngoài S2 |
+| Bảng cỡ và gợi ý cỡ | UC-03.5 | [Đợt fs-dot1](../sizing/README.md) |
 | Hiện tồn kho còn, sắp hết, hết | UC-03.4/BR1–BR3, AC3, AC4 | Ngoài S2, chờ tồn kho của Duy |
 
 ## Dữ liệu
@@ -189,7 +189,7 @@ Kiểm tra: `npm run check` exit 0 (API unit 28/28, web 27/27, crawler 50 pass, 
 |---|---|---|
 | Tìm kiếm dùng `ILIKE` hay `tsvector` (đặc tả, câu 1) | Đã trả lời bằng [ADR-019](LOG.md#adr-019) (đề xuất): luật và từ điển tiếng Việt, lọc trong API | Bảo chốt ADR |
 | "Phổ biến nhất" không có đơn thì lấy gì (câu 2) | Ngoài S2; khi làm thì lấy mới nhất | Bảo |
-| Gợi ý cỡ theo hồ sơ vóc dáng (câu 3) | Ngoài S2 | Tài và Bảo |
+| Đối chiếu bảng cỡ tham khảo với số đo thành phẩm | [Đợt fs-dot1](../sizing/README.md) | Tài và Bảo |
 | Có lưu "đã xem gần đây" không (câu 4) | Có, lưu ở trình duyệt, không cần bảng; có thể trượt S3 | Bảo |
 | Hiện tồn kho trên trang chi tiết | Chờ Duy công bố hàm đọc tồn kho theo `variantId` | Duy |
 | Hệ màu và thang chữ | Đề xuất ở [ADR-020](LOG.md#adr-020) | Bảo |

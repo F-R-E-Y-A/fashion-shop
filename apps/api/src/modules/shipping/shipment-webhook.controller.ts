@@ -22,11 +22,13 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import type { Env } from '../../infra/config/env.js';
 import { ShipmentWebhookDto } from './dto/shipment.dto.js';
 import { ShippingService } from './shipping.service.js';
 
 @ApiTags('shipping-webhook')
+@SkipGlobalRateLimit()
 @Controller('shipping')
 export class ShipmentWebhookController {
   constructor(

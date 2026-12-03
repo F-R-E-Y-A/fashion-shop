@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá — đặc tả use case
-updated: 2026-11-11
+updated: 2026-11-29
 status: đề xuất cập nhật UC-10.1 và UC-10.2, chờ Duy review
 owner: Duy
 ---
@@ -24,6 +24,7 @@ owner: Duy
 - **UC-07.2/AC5** Giỏ và checkout dùng cùng phép tính khuyến mãi tự động trên các món đang chọn. Checkout áp chương trình tốt nhất khi khách không gửi mã hay chương trình cụ thể.
 - **UC-07.2/AC6** Giỏ tự áp ưu đãi giảm nhiều tiền nhất. Khách có thể chọn mã khác và giữ mã đó khi còn đủ điều kiện. Checkout nhận mã đã áp và tính lại số tiền.
 - **UC-07.2/AC7** Sau khi đổi lựa chọn, biến thể hoặc số lượng, giỏ tính lại. Nếu mã đang dùng mất điều kiện, giỏ bỏ mã và báo lý do.
+- **UC-07.2/AC8** Tóm tắt giỏ gợi ý "mua thêm X để giảm Y" với mã gần nhất mà mua thêm thì dùng được và giảm nhiều hơn ưu đãi đang có ([ADR-199](LOG.md#adr-199)).
 
 ## UC-10.2 · Quản trị mã giảm giá (Admin Vouchers)
 

@@ -81,7 +81,7 @@ export class CustomerSegmentRule implements PromotionRule {
     };
 
     if (this.segment === CustomerSegment.NEW_CUSTOMER) {
-      if (metrics.orderCount > 0) {
+      if (!metrics.isNewCustomer || metrics.orderCount > 0) {
         return {
           passed: false,
           reason: 'Chương trình chỉ áp dụng cho đơn hàng đầu tiên của khách hàng mới',

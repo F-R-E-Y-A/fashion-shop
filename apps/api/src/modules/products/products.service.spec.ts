@@ -185,7 +185,44 @@ describe('ProductsService (UC-03.1 catalog)', () => {
       categorySlug: 'ao',
       imageUrl: 'https://example.test/black.jpg',
       isActive: true,
+      productAvailable: true,
     });
+  });
+
+  it('BUG-072: productAvailable phản ánh đúng trang sản phẩm còn mở hay đã ẩn', async () => {
+    const inactiveProduct = {
+      ...cartRow(),
+      id: 'v-hidden-product',
+      product: { ...cartRow().product, isActive: false },
+    };
+    const inactiveVariantWithOtherActive = {
+      ...cartRow(),
+      id: 'v-inactive-only',
+      isActive: false,
+      product: { ...cartRow().product, variants: [{ id: 'v-other-active' }] },
+    };
+    const noActiveVariant = {
+      ...cartRow(),
+      id: 'v-no-active',
+      isActive: false,
+      product: { ...cartRow().product, variants: [] },
+    };
+    prisma.productVariant.findMany.mockResolvedValue([
+      inactiveProduct,
+      inactiveVariantWithOtherActive,
+      noActiveVariant,
+    ]);
+
+    const result = await service.getVariantsForCart([
+      'v-hidden-product',
+      'v-inactive-only',
+      'v-no-active',
+    ]);
+    expect(result).toMatchObject([
+      { variantId: 'v-hidden-product', isActive: false, productAvailable: false },
+      { variantId: 'v-inactive-only', isActive: false, productAvailable: true },
+      { variantId: 'v-no-active', isActive: false, productAvailable: false },
+    ]);
   });
 
   it('Issue #7: preserves cart order and reports inactive products and variants', async () => {

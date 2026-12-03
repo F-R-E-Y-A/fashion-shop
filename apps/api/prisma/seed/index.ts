@@ -16,6 +16,7 @@ import { seedIdentity } from './identity.seed.js';
 import { seedNotifications } from './notifications.seed.js';
 import { seedPromotions } from './promotions.seed.js';
 import { seedShipping } from './shipping.seed.js';
+import { seedSizing } from './sizing.seed.js';
 
 loadEnv({ path: '../../.env' });
 
@@ -35,6 +36,7 @@ async function main(): Promise<void> {
     seedNotifications(prisma),
   ]);
   await seedShipping(prisma);
+  await seedSizing(prisma);
   console.log(
     `Da nap du lieu nen: ${catalog.categories} danh muc, ${catalog.brands} thuong hieu, ${catalog.colors} mau, ${catalog.sizes} co, ${identity.roles} vai tro, ${notifications.notifications} thong bao.`,
   );

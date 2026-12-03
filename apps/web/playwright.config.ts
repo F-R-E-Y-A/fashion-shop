@@ -51,7 +51,17 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/api/healthz`,
       reuseExistingServer: false,
       timeout: 180_000,
-      env: { DATABASE_URL: testUrl, NODE_ENV: 'test', PORT: API_PORT, API_PORT },
+      // Bo e2e chay tu mot IP: tat gioi han tan suat chung (ADR-128), gioi han rieng van bat.
+      env: {
+        DATABASE_URL: testUrl,
+        NODE_ENV: 'test',
+        PORT: API_PORT,
+        API_PORT,
+        GLOBAL_RATE_LIMIT_USER_READ: '0',
+        GLOBAL_RATE_LIMIT_USER_WRITE: '0',
+        GLOBAL_RATE_LIMIT_IP_READ: '0',
+        GLOBAL_RATE_LIMIT_IP_WRITE: '0',
+      },
     },
     {
       command: `npx vite --port ${WEB_PORT} --strictPort --host 127.0.0.1`,

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { EmailOutboxService } from '../src/modules/notifications/email-outbox.service.js';
 import { NotificationsService } from '../src/modules/notifications/index.js';
 import { NotificationReminders } from '../src/modules/notifications/notification-reminders.worker.js';
+import { MAX_STREAMS_PER_USER } from '../src/modules/notifications/notification-stream.service.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
 
@@ -314,6 +315,87 @@ describe('UC-15.1 hộp thông báo và email giao dịch', () => {
       }
     } finally {
       send.mockRestore();
+    }
+  });
+
+  it('BUG-046 / RT-14: gỡ vai ADMIN trên stream SSE đang mở sẽ đóng kết nối ngay, không lọt sự kiện mới và giới hạn kết nối đồng thời (429)', async () => {
+    const admin = await actor('revoked-admin@fixture.test', 'ADMIN');
+    const { port } = t.app.getHttpServer().address() as AddressInfo;
+
+    const openPath = async (path: string, headers: Record<string, string>) => {
+      const controller = new AbortController();
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+        headers,
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]),
+      });
+      return { response, close: () => controller.abort() };
+    };
+
+    // 1. Kiểm tra giới hạn số stream đồng thời trên cùng 1 tài khoản (429)
+    const opened: { response: Response; close: () => void }[] = [];
+    try {
+      for (let i = 0; i < MAX_STREAMS_PER_USER; i++) {
+        const conn = await openPath('/api/admin/notifications/stream', admin.headers);
+        expect(conn.response.status).toBe(200);
+        opened.push(conn);
+      }
+      const blocked = await t.http
+        .get('/api/admin/notifications/stream')
+        .set(admin.headers)
+        .expect(429);
+      expect(blocked.status).toBe(429);
+    } finally {
+      for (const conn of opened) conn.close();
+      // Chờ sự kiện socket close giải phóng slot
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+
+    // 2. Mở stream ADMIN, sau đó gỡ vai ADMIN và phát thông báo admin mới -> stream phải tự đóng mà không gửi frame thông báo
+    const adminConn = await openPath('/api/admin/notifications/stream', admin.headers);
+    const peer = t.redis.duplicate();
+    peer.on('error', () => undefined);
+    try {
+      expect(adminConn.response.status).toBe(200);
+      const reader = adminConn.response.body!.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (!buffer.includes('event: availability')) {
+        const part = await reader.read();
+        expect(part.done).toBe(false);
+        buffer += decoder.decode(part.value, { stream: true });
+      }
+
+      if (peer.status !== 'ready') {
+        await new Promise<void>((resolve) => peer.once('ready', resolve));
+      }
+
+      // Gỡ quyền ADMIN trực tiếp trong DB
+      await t.prisma.userRole.deleteMany({ where: { userId: admin.id } });
+
+      // Phát một thông báo admin mới và đánh thức Redis
+      await t.prisma.notification.create({
+        data: {
+          userId: admin.id,
+          forAdmin: true,
+          type: 'LOW_STOCK',
+          title: 'Thông báo admin mật sau khi gỡ quyền',
+          message: 'Không được gửi qua SSE',
+        },
+      });
+      await peer.publish(`notif:user:${admin.id}`, '1');
+
+      // Đọc tới khi stream đóng; không được xuất hiện sự kiện sau khi gỡ quyền
+      let remaining = '';
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        remaining += decoder.decode(part.value, { stream: true });
+      }
+      expect(remaining).not.toContain('Thông báo admin mật sau khi gỡ quyền');
+      expect(remaining).not.toContain('event: notification');
+    } finally {
+      adminConn.close();
+      peer.disconnect();
     }
   });
 });

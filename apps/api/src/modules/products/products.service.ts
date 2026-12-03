@@ -15,6 +15,7 @@ import { validateRow } from './import/validate-row.js';
 import { importedContent } from './product-content.js';
 import { lockProductStatus, productStatusChange } from './product-status.js';
 import { audienceFrom } from './search/audience.js';
+import { chartInclude, productChart } from './sizing/chart.js';
 import { withProductStock } from './stock.js';
 import {
   storefrontProductInclude,
@@ -24,7 +25,8 @@ import {
 } from './storefront.js';
 
 const detailProductInclude = {
-  category: { include: { parent: true } },
+  category: { include: { parent: true, defaultSizeChart: { include: chartInclude } } },
+  sizeChart: { include: chartInclude },
   brand: { select: { name: true } },
   images: { orderBy: { sortOrder: 'asc' }, include: { color: true } },
   variants: { where: { isActive: true }, include: { color: true, size: true } },
@@ -37,6 +39,7 @@ const cartVariantInclude = {
     include: {
       category: { include: { parent: true } },
       images: { orderBy: { sortOrder: 'asc' } },
+      variants: { where: { isActive: true }, select: { id: true }, take: 1 },
     },
   },
 } as const;
@@ -54,6 +57,7 @@ export interface VariantForCart {
   parentCategorySlug?: string;
   imageUrl: string | null;
   isActive: boolean;
+  productAvailable?: boolean;
 }
 
 type ImportSuccess = Extract<ImportRowResult, { status: 'created' | 'updated' }>;
@@ -479,6 +483,11 @@ export class ProductsService {
         { name: row.category.name, slug: row.category.slug },
       ],
       colors,
+      sizeChart: productChart(
+        row.sizeChart,
+        row.category.defaultSizeChart,
+        variants.map(({ sizeId }) => sizeId),
+      ),
       images: row.images.map((image) => ({
         url: image.url,
         alt: image.alt,
@@ -520,6 +529,50 @@ export class ProductsService {
     );
   }
 
+  /** Context for sizing uses the same public visibility and chart resolution as the PDP. */
+  async findSizingContext(productId: string, colorCode?: string) {
+    const row = await this.prisma.product.findFirst({
+      where: storefrontProductWhere({ id: productId }),
+      select: {
+        sizeChart: { include: chartInclude },
+        category: { select: { defaultSizeChart: { include: chartInclude } } },
+        variants: {
+          where: {
+            isActive: true,
+            color: colorCode === undefined ? undefined : { code: colorCode },
+          },
+          select: { id: true, sizeId: true },
+        },
+      },
+    });
+    if (!row) throw new NotFoundException('Không tìm thấy sản phẩm');
+    const chart = productChart(
+      row.sizeChart,
+      row.category.defaultSizeChart,
+      row.variants.map(({ sizeId }) => sizeId),
+    );
+    const stockBySize = new Map<string, boolean | null>();
+    if (!chart) return { chart, stockBySize };
+
+    const quantities = await this.inventory.getAvailableQuantities(
+      row.variants.map(({ id }) => id),
+    );
+    for (const { id, sizeId } of row.variants) {
+      const quantity = quantities.get(id);
+      const previous = stockBySize.get(sizeId);
+      const inStock = quantity === undefined || quantity === null ? null : quantity > 0;
+      stockBySize.set(
+        sizeId,
+        previous === true || inStock === true
+          ? true
+          : previous === null || inStock === null
+            ? null
+            : false,
+      );
+    }
+    return { chart, stockBySize };
+  }
+
   async getVariantForCart(
     variantId: string,
     transaction?: Prisma.TransactionClient,
@@ -557,6 +610,9 @@ export class ProductsService {
 
     const category = variant.product.category;
     const isCategoryActive = category.isActive && (!category.parent || category.parent.isActive);
+    const hasActiveVariant = variant.isActive || (variant.product.variants?.length ?? 0) > 0;
+    const productAvailable =
+      variant.product.isActive && isCategoryActive && images.length > 0 && hasActiveVariant;
 
     return {
       variantId: variant.id,
@@ -569,6 +625,7 @@ export class ProductsService {
       ...(category.parent ? { parentCategorySlug: category.parent.slug } : {}),
       imageUrl: image?.url ?? null,
       isActive: variant.isActive && variant.product.isActive && isCategoryActive,
+      productAvailable,
     };
   }
 

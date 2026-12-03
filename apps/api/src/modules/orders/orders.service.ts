@@ -157,7 +157,8 @@ export class OrdersService {
   }
 
   async lock(id: string, tx: Prisma.TransactionClient) {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`order:${id}`}, 0))`;
+    const normalizedId = id.trim().toLowerCase();
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`order:${normalizedId}`}, 0))`;
   }
 
   byKey(checkoutKey: string, tx: Prisma.TransactionClient) {

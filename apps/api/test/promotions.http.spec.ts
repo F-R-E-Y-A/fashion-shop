@@ -503,4 +503,114 @@ describe('UC-07.2 & UC-10.1 & UC-10.2 Promotions & Vouchers HTTP & Concurrency',
       expect(checkInactive?.status).toBe('INACTIVE');
     });
   });
+
+  describe('P1 Audit Fixes (Issue #203: BUG-025, BUG-027, BUG-082)', () => {
+    it('BUG-025: khuyến mãi giảm theo bậc phần trăm không vượt quá maxDiscountAmount', async () => {
+      await t.prisma.promotion.create({
+        data: {
+          name: 'Giảm theo bậc có trần 10k',
+          status: 'ACTIVE',
+          discountType: DiscountType.PERCENTAGE,
+          discountValue: new Decimal(50),
+          maxDiscountAmount: new Decimal(10000),
+          conditions: {
+            tiers: [{ minAmount: 500000, discount: 50, isPercentage: true }],
+          },
+        },
+      });
+
+      const res = await t.http.post('/api/promotions/evaluate').send({
+        subtotal: '1000000',
+      });
+      expect(res.status).toBe(200);
+      expect(res.body.bestPromotion.discountAmount).toBe('10000');
+      expect(res.body.bestPromotion.finalAmount).toBe('990000');
+    });
+
+    it('BUG-027: khách đã có đơn COD chờ xác nhận (PENDING_CONFIRMATION) không được áp dụng CHAOBANMOI hay khuyến mãi NEW_CUSTOMER; đơn đã hủy vẫn là khách mới', async () => {
+      const customer = await customerSession();
+      await t.prisma.voucher.create({
+        data: {
+          code: 'CHAOBANMOI',
+          status: VoucherStatus.ACTIVE,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(30000),
+          minOrderAmount: new Decimal(150000),
+        },
+      });
+      await t.prisma.promotion.create({
+        data: {
+          name: 'Ưu đãi khách mới',
+          status: 'ACTIVE',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(25000),
+          conditions: { type: 'CUSTOMER_SEGMENT', segment: 'NEW_CUSTOMER' },
+        },
+      });
+
+      // Có 1 đơn COD chờ xác nhận -> không còn là khách mới
+      const pendingCod = await createDummyOrder(
+        'PENDING-COD',
+        CUSTOMER_EMAIL,
+        customer.id,
+        'PENDING_CONFIRMATION',
+      );
+
+      const voucherRes = await t.http
+        .post('/api/promotions/vouchers/apply')
+        .set(bearer(customer.accessToken))
+        .send({ code: 'CHAOBANMOI', subtotal: '200000' });
+      expect(voucherRes.status).toBe(400);
+
+      const promoRes = await t.http
+        .post('/api/promotions/evaluate')
+        .set(bearer(customer.accessToken))
+        .send({ subtotal: '200000' });
+      expect(promoRes.status).toBe(200);
+      expect(promoRes.body.applicablePromotions).toHaveLength(0);
+
+      // Khi đơn đó bị hủy -> quay lại đủ điều kiện khách mới
+      await t.prisma.order.update({
+        where: { id: pendingCod.id },
+        data: { status: 'CANCELLED' },
+      });
+      const voucherAfterCancel = await t.http
+        .post('/api/promotions/vouchers/apply')
+        .set(bearer(customer.accessToken))
+        .send({ code: 'CHAOBANMOI', subtotal: '200000' });
+      expect(voucherAfterCancel.status).toBe(200);
+      expect(voucherAfterCancel.body.valid).toBe(true);
+    });
+
+    it('BUG-082: seedPromotions chạy lại không chặn boot khi admin đổi mã FREYA10 và không ghi đè trạng thái INACTIVE', async () => {
+      const { seedPromotions, SAMPLE_VOUCHERS, SAMPLE_PROMOTIONS } =
+        await import('../prisma/seed/promotions.seed.js');
+
+      await seedPromotions(t.prisma);
+
+      // Admin đổi mã FREYA10 -> FREYA10_CUSTOM và tắt promotion mẫu sang INACTIVE
+      const freya10Id = SAMPLE_VOUCHERS[0]!.id;
+      const samplePromoId = SAMPLE_PROMOTIONS[0]!.id;
+      await t.prisma.voucher.update({
+        where: { id: freya10Id },
+        data: { code: 'FREYA10_CUSTOM', status: VoucherStatus.INACTIVE },
+      });
+      await t.prisma.promotion.update({
+        where: { id: samplePromoId },
+        data: { status: 'INACTIVE' },
+      });
+
+      // Chạy lại seed khi khởi động -> không crash đụng PK và giữ nguyên chỉnh sửa của admin
+      await expect(seedPromotions(t.prisma)).resolves.toBeDefined();
+
+      const keptVoucher = await t.prisma.voucher.findUniqueOrThrow({ where: { id: freya10Id } });
+      expect(keptVoucher.code).toBe('FREYA10_CUSTOM');
+      expect(keptVoucher.status).toBe(VoucherStatus.INACTIVE);
+
+      const keptPromo = await t.prisma.promotion.findUniqueOrThrow({
+        where: { id: samplePromoId },
+      });
+      expect(keptPromo.status).toBe('INACTIVE');
+    });
+  });
 });

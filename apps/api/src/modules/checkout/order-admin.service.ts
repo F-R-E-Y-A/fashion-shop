@@ -6,6 +6,7 @@ import { Decimal } from 'decimal.js';
 import { toPage } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import type { AdminOrderQuery, OrderDetails } from '../orders/index.js';
+import { CARRIER_ACTION_RULES } from '../shipping/index.js';
 import {
   CheckoutService,
   isShipmentCreatingOrReconciling,
@@ -82,6 +83,35 @@ export class OrderAdminService {
     return this.detail(id);
   }
 
+  /**
+   * Shop huy don dang co van don GHN that chua lay hang (ADR-201): huy van don tren GHN truoc, GHN
+   * tu choi thi 409 va khong doi gi. Sau do tra kho, tra luot voucher, huy don. COD chua thu thi
+   * payment CANCELLED (khong tinh la bom hang); don tra truoc vao hang doi hoan tien, admin hoan o do.
+   */
+  async cancelWithCarrier(id: string, actor: string, reason: string) {
+    const order = await this.checkout.orders.get(id);
+    if (!hasRealCarrierShipment(order) || order.status !== 'PROCESSING')
+      throw new ConflictException(
+        'Chỉ huỷ theo vận đơn GHN cho đơn đang xử lý có vận đơn GHN thật.',
+      );
+    if (!isCancelledRealCarrierBeforePickup(order))
+      await this.checkout.shipping.changeCarrierShipment(id, 'cancel', actor);
+    return this.step(id, async (locked, tx) => {
+      if (!isCancelledRealCarrierBeforePickup(locked))
+        throw new ConflictException(
+          'GHN chưa xác nhận huỷ vận đơn. Bấm "Đồng bộ từ GHN" rồi thử lại.',
+        );
+      await this.checkout.inventory.restock(id, this.checkout.stockItems(locked), tx);
+      if (codPayment(locked)?.status === 'PENDING')
+        await this.checkout.payments.expire(id, 'CANCELLED', tx);
+      await this.checkout.promotions.releaseVoucherUsage(id, tx);
+      await this.checkout.orders.transition(id, 'CANCELLED', tx, actor, {
+        cancelSource: 'ADMIN',
+        reason,
+      });
+    });
+  }
+
   /** Da giao toi khach; voi COD day cung la luc ghi nhan tien mat da thu. */
   markDelivered(id: string, actor: string) {
     return this.step(id, async (order, tx) => {
@@ -100,6 +130,15 @@ export class OrderAdminService {
           { collectedAt: new Date().toISOString(), actor },
           tx,
         );
+      if (order.shipment && order.shipment.isMock !== false) {
+        await tx.shipment.update({
+          where: { orderId: id },
+          data: {
+            status: 'DELIVERED',
+            statusNote: 'Shop đã xác nhận giao hàng thành công.',
+          },
+        });
+      }
       await this.checkout.orders.transition(id, 'DELIVERED', tx, actor);
     });
   }
@@ -126,6 +165,15 @@ export class OrderAdminService {
         tx,
       );
       await this.checkout.promotions.releaseVoucherUsage(id, tx);
+      if (order.shipment && order.shipment.isMock !== false) {
+        await tx.shipment.update({
+          where: { orderId: id },
+          data: {
+            status: 'RETURNED',
+            statusNote: reason,
+          },
+        });
+      }
       await this.checkout.orders.transition(id, 'CANCELLED', tx, actor, {
         cancelSource: 'DELIVERY_FAILED',
         reason,
@@ -202,6 +250,14 @@ export class OrderAdminService {
           IN_DELIVERY.includes(order.status) &&
           cod?.status === 'PENDING' &&
           (!realCarrier || cancelledBeforePickup),
+        cancelWithCarrier:
+          realCarrier &&
+          order.status === 'PROCESSING' &&
+          (cancelledBeforePickup ||
+            (order.shipment?.status === 'PENDING' &&
+              CARRIER_ACTION_RULES.cancel.carrierStatuses.includes(
+                order.shipment.carrierStatus ?? '',
+              ))),
       },
     };
   }

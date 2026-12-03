@@ -12,7 +12,7 @@ owner: Bảo
 |---|---|
 | **Người viết đặc tả** | Phan Ngọc Duy (HT-04, 22/09); Bảo chỉnh ngày 24/09 theo [erd.md](erd.md) và [shared/api.md](../../shared/api.md) |
 | **Người sở hữu mã** | Nguyễn Ngọc Thái Bảo, module `products` |
-| **Dòng việc** | **PH-01** làm UC-03.1, UC-03.2, UC-03.4 và UC-03.3 (sắp xếp và lọc giá, màu, cỡ, đối tượng, danh mục; chưa lọc thương hiệu). UC-03.5 chưa giao |
+| **Dòng việc** | **PH-01** làm UC-03.1, UC-03.2, UC-03.4 và UC-03.3 (sắp xếp và lọc giá, màu, cỡ, đối tượng, danh mục; chưa lọc thương hiệu). UC-03.5 ở đợt fs-dot1 |
 | **Tác nhân chính** | Khách vãng lai (Khách hàng thừa kế) |
 | **Dữ liệu** | Bảy bảng trong [erd.md](erd.md): `categories`, `brands`, `products`, `product_variants`, `product_images`, `colors`, `sizes` |
 
@@ -202,30 +202,9 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 
 ---
 
-## UC-03.5 · Xem hướng dẫn chọn cỡ — chưa giao
+## UC-03.5 · Xem hướng dẫn chọn cỡ
 
-### Câu chuyện người dùng
-Là một **khách vãng lai**, tôi muốn **xem bảng hướng dẫn chọn cỡ**, để **chọn đúng cỡ mà không cần thử**.
-
-### Luồng chính
-| Bước | Tác nhân làm | Hệ thống đáp |
-|---|---|---|
-| 1 | Nhấn "Xem hướng dẫn chọn cỡ" trên trang chi tiết | |
-| 2 | | Tìm bảng theo thương hiệu, không có thì theo danh mục |
-| 3 | | Hiện bảng: cỡ, ngực, eo, hông, chiều cao nhỏ nhất và lớn nhất |
-
-### Luồng phụ và ngoại lệ
-| Mã | Tình huống | Hệ thống xử lý |
-|---|---|---|
-| E1 | Không có bảng cho sản phẩm này | Ẩn nút |
-
-### Đường dẫn API
-`GET /api/products/:slug/size-guide`: trả bảng hoặc `null`, không trả 404 khi thiếu bảng. Hai bảng `size_guides`, `size_guide_rows` thêm vào ERD khi use case này được giao.
-
-### Tiêu chí chấp nhận
-- **AC1** (thuận, chưa giao) Trả đúng bảng, ưu tiên theo thương hiệu rồi tới danh mục
-- **AC2** (âm, chưa giao) Không có bảng thì trả `null`, không trả 404
-- **AC3** (thuận, chưa giao) Kết quả có đơn vị đo `cm` hoặc `inch`
+Xem [luồng chọn cỡ và tiêu chí chấp nhận](../sizing/use-cases.md).
 
 ---
 
@@ -266,6 +245,8 @@ Không trả attributes JSON chưa có hợp đồng, không bịa dữ liệu h
 API thực tế lấy hình dạng từ Swagger; không sao chép DTO vào đây.
 
 ### Tiêu chí chấp nhận đề xuất
+
+Phần quản trị bảng cỡ tiếp nối từ AC11 ở [use case bảng cỡ](../sizing/use-cases.md).
 
 - [ ] **AC1** (âm) Guard ngoài layout; chờ phiên/guest/CUSTOMER không gọi API admin; server kiểm 401/403/ADMIN.
 - [ ] **AC2** (thuận) List/detail thấy cả bản ghi ẩn; public catalog giữ quy tắc cũ; ảnh/brand/giá nullable đúng, không lộ cột ngoài DTO.

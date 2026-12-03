@@ -532,19 +532,40 @@ describe('ShippingService', () => {
       );
     });
 
-    it('RETURNED với đơn trả trước (đã có payment SUCCEEDED): không tự hủy, không trả kho, để admin hoàn tiền', async () => {
+    it('BUG-045: RETURNED với đơn trả trước (đã có payment SUCCEEDED) trả kho, nhả voucher và chuyển CANCELLED để vào hàng đợi hoàn tiền', async () => {
       const t = setupReturnFlow({
         orderStatus: 'SHIPPED',
         shipmentStatus: 'FAILED',
         payments: [{ id: 'pay-2', gateway: 'VNPAY', status: 'SUCCEEDED' }],
       });
 
-      const res = await t.service.updateShipmentStatus('ord-1', 'RETURNED');
+      const res = await t.service.updateShipmentStatus(
+        'ord-1',
+        'RETURNED',
+        undefined,
+        'Hàng đã hoàn về kho',
+      );
 
       expect(res.status).toBe('RETURNED');
+      // Không đánh FAILED payment đã thu thành công để vẫn hoàn tiền được cho khách
       expect(t.payments.record).not.toHaveBeenCalled();
-      expect(t.inventory.restock).not.toHaveBeenCalled();
-      expect(t.orders.transition).not.toHaveBeenCalled();
+      expect(t.inventory.restock).toHaveBeenCalledTimes(1);
+      expect(t.inventory.restock).toHaveBeenCalledWith(
+        'ord-1',
+        [{ variantId: 'var-1', quantity: 2 }],
+        expect.anything(),
+      );
+      expect(t.orders.transition).toHaveBeenCalledWith(
+        'ord-1',
+        'CANCELLED',
+        expect.anything(),
+        undefined,
+        expect.objectContaining({
+          cancelSource: 'DELIVERY_FAILED',
+          prepaid: true,
+          reason: 'Hàng đã hoàn về kho',
+        }),
+      );
     });
 
     it('đơn đã hủy (shop bấm Giao thất bại trước): vẫn xác nhận RETURNED nhưng không hoàn kho hay ghi thanh toán lần nữa', async () => {
@@ -574,6 +595,24 @@ describe('ShippingService', () => {
 
         await expect(t.service.updateShipmentStatus('ord-1', status)).rejects.toThrow(
           new ConflictException('Đơn hàng đã bị hủy, không thể cập nhật vận chuyển.'),
+        );
+        expect(t.update).not.toHaveBeenCalled();
+      },
+    );
+
+    it.each(['DELIVERED', 'REFUNDED'] as const)(
+      'BUG-053: đơn đã ở trạng thái kết thúc %s bị chặn cập nhật vận chuyển sang trạng thái khác',
+      async (terminalStatus) => {
+        const t = setupReturnFlow({
+          orderStatus: terminalStatus,
+          shipmentStatus: 'IN_TRANSIT',
+          payments: cod,
+        });
+
+        await expect(t.service.updateShipmentStatus('ord-1', 'RETURNED')).rejects.toThrow(
+          new ConflictException(
+            'Đơn hàng đã ở trạng thái kết thúc, không thể cập nhật vận chuyển.',
+          ),
         );
         expect(t.update).not.toHaveBeenCalled();
       },
@@ -1549,6 +1588,76 @@ describe('ShippingService', () => {
         }),
         expect.objectContaining({ shipment: expect.any(Object) }),
       );
+    });
+
+    it('UC-12.2/AC11 GHN báo cancel (shop huỷ vận đơn) thì vận đơn FAILED nhưng không gửi thông báo giao chưa thành công', async () => {
+      const now = new Date();
+      const currentShipment = {
+        id: 'ship-ghn-1',
+        orderId: 'ord-ghn-1',
+        carrierName: 'GHN',
+        trackingNumber: 'L145CANCEL',
+        status: 'PENDING',
+        isMock: false,
+        carrierStatus: 'ready_to_pick',
+        statusNote: null,
+        expectedDeliveryAt: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const mockPrisma = {
+        shipment: { findUnique: vi.fn().mockResolvedValue(currentShipment) },
+        $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+          fn({
+            order: {
+              findUnique: vi.fn().mockResolvedValue({
+                id: 'ord-ghn-1',
+                orderCode: 'FR2612010001',
+                userId: 'u1',
+                customerEmail: 'khach@freya.test',
+                status: 'PROCESSING',
+                shipment: currentShipment,
+                items: [],
+                payments: [],
+              }),
+            },
+            shipment: {
+              update: vi.fn().mockResolvedValue({
+                ...currentShipment,
+                status: 'FAILED',
+                carrierStatus: 'cancel',
+              }),
+            },
+          }),
+        ),
+      } as unknown as PrismaService;
+      const mockNotifications = {
+        notifyShipmentFailed: vi.fn().mockResolvedValue(['customer']),
+        publish: vi.fn().mockResolvedValue(undefined),
+      } as unknown as NotificationsService;
+      const mockGhn = {
+        configured: vi.fn().mockReturnValue(true),
+        queryOrder: vi.fn().mockResolvedValue({
+          trackingNumber: 'L145CANCEL',
+          status: 'FAILED',
+          carrierStatus: 'cancel',
+          note: 'Vận đơn đã bị hủy trên GHN',
+        }),
+      } as unknown as GhnCarrierGateway;
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        mockNotifications,
+        mockGhn,
+      );
+
+      const res = await service.syncShipmentFromCarrier('ord-ghn-1', 'admin-1');
+
+      expect(res).toMatchObject({ status: 'FAILED', carrierStatus: 'cancel' });
+      expect(mockNotifications.notifyShipmentFailed).not.toHaveBeenCalled();
+      expect(mockNotifications.publish).not.toHaveBeenCalled();
     });
 
     it('handleGhnWebhook chuyển đổi payload GHN (OrderCode + Status=delivered) sang DELIVERED', async () => {

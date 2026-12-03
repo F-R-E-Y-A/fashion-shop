@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   Optional,
@@ -24,6 +25,13 @@ interface GhnEnvelope<T> {
   code_message_value?: string;
   data?: T;
 }
+
+export type GhnSwitchAction = 'cancel' | 'storing' | 'return';
+const GHN_SWITCH_LABEL: Record<GhnSwitchAction, string> = {
+  cancel: 'huỷ vận đơn',
+  storing: 'giao lại',
+  return: 'hoàn hàng về shop',
+};
 
 const GHN_NOT_FOUND_CODES = new Set(['ORDER_NOT_FOUND', 'NOT_FOUND', 'ORDER_CODE_NOT_FOUND']);
 
@@ -330,6 +338,45 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       note,
       occurredAt: readStringField(detail, ['updated_date', 'UpdatedDate']),
     };
+  }
+
+  /** Viec 81: GHN cap token in A5 cho van don; trang in nam o cung host cong GHN. */
+  async printLabelUrl(trackingNumber: string): Promise<string> {
+    const { apiUrl, token, shopId } = this.credentials();
+    const res = await this.requestJson<{ token?: unknown }>(`${apiUrl}/v2/a5/gen-token`, {
+      method: 'POST',
+      token,
+      shopId,
+      body: { order_codes: [trackingNumber.trim()] },
+    });
+    const printToken = typeof res.data?.token === 'string' ? res.data.token.trim() : '';
+    if (!printToken) {
+      throw new ServiceUnavailableException('GHN không trả mã in nhãn cho vận đơn này.');
+    }
+    return `${new URL(apiUrl).origin}/a5/public-api/printA5?token=${encodeURIComponent(printToken)}`;
+  }
+
+  /**
+   * Doi trang thai mot van don tren GHN (ADR-201): `cancel` truoc khi lay hang, `storing` giao lai,
+   * `return` hoan ve shop. GHN tra HTTP 200 kem `result:false` tung ma khi trang thai khong cho
+   * phep, nen phai doc tung muc trong `data`, khong chi phong bi.
+   */
+  async switchStatus(action: GhnSwitchAction, trackingNumber: string): Promise<void> {
+    const { apiUrl, token, shopId } = this.credentials();
+    const code = trackingNumber.trim();
+    const res = await this.requestJson<unknown>(`${apiUrl}/v2/switch-status/${action}`, {
+      method: 'POST',
+      token,
+      shopId,
+      body: { order_codes: [code] },
+    });
+    const items = Array.isArray(res.data) ? (res.data as Record<string, unknown>[]) : [];
+    const item = items.find((row) => row?.order_code === code) ?? items[0];
+    if (!item || item.result !== true) {
+      const reason =
+        typeof item?.message === 'string' && item.message ? item.message : 'không rõ lý do';
+      throw new ConflictException(`GHN từ chối ${GHN_SWITCH_LABEL[action]}: ${reason}`);
+    }
   }
 
   async queryOrderByClientCode(

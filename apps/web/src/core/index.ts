@@ -25,6 +25,9 @@ export { responsiveImageProps } from './image.js';
 export { configureUncertainQueryDefaults, queryClient } from './queryClient.js';
 export {
   classifyRequestError,
+  isRateLimited,
+  RATE_LIMITED_MESSAGE,
+  rateLimitedMessage,
   requestErrorCode,
   type RequestErrorKind,
   requestErrorText,

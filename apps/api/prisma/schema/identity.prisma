@@ -40,6 +40,7 @@ model User {
   refreshTokens      RefreshToken[]
   auditLogs          AuditLog[]
   addresses          Address[]
+  bodyProfile        UserBodyProfile?
   cart               Cart?
   orders             Order[]              @relation("OrderCustomer")
   orderStatusHistory OrderStatusHistory[] @relation("OrderStatusActor")

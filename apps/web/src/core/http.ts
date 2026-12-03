@@ -21,7 +21,11 @@ export interface ApiErrorBody {
 }
 
 export class ApiError extends Error {
-  constructor(readonly body: ApiErrorBody) {
+  constructor(
+    readonly body: ApiErrorBody,
+    /** Giay cho tu header Retry-After cua 429 (ADR-128); null khi khong co hoac khong doc duoc. */
+    readonly retryAfterSeconds: number | null = null,
+  ) {
     super(Array.isArray(body.message) ? body.message.join(', ') : body.message);
     this.name = 'ApiError';
   }
@@ -138,6 +142,7 @@ async function requestResponse(path: string, options: ApiRequestOptions): Promis
         path,
         timestamp: new Date().toISOString(),
       },
+      retryAfterFrom(response),
     );
   }
 
@@ -180,6 +185,13 @@ export async function apiStream(
     throw new Error('Máy chủ không trả về luồng SSE.');
   }
   await consume(response.body);
+}
+
+function retryAfterFrom(response: Response): number | null {
+  // Response gia trong mot so bai test khong co headers: coi nhu khong doc duoc.
+  const headers = response.headers as Headers | undefined;
+  const value = headers?.get('Retry-After')?.trim();
+  return value && /^\d+$/u.test(value) ? Number(value) : null;
 }
 
 /** Tuy chon rieng cua GET: huy yeu cau dang bay va header phu (vd x-guest-token cua gio hang). */

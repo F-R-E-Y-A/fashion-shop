@@ -60,12 +60,22 @@ export class PromotionEvaluatorService {
     const strategy = DiscountStrategyFactory.getStrategy(strategyType);
 
     const calculationConfig: Record<string, unknown> = {
+      ...(candidate.conditions ?? {}),
       discountValue: candidate.discountValue,
       maxDiscountAmount: candidate.maxDiscountAmount,
-      ...(candidate.conditions ?? {}),
     };
 
     const calculation = strategy.calculate(context.subtotal, calculationConfig, context);
+    const maxDiscount =
+      candidate.maxDiscountAmount !== null && candidate.maxDiscountAmount !== undefined
+        ? new Decimal(candidate.maxDiscountAmount)
+        : null;
+    let discountAmount = calculation.discountAmount;
+    if (maxDiscount && discountAmount.gt(maxDiscount)) {
+      discountAmount = maxDiscount;
+    }
+    discountAmount = Decimal.min(Decimal.max(discountAmount, new Decimal(0)), context.subtotal);
+    const finalAmount = context.subtotal.sub(discountAmount);
 
     return {
       eligible: true,
@@ -73,8 +83,8 @@ export class PromotionEvaluatorService {
         promotionId: candidate.id,
         name: candidate.name,
         discountType: strategy.type,
-        discountAmount: calculation.discountAmount,
-        finalAmount: calculation.finalAmount,
+        discountAmount,
+        finalAmount,
         breakdown: calculation.breakdown,
       },
     };

@@ -6,18 +6,17 @@
  */
 import { config as loadEnv } from 'dotenv';
 
+import { assertSafeTestDatabaseUrl } from '../src/infra/prisma/database-url-safety.js';
+
 loadEnv({ path: '../../.env' });
 
-const testUrl = process.env.DATABASE_URL_TEST;
-if (!testUrl) {
-  throw new Error(
-    'Thieu DATABASE_URL_TEST. Them vao .env theo .env.example roi chay: npm run db:test:prepare',
-  );
-}
-if (testUrl === process.env.DATABASE_URL && process.env.CI !== 'true') {
-  throw new Error('DATABASE_URL_TEST trung DATABASE_URL: kiem thu se xoa sach du lieu that.');
-}
+const primaryUrl = process.env.DATABASE_URL;
+const testUrl = assertSafeTestDatabaseUrl(process.env.DATABASE_URL_TEST, primaryUrl, {
+  allowNonTestNameInCi: true,
+});
 
+process.env.TEST_DB_SETUP = '1';
+if (primaryUrl) process.env.DATABASE_URL_PRIMARY = primaryUrl;
 process.env.DATABASE_URL = testUrl;
 process.env.NODE_ENV = 'test';
 // Secret chi dung cho HTTP test; production phai cung cap JWT_ACCESS_SECRET tu moi truong.
@@ -33,3 +32,9 @@ process.env.REDIS_URL ??= 'redis://localhost:6379';
 process.env.RATE_LIMIT_PEPPER ??= 'test-rate-limit-pepper-with-at-least-thirty-two-chars';
 // Tin dung 1 proxy de test gia lap cac IP khach khac nhau bang header X-Forwarded-For.
 process.env.TRUST_PROXY_HOPS ??= '1';
+// Tat gioi han tan suat chung (ADR-128): cac tep test goi lien tuc tu mot IP. Bai rieng
+// global-rate-limit.http.spec.ts bat lai bang createTestApp({ config }).
+process.env.GLOBAL_RATE_LIMIT_USER_READ ??= '0';
+process.env.GLOBAL_RATE_LIMIT_USER_WRITE ??= '0';
+process.env.GLOBAL_RATE_LIMIT_IP_READ ??= '0';
+process.env.GLOBAL_RATE_LIMIT_IP_WRITE ??= '0';

@@ -1268,4 +1268,542 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
       vnpay.refund = origVnpRefund;
     }
   });
+  describe('vận hành GHN: in nhãn, poll, production', () => {
+    const isGhnUrl = (url: unknown) => String(url).includes('ghn.vn');
+
+    async function ghnGateway() {
+      const { GhnCarrierGateway } = await import('../src/modules/shipping/ghn.carrier.js');
+      return t.app.get(GhnCarrierGateway);
+    }
+
+    function stubGhnFetch(respond: (url: string) => Response) {
+      const realFetch = globalThis.fetch;
+      const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        if (!isGhnUrl(url)) return realFetch(url, init);
+        return respond(String(url));
+      });
+      return { spy, ghnCalls: () => spy.mock.calls.filter(([url]) => isGhnUrl(url)) };
+    }
+
+    async function realShipment(orderId: string, trackingNumber: string) {
+      await t.prisma.shipment.create({
+        data: {
+          orderId,
+          carrierName: 'GHN',
+          trackingNumber,
+          status: 'PENDING',
+          isMock: false,
+          carrierStatus: 'ready_to_pick',
+        },
+      });
+    }
+
+    async function asProduction() {
+      const { ConfigService } = await import('@nestjs/config');
+      const config = t.app.get(ConfigService);
+      const original = config.get.bind(config);
+      return vi
+        .spyOn(config, 'get')
+        .mockImplementation(((key: string, options?: unknown) =>
+          key === 'NODE_ENV' ? 'production' : original(key, options)) as typeof config.get);
+    }
+
+    it('UC-12.2/AC8 in nhãn A5 lấy token GHN cho vận đơn thật; vận đơn mô phỏng trả 409', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L81LABEL');
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      const fetchStub = stubGhnFetch(
+        () =>
+          new Response(JSON.stringify({ code: 200, data: { token: 'tok-a5' } }), { status: 200 }),
+      );
+      try {
+        const res = await t.http
+          .get(`/api/admin/orders/${orderId}/shipment/label`)
+          .set(adminAuth())
+          .expect(200);
+        expect(res.body.url).toBe(
+          'https://dev-online-gateway.ghn.vn/a5/public-api/printA5?token=tok-a5',
+        );
+        const [[url, init]] = fetchStub.ghnCalls();
+        expect(String(url)).toMatch(/\/v2\/a5\/gen-token$/);
+        expect(JSON.parse(String(init?.body))).toEqual({ order_codes: ['L81LABEL'] });
+
+        await t.prisma.shipment.update({ where: { orderId }, data: { isMock: true } });
+        await t.http
+          .get(`/api/admin/orders/${orderId}/shipment/label`)
+          .set(adminAuth())
+          .expect(409);
+        expect(fetchStub.ghnCalls()).toHaveLength(1);
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC9 poll hỏi GHN vận đơn thật chưa kết thúc, cập nhật trạng thái; lỗi GHN chỉ đếm, bỏ qua vận đơn mô phỏng', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L81POLL');
+      await t.http
+        .post('/api/cart/items')
+        .set(customerAuth())
+        .send({ variantId, quantity: 2 })
+        .expect(201);
+      const second = await createProcessingCodOrder();
+      const { ShippingService } = await import('../src/modules/shipping/shipping.service.js');
+      const shipping = t.app.get(ShippingService);
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      let reply: () => Response = () =>
+        new Response(
+          JSON.stringify({ code: 200, data: { order_code: 'L81POLL', status: 'picked' } }),
+          { status: 200 },
+        );
+      const fetchStub = stubGhnFetch(() => reply());
+      try {
+        expect(await shipping.pollActiveShipments()).toEqual({ checked: 1, changed: 1, failed: 0 });
+        const order = await t.prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: { shipment: true },
+        });
+        expect(order.shipment?.status).toBe('IN_TRANSIT');
+        expect(order.status).toBe('SHIPPED');
+
+        reply = () => new Response('gateway down', { status: 502 });
+        expect(await shipping.pollActiveShipments()).toEqual({ checked: 1, changed: 0, failed: 1 });
+        expect((await t.prisma.shipment.findUniqueOrThrow({ where: { orderId } })).status).toBe(
+          'IN_TRANSIT',
+        );
+
+        // Hai van don con lai: mot chua co carrierStatus (NULL) van duoc hoi; lo 1 dong van duyet het.
+        await realShipment(second.orderId, 'L81POLL2');
+        await t.prisma.shipment.update({
+          where: { orderId: second.orderId },
+          data: { carrierStatus: null },
+        });
+        reply = () => new Response('gateway down', { status: 502 });
+        expect(await shipping.pollActiveShipments({ batchSize: 1 })).toEqual({
+          checked: 2,
+          changed: 0,
+          failed: 2,
+        });
+        expect(await shipping.pollActiveShipments({ batchSize: 1, maxPerRun: 1 })).toEqual({
+          checked: 1,
+          changed: 0,
+          failed: 1,
+        });
+
+        // GHN da huy (cancel) la trang thai cuoi: khong hoi lai.
+        await t.prisma.shipment.update({
+          where: { orderId: second.orderId },
+          data: { status: 'FAILED', carrierStatus: 'cancel' },
+        });
+        await t.prisma.shipment.update({ where: { orderId }, data: { isMock: true } });
+        const callsBefore = fetchStub.ghnCalls().length;
+        expect(await shipping.pollActiveShipments()).toEqual({ checked: 0, changed: 0, failed: 0 });
+        expect(fetchStub.ghnCalls()).toHaveLength(callsBefore);
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC10 production không tạo vận đơn mô phỏng hay nhập tay, không cập nhật mô phỏng', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      const production = await asProduction();
+      try {
+        const config = await t.http
+          .get('/api/admin/orders/shipping/config')
+          .set(adminAuth())
+          .expect(200);
+        expect(config.body.mockAllowed).toBe(false);
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'MOCK' })
+          .expect(409);
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment`)
+          .set(adminAuth())
+          .send({ mode: 'AUTO' })
+          .expect(409);
+        expect(await t.prisma.shipment.count({ where: { orderId } })).toBe(0);
+      } finally {
+        production.mockRestore();
+      }
+
+      await t.http
+        .post(`/api/admin/orders/${orderId}/shipment`)
+        .set(adminAuth())
+        .send({ mode: 'MOCK' })
+        .expect(201);
+      const again = await asProduction();
+      try {
+        await t.http
+          .patch(`/api/admin/orders/${orderId}/shipment/status`)
+          .set(adminAuth())
+          .send({ status: 'IN_TRANSIT' })
+          .expect(409);
+      } finally {
+        again.mockRestore();
+      }
+      expect((await t.prisma.shipment.findUniqueOrThrow({ where: { orderId } })).status).toBe(
+        'PENDING',
+      );
+    });
+
+    /** GHN gia: switch-status tra `result` theo `accept`, detail tra trang thai `status`. */
+    function ghnLifecycle(code: string, state: { accept: boolean; status: string }) {
+      return stubGhnFetch((url) => {
+        if (url.includes('/v2/switch-status/'))
+          return new Response(
+            JSON.stringify({
+              code: 200,
+              data: [
+                {
+                  order_code: code,
+                  result: state.accept,
+                  message: state.accept ? 'OK' : 'Không được phép cập nhật picked => cancel',
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        return new Response(
+          JSON.stringify({ code: 200, data: { order_code: code, status: state.status } }),
+          { status: 200 },
+        );
+      });
+    }
+
+    const stockOf = async () =>
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand;
+
+    /** Don trong hang doi can xu ly va so hoan con lai khac null: admin hoan duoc o day. */
+    async function expectInRefundQueue(orderId: string) {
+      const page = (
+        await t.http.get('/api/admin/orders?attention=true').set(adminAuth()).expect(200)
+      ).body;
+      expect(page.items.map((row: { id: string }) => row.id)).toContain(orderId);
+      const detail = (await t.http.get(`/api/admin/orders/${orderId}`).set(adminAuth())).body;
+      expect(detail.ledgers[0]?.refundableAmount).not.toBeNull();
+    }
+
+    it('UC-12.2/AC11 admin huỷ đơn COD có vận đơn GHN chưa lấy: huỷ trên GHN rồi trả kho, COD không tính bom hàng; GHN từ chối thì giữ nguyên', async () => {
+      const before = await stockOf();
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L145CANCEL');
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      const state = { accept: false, status: 'picking' };
+      const fetchStub = ghnLifecycle('L145CANCEL', state);
+      try {
+        const detail = await t.http
+          .get(`/api/admin/orders/${orderId}`)
+          .set(adminAuth())
+          .expect(200);
+        expect(detail.body.actions.cancelWithCarrier).toBe(true);
+
+        const refused = await t.http
+          .post(`/api/admin/orders/${orderId}/cancel-with-carrier`)
+          .set(adminAuth())
+          .send({ reason: 'Khách gọi huỷ' })
+          .expect(409);
+        expect(refused.body.message).toContain('Không được phép cập nhật');
+        expect((await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe(
+          'PROCESSING',
+        );
+        expect(await stockOf()).toBe(before - 2);
+
+        state.accept = true;
+        state.status = 'cancel';
+        const res = await t.http
+          .post(`/api/admin/orders/${orderId}/cancel-with-carrier`)
+          .set(adminAuth())
+          .send({ reason: 'Khách gọi huỷ' })
+          .expect(201);
+        expect(res.body.status).toBe('CANCELLED');
+        const switchCalls = fetchStub
+          .ghnCalls()
+          .filter(([url]) => String(url).includes('/v2/switch-status/cancel'));
+        expect(switchCalls).toHaveLength(2);
+        expect(JSON.parse(String(switchCalls[1]![1]?.body))).toEqual({
+          order_codes: ['L145CANCEL'],
+        });
+        const order = await t.prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: { shipment: true, payments: true },
+        });
+        expect(order.shipment).toMatchObject({ status: 'FAILED', carrierStatus: 'cancel' });
+        expect(order.payments[0]?.status).toBe('CANCELLED');
+        expect(await stockOf()).toBe(before);
+        // Viec 145: shop huy van don khong phai giao that bai; khach chi nhan thong bao huy.
+        const titles = (
+          await t.prisma.notification.findMany({
+            where: { orderId, forAdmin: false },
+            orderBy: { createdAt: 'asc' },
+          })
+        ).map((n) => n.title);
+        expect(titles.some((title) => title.includes('giao hàng chưa thành công'))).toBe(false);
+        expect(titles.some((title) => /huỷ|hủy/i.test(title))).toBe(true);
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC11 admin huỷ đơn trả trước có vận đơn GHN chưa lấy: đơn huỷ, tiền giữ nguyên và vào hàng đợi hoàn tiền', async () => {
+      const before = await stockOf();
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L145PAID');
+      await t.prisma.payment.updateMany({
+        where: { orderId },
+        data: { gateway: 'VNPAY', status: 'SUCCEEDED' },
+      });
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      const fetchStub = ghnLifecycle('L145PAID', { accept: true, status: 'cancel' });
+      try {
+        await t.http
+          .post(`/api/admin/orders/${orderId}/cancel-with-carrier`)
+          .set(adminAuth())
+          .send({ reason: 'Hết hàng mẫu' })
+          .expect(201);
+        const order = await t.prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: { payments: true },
+        });
+        expect(order.status).toBe('CANCELLED');
+        expect(order.payments[0]?.status).toBe('SUCCEEDED');
+        expect(await stockOf()).toBe(before);
+        await expectInRefundQueue(orderId);
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC12 đơn trả trước giao thất bại: yêu cầu hoàn về shop, hàng về kho thì cộng tồn và huỷ đơn để hoàn tiền; phát lại không cộng hai lần', async () => {
+      const before = await stockOf();
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L145RETURN');
+      await t.prisma.shipment.update({
+        where: { orderId },
+        data: { status: 'FAILED', carrierStatus: 'waiting_to_return' },
+      });
+      await t.prisma.order.update({ where: { id: orderId }, data: { status: 'SHIPPED' } });
+      await t.prisma.payment.updateMany({
+        where: { orderId },
+        data: { gateway: 'VNPAY', status: 'SUCCEEDED' },
+      });
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      const state = { accept: true, status: 'return' };
+      const fetchStub = ghnLifecycle('L145RETURN', state);
+      try {
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment/return`)
+          .set(adminAuth())
+          .expect(201);
+        expect(
+          fetchStub.ghnCalls().some(([url]) => String(url).includes('/v2/switch-status/return')),
+        ).toBe(true);
+        expect((await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } })).status).toBe(
+          'SHIPPED',
+        );
+
+        state.status = 'returned';
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment/sync`)
+          .set(adminAuth())
+          .expect(201);
+        const order = await t.prisma.order.findUniqueOrThrow({
+          where: { id: orderId },
+          include: { shipment: true, payments: true },
+        });
+        expect(order.status).toBe('CANCELLED');
+        expect(order.shipment?.status).toBe('RETURNED');
+        expect(order.payments[0]?.status).toBe('SUCCEEDED');
+        expect(await stockOf()).toBe(before);
+        await expectInRefundQueue(orderId);
+
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment/sync`)
+          .set(adminAuth())
+          .expect(201);
+        expect(await stockOf()).toBe(before);
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+
+    it('UC-12.2/AC13 giao lại vận đơn đang lưu kho GHN; lệnh không hợp trạng thái GHN trả 409 mà không gọi GHN', async () => {
+      const { orderId } = await createProcessingCodOrder();
+      await realShipment(orderId, 'L145AGAIN');
+      await t.prisma.shipment.update({
+        where: { orderId },
+        data: { status: 'IN_TRANSIT', carrierStatus: 'storing' },
+      });
+      const configured = vi.spyOn(await ghnGateway(), 'configured').mockReturnValue(true);
+      const state = { accept: true, status: 'storing' };
+      const fetchStub = ghnLifecycle('L145AGAIN', state);
+      try {
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment/cancel`)
+          .set(adminAuth())
+          .expect(409);
+        expect(fetchStub.ghnCalls()).toHaveLength(0);
+
+        await t.http
+          .post(`/api/admin/orders/${orderId}/shipment/redeliver`)
+          .set(adminAuth())
+          .expect(201);
+        const [[url, init]] = fetchStub.ghnCalls();
+        expect(String(url)).toMatch(/\/v2\/switch-status\/storing$/);
+        expect(JSON.parse(String(init?.body))).toEqual({ order_codes: ['L145AGAIN'] });
+      } finally {
+        fetchStub.spy.mockRestore();
+        configured.mockRestore();
+      }
+    });
+  });
+
+  it('BUG-045: đơn trả trước (VNPAY SUCCEEDED) bị GHN hoàn hàng (returned) trả kho, nhả voucher, chuyển CANCELLED vào ?attention=true và mở khóa hoàn tiền', async () => {
+    const voucher = await t.prisma.voucher.create({
+      data: {
+        code: 'PREPAIDRETURN50K',
+        status: 'ACTIVE',
+        discountType: 'FIXED_AMOUNT',
+        discountValue: '50000.00',
+        usageLimit: 1,
+        perUserLimit: 1,
+      },
+    });
+
+    const quote = await t.http
+      .post('/api/checkout/preview')
+      .set(customerAuth())
+      .send({ addressId, voucherCode: voucher.code })
+      .expect(201);
+    const created = await t.http
+      .post('/api/checkout/orders')
+      .set(customerAuth())
+      .send({
+        addressId,
+        voucherCode: voucher.code,
+        fingerprint: quote.body.fingerprint,
+        idempotencyKey: randomUUID(),
+        gateway: 'COD',
+      })
+      .expect(201);
+    const orderId = created.body.id as string;
+    const orderCode = created.body.orderCode as string;
+
+    await t.http
+      .post(`/api/admin/orders/${orderId}/confirm-cod`)
+      .set(adminAuth())
+      .send({})
+      .expect(201);
+    // Giả lập đơn trả trước VNPAY SUCCEEDED đang SHIPPED với vận đơn GHN thật
+    await t.prisma.order.update({ where: { id: orderId }, data: { status: 'SHIPPED' } });
+    await t.prisma.payment.updateMany({
+      where: { orderId },
+      data: { gateway: 'VNPAY', status: 'SUCCEEDED' },
+    });
+    await t.prisma.shipment.create({
+      data: {
+        orderId,
+        carrierName: 'GHN',
+        trackingNumber: 'L4PREPAIDRET01',
+        status: 'FAILED',
+        isMock: false,
+        carrierStatus: 'returning',
+      },
+    });
+
+    expect(
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand,
+    ).toBe(8);
+    expect(await t.prisma.voucherUsage.count({ where: { orderId } })).toBe(1);
+
+    // GHN gửi webhook `returned` (hàng đã hoàn về tới kho shop)
+    const webhookRes = await t.http
+      .post('/api/shipping/webhook/ghn')
+      .set('x-carrier-token', 'test-ghn-webhook-secret')
+      .send({
+        OrderCode: 'L4PREPAIDRET01',
+        ClientOrderCode: orderCode,
+        Status: 'returned',
+        Description: 'Đã hoàn hàng về kho shop',
+      })
+      .expect(200);
+    expect(webhookRes.body).toMatchObject({
+      processed: true,
+      status: 'RETURNED',
+      carrierStatus: 'returned',
+    });
+
+    // 1. Tồn kho được hoàn lại đủ (8 -> 10) và lượt voucher được nhả (1 -> 0)
+    expect(
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand,
+    ).toBe(10);
+    expect(await t.prisma.voucherUsage.count({ where: { orderId } })).toBe(0);
+
+    // 2. Đơn chuyển CANCELLED, payment vẫn SUCCEEDED để admin/khách xử lý hoàn tiền
+    const updatedOrder = await t.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: { payments: true },
+    });
+    expect(updatedOrder.status).toBe('CANCELLED');
+    expect(updatedOrder.payments[0]?.status).toBe('SUCCEEDED');
+
+    // 3. Xuất hiện trong hàng đợi cần xử lý của admin (?attention=true)
+    const attentionRes = await t.http
+      .get('/api/admin/orders?attention=true')
+      .set(adminAuth())
+      .expect(200);
+    expect(attentionRes.body.items.some((item: { id: string }) => item.id === orderId)).toBe(true);
+
+    // 4. Luồng chọn kênh hoàn tiền đã mở khóa (không còn kẹt 0đ / 409)
+    const optionsRes = await t.http
+      .get(`/api/orders/${orderId}/returns/refund-options`)
+      .set(customerAuth())
+      .expect(200);
+    expect(optionsRes.body.items).toHaveLength(1);
+    expect(Number(optionsRes.body.items[0].amount)).toBeGreaterThan(0);
+  });
+
+  it('BUG-047 / RT-15: OrdersService.lock chuẩn hóa UUID hoa/thường dùng chung khóa advisory trên PostgreSQL thật', async () => {
+    const { OrdersService } = await import('../src/modules/orders/orders.service.js');
+    const ordersService = t.app.get(OrdersService);
+    const { orderId } = await createProcessingCodOrder();
+    const upperId = orderId.toUpperCase();
+    const lowerId = orderId.toLowerCase();
+    expect(upperId).not.toBe(lowerId);
+
+    const timeline: string[] = [];
+    let releaseFirst!: () => void;
+    const firstAcquired = new Promise<void>((resolve) => {
+      void t.prisma.$transaction(async (tx) => {
+        await ordersService.lock(upperId, tx);
+        timeline.push('first-acquired');
+        resolve();
+        await new Promise<void>((done) => {
+          releaseFirst = done;
+        });
+        timeline.push('first-releasing');
+      });
+    });
+
+    await firstAcquired;
+    const secondTx = t.prisma.$transaction(async (tx) => {
+      await ordersService.lock(lowerId, tx);
+      timeline.push('second-acquired');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(timeline).toEqual(['first-acquired']);
+    releaseFirst();
+    await secondTx;
+    expect(timeline).toEqual(['first-acquired', 'first-releasing', 'second-acquired']);
+  });
 });
