@@ -98,6 +98,18 @@ describe('assessCod (viec 146)', () => {
       'AWAITING_TRANSFER',
       null,
     ],
+    [
+      'UC-12.2/AC14 GHN bao da chuyen tien ma thieu co da thu, shop chua ghi: van la lech',
+      input({ carrier: { transferred: true } }),
+      'MISMATCH',
+      'COLLECTED_NOT_RECORDED',
+    ],
+    [
+      'UC-12.2/AC15 GHN bao da chuyen tien ma thieu co da thu, shop ghi thu qua 24 gio: khop',
+      input({ localCollected: true, localCollectedAt: HOURS(25), carrier: { transferred: true } }),
+      'MATCHED',
+      null,
+    ],
   ] as const)('%s', (_name, value, status, issue) => {
     expect(assessCod(value)).toEqual({ status, issue });
   });
