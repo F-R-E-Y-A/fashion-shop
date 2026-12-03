@@ -220,7 +220,7 @@ model Shipment {
   @@schema("public")
 }
 
-/// Doi soat tien thu ho theo van don GHN (viec 146, ADR-202).
+/// Doi soat tien thu ho theo van don GHN (viec 146, ADR-204).
 enum CodReconciliationStatus {
   PENDING
   AWAITING_TRANSFER

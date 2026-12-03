@@ -79,3 +79,37 @@ describe('TRUST_PROXY_HOPS', () => {
     expect(envSchema.safeParse({ ...required, TRUST_PROXY_HOPS: value }).success).toBe(false);
   });
 });
+
+describe('viec 146 COD_RECORDED_GRACE_HOURS and COD_RECHECK_HOURS', () => {
+  it('default to 24 and 6 hours when unset', () => {
+    expect(envSchema.parse(required)).toMatchObject({
+      COD_RECORDED_GRACE_HOURS: 24,
+      COD_RECHECK_HOURS: 6,
+    });
+  });
+
+  it.each(['', '   '])('fall back to 24 and 6 hours when declared but left blank (%j)', (blank) => {
+    const env = envSchema.parse({
+      ...required,
+      COD_RECORDED_GRACE_HOURS: blank,
+      COD_RECHECK_HOURS: blank,
+    });
+    expect(env.COD_RECORDED_GRACE_HOURS).toBe(24);
+    expect(env.COD_RECHECK_HOURS).toBe(6);
+  });
+
+  it('accepts whole hours and still rejects zero, negative and malformed values', () => {
+    const env = envSchema.parse({
+      ...required,
+      COD_RECORDED_GRACE_HOURS: '48',
+      COD_RECHECK_HOURS: '1',
+    });
+    expect(env).toMatchObject({ COD_RECORDED_GRACE_HOURS: 48, COD_RECHECK_HOURS: 1 });
+    for (const bad of ['0', '-1', '1.5', 'abc']) {
+      expect(envSchema.safeParse({ ...required, COD_RECHECK_HOURS: bad }).success).toBe(false);
+      expect(envSchema.safeParse({ ...required, COD_RECORDED_GRACE_HOURS: bad }).success).toBe(
+        false,
+      );
+    }
+  });
+});

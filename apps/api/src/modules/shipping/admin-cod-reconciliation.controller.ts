@@ -16,7 +16,7 @@ import {
   ResolveCodReconciliationDto,
 } from './dto/cod-reconciliation.dto.js';
 
-/** Viec 146 (ADR-202): man doi soat tien thu ho GHN cua admin. */
+/** Viec 146 (ADR-204): man doi soat tien thu ho GHN cua admin. */
 @ApiTags('admin-shipping')
 @ApiBearerAuth()
 @RequireRoles(RoleCode.ADMIN)

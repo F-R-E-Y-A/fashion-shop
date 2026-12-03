@@ -35,19 +35,21 @@ export interface CodAssessment {
 }
 
 /**
- * Viec 146 (ADR-202): so tien thu ho GHN bao voi so shop ghi. Lech tien, GHN thu ma shop chua ghi,
+ * Viec 146 (ADR-204): so tien thu ho GHN bao voi so shop ghi. Lech tien, GHN thu ma shop chua ghi,
  * shop ghi thu qua recordedGraceMs ma GHN chua thu la MISMATCH. GHN da thu chua chuyen la AWAITING_TRANSFER.
+ * GHN bao da chuyen tien cho shop thi coi la da thu cua khach, ke ca khi thieu co is_cod_collected.
  */
 export function assessCod(input: CodAssessInput): CodAssessment {
   const { expected, carrier } = input;
+  const carrierCollected = carrier.collected || carrier.transferred;
   if (carrier.amount !== expected) return { status: 'MISMATCH', issue: 'AMOUNT_DIFF' };
-  if (expected > 0 && carrier.collected && !input.localCollected) {
+  if (expected > 0 && carrierCollected && !input.localCollected) {
     return { status: 'MISMATCH', issue: 'COLLECTED_NOT_RECORDED' };
   }
   if (
     expected > 0 &&
     input.localCollected &&
-    !carrier.collected &&
+    !carrierCollected &&
     input.localCollectedAt &&
     input.now.getTime() - input.localCollectedAt.getTime() > input.recordedGraceMs
   ) {

@@ -38,7 +38,7 @@ export interface CreateCarrierShipmentResult {
   occurredAt?: string;
 }
 
-/** Tien thu ho theo van don, doc tu chi tiet van don cua hang (viec 146, ADR-202). */
+/** Tien thu ho theo van don, doc tu chi tiet van don cua hang (viec 146, ADR-204). */
 export interface CarrierCodInfo {
   /** Tien hang yeu cau thu cua nguoi nhan (VND). */
   amount: number;

@@ -1,6 +1,6 @@
 ---
 title: Shipping — chính sách phí, GHN Sandbox và dự phòng mô phỏng
-updated: 2026-12-01
+updated: 2026-12-03
 status: đã tích hợp GHN Sandbox và dự phòng mô phỏng
 owner: Duy
 ---
@@ -59,8 +59,9 @@ Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:141-1
 
 ## 4. Đối soát tiền thu hộ với GHN
 
-Sau mỗi lượt poll, `CodReconciliationService.reconcilePending` hỏi GHN tiền thu hộ của vận đơn thật đã giao, so với số shop cần thu và ghi bảng `cod_reconciliations` ([shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64)). Admin xem ở `/admin/cod-reconciliation` (menu `Đối soát COD`), hỏi lại GHN từng dòng hoặc đánh dấu đã xử lý kèm ghi chú; API dưới `admin/cod-reconciliations` ([admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23)).
+Sau mỗi lượt poll, `CodReconciliationService.reconcilePending` hỏi GHN tiền thu hộ của vận đơn thật đã giao, so với số shop cần thu và ghi bảng `cod_reconciliations` ([shipment-poll.worker.ts:64](../../../apps/api/src/modules/shipping/shipment-poll.worker.ts#L64)). Admin xem ở `/admin/cod-reconciliation` (menu `Đối soát COD`), hỏi lại GHN từng dòng (chỉ vận đơn đã giao của đơn chưa huỷ, còn lại trả 409) hoặc đánh dấu đã xử lý kèm ghi chú; API dưới `admin/cod-reconciliations` ([admin-cod-reconciliation.controller.ts:23](../../../apps/api/src/modules/shipping/admin-cod-reconciliation.controller.ts#L23)).
 
 - `COD_RECORDED_GRACE_HOURS` (mặc định 24): shop ghi đã thu quá số giờ này mà GHN chưa thu thì coi là lệch.
 - `COD_RECHECK_HOURS` (mặc định 6): dòng chưa kết thúc được hỏi lại sau số giờ này. Tắt poll (`GHN_POLL_INTERVAL_MS=0`) thì cũng không đối soát tự động.
-- Đơn hoàn hay giao thất bại chưa đối soát ([ND-27](../../TECH_DEBT.md)). [Tiêu chí chấp nhận](use-cases.md) AC14–AC16 · [ADR-202](LOG.md#adr-202).
+- Hai biến trên khai mà để trống thì dùng mặc định, không chặn API khởi động ([env.ts:195](../../../apps/api/src/infra/config/env.ts#L195)).
+- Đơn hoàn hay giao thất bại chưa đối soát ([ND-27](../../TECH_DEBT.md)). [Tiêu chí chấp nhận](use-cases.md) AC14–AC16 · [ADR-204](LOG.md#adr-204).

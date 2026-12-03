@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsIn, IsOptional, IsString, Length } from 'class-validator';
 
 import { PageQuery } from '../../../common/pagination/page.query.js';
@@ -20,6 +21,8 @@ export class ResolveCodReconciliationDto {
     description: 'Cach shop da xu ly khoan lech',
     example: 'GHN xac nhan thu thieu, da tru vao ky sau',
   })
+  // Cat khoang trang truoc khi kiem do dai: ghi chu toan khoang trang khong qua duoc AC16.
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString({ message: 'note phai la chuoi' })
   @Length(1, 500, { message: 'note tu 1 den 500 ky tu' })
   note!: string;

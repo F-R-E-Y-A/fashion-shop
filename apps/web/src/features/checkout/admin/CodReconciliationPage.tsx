@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { formatDateTime, formatPrice } from '@/core';
+import { classifyRequestError, formatDateTime, formatPrice } from '@/core';
 import {
   AdminForbidden,
   shouldRetryAdminQuery,
@@ -24,12 +24,12 @@ import {
   type CodStatus,
 } from './cod-reconciliation.api.js';
 
-/** Viec 146 (ADR-202): doi soat tien thu ho voi GHN. Chi ghi nhan cach xu ly, khong doi tien. */
+/** Viec 146 (ADR-204): doi soat tien thu ho voi GHN. Chi ghi nhan cach xu ly, khong doi tien. */
 export function CodReconciliationPage() {
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const actor = user!.id;
   const client = useQueryClient();
-  const { forbidden, guardQuery } = useAdminForbidden(actor, getSessionEpoch);
+  const { forbidden, guardQuery, markForbidden } = useAdminForbidden(actor, getSessionEpoch);
   const [tab, setTab] = useState<CodStatus | 'ALL'>('MISMATCH');
   const [page, setPage] = useState(1);
   const [resolving, setResolving] = useState<CodReconciliationRow | null>(null);
@@ -43,11 +43,18 @@ export function CodReconciliationPage() {
     retry: shouldRetryAdminQuery,
   });
   const refresh = () => client.invalidateQueries({ queryKey: codKeys.all(actor) });
+  // May chu tra 403 giua phien (vai ADMIN vua bi go): dong ca khu quan tri nhu cac man admin khac.
+  const closeIfForbidden = (error: Error) => {
+    if (classifyRequestError(error, 'mutation') !== 'forbidden') return;
+    setResolving(null);
+    markForbidden();
+  };
   const recheck = useMutation({
     mutationFn: (orderId: string) =>
       request<CodReconciliationRow>(`/admin/cod-reconciliations/${orderId}/recheck`, {
         method: 'POST',
       }),
+    onError: closeIfForbidden,
     onSettled: refresh,
   });
   const resolve = useMutation({
@@ -56,6 +63,7 @@ export function CodReconciliationPage() {
         method: 'POST',
         body: { note: variables.note },
       }),
+    onError: closeIfForbidden,
     onSuccess: () => {
       setResolving(null);
       setNote('');
