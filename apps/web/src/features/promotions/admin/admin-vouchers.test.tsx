@@ -764,6 +764,40 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       ).toBe(true);
     });
 
+    it('BUG-083: Có thể tắt rồi bật lại cùng một voucher liên tiếp không cần tải lại trang', async () => {
+      const backend = setupBackend();
+      const user = userEvent.setup();
+      mountVouchers('/admin/vouchers');
+
+      await screen.findAllByText('SUMMER20');
+      const deactivateBtn = screen.getAllByRole('button', { name: 'Ngừng' })[0];
+      await user.click(deactivateBtn);
+
+      const firstDialog = screen.getByRole('dialog', { name: 'Xác nhận ngừng hoạt động mã' });
+      await user.click(within(firstDialog).getByRole('button', { name: 'Ngừng hoạt động' }));
+
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: 'Bật' })[0]).toBeInTheDocument();
+      });
+
+      // Bật lại chính voucher SUMMER20 lần thứ 2 mà không F5
+      const activateBtn = screen.getAllByRole('button', { name: 'Bật' })[0];
+      await user.click(activateBtn);
+
+      const secondDialog = screen.getByRole('dialog', { name: 'Xác nhận kích hoạt mã' });
+      const confirmActivate = within(secondDialog).getByRole('button', { name: 'Kích hoạt' });
+      expect(confirmActivate).not.toBeDisabled();
+      await user.click(confirmActivate);
+
+      await waitFor(() => {
+        expect(screen.getAllByRole('button', { name: 'Ngừng' })[0]).toBeInTheDocument();
+      });
+      const patchCalls = backend.requests.filter(
+        (r) => r.path === `/api/admin/vouchers/${sampleVoucher1.id}` && r.method === 'PATCH',
+      );
+      expect(patchCalls).toHaveLength(2);
+    });
+
     it('Xử lý lỗi mạng/500 khi đổi trạng thái: hiển thị nút Kiểm tra lại và chặn spam mutation', async () => {
       const backend = setupBackend();
       let failOnce = true;

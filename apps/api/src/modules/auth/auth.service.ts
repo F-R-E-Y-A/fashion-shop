@@ -39,6 +39,7 @@ import { RoleCode } from './role-code.js';
 import { TokenService } from './token.service.js';
 import {
   type LockedUserState,
+  lockRefreshFamily,
   lockUserForSession,
   lockUserForSessionEnd,
 } from './user-session-lock.js';
@@ -59,6 +60,7 @@ export class AuthService {
   public resetGateHook?: () => Promise<void>;
   public verifyGateHook?: () => Promise<void>;
   public changePasswordGateHook?: () => Promise<void>;
+  public refreshAfterRotateGateHook?: () => Promise<void>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -627,12 +629,15 @@ export class AuthService {
     const outcome = await this.prisma.$transaction(async (transaction) => {
       const owner = await transaction.refreshToken.findUnique({
         where: { tokenHash },
-        select: { userId: true },
+        select: { userId: true, familyId: true },
       });
       if (!owner) return { status: 'UNKNOWN' } as const;
       // Khoa dong user TRUOC khi doc trang thai va xoay: lenh doc ben duoi thay trang thai sau cung,
       // va neu admin khoa tai khoan song song thi token moi tao ra se bi lenh thu hoi cua ho thay.
       await lockUserForSession(transaction, owner.userId);
+      // Tuan tu hoa xoay va replay cung family de lenh thu hoi khi replay khong bao gio bo sot token
+      // hau due chua commit o muc READ COMMITTED (BUG-004).
+      await lockRefreshFamily(transaction, owner.familyId);
 
       const current = await transaction.refreshToken.findUnique({
         where: { tokenHash },
@@ -677,6 +682,10 @@ export class AuthService {
         where: { id: current.id },
         data: { replacedByTokenId: created.id },
       });
+
+      if (this.refreshAfterRotateGateHook) {
+        await this.refreshAfterRotateGateHook();
+      }
 
       return {
         status: 'ROTATED',
