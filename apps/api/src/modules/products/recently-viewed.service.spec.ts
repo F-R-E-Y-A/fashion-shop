@@ -84,7 +84,7 @@ describe('UC-03.4 RecentlyViewedService', () => {
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
     const [sql, ...values] = prisma.$executeRaw.mock.calls[1] as [string[], ...unknown[]];
     const text = sql.join('?').replace(/\s+/g, ' ');
-    expect(text).toContain('DELETE FROM recently_viewed');
+    expect(text).toContain('DELETE FROM public.recently_viewed');
     expect(text).toContain('ORDER BY viewed_at DESC, id DESC OFFSET ?');
     expect(values).toEqual(['u-1', RECENTLY_VIEWED_KEEP]);
   });

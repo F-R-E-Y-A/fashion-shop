@@ -59,14 +59,14 @@ export class RecentlyViewedService {
   async record(userId: string, slug: string): Promise<void> {
     const productId = await this.products.storefrontProductId(slug);
     await this.prisma.$executeRaw`
-      INSERT INTO recently_viewed (user_id, product_id, viewed_at)
+      INSERT INTO public.recently_viewed (user_id, product_id, viewed_at)
       VALUES (${userId}::uuid, ${productId}::uuid, now())
       ON CONFLICT (user_id, product_id) DO UPDATE SET viewed_at = EXCLUDED.viewed_at
     `;
     await this.prisma.$executeRaw`
-      DELETE FROM recently_viewed
+      DELETE FROM public.recently_viewed
       WHERE id IN (
-        SELECT id FROM recently_viewed
+        SELECT id FROM public.recently_viewed
         WHERE user_id = ${userId}::uuid
         ORDER BY viewed_at DESC, id DESC
         OFFSET ${RECENTLY_VIEWED_KEEP}
