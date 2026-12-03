@@ -1,6 +1,6 @@
 ---
 title: Quy ước API chung
-updated: 2026-11-22
+updated: 2026-11-29
 status: đang dùng
 owner: Bảo
 ---
@@ -70,8 +70,16 @@ Mọi lỗi đi qua `AllExceptionsFilter` và ra đúng một hình dạng, nên
 | 404 | Không tìm thấy |
 | 409 | Xung đột trạng thái, ví dụ hết hàng, đơn đã huỷ. Deadlock hay serialization mà service không tự retry ra `code: CONCURRENT_UPDATE`, khách thử lại được ([LOG#adr-124](../LOG.md#adr-124)) |
 | 422 | Đúng hình dạng nhưng phạm luật nghiệp vụ |
+| 429 | Gửi quá nhiều yêu cầu: `code` là `RATE_LIMITED`, một câu chung cho mọi giới hạn, số giây chờ nằm ở header `Retry-After` (không ở thân) |
 
 Đừng trả 200 kèm một trường báo lỗi bên trong. Lỗi là mã lỗi.
+
+### Giới hạn tần suất
+
+Mọi đường dẫn đi qua một giới hạn chung theo phút, người đã đăng nhập đếm theo tài khoản, khách đếm theo IP ([LOG#adr-128](../LOG.md#adr-128)). Ngưỡng nằm ở các biến `GLOBAL_RATE_LIMIT_*` trong `apps/api/src/infra/config/env.ts`. Các giới hạn riêng chặt hơn của đăng nhập, đặt hàng, gợi ý tìm kiếm và tải ảnh vẫn giữ nguyên.
+
+- **Ném 429** bằng `RateLimitedException` (`apps/api/src/common/rate-limit/`), đừng tự dựng `HttpException`.
+- **Đường dẫn không được nhận 429** thì gắn `@SkipGlobalRateLimit()`: webhook và IPN của bên thứ ba, `healthz`, luồng SSE, làm mới phiên.
 
 ## Kiểu dữ liệu
 

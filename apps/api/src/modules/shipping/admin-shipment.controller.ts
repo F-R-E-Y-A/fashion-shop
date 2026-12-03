@@ -11,6 +11,7 @@ import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../au
 import {
   CarrierConfigResponse,
   CreateShipmentDto,
+  ShipmentLabelResponse,
   ShipmentResponse,
   UpdateShipmentStatusDto,
 } from './dto/shipment.dto.js';
@@ -39,6 +40,14 @@ export class AdminShipmentController {
     return this.shippingService.getShipment(id);
   }
 
+  @Get(':id/shipment/label')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Lấy trang in nhãn A5 của GHN cho vận đơn thật' })
+  @ApiOkResponse({ type: ShipmentLabelResponse })
+  getShipmentLabel(@Param('id', ParseUUIDPipe) id: string): Promise<ShipmentLabelResponse> {
+    return this.shippingService.getShipmentLabel(id);
+  }
+
   @Post(':id/shipment')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Tạo vận đơn (ưu tiên GHN Sandbox nếu cấu hình, dự phòng mô phỏng)' })
@@ -60,6 +69,41 @@ export class AdminShipmentController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<ShipmentResponse> {
     return this.shippingService.syncShipmentFromCarrier(id, user.id);
+  }
+
+  @Post(':id/shipment/cancel')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Huỷ vận đơn GHN trước khi lấy hàng (đơn giữ nguyên, có thể tạo vận đơn thay thế)',
+  })
+  @ApiOkResponse({ type: ShipmentResponse })
+  cancelShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'cancel', user.id);
+  }
+
+  @Post(':id/shipment/redeliver')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Yêu cầu GHN giao lại vận đơn đang lưu kho hoặc chờ hoàn' })
+  @ApiOkResponse({ type: ShipmentResponse })
+  redeliverShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'storing', user.id);
+  }
+
+  @Post(':id/shipment/return')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Yêu cầu GHN hoàn hàng về shop sau khi giao thất bại' })
+  @ApiOkResponse({ type: ShipmentResponse })
+  returnShipment(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<ShipmentResponse> {
+    return this.shippingService.changeCarrierShipment(id, 'return', user.id);
   }
 
   @Patch(':id/shipment/status')

@@ -17,7 +17,11 @@ import {
   VoucherStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { type CartVoucherOffer, type VoucherEligibility } from './dto/cart-offers.dto.js';
+import {
+  type CartNextOffer,
+  type CartVoucherOffer,
+  type VoucherEligibility,
+} from './dto/cart-offers.dto.js';
 import { CreateVoucherDto } from './dto/create-voucher.dto.js';
 import {
   EvaluatedPromotionItem,
@@ -340,30 +344,68 @@ export class PromotionsService {
     const usageByVoucher = new Map(usageRows.map((row) => [row.voucherId, row._count._all]));
     let metrics: Promise<CustomerMetrics> | undefined;
     const getMetrics = (id: string) => (metrics ??= this.getCustomerMetrics(id));
+    const assess = (voucher: (typeof candidates)[number], amount: Decimal) =>
+      this.assessVoucher(
+        voucher,
+        amount,
+        cart.items,
+        now,
+        userId,
+        usageByVoucher.get(voucher.id) ?? 0,
+        getMetrics,
+      );
     const assessments = await Promise.all(
       candidates.map(async (voucher): Promise<CartVoucherOffer> => ({
-        ...(await this.assessVoucher(
-          voucher,
-          subtotal,
-          cart.items,
-          now,
-          userId,
-          usageByVoucher.get(voucher.id) ?? 0,
-          getMetrics,
-        )),
+        ...(await assess(voucher, subtotal)),
         voucher: this.mapVoucherToResponse(voucher, voucher._count.usages),
       })),
     );
+    const offers = assessments
+      .filter((offer) => offer.voucher.status === VoucherStatus.ACTIVE)
+      .sort(
+        (a, b) =>
+          Number(b.eligible) - Number(a.eligible) ||
+          new Decimal(b.discountAmount).cmp(a.discountAmount),
+      );
+    // Viec 147: goi y "mua them X de giam Y". Tinh lai ma o dung muc toi thieu de khong goi y ma
+    // mua them roi van vuong han muc, hang khach hay luot dung (ADR-199).
+    const bestNow = Decimal.max(
+      0,
+      automaticPromotion?.discountAmount ?? 0,
+      ...offers.filter((offer) => offer.eligible).map((offer) => offer.discountAmount),
+    );
+    const nudges = await Promise.all(
+      offers
+        .filter(
+          (offer) =>
+            offer.reasonCode === 'MIN_ORDER' && new Decimal(offer.missingAmount ?? 0).gt(0),
+        )
+        .map(async (offer): Promise<CartNextOffer | null> => {
+          const voucher = candidates.find((item) => item.id === offer.voucher.id)!;
+          const missing = new Decimal(offer.missingAmount!);
+          const reached = await assess(voucher, subtotal.plus(missing));
+          return reached.eligible && bestNow.lt(reached.discountAmount)
+            ? {
+                code: voucher.code,
+                missingAmount: missing.toFixed(0),
+                discountAmount: new Decimal(reached.discountAmount).toFixed(0),
+              }
+            : null;
+        }),
+    );
+    const nextOffer =
+      nudges
+        .filter((item): item is CartNextOffer => item !== null)
+        .sort(
+          (a, b) =>
+            new Decimal(a.missingAmount).cmp(b.missingAmount) ||
+            new Decimal(b.discountAmount).cmp(a.discountAmount),
+        )[0] ?? null;
     return {
       subtotal: cart.subtotal,
       automaticPromotion,
-      offers: assessments
-        .filter((offer) => offer.voucher.status === VoucherStatus.ACTIVE)
-        .sort(
-          (a, b) =>
-            Number(b.eligible) - Number(a.eligible) ||
-            new Decimal(b.discountAmount).cmp(a.discountAmount),
-        ),
+      offers,
+      nextOffer,
       requestedVoucher: normalizedCode
         ? (assessments.find((offer) => offer.voucher.code === normalizedCode) ??
           voucherDenied('UNAVAILABLE', 'Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt'))

@@ -1,10 +1,10 @@
 import { ServiceUnavailableException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { RateLimitedException } from '../../common/rate-limit/rate-limited.exception.js';
 import { RateLimiter, type RateLimitResult } from '../../infra/rate-limit/rate-limiter.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import { type EndpointRateLimit, RATE_LIMIT_POLICY } from './rate-limit.policy.js';
-import { RateLimitedException } from './rate-limited.exception.js';
 
 const PEPPER = 'test-rate-limit-pepper-with-at-least-thirty-two-chars';
 

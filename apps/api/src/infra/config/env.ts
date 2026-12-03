@@ -91,6 +91,15 @@ export const envSchema = z
       .regex(/^\d{1,2}$/u, 'phai la so nguyen 0-99')
       .transform(Number)
       .optional(),
+    /**
+     * Gioi han tan suat chung moi phut (ADR-128): luoi an toan cho moi route, khong thay gioi han
+     * rieng cua Auth/checkout/upload. Doc = GET/HEAD/OPTIONS, ghi = phuong thuc con lai. Nguoi da
+     * dang nhap dem theo tai khoan, khach dem theo IP. 0 = tat (kiem thu HTTP, e2e chay tu mot IP).
+     */
+    GLOBAL_RATE_LIMIT_USER_READ: z.coerce.number().int().min(0).default(120),
+    GLOBAL_RATE_LIMIT_USER_WRITE: z.coerce.number().int().min(0).default(60),
+    GLOBAL_RATE_LIMIT_IP_READ: z.coerce.number().int().min(0).default(300),
+    GLOBAL_RATE_LIMIT_IP_WRITE: z.coerce.number().int().min(0).default(60),
     APP_VERSION: z.string().default('0.0.0-dev'),
     VNPAY_TMN_CODE: z.string().optional(),
     VNPAY_HASH_SECRET: z.string().optional(),
@@ -172,6 +181,8 @@ export const envSchema = z
     GHN_FROM_PROVINCE_NAME: z.string().default('Ho Chi Minh'),
     GHN_FROM_DISTRICT_ID: z.union([z.literal(''), z.coerce.number().int().positive()]).default(''),
     GHN_FROM_WARD_CODE: z.string().default(''),
+    // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
+    GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {

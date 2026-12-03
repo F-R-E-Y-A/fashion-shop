@@ -104,6 +104,18 @@ export class ShipmentWebhookDto {
 export class CarrierConfigResponse {
   @ApiProperty() ghnConfigured!: boolean;
   @ApiProperty({ enum: ['GHN_SANDBOX', 'MOCK_ONLY'] }) mode!: 'GHN_SANDBOX' | 'MOCK_ONLY';
+  @ApiProperty({ description: 'false ở production: không tạo vận đơn mô phỏng hay nhập tay' })
+  mockAllowed!: boolean;
+}
+
+export class ShipmentLabelResponse {
+  @ApiProperty({ description: 'Trang in nhãn A5 của GHN, mở trong tab mới' }) url!: string;
+}
+
+export class ShipmentPollResult {
+  @ApiProperty() checked!: number;
+  @ApiProperty() changed!: number;
+  @ApiProperty() failed!: number;
 }
 
 export class ShipmentResponse {
