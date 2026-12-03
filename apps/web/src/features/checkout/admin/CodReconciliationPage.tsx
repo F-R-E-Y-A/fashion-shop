@@ -24,7 +24,7 @@ import {
   type CodStatus,
 } from './cod-reconciliation.api.js';
 
-/** Viec 146 (ADR-202): doi soat tien thu ho voi GHN. Chi ghi nhan cach xu ly, khong doi tien. */
+/** Viec 146 (ADR-204): doi soat tien thu ho voi GHN. Chi ghi nhan cach xu ly, khong doi tien. */
 export function CodReconciliationPage() {
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const actor = user!.id;

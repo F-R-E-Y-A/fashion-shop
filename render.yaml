@@ -62,7 +62,7 @@ services:
       # Kho anh danh gia (ADR-055): cloudinary://<key>:<secret>@<cloud>. De trong thi tat tai anh.
       - key: CLOUDINARY_URL
         sync: false
-      # Doi soat thu ho GHN (viec 146, ADR-202). De trong thi dung mac dinh 24 va 6 gio (env.ts).
+      # Doi soat thu ho GHN (viec 146, ADR-204). De trong thi dung mac dinh 24 va 6 gio (env.ts).
       - key: COD_RECORDED_GRACE_HOURS
         sync: false
       - key: COD_RECHECK_HOURS

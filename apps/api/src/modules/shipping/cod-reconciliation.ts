@@ -35,7 +35,7 @@ export interface CodAssessment {
 }
 
 /**
- * Viec 146 (ADR-202): so tien thu ho GHN bao voi so shop ghi. Lech tien, GHN thu ma shop chua ghi,
+ * Viec 146 (ADR-204): so tien thu ho GHN bao voi so shop ghi. Lech tien, GHN thu ma shop chua ghi,
  * shop ghi thu qua recordedGraceMs ma GHN chua thu la MISMATCH. GHN da thu chua chuyen la AWAITING_TRANSFER.
  */
 export function assessCod(input: CodAssessInput): CodAssessment {

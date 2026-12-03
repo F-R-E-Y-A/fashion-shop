@@ -166,8 +166,8 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 - Cần vận đơn chiều ngược để lấy hàng đổi trả từ khách (việc 122).
 - Muốn tự hoàn tiền ngay khi hàng về kho.
 
-<a id="adr-202"></a>
-## 2026-12-01 · ADR-202 — Đối soát tiền thu hộ với GHN: chỉ đơn đã giao, ngưỡng theo env, "đã xử lý" chỉ lưu ghi chú
+<a id="adr-204"></a>
+## 2026-12-01 · ADR-204 — Đối soát tiền thu hộ với GHN: chỉ đơn đã giao, ngưỡng theo env, "đã xử lý" chỉ lưu ghi chú
 
 **Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, bảng `cod_reconciliations`, trang `/admin/cod-reconciliation`; admin vận hành · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
 

@@ -10,7 +10,7 @@ import { GhnCarrierGateway } from '../src/modules/shipping/ghn.carrier.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
 
-/** Viec 146 (ADR-202): doi soat tien thu ho voi chi tiet van don GHN gia lap. */
+/** Viec 146 (ADR-204): doi soat tien thu ho voi chi tiet van don GHN gia lap. */
 describe('PH-02 doi soat COD GHN (PostgreSQL)', () => {
   let t: TestApp;
   let customerToken: string;

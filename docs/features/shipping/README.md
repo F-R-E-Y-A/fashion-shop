@@ -63,4 +63,4 @@ Sau mỗi lượt poll, `CodReconciliationService.reconcilePending` hỏi GHN ti
 
 - `COD_RECORDED_GRACE_HOURS` (mặc định 24): shop ghi đã thu quá số giờ này mà GHN chưa thu thì coi là lệch.
 - `COD_RECHECK_HOURS` (mặc định 6): dòng chưa kết thúc được hỏi lại sau số giờ này. Tắt poll (`GHN_POLL_INTERVAL_MS=0`) thì cũng không đối soát tự động.
-- Đơn hoàn hay giao thất bại chưa đối soát ([ND-27](../../TECH_DEBT.md)). [Tiêu chí chấp nhận](use-cases.md) AC14–AC16 · [ADR-202](LOG.md#adr-202).
+- Đơn hoàn hay giao thất bại chưa đối soát ([ND-27](../../TECH_DEBT.md)). [Tiêu chí chấp nhận](use-cases.md) AC14–AC16 · [ADR-204](LOG.md#adr-204).

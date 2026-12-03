@@ -39,7 +39,7 @@ export interface CodReconcileRunResult {
 }
 
 /**
- * Viec 146 (ADR-202): doi soat tien thu ho voi chi tiet van don GHN. Chi ghi bang
+ * Viec 146 (ADR-204): doi soat tien thu ho voi chi tiet van don GHN. Chi ghi bang
  * cod_reconciliations; khong doi thanh toan, so cai hay trang thai don.
  */
 @Injectable()
