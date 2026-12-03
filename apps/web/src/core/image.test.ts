@@ -30,6 +30,19 @@ describe('responsiveImageProps (viec 74)', () => {
     );
   });
 
+  it('khong cat nham ten thu muc Cloudinary co dau gach duoi khi khong co v<so>', () => {
+    const props = responsiveImageProps(
+      'https://res.cloudinary.com/demo/image/upload/fashion_shop/sub_dir/shirt.jpg',
+      '25vw',
+    );
+    expect(props.src).toBe(
+      'https://res.cloudinary.com/demo/image/upload/c_limit,w_800,f_auto,q_auto/fashion_shop/sub_dir/shirt.jpg',
+    );
+    expect(props.srcSet).toBe(
+      'https://res.cloudinary.com/demo/image/upload/c_limit,w_400,f_auto,q_auto/fashion_shop/sub_dir/shirt.jpg 400w, https://res.cloudinary.com/demo/image/upload/c_limit,w_800,f_auto,q_auto/fashion_shop/sub_dir/shirt.jpg 800w',
+    );
+  });
+
   it('giu nguyen src goc va khong tao srcSet gia cho URL noi bo hoac host khac', () => {
     expect(responsiveImageProps('/images/sample.jpg', '25vw')).toEqual({
       src: '/images/sample.jpg',

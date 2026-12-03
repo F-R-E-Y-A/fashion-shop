@@ -429,16 +429,25 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     const all = await service.list(query({ facets: true }));
     expect(all.items[0]?.hasPriceRange).toBe(true);
     expect(all.items[0]?.price).toBe('199000');
+    expect(all.items[0]?.stockStatus).toBe('IN_STOCK');
     expect(all.facets?.sizes).toEqual([{ code: 'L', count: 1 }]);
+    // Tai su dung ket qua getAvailableQuantities cua withLiveStock, khong truy van ton kho lan hai.
+    expect(inventory.getAvailableQuantities).toHaveBeenCalledTimes(1);
+    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
 
     const sizeM = await service.list(query({ sizes: ['M'] }));
     expect(sizeM.total).toBe(0);
 
     const sizeL = await service.list(query({ sizes: ['L'] }));
     expect(sizeL.items.map((item) => item.id)).toEqual(['range-p']);
+    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
 
     const hintsRes = await service.hints();
     expect(hintsRes.hints.length).toBeGreaterThan(0);
     expect(hintsRes.hints).toContain('Sơ mi trắng đi làm');
+    hintsRes.hints.push('mutated');
+    const hintsAgain = await service.hints();
+    expect(hintsAgain.hints).not.toContain('mutated');
+    expect(hintsAgain.hints).toContain('Sơ mi trắng đi làm');
   });
 });

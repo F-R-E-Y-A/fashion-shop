@@ -64,6 +64,7 @@ interface Catalog {
   products: PreparedProduct[];
   categories: Map<string, CategoryMeta>;
   sizeOrder: Map<string, number>;
+  cachedHints?: { dict: readonly DictEntry[]; hints: readonly string[] };
 }
 
 const DESCRIPTION_LIMIT = 600;
@@ -207,7 +208,9 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     const catalog = await this.catalog();
     const needsLiveStock =
       (query.sizes?.length ?? 0) > 0 || query.facets === true || query.search !== undefined;
-    const products = needsLiveStock ? await this.withLiveStock(catalog.products) : catalog.products;
+    const { products, quantities } = needsLiveStock
+      ? await this.withLiveStock(catalog.products)
+      : { products: catalog.products, quantities: null };
     const sim =
       query.search !== undefined && options.semantic !== false
         ? await this.semantic.scores(query.search, products)
@@ -222,7 +225,12 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       return row ? [toProductResponse(row, { preferFamily })] : [];
     });
 
-    const enriched = await withProductStock(items, pageRows(items, catalog), this.inventory);
+    const enriched = await withProductStock(
+      items,
+      pageRows(items, catalog),
+      this.inventory,
+      quantities,
+    );
     const response: ProductListResponse = toPage(enriched, result.total, query);
     if (query.search !== undefined) {
       response.interpretation = describeIntent(result.intent);
@@ -238,7 +246,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
   async suggest(q: string): Promise<SuggestResponse> {
     const catalog = await this.catalog();
     const dict = await this.dictionary.get();
-    const productsWithStock = await this.withLiveStock(catalog.products);
+    const { products: productsWithStock, quantities } = await this.withLiveStock(catalog.products);
     const result = search(productsWithStock, { q }, dict);
 
     const products = result.items.slice(0, SUGGEST_PRODUCTS).flatMap((p) => {
@@ -260,7 +268,12 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       interpretation: describeIntent(result.intent),
       total: result.total,
       relaxed: result.relaxed,
-      products: await withProductStock(products, pageRows(products, catalog), this.inventory),
+      products: await withProductStock(
+        products,
+        pageRows(products, catalog),
+        this.inventory,
+        quantities,
+      ),
       categories,
       queries: this.completions(q, productsWithStock, dict),
     };
@@ -270,6 +283,8 @@ export class CatalogSearchService implements OnApplicationBootstrap {
   async hints(): Promise<SearchHintsResponse> {
     const catalog = await this.catalog();
     const dict = await this.dictionary.get();
+    if (catalog.cachedHints?.dict === dict) return { hints: [...catalog.cachedHints.hints] };
+
     const seen = new Set<string>();
     const out: string[] = [];
 
@@ -294,15 +309,21 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       for (const [catName] of byCount) tryAdd(catName);
     }
 
-    return { hints: out };
+    catalog.cachedHints = { dict, hints: out };
+    return { hints: [...out] };
   }
 
-  private async withLiveStock(products: PreparedProduct[]): Promise<PreparedProduct[]> {
-    if (typeof this.inventory.getAvailableQuantities !== 'function') return products;
+  private async withLiveStock(products: PreparedProduct[]): Promise<{
+    products: PreparedProduct[];
+    quantities: Map<string, number | null> | null;
+  }> {
+    if (typeof this.inventory.getAvailableQuantities !== 'function') {
+      return { products, quantities: null };
+    }
     const variantIds = products.flatMap((p) => (p.variants ?? []).map((v) => v.id).filter(Boolean));
-    if (variantIds.length === 0) return products;
+    if (variantIds.length === 0) return { products, quantities: null };
     const quantities = await this.inventory.getAvailableQuantities(variantIds);
-    return products.map((p) => {
+    const enriched = products.map((p) => {
       if (!p.variants) return p;
       return {
         ...p,
@@ -313,6 +334,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
         }),
       };
     });
+    return { products: enriched, quantities };
   }
 
   /**

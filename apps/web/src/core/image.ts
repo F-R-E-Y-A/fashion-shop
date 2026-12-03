@@ -1,5 +1,11 @@
 const CLOUDINARY_UPLOAD = '/image/upload/';
-const CLOUDINARY_TRANSFORM = /^[a-z]+_[^/]+(?:,[a-z]+_[^/]+)*$/u;
+// Chi nhan doan bien doi hop le cua Cloudinary (tranh cat nham ten thu muc co dau `_`, vd fashion_shop/).
+const CLOUDINARY_TRANSFORM_KEY =
+  '(?:a|ac|af|ar|b|bo|c|co|cs|d|dl|dn|dpr|du|e|eo|f|fl|fn|fps|g|h|if|ki|l|o|pg|q|r|so|sp|t|u|vc|vs|w|x|y|z)';
+const CLOUDINARY_TRANSFORM = new RegExp(
+  `^${CLOUDINARY_TRANSFORM_KEY}_[^/,]+(?:,${CLOUDINARY_TRANSFORM_KEY}_[^/,]+)*$`,
+  'u',
+);
 
 /**
  * Tao URL anh theo do rong cho kho anh ho tro bien doi (Cloudinary, Shopify/Sapo CDN).
