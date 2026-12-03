@@ -208,12 +208,17 @@ export class AdminInventoryService {
             where: { requestKey },
           });
           if (prior) {
+            // BUG-031: doi chieu theo afterQuantity bat bien (chi roi ve currentQty voi dong cu truoc migration).
+            const adjustmentMatches =
+              prior.afterQuantity !== null && prior.afterQuantity !== undefined
+                ? prior.afterQuantity === dto.quantity
+                : currentQty !== null && currentQty === dto.quantity;
             if (
               prior.productVariantId !== variantId ||
               prior.movementType !== dto.type ||
               prior.reason !== trimmedReason ||
               (dto.type === 'RECEIPT' && prior.quantityDelta !== dto.quantity) ||
-              (dto.type === 'ADJUSTMENT' && currentQty !== null && currentQty !== dto.quantity)
+              (dto.type === 'ADJUSTMENT' && !adjustmentMatches)
             ) {
               throw new ConflictException(
                 'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
@@ -283,10 +288,9 @@ export class AdminInventoryService {
             throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
           }
           afterQty = dto.quantity;
+          // BUG-039: cho phep khoi tao ton 0 cho bien the chua co ban ghi ton (currentQty === null),
+          // bo qua tao StockMovement delta=0 vi DB co CHECK (quantity_delta <> 0).
           delta = afterQty - (currentQty ?? 0);
-          if (delta === 0) {
-            throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
-          }
         } else {
           throw new BadRequestException('Loại thao tác không hợp lệ');
         }
@@ -319,24 +323,27 @@ export class AdminInventoryService {
           update: { quantityOnHand: afterQty },
         });
 
-        try {
-          await tx.stockMovement.create({
-            data: {
-              productVariantId: variantId,
-              movementType: dto.type,
-              quantityDelta: delta,
-              reason: trimmedReason,
-              actorUserId: actorUserId ?? null,
-              ...(requestKey ? { requestKey } : {}),
-            },
-          });
-        } catch (error) {
-          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-            throw new ConflictException(
-              'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
-            );
+        if (delta !== 0) {
+          try {
+            await tx.stockMovement.create({
+              data: {
+                productVariantId: variantId,
+                movementType: dto.type,
+                quantityDelta: delta,
+                afterQuantity: afterQty,
+                reason: trimmedReason,
+                actorUserId: actorUserId ?? null,
+                ...(requestKey ? { requestKey } : {}),
+              },
+            });
+          } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+              throw new ConflictException(
+                'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
+              );
+            }
+            throw error;
           }
-          throw error;
         }
 
         const items = await tx.stockMovement.findMany({
