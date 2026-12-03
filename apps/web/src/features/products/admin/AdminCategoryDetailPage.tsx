@@ -671,8 +671,11 @@ function AdminCategoryDetailPageScope() {
               id="edit-category-aliases"
               className={styles.formInput}
               value={aliasesInput}
-              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
-              onChange={(event) => setAliasesInput(event.target.value)}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
+              onChange={(event) => {
+                setAliasesInput(event.target.value);
+                setDirty(true);
+              }}
             />
           </div>
           <div className={styles.formField}>

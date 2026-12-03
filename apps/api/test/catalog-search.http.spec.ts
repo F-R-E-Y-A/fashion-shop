@@ -74,6 +74,29 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
       }
     });
 
+    it('UC-03.2/AC11 alias co gach ngang va alias co dau trung ban khong dau van loc dung san pham', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      const added = await t.prisma.category.create({
+        data: { slug: 'ao-du', name: 'Áo dù', searchAliases: ['wind-breaker', 'ao gio', 'áo gió'] },
+      });
+      const dictionary = t.app.get(SearchDictionaryService);
+      try {
+        await t.prisma.product.update({ where: { id: old.id }, data: { categoryId: added.id } });
+        dictionary.invalidate();
+        for (const search of ['wind-breaker', 'Wind-Breaker', 'wind breaker', 'áo gió', 'ao gio']) {
+          const items = (await list({ search }).expect(200)).body.items as Item[];
+          expect(slugs(items), search).toEqual([old.slug]);
+        }
+      } finally {
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: { categoryId: old.categoryId },
+        });
+        await t.prisma.category.delete({ where: { id: added.id } });
+        dictionary.invalidate();
+      }
+    });
+
     it('UC-03.2/AC13 facet va bo loc chat lieu, phom, dip mac, kieu dang', async () => {
       const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
       await t.prisma.product.update({
