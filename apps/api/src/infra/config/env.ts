@@ -16,6 +16,13 @@ const gatewayList = z
   ])
   .optional();
 
+/**
+ * Bien so co mac dinh: khai ma de trong (`KEY=` trong .env, o trong tren Render) coi nhu chua khai
+ * de `.default()` chay. Thieu buoc nay z.coerce.number() ep chuoi rong thanh 0.
+ */
+const blankAsUnset = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 // looseObject chu khong phai object: z.object() CAT BO moi khoa khong khai bao, nen
 // ConfigService.get('<bien chua khai>') se tra ve undefined du .env co bien do.
 // Kiem chung: z.object({A}).parse({A,B}) -> {A}. Dung looseObject de bien la van di qua,
@@ -184,9 +191,13 @@ export const envSchema = z
     // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
     GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
     // Viec 146 (ADR-204): shop ghi da thu COD ma GHN chua bao thu qua so gio nay moi coi la lech.
-    COD_RECORDED_GRACE_HOURS: z.coerce.number().int().min(1).default(24),
+    // De trong thi dung mac dinh thay vi chan khoi dong (render.yaml khai hai bien nay sync: false).
+    COD_RECORDED_GRACE_HOURS: z.preprocess(
+      blankAsUnset,
+      z.coerce.number().int().min(1).default(24),
+    ),
     // Viec 146: dong doi soat chua ket thuc duoc hoi lai GHN sau so gio nay.
-    COD_RECHECK_HOURS: z.coerce.number().int().min(1).default(6),
+    COD_RECHECK_HOURS: z.preprocess(blankAsUnset, z.coerce.number().int().min(1).default(6)),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {
