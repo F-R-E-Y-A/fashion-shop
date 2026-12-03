@@ -1,0 +1,98 @@
+// Size charts and opt-in sizing data. Catalog owns product assignments.
+enum SizeSystem {
+  ALPHA
+  NUMERIC_WAIST
+  FREE
+
+  @@map("size_system")
+  @@schema("public")
+}
+
+enum MeasurementKind {
+  BODY
+  GARMENT
+
+  @@map("measurement_kind")
+  @@schema("public")
+}
+
+enum SizeChartFit {
+  SLIM
+  REGULAR
+  OVERSIZE
+
+  @@map("size_chart_fit")
+  @@schema("public")
+}
+
+enum FitPreference {
+  TIGHT
+  REGULAR
+  LOOSE
+
+  @@map("fit_preference")
+  @@schema("public")
+}
+
+model MeasurementType {
+  code         String          @id @db.VarChar(32)
+  name         String          @db.VarChar(80)
+  kind         MeasurementKind
+  unit         String          @db.VarChar(2)
+  howToMeasure String          @map("how_to_measure") @db.Text
+  sortOrder    Int             @map("sort_order")
+  entries      SizeChartEntry[]
+
+  @@map("measurement_types")
+  @@schema("public")
+}
+
+model SizeChart {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name       String       @db.VarChar(120)
+  categoryId String?      @unique @map("category_id") @db.Uuid
+  fit        SizeChartFit @default(REGULAR)
+  note       String?      @db.Text
+  isActive   Boolean      @default(true) @map("is_active")
+  version    Int          @default(1)
+
+  category Category?        @relation(fields: [categoryId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  entries  SizeChartEntry[]
+  products Product[]
+
+  @@map("size_charts")
+  @@schema("public")
+}
+
+model SizeChartEntry {
+  sizeChartId     String @map("size_chart_id") @db.Uuid
+  sizeId          String @map("size_id") @db.Uuid
+  measurementCode String @map("measurement_code") @db.VarChar(32)
+  minValue        Int    @map("min_value") @db.SmallInt
+  maxValue        Int    @map("max_value") @db.SmallInt
+
+  chart       SizeChart       @relation(fields: [sizeChartId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  size        Size            @relation(fields: [sizeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  measurement MeasurementType @relation(fields: [measurementCode], references: [code], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([sizeChartId, sizeId, measurementCode])
+  @@index([sizeId])
+  @@index([measurementCode])
+  @@map("size_chart_entries")
+  @@schema("public")
+}
+
+model UserBodyProfile {
+  userId        String        @id @map("user_id") @db.Uuid
+  heightCm      Int           @map("height_cm") @db.SmallInt
+  weightKg      Int           @map("weight_kg") @db.SmallInt
+  chestCm       Int?          @map("chest_cm") @db.SmallInt
+  waistCm       Int?          @map("waist_cm") @db.SmallInt
+  hipCm         Int?          @map("hip_cm") @db.SmallInt
+  fitPreference FitPreference @default(REGULAR) @map("fit_preference")
+  consentAt     DateTime      @map("consent_at") @db.Timestamptz(3)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("user_body_profiles")
+  @@schema("public")
+}

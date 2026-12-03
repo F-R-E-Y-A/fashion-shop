@@ -22,6 +22,11 @@ import { EMBEDDER } from './search/semantic/embedder.js';
 import { SemanticIndexService } from './search/semantic/semantic-index.service.js';
 import { TransformersEmbedder } from './search/semantic/transformers-embedder.js';
 import { SuggestRateLimitService } from './search/suggest-rate-limit.service.js';
+import {
+  AdminProductSizeChartController,
+  AdminSizeChartsController,
+} from './sizing/admin-size-charts.controller.js';
+import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
 
 /**
  * Module mau. Hai ban chep nguyen cay thu muc nay roi doi ten khi lam phan he cua minh.
@@ -34,6 +39,8 @@ import { SuggestRateLimitService } from './search/suggest-rate-limit.service.js'
 @Module({
   imports: [RateLimitModule, InventoryModule, AuthModule, UploadsModule],
   controllers: [
+    AdminProductSizeChartController,
+    AdminSizeChartsController,
     AdminCategoriesController,
     AdminProductsController,
     ProductsController,
@@ -41,6 +48,7 @@ import { SuggestRateLimitService } from './search/suggest-rate-limit.service.js'
     SearchController,
   ],
   providers: [
+    AdminSizeChartsService,
     ProductsService,
     AdminCategoriesService,
     AdminProductsService,

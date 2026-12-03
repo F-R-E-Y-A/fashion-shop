@@ -1,5 +1,6 @@
 import { apiGet, type Page, type QueryParams } from '@/core';
 
+import type { SizeChart } from '../sizing/sizing.types.js';
 import type { CatalogFacets, SearchInterpretation } from './search.api.js';
 
 export interface Product {
@@ -53,6 +54,7 @@ export interface ProductDetail extends Product {
   colors: ProductColor[];
   images: ProductImage[];
   variants: ProductVariant[];
+  sizeChart?: SizeChart | null;
 }
 export interface CategoryNode {
   id: string;

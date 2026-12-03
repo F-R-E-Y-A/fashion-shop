@@ -30,6 +30,7 @@ export function AdminNavigation({ onNavigate }: { onNavigate?: () => void }) {
           { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory' },
           { path: '/admin/categories', label: 'Danh mục', icon: 'categories' },
           { path: '/admin/products', label: 'Sản phẩm', icon: 'products' },
+          { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products' },
           { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions' },
           { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers' },
           { path: '/admin/users', label: 'Người dùng', icon: 'users' },

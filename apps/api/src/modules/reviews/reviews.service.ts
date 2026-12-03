@@ -8,6 +8,7 @@ import { OrdersService, type PurchasedItem } from '../orders/index.js';
 import { ProductsService } from '../products/index.js';
 import { UploadsService } from '../uploads/index.js';
 import type {
+  FitSummaryResponse,
   HelpfulVoteResponse,
   MyReviewResponse,
   ReviewableItemResponse,
@@ -89,25 +90,15 @@ export class ReviewsService {
 
   /** Phan bo tinh tu cung tap dang hien, nen tong cac muc luon bang `count`. */
   async summary(slug: string): Promise<ReviewSummaryResponse> {
-    const visible = visibleOn(await this.products.storefrontProductId(slug));
-    const [byRating, withMediaCount, withContentCount, byFit] = await Promise.all([
+    const productId = await this.products.storefrontProductId(slug);
+    const visible = visibleOn(productId);
+    const [byRating, withMediaCount, withContentCount, fit] = await Promise.all([
       this.prisma.review.groupBy({ by: ['rating'], where: visible, _count: { _all: true } }),
       this.prisma.review.count({ where: { ...visible, media: { some: {} } } }),
       this.prisma.review.count({ where: { ...visible, content: { not: null } } }),
-      this.prisma.review.groupBy({
-        by: ['fitFeedback'],
-        where: { ...visible, fitFeedback: { not: null } },
-        _count: { _all: true },
-      }),
+      this.fitSummary(productId),
     ]);
     const tallies = byRating.map((row) => ({ rating: row.rating, count: row._count._all }));
-    const fitOf = (code: FitFeedback): number =>
-      byFit.find((row) => row.fitFeedback === code)?._count._all ?? 0;
-    const fit = {
-      tooSmall: fitOf('TOO_SMALL'),
-      trueToSize: fitOf('TRUE_TO_SIZE'),
-      tooLarge: fitOf('TOO_LARGE'),
-    };
     return {
       ...ratingSummary(tallies),
       distribution: [5, 4, 3, 2, 1].map((rating) => ({
@@ -116,8 +107,23 @@ export class ReviewsService {
       })),
       withMediaCount,
       withContentCount,
-      fit: { ...fit, total: fit.tooSmall + fit.trueToSize + fit.tooLarge },
+      fit,
     };
+  }
+
+  /** Approved, undeleted reviews with a fit answer for a product already checked by the caller. */
+  async fitSummary(productId: string): Promise<FitSummaryResponse> {
+    const byFit = await this.prisma.review.groupBy({
+      by: ['fitFeedback'],
+      where: { ...visibleOn(productId), fitFeedback: { not: null } },
+      _count: { _all: true },
+    });
+    const fitOf = (code: FitFeedback): number =>
+      byFit.find((row) => row.fitFeedback === code)?._count._all ?? 0;
+    const tooSmall = fitOf('TOO_SMALL');
+    const trueToSize = fitOf('TRUE_TO_SIZE');
+    const tooLarge = fitOf('TOO_LARGE');
+    return { tooSmall, trueToSize, tooLarge, total: tooSmall + trueToSize + tooLarge };
   }
 
   async listForProduct(

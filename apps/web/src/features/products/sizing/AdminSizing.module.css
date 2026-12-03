@@ -1,0 +1,94 @@
+.page {
+  composes: page from '../../../ui/AdminKit.module.css';
+}
+.title {
+  composes: title from '../../../ui/AdminKit.module.css';
+}
+.panel {
+  composes: panel from '../../../ui/AdminKit.module.css';
+  display: grid;
+  gap: 16px;
+}
+.panel h2 {
+  margin: 0;
+  font: 400 1.5rem var(--font-display);
+}
+.tableWrap {
+  composes: tableWrap from '../../../ui/AdminKit.module.css';
+}
+.table {
+  composes: table from '../../../ui/AdminKit.module.css';
+}
+.primary {
+  composes: primaryButton from '../../../ui/AdminKit.module.css';
+}
+.secondary {
+  composes: secondary from '../../../ui/AdminKit.module.css';
+}
+.field {
+  composes: field from '../../../ui/AdminKit.module.css';
+  min-width: 0;
+}
+.table td button {
+  text-align: start;
+  white-space: normal;
+}
+.actions,
+.choices,
+.check,
+.items li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.actions {
+  justify-content: space-between;
+}
+.choices,
+.fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choices legend {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.fields {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
+.check {
+  gap: 6px;
+}
+.range {
+  display: grid;
+  grid-template-columns: 5rem auto 5rem;
+  align-items: center;
+  gap: 4px;
+}
+.range input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--paper);
+  font: inherit;
+}
+.items {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.items li {
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
