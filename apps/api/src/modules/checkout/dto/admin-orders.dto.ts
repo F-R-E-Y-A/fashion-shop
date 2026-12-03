@@ -141,6 +141,8 @@ export class AdminOrderActionsResponse {
   cancelRefund!: boolean;
   @ApiProperty() markDelivered!: boolean;
   @ApiProperty() deliveryFailed!: boolean;
+  @ApiProperty({ description: 'Huy don co van don GHN chua lay hang: huy van don, tra kho' })
+  cancelWithCarrier!: boolean;
 }
 export class AdminOrderResponse extends OrderResponse {
   @ApiProperty({ type: String, nullable: true }) userId!: string | null;

@@ -14,8 +14,27 @@ if (!mainUrl || !testUrl) {
   console.error('Thieu DATABASE_URL hoac DATABASE_URL_TEST trong .env. Xem .env.example.');
   process.exit(1);
 }
-if (mainUrl === testUrl) {
-  console.error('DATABASE_URL_TEST phai khac DATABASE_URL: kiem thu se xoa sach du lieu.');
+const parseIdentity = (raw) => {
+  const u = new URL(raw);
+  return {
+    host: u.hostname.toLowerCase().replace(/^\[|\]$/gu, ''),
+    port: u.port || '5432',
+    database: decodeURIComponent(u.pathname.slice(1)).trim().toLowerCase(),
+  };
+};
+const isLoopback = (h) => h === 'localhost' || h === '127.0.0.1' || h === '::1';
+const mainId = parseIdentity(mainUrl);
+const testId = parseIdentity(testUrl);
+if (!testId.database.endsWith('_test') && !testId.database.includes('test')) {
+  console.error(
+    `DATABASE_URL_TEST khong hop le (${testId.database}): ten database test phai chua 'test'.`,
+  );
+  process.exit(1);
+}
+const sameHost =
+  mainId.host === testId.host || (isLoopback(mainId.host) && isLoopback(testId.host));
+if (sameHost && mainId.port === testId.port && mainId.database === testId.database) {
+  console.error('DATABASE_URL_TEST dang tro vao cung database voi DATABASE_URL: tu choi chay.');
   process.exit(1);
 }
 

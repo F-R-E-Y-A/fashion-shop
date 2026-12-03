@@ -31,6 +31,7 @@ export interface OrderStatusNotificationContext {
   note?: string | null;
   refundedAmount?: string | number | Prisma.Decimal;
   cancelSource?: OrderCancelSource;
+  prepaid?: boolean;
   fromCarrierWebhook?: boolean;
 }
 
@@ -588,6 +589,14 @@ function describeCancellation(
         adminMessage: `Đơn ${orderCode} của khách ${customerEmail} đã tự động hủy do quá thời hạn thanh toán/giữ hàng.`,
       };
     case 'DELIVERY_FAILED':
+      if (context?.prepaid) {
+        return {
+          title: `Đơn hàng ${orderCode} đã hủy do giao hàng không thành công`,
+          message: `Đơn hàng ${orderCode} không giao thành công và đã hoàn về kho.${reasonSuffix} Khoản tiền đã thanh toán sẽ được đối soát và hoàn trả cho bạn.`,
+          adminTitle: 'Giao thất bại — hàng đã hoàn kho, cần hoàn tiền',
+          adminMessage: `Đơn trả trước ${orderCode} của khách ${customerEmail} giao thất bại, hàng đã hoàn kho và đã hủy đơn. Vui lòng xử lý hoàn tiền cho khách.${reasonSuffix}`,
+        };
+      }
       return {
         title: `Đơn hàng ${orderCode} đã hủy do giao hàng không thành công`,
         message: `Đơn hàng COD ${orderCode} không giao thành công và đã hoàn về kho.${reasonSuffix} Nếu bạn vẫn muốn mua, vui lòng đặt lại đơn hàng mới.`,

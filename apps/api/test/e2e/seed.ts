@@ -18,16 +18,17 @@ import { config as loadEnv } from 'dotenv';
 import { seedShipping } from '../../prisma/seed/shipping.seed.js';
 import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { prismaConnection } from '../../src/infra/prisma/connection.js';
+import { assertTestDatabaseConnection } from '../../src/infra/prisma/database-url-safety.js';
 import { grantAdminRole } from '../../src/modules/auth/grant-admin-role.js';
 import { resetDatabase } from '../helpers/db.js';
 
 const repositoryRoot = fileURLToPath(new URL('../../../../', import.meta.url));
 loadEnv({ path: resolve(repositoryRoot, '.env'), quiet: true });
 
-const testUrl = process.env.DATABASE_URL_TEST;
-if (!testUrl) throw new Error('Thieu DATABASE_URL_TEST. Chay: npm run db:test:prepare');
-if (testUrl === process.env.DATABASE_URL && process.env.CI !== 'true')
-  throw new Error('DATABASE_URL_TEST trung DATABASE_URL: seed E2E se xoa sach du lieu that.');
+const testUrl = assertTestDatabaseConnection(
+  process.env.DATABASE_URL_TEST,
+  process.env.DATABASE_URL,
+);
 
 const PASSWORD = 'E2e-Password-123';
 const fixture = {

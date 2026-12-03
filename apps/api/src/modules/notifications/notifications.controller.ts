@@ -24,6 +24,7 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import { AuthGuard, CurrentUser, type CurrentUserType } from '../auth/index.js';
 import {
   CUSTOMER_NOTIFICATION_TYPES,
@@ -106,6 +107,7 @@ export class NotificationsController {
     return this.notifications.setPreference(user.id, type, input.enabled);
   }
 
+  @SkipGlobalRateLimit()
   @Get('stream')
   @ApiProduces('text/event-stream')
   @ApiHeader({ name: 'Last-Event-ID', required: false })
@@ -113,8 +115,9 @@ export class NotificationsController {
   stream(
     @CurrentUser() user: CurrentUserType,
     @Headers('last-event-id') lastEventId: string | undefined,
+    @Headers('authorization') authorization: string | undefined,
     @Res() response: Response,
   ) {
-    return this.streams.open(response, user.id, false, lastEventId);
+    return this.streams.open(response, user.id, false, lastEventId, authorization);
   }
 }

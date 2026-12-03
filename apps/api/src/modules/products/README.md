@@ -51,6 +51,7 @@ export interface VariantForCart {
   parentCategorySlug?: string; // danh muc cha neu co
   imageUrl: string | null; // anh cua mau do, khong co thi anh dai dien
   isActive: boolean; // false khi san pham hoac bien the ngung ban: gio hang bao "het ban"
+  productAvailable?: boolean; // true khi trang /san-pham/:slug van mo tren cua hang (khop storefrontProductWhere)
 }
 
 getVariantForCart(variantId: string, transaction?: Prisma.TransactionClient): Promise<VariantForCart | null>;

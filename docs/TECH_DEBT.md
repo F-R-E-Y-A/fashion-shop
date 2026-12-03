@@ -1,6 +1,6 @@
 ---
 title: Sổ nợ kỹ thuật
-updated: 2026-11-27
+updated: 2026-12-03
 status: đang dùng
 owner: Bảo
 ---
@@ -39,3 +39,4 @@ Thêm mục: cấp mã tăng dần, đừng xoá mục đã xong mà đổi tr�
 | ND-23 | [data-model.md](shared/data-model.md) mục 11 còn ghi `notifications`, `notification_preferences` là thiết kế hoãn, chưa có trong Prisma; thiếu `back_in_stock_subscriptions` ([ADR-194](features/inventory/LOG.md#adr-194)) và `notification_cart_alerts` ([ADR-195](features/notifications/LOG.md#adr-195)). Lược đồ thật ở `apps/api/prisma/schema/orders.prisma` | Tệp của Tài, đã lệch từ khi bảng thông báo vào Prisma; viết lại cả mục 11 vượt phạm vi #135 | Khi cập nhật từ điển dữ liệu cho báo cáo, chậm nhất trước khi nộp | Mở |
 | ND-24 | Báo món trong giỏ giả định một tiến trình quét ([ADR-195](features/notifications/LOG.md#adr-195)): mốc đọc ngoài transaction, hai bản API cùng quét có thể ghi đè mốc của nhau và báo lại cùng mức giá vào ngày sau | `render.yaml` chạy một bản API; trong ngày vẫn không trùng nhờ `eventKey` theo ngày | Trước khi chạy hơn một bản API: đọc lại mốc trong transaction bằng `FOR UPDATE` theo thứ tự, thêm ca hai lượt quét song song | Mở |
 | ND-25 | Neo `tệp:dòng` ở [cart/README.md](features/cart/README.md) và [checkout/README.md](features/checkout/README.md) đã lệch từ trước 27/11: nhiều neo trỏ vào `}`, `create: {` hay dòng trống thay vì hàm mà câu văn nói tới. #135 chỉ dời số dòng theo mã vừa thêm, giữ đúng chỗ cũ, trừ neo "chọn lại các món của đơn" đã trỏ lại `reselectReleased` | Sửa đúng ý từng neo phải đọc lại từng đoạn của hai bản đồ; vượt phạm vi #135 | Khi có người sửa hai README này, chậm nhất trước khi nộp | Mở |
+| ND-26 | Trên staging, `req.ip` ở Render có thể là IP ra của Vercel, vì web chuyển `/api` qua Vercel (`apps/web/vercel.json:8-11`) và `TRUST_PROXY_HOPS=1` (`render.yaml:24`); khi đó mọi khách chung một bộ đếm IP của giới hạn chung ([ADR-128](LOG.md#adr-128)) và của Auth (suy luận, chưa đo) | Ngưỡng IP để rộng (đọc 300, ghi 60 mỗi phút); người đã đăng nhập đếm theo tài khoản nên không bị ảnh hưởng | Trước demo: ghi log tạm `req.ip` và `X-Forwarded-For` trên staging để đo, rồi chỉnh `TRUST_PROXY_HOPS` hoặc ngưỡng | Mở |

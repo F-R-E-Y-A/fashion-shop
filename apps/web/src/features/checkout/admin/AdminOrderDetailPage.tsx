@@ -44,7 +44,10 @@ type Dialog =
         | 'shipmentInTransit'
         | 'shipmentDelivered'
         | 'shipmentFailed'
-        | 'shipmentReturned';
+        | 'shipmentReturned'
+        | 'cancelWithCarrier'
+        | 'redeliverShipment'
+        | 'returnShipment';
     }
   | { kind: 'refund' | 'resolve' | 'check'; ledger: PaymentLedger };
 
@@ -79,6 +82,27 @@ function AdminOrderDetail() {
     retry: shouldRetryAdminQuery,
   });
   const ghnConfigured = Boolean(shippingConfig.data?.ghnConfigured);
+  const mockAllowed = shippingConfig.data?.mockAllowed !== false;
+  const [labelPending, setLabelPending] = useState(false);
+  // Viec 81: mo tab truoc khi cho API de trinh duyet khong chan popup, roi tro tab sang trang in A5.
+  const printLabel = async () => {
+    const tab = window.open('', '_blank');
+    setLabelPending(true);
+    try {
+      const { url } = await request<{ url: string }>(`/admin/orders/${id}/shipment/label`);
+      if (tab) {
+        tab.opener = null;
+        tab.location.href = url;
+      } else {
+        window.open(url, '_blank', 'noopener');
+      }
+    } catch (error) {
+      tab?.close();
+      setNotice(`Không lấy được nhãn in: ${adminOrderErrorText(error, 'mutation')}`);
+    } finally {
+      setLabelPending(false);
+    }
+  };
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [amount, setAmount] = useState('');
   const uploadReceipt = useUploadReturnPhoto();
@@ -106,11 +130,7 @@ function AdminOrderDetail() {
       const controller = new AbortController();
       // check: may chu cho MoMo toi 35 giay (momo.adapter), nen client phai cho lau hon.
       const timeoutMs =
-        current.kind === 'check'
-          ? 40_000
-          : current.kind === 'createShipment' || current.kind === 'syncShipment'
-            ? 35_000
-            : 15_000;
+        current.kind === 'check' ? 40_000 : GHN_CALLS.includes(current.kind) ? 35_000 : 15_000;
       const timer = setTimeout(
         () => controller.abort(new DOMException('Hết giờ chờ phản hồi', 'TimeoutError')),
         timeoutMs,
@@ -167,6 +187,14 @@ function AdminOrderDetail() {
             });
           case 'cancelRefund':
             return await post(`/admin/orders/${id}/cancel-refund`, { reason: text.trim() });
+          case 'cancelWithCarrier':
+            return await post(`/admin/orders/${id}/cancel-with-carrier`, {
+              reason: text.trim(),
+            });
+          case 'redeliverShipment':
+            return await post(`/admin/orders/${id}/shipment/redeliver`);
+          case 'returnShipment':
+            return await post(`/admin/orders/${id}/shipment/return`);
           case 'markDelivered':
             return await post(`/admin/orders/${id}/delivered`);
           case 'deliveryFailed':
@@ -266,7 +294,8 @@ function AdminOrderDetail() {
   const needsText =
     dialog?.kind === 'deliveryFailed' ||
     dialog?.kind === 'resolve' ||
-    dialog?.kind === 'cancelRefund'
+    dialog?.kind === 'cancelRefund' ||
+    dialog?.kind === 'cancelWithCarrier'
       ? !text.trim()
       : dialog?.kind === 'refund' && dialog.ledger.refundMode === 'MANUAL'
         ? !TRANSFER_REFERENCE.test(reference.trim()) || !receiptFile
@@ -560,8 +589,8 @@ function AdminOrderDetail() {
                 {isCancelledGhnBeforePickup(order) && (
                   <p className={styles.notice} data-tone="warning" role="status">
                     Vận đơn GHN đã bị hủy trước khi lấy hàng (hàng vẫn còn tại kho). Sau khi kiểm
-                    tra kho, bạn có thể tạo vận đơn thay thế hoặc ghi giao thất bại để hủy đơn COD
-                    và hoàn kho.
+                    tra kho, bạn có thể tạo vận đơn thay thế hoặc bấm &quot;Huỷ đơn (huỷ vận đơn
+                    GHN)&quot; để trả kho và hủy đơn.
                   </p>
                 )}
                 <div className={styles.actions}>
@@ -602,7 +631,7 @@ function AdminOrderDetail() {
                             ? 'Tạo vận đơn GHN (Sandbox)'
                             : 'Tạo vận đơn GHN (Dự phòng mô phỏng)'}
                       </button>
-                      {ghnConfigured && (
+                      {ghnConfigured && mockAllowed && (
                         <button
                           type="button"
                           className={styles.primaryButton}
@@ -626,6 +655,19 @@ function AdminOrderDetail() {
                         onClick={() => open({ kind: 'syncShipment' })}
                       >
                         Đồng bộ từ GHN
+                      </button>
+                    )}
+                  {order.shipment &&
+                    order.shipment.isMock === false &&
+                    Boolean(order.shipment.trackingNumber) &&
+                    !isCancelledGhnBeforePickup(order) && (
+                      <button
+                        type="button"
+                        className={styles.primaryButton}
+                        disabled={labelPending}
+                        onClick={() => void printLabel()}
+                      >
+                        {labelPending ? 'Đang lấy nhãn…' : 'In nhãn A5'}
                       </button>
                     )}
                   {order.shipment &&
@@ -702,6 +744,36 @@ function AdminOrderDetail() {
                       onClick={() => open({ kind: 'markDelivered' })}
                     >
                       {titleOf({ kind: 'markDelivered' }, order)}
+                    </button>
+                  )}
+                  {order.actions.cancelWithCarrier && (
+                    <button
+                      type="button"
+                      className={styles.dangerButton}
+                      disabled={action.isPending || needsRecheck}
+                      onClick={() => open({ kind: 'cancelWithCarrier' })}
+                    >
+                      Huỷ đơn (huỷ vận đơn GHN)
+                    </button>
+                  )}
+                  {canSwitchGhn(order, 'storing') && (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      disabled={action.isPending || needsRecheck}
+                      onClick={() => open({ kind: 'redeliverShipment' })}
+                    >
+                      Yêu cầu GHN giao lại
+                    </button>
+                  )}
+                  {canSwitchGhn(order, 'return') && (
+                    <button
+                      type="button"
+                      className={styles.dangerButton}
+                      disabled={action.isPending || needsRecheck}
+                      onClick={() => open({ kind: 'returnShipment' })}
+                    >
+                      Yêu cầu GHN hoàn về shop
                     </button>
                   )}
                   {order.actions.deliveryFailed &&
@@ -835,6 +907,7 @@ function AdminOrderDetail() {
               {(dialog.kind === 'refund' ||
                 dialog.kind === 'resolve' ||
                 dialog.kind === 'cancelRefund' ||
+                dialog.kind === 'cancelWithCarrier' ||
                 dialog.kind === 'deliveryFailed') && (
                 <label className={styles.field}>
                   <span>
@@ -842,7 +915,7 @@ function AdminOrderDetail() {
                       ? 'Lý do (không bắt buộc)'
                       : dialog.kind === 'resolve'
                         ? 'Ghi chú đối chiếu (bắt buộc)'
-                        : dialog.kind === 'cancelRefund'
+                        : dialog.kind === 'cancelRefund' || dialog.kind === 'cancelWithCarrier'
                           ? 'Lý do hủy (bắt buộc)'
                           : 'Lý do giao thất bại (bắt buộc)'}
                   </span>
@@ -895,6 +968,29 @@ const isCancelledGhnBeforePickup = (order: AdminOrder) =>
     order.status === 'PROCESSING',
   );
 
+/** Lenh doi trang thai GHN (ADR-201); cung bang trang thai voi CARRIER_ACTION_RULES phia API. */
+const GHN_SWITCH_FROM: Record<'storing' | 'return', string[]> = {
+  storing: ['storing', 'waiting_to_return'],
+  return: ['delivery_fail', 'storing', 'waiting_to_return'],
+};
+
+const canSwitchGhn = (order: AdminOrder, action: 'storing' | 'return') =>
+  Boolean(
+    order.shipment &&
+    order.shipment.isMock === false &&
+    order.shipment.trackingNumber &&
+    ['PROCESSING', 'SHIPPED'].includes(order.status) &&
+    GHN_SWITCH_FROM[action].includes(order.shipment.carrierStatus ?? ''),
+  );
+
+const GHN_CALLS: Dialog['kind'][] = [
+  'createShipment',
+  'syncShipment',
+  'cancelWithCarrier',
+  'redeliverShipment',
+  'returnShipment',
+];
+
 function formatCarrierStatusLabel(carrierStatus: string): string {
   if (
     carrierStatus === 'creating' ||
@@ -913,6 +1009,9 @@ const hasAction = (order: AdminOrder) =>
   order.actions.confirmCod ||
   order.actions.startProcessing ||
   order.actions.cancelRefund ||
+  order.actions.cancelWithCarrier ||
+  canSwitchGhn(order, 'storing') ||
+  canSwitchGhn(order, 'return') ||
   (order.actions.markDelivered && order.shipment?.isMock !== false) ||
   (order.actions.deliveryFailed &&
     (order.shipment?.isMock !== false || isCancelledGhnBeforePickup(order))) ||
@@ -939,6 +1038,9 @@ const TITLE: Record<Dialog['kind'], string> = {
   shipmentFailed: 'Cập nhật vận chuyển: Giao thất bại (FAILED)',
   shipmentReturned: 'Cập nhật vận chuyển: Hàng hoàn về kho (RETURNED)',
   cancelRefund: 'Hủy và hoàn tiền',
+  cancelWithCarrier: 'Huỷ đơn (huỷ vận đơn GHN)',
+  redeliverShipment: 'Yêu cầu GHN giao lại',
+  returnShipment: 'Yêu cầu GHN hoàn về shop',
   markDelivered: 'Đánh dấu đã giao',
   deliveryFailed: 'Ghi giao thất bại',
   refund: 'Hoàn tiền',
@@ -956,6 +1058,9 @@ const TONE: Record<Dialog['kind'], 'danger' | 'primary'> = {
   shipmentFailed: 'danger',
   shipmentReturned: 'primary',
   cancelRefund: 'danger',
+  cancelWithCarrier: 'danger',
+  redeliverShipment: 'primary',
+  returnShipment: 'danger',
   markDelivered: 'primary',
   deliveryFailed: 'danger',
   refund: 'danger',
@@ -972,7 +1077,10 @@ const DONE: Record<Dialog['kind'], string> = {
   shipmentDelivered: 'Giao hàng thành công, đơn chuyển sang Đã giao.',
   shipmentFailed: 'Đã ghi vận đơn giao thất bại. Chờ hàng hoàn về kho để trả kho và hủy đơn COD.',
   shipmentReturned:
-    'Đã ghi nhận hàng hoàn về kho. Đơn COD đã trả kho và hủy; đơn trả trước giữ nguyên để hoàn tiền.',
+    'Đã ghi nhận hàng hoàn về kho: đã trả kho và hủy đơn. Đơn trả trước nằm ở hàng đợi hoàn tiền.',
+  cancelWithCarrier: 'GHN đã huỷ vận đơn; đơn đã hủy, hàng về kho.',
+  redeliverShipment: 'GHN đã nhận yêu cầu giao lại. Trạng thái mới cập nhật qua đồng bộ.',
+  returnShipment: 'GHN đã nhận yêu cầu hoàn hàng. Khi hàng về shop, đơn tự trả kho và hủy.',
   cancelRefund: 'Đã hủy đơn, hàng về kho. Kiểm tra kết quả hoàn bên dưới.',
   markDelivered: 'Đã ghi nhận giao hàng.',
   deliveryFailed: 'Đã ghi giao thất bại, hàng trả về kho.',
@@ -1028,7 +1136,22 @@ function impacts(dialog: Dialog, order: AdminOrder): string[] {
     case 'shipmentReturned':
       return [
         'Hàng về tới kho: cộng lại tồn kho một lần.',
-        'Đơn COD chuyển Đã hủy và ghi giao thất bại. Đơn trả trước không tự hủy: hoàn tiền ở mục Hoàn tiền.',
+        'Đơn COD chuyển Đã hủy và ghi giao thất bại. Đơn trả trước chuyển Đã hủy và vào hàng đợi hoàn tiền.',
+      ];
+    case 'cancelWithCarrier':
+      return [
+        'Gọi GHN huỷ vận đơn trước khi shipper lấy hàng; GHN từ chối thì đơn giữ nguyên.',
+        'Hàng được cộng lại vào kho, đơn hủy. COD chưa thu không tính giao thất bại; đơn trả trước vào hàng đợi hoàn tiền.',
+      ];
+    case 'redeliverShipment':
+      return [
+        'Yêu cầu GHN giao lại cho khách vận đơn đang lưu kho hoặc chờ hoàn.',
+        'Đơn và kho không đổi tới khi GHN báo trạng thái mới.',
+      ];
+    case 'returnShipment':
+      return [
+        'Yêu cầu GHN hoàn hàng về shop; không hoàn tác được.',
+        'Khi GHN báo đã hoàn (returned): cộng kho, hủy đơn; đơn trả trước vào hàng đợi hoàn tiền.',
       ];
     case 'startProcessing':
       return ['Khách không còn tự hủy và nhận hoàn tiền tự động được nữa.'];

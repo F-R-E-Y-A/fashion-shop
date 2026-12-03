@@ -1,7 +1,7 @@
 import { matchRoutes } from 'react-router-dom';
 import isEmail from 'validator/lib/isEmail.js';
 
-import { ApiError } from '@/core';
+import { ApiError, rateLimitedMessage } from '@/core';
 
 export const AUTH_MESSAGES = {
   emailRequired: 'Vui lòng nhập email.',
@@ -54,8 +54,7 @@ export function authErrorMessage(error: unknown, fallback: string): string {
   if (!(error instanceof ApiError)) {
     return error instanceof TypeError ? 'Không thể kết nối. Kiểm tra mạng rồi thử lại.' : fallback;
   }
-  if (error.body.statusCode === 429)
-    return 'Bạn đã gửi quá nhiều yêu cầu. Vui lòng chờ rồi thử lại.';
+  if (error.body.statusCode === 429) return rateLimitedMessage(error);
   if (error.body.statusCode >= 500) return 'Dịch vụ tạm thời chưa khả dụng. Vui lòng thử lại sau.';
   return fallback;
 }

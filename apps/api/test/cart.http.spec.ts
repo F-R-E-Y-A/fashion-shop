@@ -175,15 +175,32 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
 
   // PostgreSQL that, AuthModule that; chi chay tren CSDL dung xong bo da xac minh.
   describe('PH-02 regression: ownership voi PostgreSQL', () => {
+    it('BUG-036: GET va DELETE voi x-guest-token moi khong tao dong Cart rong trong DB', async () => {
+      const freshToken = 'bug036-fresh-guest-token';
+      const empty = await t.http.get('/api/cart').set('x-guest-token', freshToken).expect(200);
+      expect(empty.body).toMatchObject({ cartId: '', items: [], itemCount: 0, total: '0.00' });
+      await t.http
+        .delete(`/api/cart/items/${variantId}`)
+        .set('x-guest-token', freshToken)
+        .expect(200);
+      await t.http.delete('/api/cart').set('x-guest-token', freshToken).expect(200);
+      expect(await t.prisma.cart.findUnique({ where: { guestToken: freshToken } })).toBeNull();
+    });
+
     it('request dau sau login khong trung unique token guest va khong luu token vao account', async () => {
       const token = 'ownership-existing-guest';
-      const guest = await t.http.get('/api/cart').set('x-guest-token', token).expect(200);
+      const guest = await t.http
+        .post('/api/cart/items')
+        .set('x-guest-token', token)
+        .send({ variantId, quantity: 1 })
+        .expect(201);
       const user = await authFlows(t).activateAndLogin('cart-ownership-first@freya.vn');
       const account = await t.http
-        .get('/api/cart')
+        .post('/api/cart/items')
         .set('Authorization', `Bearer ${user.accessToken}`)
         .set('x-guest-token', token)
-        .expect(200);
+        .send({ variantId, quantity: 1 })
+        .expect(201);
       expect(account.body.cartId).not.toBe(guest.body.cartId);
       expect(await t.prisma.cart.findUnique({ where: { userId: user.id } })).toMatchObject({
         guestToken: null,
