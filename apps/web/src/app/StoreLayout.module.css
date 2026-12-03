@@ -298,6 +298,14 @@
   font-size: 0.95rem;
   font-weight: 500;
 }
+.footerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
 @media (prefers-reduced-motion: reduce) {
   .header {
     transition: none;

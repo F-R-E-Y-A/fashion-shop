@@ -13,6 +13,7 @@ import {
 } from '@/features/account';
 import { cartKeys } from '@/features/cart';
 import { useAppliedPromotion } from '@/features/promotions';
+import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './Checkout.module.css';
 import {
@@ -52,6 +53,12 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 
 export function CheckoutPage() {
   const { user, authenticatedRequest: request } = useAuth();
+  const settings = usePublicShopSettings();
+  const freeShipNumber = Number(settings.freeShipThreshold);
+  const freeShipNote =
+    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
+      ? 'Miễn phí giao hàng nội địa cho mọi đơn hàng.'
+      : `Phí giao hàng nội địa 30.000đ; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
@@ -407,9 +414,7 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>Tính sau khi thêm địa chỉ</span>
             </p>
-            <p className={styles.summaryNote}>
-              Phí giao hàng nội địa 30.000đ; miễn phí từ 500.000đ tiền hàng sau giảm giá.
-            </p>
+            <p className={styles.summaryNote}>{freeShipNote}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>Chờ địa chỉ</strong>
@@ -461,9 +466,7 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>{formatPrice(quote.shippingFeeAmount)}</span>
             </p>
-            <p className={styles.summaryNote}>
-              Phí giao hàng nội địa 30.000đ; miễn phí từ 500.000đ tiền hàng sau giảm giá.
-            </p>
+            <p className={styles.summaryNote}>{freeShipNote}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>{formatPrice(quote.totalAmount)}</strong>

@@ -5,6 +5,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ApiError, formatPrice, pageTitle } from '@/core';
 import { AddToCartButton } from '@/features/cart';
 import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
+import { usePublicShopSettings } from '@/features/settings';
 import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 
 import { getProductDetail, getRelatedProducts, productKeys } from '../api/index.js';
@@ -43,6 +44,12 @@ function measureCrumbs(node: HTMLDivElement | null) {
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
+  const settings = usePublicShopSettings();
+  const freeShipNumber = Number(settings.freeShipThreshold);
+  const freeShipCopy =
+    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
+      ? 'Miễn phí vận chuyển cho mọi đơn hàng.'
+      : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}.`;
   /** Bien the nam tren URL (?color=&size=): mo tu ket qua loc se chon san mau do, refresh khong mat. */
   const [searchParams, setSearchParams] = useSearchParams();
   const product = useQuery({
@@ -303,8 +310,8 @@ export function ProductDetailPage() {
           <details className={styles.policyDetails}>
             <summary>Chính sách đổi trả 15 ngày</summary>
             <p>
-              Miễn phí vận chuyển cho đơn từ 500.000 ₫. Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ
-              khi nhận nếu sản phẩm còn nguyên tem mác.
+              {freeShipCopy} Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ khi nhận nếu sản phẩm còn
+              nguyên tem mác.
             </p>
           </details>
         </div>

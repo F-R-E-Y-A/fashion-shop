@@ -2,6 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
 
+import {
+  DEFAULT_HOMEPAGE_CMS,
+  type HomepageProductBlockConfig,
+  isExternalHttpUrl,
+  isSafeSettingUrl,
+} from '@/features/settings';
 import { Empty, ErrorNote, layout, SkeletonGrid } from '@/ui';
 
 import { listProducts, type ListProductsParams, productKeys } from '../api/index.js';
@@ -9,15 +15,33 @@ import { ProductCard } from '../components/ProductCard.js';
 import { HomeSectionHeader } from './HomeSectionHeader.js';
 import styles from './ProductRail.module.css';
 
-const RAIL_PARAMS: ListProductsParams = { sort: 'newest', pageSize: 10 };
 const SCROLL_STEP = 0.8;
 
-/** Hang moi ve: dai cuon ngang co diem dung, hai nut mui ten cuon 80% be rong. */
-export function ProductRail() {
+export function paramsForProductBlock(block: HomepageProductBlockConfig): ListProductsParams {
+  if (block.source === 'featured') {
+    return { featured: true, pageSize: block.limit };
+  }
+  if (block.source === 'category' && block.query.trim()) {
+    return { categorySlug: block.query.trim(), pageSize: block.limit };
+  }
+  if (block.source === 'search' && block.query.trim()) {
+    return { search: block.query.trim(), pageSize: block.limit, log: false };
+  }
+  return { sort: 'newest', pageSize: block.limit };
+}
+
+/** Dai san pham cuon ngang: dung cho khoi dau tien tren trang chu (mac dinh: Hang moi ve). */
+export function ProductRail({ block }: { block?: HomepageProductBlockConfig }) {
   const railRef = useRef<HTMLUListElement>(null);
+  const cfg = block ?? DEFAULT_HOMEPAGE_CMS.productBlocks[0]!;
+  const params = paramsForProductBlock(cfg);
+  const titleId = cfg.id === 'newest' ? 'home-new-title' : `home-block-${cfg.id}`;
+  const linkUrl = cfg.linkUrl && isSafeSettingUrl(cfg.linkUrl) ? cfg.linkUrl : '/tim-kiem';
+  const linkLabel = cfg.linkLabel || 'Xem tất cả';
+
   const products = useQuery({
-    queryKey: productKeys.list(RAIL_PARAMS),
-    queryFn: () => listProducts(RAIL_PARAMS),
+    queryKey: productKeys.list(params),
+    queryFn: () => listProducts(params),
   });
 
   const scroll = (direction: -1 | 1) => {
@@ -26,9 +50,9 @@ export function ProductRail() {
   };
 
   return (
-    <section className={layout.section} aria-labelledby="home-new-title">
+    <section className={layout.section} aria-labelledby={titleId}>
       <div className={layout.container}>
-        <HomeSectionHeader eyebrow="Vừa lên kệ" title="Hàng mới về" titleId="home-new-title">
+        <HomeSectionHeader eyebrow={cfg.eyebrow} title={cfg.title} titleId={titleId}>
           <div className={styles.controls}>
             <button
               type="button"
@@ -46,9 +70,15 @@ export function ProductRail() {
             >
               →
             </button>
-            <Link className={styles.all} to="/tim-kiem">
-              Xem tất cả
-            </Link>
+            {isExternalHttpUrl(linkUrl) ? (
+              <a className={styles.all} href={linkUrl} target="_blank" rel="noopener noreferrer">
+                {linkLabel}
+              </a>
+            ) : (
+              <Link className={styles.all} to={linkUrl}>
+                {linkLabel}
+              </Link>
+            )}
           </div>
         </HomeSectionHeader>
         {products.isPending && <SkeletonGrid count={4} />}
@@ -61,7 +91,7 @@ export function ProductRail() {
             ref={railRef}
             className={styles.rail}
             tabIndex={0}
-            aria-label="Hàng mới về, cuộn ngang"
+            aria-label={`${cfg.title}, cuộn ngang`}
           >
             {products.data.items.map((product) => (
               <ProductCard key={product.id} product={product} />

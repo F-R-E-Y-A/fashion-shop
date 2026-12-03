@@ -20,6 +20,36 @@ vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
   NotificationPage: () => null,
 }));
+vi.mock('@/features/settings', () => ({
+  AdminSettingsPage: () => null,
+  usePublicShopSettings: () => ({
+    shopName: 'F.R.E.Y.A.',
+    taxCode: '',
+    hotline: '',
+    freeShipThreshold: '500000.00',
+    homepage: {
+      announcement: { enabled: false, text: '', linkUrl: '' },
+      hero: {
+        title: 'Kiêu hãnh qua sự hiện diện.',
+        subtitle: '',
+        imageUrl: '/images/home/hero.webp',
+        imageAlt: 'F.R.E.Y.A.',
+        searchPlaceholder: '',
+        ctaLabel: '',
+        ctaUrl: '',
+      },
+      productBlocks: [],
+      visibility: {
+        showCategoryMarquee: true,
+        showCategoryBento: true,
+        showOccasionTiles: true,
+        showAudienceDuo: true,
+        showMaterialStory: true,
+      },
+    },
+    updatedAt: null,
+  }),
+}));
 
 import { AuthProvider, useAuth } from './AuthProvider.js';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';

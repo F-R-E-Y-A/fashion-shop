@@ -7,6 +7,7 @@ import { hasAdminRole, useAuth } from '@/features/account';
 import { cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
 import { CategoryMenu, SearchTrigger } from '@/features/products';
+import { usePublicShopSettings } from '@/features/settings';
 import { OfflineNotice } from '@/ui';
 
 import styles from './StoreLayout.module.css';
@@ -163,6 +164,8 @@ export function StoreLayout() {
   const { isAuthenticated, isLoading, logout, user } = useAuth();
   const { headerRef, isHome, overHero } = useHeaderState();
   const isAdmin = hasAdminRole(user);
+  const settings = usePublicShopSettings();
+  const shopName = settings.shopName || STORE_NAME;
 
   return (
     <div className={styles.shell}>
@@ -232,11 +235,17 @@ export function StoreLayout() {
               className={styles.footerLogo}
               viewBox="152 103 1047 937"
               role="img"
-              aria-label={STORE_NAME}
+              aria-label={shopName}
             >
               <image href="/images/brand/freya/logo-stacked-ivory.png" width={1360} height={1157} />
             </svg>
             <p className={styles.slogan}>{STORE_TAGLINE}</p>
+            {(settings.hotline || settings.taxCode) && (
+              <div className={styles.footerMeta}>
+                {settings.hotline && <span>Hotline: {settings.hotline}</span>}
+                {settings.taxCode && <span>MST: {settings.taxCode}</span>}
+              </div>
+            )}
           </div>
         </div>
         <div>
@@ -244,7 +253,7 @@ export function StoreLayout() {
           <CategoryMenu />
         </div>
         <small>
-          © {new Date().getFullYear()} {STORE_NAME}
+          © {new Date().getFullYear()} {shopName}
           {isAdmin && (
             <>
               {' · '}

@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_PUBLIC_SHOP_SETTINGS } from '@/features/settings';
+
 import {
   categoryTree,
   errorBody,
@@ -42,6 +44,9 @@ function stubFetch(handler: Handler = () => undefined) {
       const url = new URL(String(input));
       const custom = handler(url);
       if (custom) return custom;
+      if (url.pathname.endsWith('/settings/public')) {
+        return jsonResponse(DEFAULT_PUBLIC_SHOP_SETTINGS);
+      }
       if (url.pathname.endsWith('/categories')) return jsonResponse(categoryTree);
       const params = url.searchParams;
       if (params.get('featured') === 'true') return jsonResponse(productPage([]));
@@ -217,5 +222,66 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     stubFetch();
     renderHome();
     expect(document.title).toBe('F.R.E.Y.A.');
+  });
+
+  it('PH-03/AC2: trang chu doi banner, thanh thong bao, khoi san pham va an/hien muc theo CMS admin nhap', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/settings/public')) {
+        return jsonResponse({
+          ...DEFAULT_PUBLIC_SHOP_SETTINGS,
+          shopName: 'FREYA Boutique',
+          homepage: {
+            announcement: {
+              enabled: true,
+              text: 'Freeship đơn từ 300.000đ toàn quốc',
+              linkUrl: '/tim-kiem',
+            },
+            hero: {
+              ...DEFAULT_PUBLIC_SHOP_SETTINGS.homepage.hero,
+              title: 'Bộ sưu tập Thu Đông 2026',
+              ctaLabel: 'Khám phá áo',
+              ctaUrl: '/danh-muc/ao',
+            },
+            productBlocks: [
+              {
+                id: 'ao-mua-he',
+                eyebrow: 'Gợi ý admin',
+                title: 'Áo Polo chọn lọc',
+                source: 'category',
+                query: 'ao',
+                limit: 6,
+                linkLabel: 'Xem tất cả áo',
+                linkUrl: '/danh-muc/ao',
+                enabled: true,
+              },
+            ],
+            visibility: {
+              showCategoryMarquee: false,
+              showCategoryBento: false,
+              showOccasionTiles: false,
+              showAudienceDuo: false,
+              showMaterialStory: false,
+            },
+          },
+        });
+      }
+      return undefined;
+    });
+
+    renderHome();
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bộ sưu tập Thu Đông 2026' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'Freeship đơn từ 300.000đ toàn quốc' }),
+    ).toHaveAttribute('href', '/tim-kiem');
+    expect(screen.getByRole('link', { name: 'Khám phá áo' })).toHaveAttribute(
+      'href',
+      '/danh-muc/ao',
+    );
+    expect(screen.getByRole('heading', { name: 'Áo Polo chọn lọc' })).toBeInTheDocument();
+    expect(screen.queryByText('Ba lối vào tủ đồ')).not.toBeInTheDocument();
+    expect(document.title).toBe('FREYA Boutique');
   });
 });

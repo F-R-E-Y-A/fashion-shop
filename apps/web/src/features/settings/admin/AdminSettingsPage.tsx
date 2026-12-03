@@ -1,0 +1,903 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
+
+import { ApiError, postExternalForm, sessionQueryKeys } from '@/core';
+import {
+  adminAccessGeneration,
+  AdminForbidden,
+  useAdminForbidden,
+  useAuth,
+} from '@/features/account';
+import { ActionFeedback } from '@/ui';
+
+import { getUploadConfig, settingsKeys, type UploadTicket } from '../settings.api.js';
+import {
+  type AdminShopSettings,
+  type HomepageProductBlockConfig,
+  type HomepageSectionSource,
+  isSafeSettingUrl,
+  type UpdateShopSettingsPayload,
+} from '../settings.types.js';
+import styles from './AdminSettingsPage.module.css';
+
+interface SettingsFormState {
+  shopName: string;
+  taxCode: string;
+  hotline: string;
+  freeShipThreshold: string;
+  lowStockThreshold: string;
+  announcementEnabled: boolean;
+  announcementText: string;
+  announcementLinkUrl: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroImageUrl: string;
+  heroImageUploadKey: string;
+  heroImageAlt: string;
+  heroSearchPlaceholder: string;
+  heroCtaLabel: string;
+  heroCtaUrl: string;
+  productBlocks: HomepageProductBlockConfig[];
+  showCategoryMarquee: boolean;
+  showCategoryBento: boolean;
+  showOccasionTiles: boolean;
+  showAudienceDuo: boolean;
+  showMaterialStory: boolean;
+}
+
+interface FeedbackNotice {
+  key: number;
+  tone: 'success' | 'error' | 'warning';
+  message: string;
+  conflict?: boolean;
+}
+
+const SOURCE_LABELS: Record<HomepageSectionSource, string> = {
+  newest: 'Hàng mới về (mới nhất)',
+  featured: 'Sản phẩm nổi bật',
+  category: 'Theo slug danh mục',
+  search: 'Theo từ khóa tìm kiếm',
+};
+
+const ACCEPTED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
+
+function toFormState(data: AdminShopSettings): SettingsFormState {
+  return {
+    shopName: data.shopName,
+    taxCode: data.taxCode,
+    hotline: data.hotline,
+    freeShipThreshold: String(Math.round(Number(data.freeShipThreshold) || 0)),
+    lowStockThreshold: String(data.lowStockThreshold),
+    announcementEnabled: data.homepage.announcement.enabled,
+    announcementText: data.homepage.announcement.text,
+    announcementLinkUrl: data.homepage.announcement.linkUrl,
+    heroTitle: data.homepage.hero.title,
+    heroSubtitle: data.homepage.hero.subtitle,
+    heroImageUrl: data.homepage.hero.imageUrl,
+    heroImageUploadKey: '',
+    heroImageAlt: data.homepage.hero.imageAlt,
+    heroSearchPlaceholder: data.homepage.hero.searchPlaceholder,
+    heroCtaLabel: data.homepage.hero.ctaLabel,
+    heroCtaUrl: data.homepage.hero.ctaUrl,
+    productBlocks: data.homepage.productBlocks.map((b) => ({ ...b })),
+    showCategoryMarquee: data.homepage.visibility.showCategoryMarquee,
+    showCategoryBento: data.homepage.visibility.showCategoryBento,
+    showOccasionTiles: data.homepage.visibility.showOccasionTiles,
+    showAudienceDuo: data.homepage.visibility.showAudienceDuo,
+    showMaterialStory: data.homepage.visibility.showMaterialStory,
+  };
+}
+
+function validateForm(form: SettingsFormState): string | null {
+  if (!form.shopName.trim()) return 'Tên cửa hàng không được để trống.';
+  const freeShip = Number(form.freeShipThreshold);
+  if (!Number.isFinite(freeShip) || freeShip < 0 || freeShip > 100_000_000) {
+    return 'Ngưỡng miễn phí vận chuyển phải từ 0 đến 100.000.000 VNĐ.';
+  }
+  const lowStock = Number(form.lowStockThreshold);
+  if (!Number.isInteger(lowStock) || lowStock < 1 || lowStock > 100) {
+    return 'Ngưỡng cảnh báo tồn thấp phải là số nguyên từ 1 đến 100.';
+  }
+  if (!form.heroTitle.trim()) return 'Tiêu đề banner chính không được để trống.';
+
+  const urlsToCheck: Array<[string, string]> = [
+    ['Đường dẫn thanh thông báo', form.announcementLinkUrl],
+    ['Đường dẫn ảnh banner', form.heroImageUrl],
+    ['Đường dẫn nút CTA banner', form.heroCtaUrl],
+  ];
+  for (const block of form.productBlocks) {
+    if (!block.title.trim()) return 'Tiêu đề khối sản phẩm không được để trống.';
+    if (!Number.isInteger(block.limit) || block.limit < 1 || block.limit > 20) {
+      return `Số sản phẩm ở khối "${block.title}" phải từ 1 đến 20.`;
+    }
+    urlsToCheck.push([`Đường dẫn khối "${block.title}"`, block.linkUrl]);
+  }
+  for (const [label, url] of urlsToCheck) {
+    if (!isSafeSettingUrl(url)) {
+      return `${label} không hợp lệ. Chỉ chấp nhận URL bắt đầu bằng / hoặc http(s)://.`;
+    }
+  }
+  return null;
+}
+
+export function AdminSettingsPage() {
+  const { user, authenticatedRequest, getSessionEpoch } = useAuth();
+  const actorId = user?.id ?? 'anonymous';
+  const queryClient = useQueryClient();
+  const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
+
+  const [draft, setDraft] = useState<SettingsFormState | null>(null);
+  const [notice, setNotice] = useState<FeedbackNotice | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
+  const noticeSeq = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInputId = useId();
+
+  const pushNotice = (tone: FeedbackNotice['tone'], message: string, conflict = false) => {
+    noticeSeq.current += 1;
+    setNotice({ key: noticeSeq.current, tone, message, conflict });
+  };
+
+  const settingsQuery = useQuery({
+    queryKey: settingsKeys.admin(actorId),
+    queryFn: () => guardQuery(() => authenticatedRequest<AdminShopSettings>('/admin/settings')),
+    enabled: !forbidden,
+  });
+
+  const uploadConfigQuery = useQuery({
+    queryKey: settingsKeys.uploadConfig(),
+    queryFn: getUploadConfig,
+    staleTime: 300_000,
+    retry: false,
+  });
+
+  const baseForm = settingsQuery.data ? toFormState(settingsQuery.data) : null;
+  const form = draft ?? baseForm;
+  const dirty = draft !== null;
+
+  const saveMutation = useMutation({
+    mutationFn: async (payload: UpdateShopSettingsPayload) => {
+      const epoch = getSessionEpoch();
+      const accessGen = adminAccessGeneration(queryClient, actorId);
+      const data = await authenticatedRequest<AdminShopSettings>('/admin/settings', {
+        method: 'PATCH',
+        body: payload,
+      });
+      return {
+        data,
+        stale:
+          epoch !== getSessionEpoch() || accessGen !== adminAccessGeneration(queryClient, actorId),
+      };
+    },
+    onSuccess: ({ data, stale }) => {
+      if (stale) return;
+      queryClient.setQueryData(settingsKeys.admin(actorId), data);
+      void queryClient.invalidateQueries({ queryKey: settingsKeys.public() });
+      void queryClient.invalidateQueries({ queryKey: sessionQueryKeys.adminResource('overview') });
+      setDraft(null);
+      pushNotice('success', 'Đã lưu cài đặt cửa hàng và cập nhật trang chủ.');
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.body.statusCode === 403) {
+        markForbidden();
+        return;
+      }
+      if (error instanceof ApiError && error.body.statusCode === 409) {
+        pushNotice(
+          'error',
+          error.message || 'Cài đặt vừa được cập nhật ở nơi khác. Tải lại để xem bản mới nhất.',
+          true,
+        );
+        return;
+      }
+      const message =
+        error instanceof ApiError && error.message
+          ? error.message
+          : 'Không lưu được cài đặt cửa hàng. Vui lòng thử lại.';
+      pushNotice('error', message);
+    },
+  });
+
+  if (forbidden) return <AdminForbidden />;
+
+  const mutateDraft = (updater: (current: SettingsFormState) => SettingsFormState) => {
+    setDraft((prev) => {
+      const current = prev ?? (settingsQuery.data ? toFormState(settingsQuery.data) : null);
+      return current ? updater(current) : prev;
+    });
+  };
+
+  const updateField = <K extends keyof SettingsFormState>(key: K, value: SettingsFormState[K]) => {
+    mutateDraft((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const updateBlock = (index: number, patch: Partial<HomepageProductBlockConfig>) => {
+    mutateDraft((prev) => ({
+      ...prev,
+      productBlocks: prev.productBlocks.map((block, i) =>
+        i === index ? { ...block, ...patch } : block,
+      ),
+    }));
+  };
+
+  const moveBlock = (index: number, direction: -1 | 1) => {
+    mutateDraft((prev) => {
+      const target = index + direction;
+      if (target < 0 || target >= prev.productBlocks.length) return prev;
+      const next = [...prev.productBlocks];
+      const [moved] = next.splice(index, 1);
+      if (moved) next.splice(target, 0, moved);
+      return { ...prev, productBlocks: next };
+    });
+  };
+
+  const removeBlock = (index: number) => {
+    mutateDraft((prev) => ({
+      ...prev,
+      productBlocks: prev.productBlocks.filter((_, i) => i !== index),
+    }));
+  };
+
+  const addBlock = () => {
+    mutateDraft((prev) => {
+      if (prev.productBlocks.length >= 6) return prev;
+      const id = `block-${Date.now().toString(36)}`;
+      return {
+        ...prev,
+        productBlocks: [
+          ...prev.productBlocks,
+          {
+            id,
+            eyebrow: 'Bộ sưu tập',
+            title: 'Khối sản phẩm mới',
+            source: 'category',
+            query: 'ao',
+            limit: 8,
+            linkLabel: 'Xem tất cả',
+            linkUrl: '/tim-kiem',
+            enabled: true,
+          },
+        ],
+      };
+    });
+  };
+
+  const handleBannerFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    const maxBytes = uploadConfigQuery.data?.maxBytes ?? 5 * 1024 * 1024;
+    if (!ACCEPTED_IMAGE_MIME.has(file.type)) {
+      pushNotice('error', 'Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WebP.');
+      return;
+    }
+    if (file.size > maxBytes) {
+      pushNotice('error', 'Ảnh banner vượt quá dung lượng tối đa cho phép.');
+      return;
+    }
+    setUploadingBanner(true);
+    try {
+      const ticket = await authenticatedRequest<UploadTicket>('/admin/settings/upload-tickets', {
+        method: 'POST',
+      });
+      const formData = new FormData();
+      for (const [k, v] of Object.entries(ticket.fields)) {
+        formData.append(k, v);
+      }
+      formData.append('file', file);
+      const uploaded = await postExternalForm<{ secure_url?: string; url?: string }>(
+        ticket.uploadUrl,
+        formData,
+      );
+      const previewUrl = uploaded.secure_url || uploaded.url || '';
+      mutateDraft((prev) => ({
+        ...prev,
+        heroImageUploadKey: ticket.key,
+        heroImageUrl: previewUrl || prev.heroImageUrl,
+      }));
+      pushNotice('success', 'Đã tải ảnh banner lên. Bấm "Lưu cài đặt" để áp dụng ra trang chủ.');
+    } catch (error) {
+      if (error instanceof ApiError && error.body.statusCode === 403) {
+        markForbidden();
+        return;
+      }
+      pushNotice(
+        'error',
+        error instanceof ApiError && error.message
+          ? error.message
+          : 'Không tải được ảnh banner lên kho lưu trữ.',
+      );
+    } finally {
+      setUploadingBanner(false);
+    }
+  };
+
+  const handleReset = () => {
+    setDraft(null);
+    setNotice(null);
+  };
+
+  const handleReloadLatest = async () => {
+    setDraft(null);
+    setNotice(null);
+    await settingsQuery.refetch();
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!form) return;
+    const validationError = validateForm(form);
+    if (validationError) {
+      pushNotice('error', validationError);
+      return;
+    }
+
+    const payload: UpdateShopSettingsPayload = {
+      shopName: form.shopName.trim(),
+      taxCode: form.taxCode.trim(),
+      hotline: form.hotline.trim(),
+      freeShipThreshold: Number(form.freeShipThreshold),
+      lowStockThreshold: Number(form.lowStockThreshold),
+      ...(settingsQuery.data?.updatedAt ? { expectedUpdatedAt: settingsQuery.data.updatedAt } : {}),
+      homepage: {
+        announcement: {
+          enabled: form.announcementEnabled,
+          text: form.announcementText.trim(),
+          linkUrl: form.announcementLinkUrl.trim(),
+        },
+        hero: {
+          title: form.heroTitle.trim(),
+          subtitle: form.heroSubtitle.trim(),
+          imageUrl: form.heroImageUrl.trim(),
+          ...(form.heroImageUploadKey ? { imageUploadKey: form.heroImageUploadKey } : {}),
+          imageAlt: form.heroImageAlt.trim(),
+          searchPlaceholder: form.heroSearchPlaceholder.trim(),
+          ctaLabel: form.heroCtaLabel.trim(),
+          ctaUrl: form.heroCtaUrl.trim(),
+        },
+        productBlocks: form.productBlocks.map((block) => ({
+          ...block,
+          eyebrow: block.eyebrow.trim(),
+          title: block.title.trim(),
+          query: block.query.trim(),
+          linkLabel: block.linkLabel.trim(),
+          linkUrl: block.linkUrl.trim(),
+        })),
+        visibility: {
+          showCategoryMarquee: form.showCategoryMarquee,
+          showCategoryBento: form.showCategoryBento,
+          showOccasionTiles: form.showOccasionTiles,
+          showAudienceDuo: form.showAudienceDuo,
+          showMaterialStory: form.showMaterialStory,
+        },
+      },
+    };
+    saveMutation.mutate(payload);
+  };
+
+  return (
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <p className={styles.eyebrow}>Cài đặt hệ thống</p>
+        <div className={styles.headingRow}>
+          <h1 className={styles.title}>Cài đặt cửa hàng & CMS trang chủ</h1>
+          {form && (
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={handleReset}
+                disabled={!dirty || saveMutation.isPending}
+              >
+                Hoàn tác
+              </button>
+              <button
+                type="submit"
+                form="admin-settings-form"
+                className={styles.primaryButton}
+                disabled={!dirty || saveMutation.isPending || uploadingBanner}
+              >
+                {saveMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
+              </button>
+            </div>
+          )}
+        </div>
+        <p className={styles.subtitle}>
+          Chỉnh sửa thông tin cửa hàng, ngưỡng miễn phí vận chuyển, ngưỡng cảnh báo tồn thấp và nội
+          dung hiển thị trên trang chủ mà không cần sửa mã nguồn.
+        </p>
+      </header>
+
+      {notice && (
+        <ActionFeedback
+          noticeKey={notice.key}
+          sessionScope={`${actorId}:${getSessionEpoch()}`}
+          tone={notice.tone}
+          message={notice.message}
+          onDismiss={() => setNotice(null)}
+          action={
+            notice.conflict
+              ? {
+                  label: 'Tải lại bản mới nhất',
+                  onClick: () => void handleReloadLatest(),
+                  disabled: settingsQuery.isRefetching,
+                }
+              : undefined
+          }
+        />
+      )}
+
+      {settingsQuery.isLoading && (
+        <div className={styles.stateBox} role="status">
+          Đang tải cài đặt cửa hàng…
+        </div>
+      )}
+
+      {settingsQuery.isError && !form && (
+        <div className={`${styles.stateBox} ${styles.errorBox}`} role="alert">
+          <span>Không tải được cài đặt cửa hàng.</span>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => void settingsQuery.refetch()}
+            disabled={settingsQuery.isRefetching}
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {form && (
+        <form id="admin-settings-form" onSubmit={handleSubmit} noValidate>
+          <section className={styles.panel} aria-labelledby="settings-shop-heading">
+            <div className={styles.panelHeader}>
+              <div>
+                <h2 id="settings-shop-heading" className={styles.panelTitle}>
+                  Thông tin cửa hàng & ngưỡng vận hành
+                </h2>
+                <p className={styles.panelText}>
+                  Tên shop, mã số thuế và hotline hiển thị ở chân trang và trang chính sách. Ngưỡng
+                  freeship áp dụng ngay cho báo giá giao hàng.
+                </p>
+              </div>
+            </div>
+
+            <div className={styles.gridTwo}>
+              <label className={styles.field}>
+                <span>Tên cửa hàng</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.shopName}
+                  onChange={(e) => updateField('shopName', e.target.value)}
+                  required
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Mã số thuế</span>
+                <input
+                  type="text"
+                  maxLength={32}
+                  placeholder="Ví dụ: 0312345678"
+                  value={form.taxCode}
+                  onChange={(e) => updateField('taxCode', e.target.value)}
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Hotline</span>
+                <input
+                  type="text"
+                  maxLength={32}
+                  placeholder="Ví dụ: 1900 6868"
+                  value={form.hotline}
+                  onChange={(e) => updateField('hotline', e.target.value)}
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Ngưỡng miễn phí vận chuyển (VNĐ)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  step={1000}
+                  value={form.freeShipThreshold}
+                  onChange={(e) => updateField('freeShipThreshold', e.target.value)}
+                />
+                <span className={styles.hint}>
+                  Áp dụng trên tiền hàng sau giảm giá. Đặt 0 để miễn phí vận chuyển mọi đơn.
+                </span>
+              </label>
+
+              <label className={styles.field}>
+                <span>Ngưỡng cảnh báo tồn thấp</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={form.lowStockThreshold}
+                  onChange={(e) => updateField('lowStockThreshold', e.target.value)}
+                />
+                <span className={styles.hint}>
+                  Biến thể có số khả dụng từ 0 đến ngưỡng này sẽ hiện ở bảng Tồn thấp và gửi cảnh
+                  báo tự động.
+                </span>
+              </label>
+            </div>
+          </section>
+
+          <section className={styles.panel} aria-labelledby="settings-banner-heading">
+            <div className={styles.panelHeader}>
+              <div>
+                <h2 id="settings-banner-heading" className={styles.panelTitle}>
+                  CMS trang chủ — Banner & thanh thông báo
+                </h2>
+                <p className={styles.panelText}>
+                  Thay đổi tiêu đề, ảnh nền banner chính và dải thông báo chiến dịch trên trang chủ.
+                </p>
+              </div>
+            </div>
+
+            <label className={styles.checkboxRow}>
+              <input
+                type="checkbox"
+                checked={form.announcementEnabled}
+                onChange={(e) => updateField('announcementEnabled', e.target.checked)}
+              />
+              <span>Hiển thị thanh thông báo đầu trang chủ</span>
+            </label>
+
+            {form.announcementEnabled && (
+              <div className={styles.gridTwo}>
+                <label className={styles.field}>
+                  <span>Nội dung thanh thông báo</span>
+                  <input
+                    type="text"
+                    maxLength={200}
+                    placeholder="Ví dụ: Freeship đơn từ 300.000đ cho bộ sưu tập mới"
+                    value={form.announcementText}
+                    onChange={(e) => updateField('announcementText', e.target.value)}
+                  />
+                </label>
+
+                <label className={styles.field}>
+                  <span>Đường dẫn thanh thông báo (tùy chọn)</span>
+                  <input
+                    type="text"
+                    maxLength={500}
+                    placeholder="/tim-kiem hoặc https://..."
+                    value={form.announcementLinkUrl}
+                    onChange={(e) => updateField('announcementLinkUrl', e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
+
+            <div className={styles.gridTwo}>
+              <label className={styles.fieldFull}>
+                <span>Tiêu đề banner chính</span>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={form.heroTitle}
+                  onChange={(e) => updateField('heroTitle', e.target.value)}
+                  required
+                />
+              </label>
+
+              <label className={styles.fieldFull}>
+                <span>Mô tả banner chính</span>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={form.heroSubtitle}
+                  onChange={(e) => updateField('heroSubtitle', e.target.value)}
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Đường dẫn ảnh banner</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  placeholder="/images/home/hero.webp hoặc https://..."
+                  value={form.heroImageUrl}
+                  onChange={(e) => {
+                    updateField('heroImageUrl', e.target.value);
+                    updateField('heroImageUploadKey', '');
+                  }}
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Văn bản thay thế ảnh (alt)</span>
+                <input
+                  type="text"
+                  maxLength={160}
+                  value={form.heroImageAlt}
+                  onChange={(e) => updateField('heroImageAlt', e.target.value)}
+                />
+              </label>
+
+              <div className={styles.fieldFull}>
+                <div className={styles.heroPreviewRow}>
+                  {isSafeSettingUrl(form.heroImageUrl) && form.heroImageUrl.trim() && (
+                    <img
+                      className={styles.heroThumb}
+                      src={form.heroImageUrl.trim()}
+                      alt={form.heroImageAlt || 'Xem trước banner'}
+                    />
+                  )}
+                  <div className={styles.uploadRow}>
+                    {uploadConfigQuery.data?.enabled && (
+                      <>
+                        <input
+                          id={fileInputId}
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className={styles.fileInput}
+                          onChange={(e) => void handleBannerFileChange(e)}
+                        />
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          disabled={uploadingBanner || saveMutation.isPending}
+                          onClick={() => fileInputRef.current?.click()}
+                        >
+                          {uploadingBanner ? 'Đang tải ảnh…' : 'Tải ảnh banner mới'}
+                        </button>
+                      </>
+                    )}
+                    <span className={styles.hint}>
+                      Dùng đường dẫn nội bộ (bắt đầu bằng <code>/</code>) hoặc ảnh{' '}
+                      <code>https://</code>.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <label className={styles.field}>
+                <span>Gợi ý ô tìm kiếm trên banner</span>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={form.heroSearchPlaceholder}
+                  onChange={(e) => updateField('heroSearchPlaceholder', e.target.value)}
+                />
+              </label>
+
+              <label className={styles.field}>
+                <span>Nhãn nút CTA banner (tùy chọn)</span>
+                <input
+                  type="text"
+                  maxLength={60}
+                  placeholder="Ví dụ: Khám phá bộ sưu tập"
+                  value={form.heroCtaLabel}
+                  onChange={(e) => updateField('heroCtaLabel', e.target.value)}
+                />
+              </label>
+
+              <label className={styles.fieldFull}>
+                <span>Đường dẫn nút CTA banner</span>
+                <input
+                  type="text"
+                  maxLength={500}
+                  placeholder="/danh-muc/ao hoặc /tim-kiem"
+                  value={form.heroCtaUrl}
+                  onChange={(e) => updateField('heroCtaUrl', e.target.value)}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section className={styles.panel} aria-labelledby="settings-blocks-heading">
+            <div className={styles.panelHeader}>
+              <div>
+                <h2 id="settings-blocks-heading" className={styles.panelTitle}>
+                  CMS trang chủ — Khối sản phẩm & bố cục
+                </h2>
+                <p className={styles.panelText}>
+                  Bật/tắt các khối cố định và sắp xếp tối đa 6 khối sản phẩm hiển thị ngoài trang
+                  chủ.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={addBlock}
+                disabled={form.productBlocks.length >= 6}
+              >
+                + Thêm khối sản phẩm
+              </button>
+            </div>
+
+            <div className={styles.toggleGrid}>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={form.showCategoryMarquee}
+                  onChange={(e) => updateField('showCategoryMarquee', e.target.checked)}
+                />
+                <span>Dải danh mục chạy ngang</span>
+              </label>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={form.showCategoryBento}
+                  onChange={(e) => updateField('showCategoryBento', e.target.checked)}
+                />
+                <span>Lưới 3 danh mục chính</span>
+              </label>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={form.showOccasionTiles}
+                  onChange={(e) => updateField('showOccasionTiles', e.target.checked)}
+                />
+                <span>Gợi ý theo dịp mặc</span>
+              </label>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={form.showAudienceDuo}
+                  onChange={(e) => updateField('showAudienceDuo', e.target.checked)}
+                />
+                <span>Khối Cho nàng & Cho chàng</span>
+              </label>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={form.showMaterialStory}
+                  onChange={(e) => updateField('showMaterialStory', e.target.checked)}
+                />
+                <span>Câu chuyện chất liệu</span>
+              </label>
+            </div>
+
+            <div className={styles.blockList}>
+              {form.productBlocks.map((block, index) => (
+                <div key={block.id} className={styles.blockCard}>
+                  <div className={styles.blockHeader}>
+                    <div className={styles.blockTitleGroup}>
+                      <span className={styles.blockBadge}>Khối #{index + 1}</span>
+                      <label className={styles.checkboxRow}>
+                        <input
+                          type="checkbox"
+                          checked={block.enabled}
+                          onChange={(e) => updateBlock(index, { enabled: e.target.checked })}
+                        />
+                        <span>Hiển thị trên trang chủ</span>
+                      </label>
+                    </div>
+                    <div className={styles.blockControls}>
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        disabled={index === 0}
+                        onClick={() => moveBlock(index, -1)}
+                        aria-label={`Đưa khối ${block.title} lên trên`}
+                      >
+                        ↑ Lên
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        disabled={index === form.productBlocks.length - 1}
+                        onClick={() => moveBlock(index, 1)}
+                        aria-label={`Đưa khối ${block.title} xuống dưới`}
+                      >
+                        ↓ Xuống
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        onClick={() => removeBlock(index)}
+                        aria-label={`Xóa khối ${block.title}`}
+                      >
+                        Xóa
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className={styles.gridTwo}>
+                    <label className={styles.field}>
+                      <span>Nhãn nhỏ (eyebrow)</span>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={block.eyebrow}
+                        onChange={(e) => updateBlock(index, { eyebrow: e.target.value })}
+                      />
+                    </label>
+
+                    <label className={styles.field}>
+                      <span>Tiêu đề khối sản phẩm</span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={block.title}
+                        onChange={(e) => updateBlock(index, { title: e.target.value })}
+                        required
+                      />
+                    </label>
+
+                    <label className={styles.field}>
+                      <span>Nguồn sản phẩm</span>
+                      <select
+                        value={block.source}
+                        onChange={(e) =>
+                          updateBlock(index, { source: e.target.value as HomepageSectionSource })
+                        }
+                      >
+                        {(Object.keys(SOURCE_LABELS) as HomepageSectionSource[]).map((src) => (
+                          <option key={src} value={src}>
+                            {SOURCE_LABELS[src]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className={styles.field}>
+                      <span>Số lượng sản phẩm (1–20)</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={20}
+                        value={block.limit}
+                        onChange={(e) =>
+                          updateBlock(index, {
+                            limit: Math.max(1, Math.min(20, Number(e.target.value) || 1)),
+                          })
+                        }
+                      />
+                    </label>
+
+                    {(block.source === 'category' || block.source === 'search') && (
+                      <label className={styles.fieldFull}>
+                        <span>
+                          {block.source === 'category'
+                            ? 'Slug danh mục (ví dụ: ao, quan, phu-kien)'
+                            : 'Từ khóa tìm kiếm (ví dụ: polo, linen)'}
+                        </span>
+                        <input
+                          type="text"
+                          maxLength={120}
+                          value={block.query}
+                          onChange={(e) => updateBlock(index, { query: e.target.value })}
+                        />
+                      </label>
+                    )}
+
+                    <label className={styles.field}>
+                      <span>Nhãn liên kết xem thêm</span>
+                      <input
+                        type="text"
+                        maxLength={60}
+                        value={block.linkLabel}
+                        onChange={(e) => updateBlock(index, { linkLabel: e.target.value })}
+                      />
+                    </label>
+
+                    <label className={styles.field}>
+                      <span>Đường dẫn xem thêm</span>
+                      <input
+                        type="text"
+                        maxLength={500}
+                        value={block.linkUrl}
+                        onChange={(e) => updateBlock(index, { linkUrl: e.target.value })}
+                      />
+                    </label>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </form>
+      )}
+    </div>
+  );
+}

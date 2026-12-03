@@ -160,6 +160,20 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
       });
     });
 
+    it('đọc ngưỡng tồn thấp động từ ShopSettingsService khi không truyền threshold (PH-03)', async () => {
+      const { prisma, tx } = setup();
+      tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ count: '0' }]);
+      const shopSettings = {
+        getLowStockThreshold: vi.fn().mockResolvedValue(12),
+      };
+      const serviceWithSettings = new AdminInventoryService(prisma as never, shopSettings as never);
+
+      const result = await serviceWithSettings.lowStock({} as LowStockQuery);
+
+      expect(shopSettings.getLowStockThreshold).toHaveBeenCalledTimes(1);
+      expect(result.threshold).toBe(12);
+    });
+
     it('tính khả dụng=0 khi reserved vượt quá quantityOnHand (không âm) và kiểm chứng công thức SQL', async () => {
       const { service, tx } = setup();
       const mockItem = {
