@@ -133,4 +133,15 @@ export class EmailOutboxService implements OnApplicationBootstrap, OnModuleDestr
       data: { ...release, sentAt, text: '', html: null },
     });
   }
+
+  /**
+   * Xep ca lo bang MOT lenh INSERT. Caller dang giu transaction co han (mac dinh 5 giay cua Prisma)
+   * nen so lenh ghi khong duoc tang theo so email.
+   */
+  async enqueueMany(tx: Prisma.TransactionClient, messages: readonly MailMessage[]): Promise<void> {
+    if (messages.length === 0) return;
+    await tx.emailOutbox.createMany({
+      data: messages.map(({ to, subject, text, html }) => ({ recipient: to, subject, text, html })),
+    });
+  }
 }
