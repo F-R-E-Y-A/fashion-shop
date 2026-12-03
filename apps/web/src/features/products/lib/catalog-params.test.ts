@@ -101,4 +101,13 @@ describe('bo loc thuoc tinh (UC-03.2/AC13)', () => {
   it('khoa sai dinh dang bi bo qua', () => {
     expect(read('materials=Cotton,a b,<x>,ok-1').materials).toEqual(['ok-1']);
   });
+
+  it('khoa dai qua 40 ky tu bi bo qua nhu API (MaxLength 40), dung 40 thi giu', () => {
+    const ok = `${'a'.repeat(19)}-${'b'.repeat(20)}`;
+    const long = `${ok}c`;
+    expect(ok).toHaveLength(40);
+    for (const key of ['materials', 'fits', 'occasions', 'styles'] as const) {
+      expect(read(`${key}=${long},${ok}`)[key], key).toEqual([ok]);
+    }
+  });
 });

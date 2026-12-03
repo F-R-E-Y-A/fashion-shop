@@ -38,7 +38,8 @@ export const emptyCatalogParams: CatalogParams = {
 const SORTS: readonly ProductSort[] = ['relevance', 'newest', 'price_asc', 'price_desc'];
 const MAX_QUERY = 120;
 const MAX_LIST = 10;
-const ATTR_KEY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** Cung hinh dang va do dai toi da 40 ky tu voi API (ATTR_KEY_PATTERN, MaxLength 40). */
+const ATTR_KEY = /^(?=.{1,40}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const list = (raw: string | null, pattern: RegExp, upper = false): string[] => {
   if (!raw) return [];
