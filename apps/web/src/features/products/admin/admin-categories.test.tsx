@@ -1245,6 +1245,64 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     expect(body?.expectedUpdatedAt).toBe(d.updatedAt);
   });
 
+  it('UC-03.2/AC11 chỉ sửa "Tên gọi khác khi tìm kiếm": làm mới nền không xoá chữ đang gõ', async () => {
+    const api = backend();
+    const user = userEvent.setup();
+    let body: UpdateAdminCategoryPayload | undefined;
+    const d: AdminCategoryDetail = { ...sampleDetail, children: [], searchAliases: ['sơ mi'] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${d.id}` && r.method === 'GET') return reply(d);
+      if (r.method === 'PATCH') {
+        body = r.body as UpdateAdminCategoryPayload;
+        return failure(409);
+      }
+      return undefined;
+    };
+    const v = mountCatalog(`/admin/categories/${d.id}`);
+    const input = await screen.findByLabelText(/Tên gọi khác khi tìm kiếm/i);
+    await waitFor(() => expect(input).toHaveValue('sơ mi'));
+    await user.clear(input);
+    await user.type(input, 'sơ mi, áo công sở');
+    await act(async () => {
+      v.client.setQueryData(adminCategoriesKeys.detail(actorA.id, d.id), {
+        ...d,
+        name: 'Áo đổi tên từ máy khác',
+        searchAliases: ['sơ mi', 'shirt'],
+        updatedAt: '2026-11-14T12:00:00.000Z',
+      });
+    });
+    // Tiêu đề đổi theo máy chủ: dữ liệu nền đã lên màn hình, lúc này mới xét ô đang gõ.
+    expect(
+      await screen.findByRole('heading', { name: 'Áo đổi tên từ máy khác' }),
+    ).toBeInTheDocument();
+    expect(input).toHaveValue('sơ mi, áo công sở');
+    await user.click(screen.getByTestId('submit-save-category'));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body?.searchAliases).toEqual(['sơ mi', 'áo công sở']);
+    expect(body?.expectedUpdatedAt).toBe(d.updatedAt);
+  });
+
+  it('UC-03.2/AC11 lần lưu chưa rõ kết quả thì ô "Tên gọi khác khi tìm kiếm" khoá tới khi đối chiếu lại', async () => {
+    const api = backend();
+    const user = userEvent.setup();
+    const d: AdminCategoryDetail = { ...sampleDetail, children: [], searchAliases: ['sơ mi'] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${d.id}` && r.method === 'GET') return reply(d);
+      if (r.method === 'PATCH') return failure(500);
+      return undefined;
+    };
+    mountCatalog(`/admin/categories/${d.id}`);
+    const input = await screen.findByLabelText(/Tên gọi khác khi tìm kiếm/i);
+    await waitFor(() => expect(input).toHaveValue('sơ mi'));
+    await user.type(input, ', shirt');
+    await user.click(screen.getByTestId('submit-save-category'));
+    // Nút đối chiếu bấm được nghĩa là lần lưu đã kết thúc ở trạng thái chưa rõ kết quả.
+    await waitFor(() => expect(screen.getByTestId('recheck-edit-btn')).not.toBeDisabled());
+    expect(input).toBeDisabled();
+  });
+
   it('CODEX pending create must remain locked across navigation', async () => {
     const api = backend();
     const user = userEvent.setup();
