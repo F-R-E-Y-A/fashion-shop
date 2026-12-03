@@ -148,4 +148,34 @@ describe('PH-02 đối soát thu hộ GHN (viec 146)', () => {
       'GHN chưa trả dữ liệu tiền thu hộ của vận đơn này.',
     );
   });
+
+  it.each(['resolve', 'recheck'] as const)(
+    'UC-12.2/AC16 máy chủ trả 403 khi %s (vừa mất vai ADMIN): đóng khu quản trị, không giữ bảng đối soát',
+    async (action) => {
+      request.mockImplementation(async (path: string) => {
+        if (path.endsWith(`/${action}`)) {
+          throw new ApiError({
+            statusCode: 403,
+            code: 'FORBIDDEN',
+            message: 'Forbidden resource',
+            path: '/x',
+            timestamp: '',
+          });
+        }
+        return page([row()]);
+      });
+      show();
+      if (action === 'recheck') {
+        fireEvent.click(await screen.findByRole('button', { name: 'Hỏi lại GHN' }));
+      } else {
+        fireEvent.click(await screen.findByRole('button', { name: 'Đánh dấu đã xử lý' }));
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'đã xử lý' } });
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
+      }
+      expect(await screen.findByRole('heading', { name: 'Không đủ quyền truy cập' })).toBeVisible();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    },
+  );
 });
