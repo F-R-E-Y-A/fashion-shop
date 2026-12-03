@@ -86,6 +86,7 @@ export function useVoucherStatusAction() {
   const isLocked = Boolean(lockKey && activeLocks.has(lockKey));
 
   const mutate = useMutation({
+    mutationKey: [...adminVouchersKeys.all(actor), 'status'],
     mutationFn: async ({
       id,
       input,
@@ -96,6 +97,7 @@ export function useVoucherStatusAction() {
       input: UpdateAdminVoucherInput;
       startEpoch: number;
       startGeneration: number;
+      lockKey: string;
     }) => {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), VOUCHER_ACTION_TIMEOUT_MS);
@@ -116,11 +118,11 @@ export function useVoucherStatusAction() {
         clearTimeout(timer);
       }
     },
-    onMutate: () => {
-      if (lockKey) activeLocks.add(lockKey);
+    onMutate: (variables) => {
+      if (variables.lockKey) activeLocks.add(variables.lockKey);
     },
-    onSettled: () => {
-      if (lockKey) activeLocks.delete(lockKey);
+    onSettled: (_data, _error, variables) => {
+      if (variables.lockKey) activeLocks.delete(variables.lockKey);
     },
   });
 
@@ -224,6 +226,8 @@ export function useVoucherStatusAction() {
     const startEpoch = epoch;
     const startActor = actor;
     const startGeneration = adminAccessGeneration(client, startActor);
+    const actionLockKey = `${startActor}:${current.id}`;
+    if (activeLocks.has(actionLockKey)) return;
 
     close();
 
@@ -236,6 +240,7 @@ export function useVoucherStatusAction() {
         },
         startEpoch,
         startGeneration,
+        lockKey: actionLockKey,
       });
 
       if (
