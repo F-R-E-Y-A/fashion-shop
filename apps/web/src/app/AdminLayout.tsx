@@ -41,7 +41,9 @@ export function AdminLayout() {
                         ? 'Thông báo'
                         : pathname === '/admin/size-charts'
                           ? 'Bảng cỡ'
-                          : 'Tổng quan';
+                          : pathname.startsWith('/admin/cod-reconciliation')
+                            ? 'Đối soát COD'
+                            : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);

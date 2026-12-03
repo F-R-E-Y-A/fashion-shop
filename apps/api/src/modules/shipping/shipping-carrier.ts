@@ -38,6 +38,18 @@ export interface CreateCarrierShipmentResult {
   occurredAt?: string;
 }
 
+/** Tien thu ho theo van don, doc tu chi tiet van don cua hang (viec 146, ADR-204). */
+export interface CarrierCodInfo {
+  /** Tien hang yeu cau thu cua nguoi nhan (VND). */
+  amount: number;
+  collected: boolean;
+  collectedAt: string | null;
+  transferred: boolean;
+  transferredAt: string | null;
+  /** Tien thu duoc khi giao that bai (VND). */
+  failedAmount: number;
+}
+
 export interface CarrierStatusEvent {
   trackingNumber: string;
   clientOrderCode?: string;
@@ -45,6 +57,8 @@ export interface CarrierStatusEvent {
   carrierStatus: string;
   note?: string;
   occurredAt?: string;
+  /** Chi co khi tra cuu chi tiet (queryOrder) va hang tra du truong tien thu ho. */
+  cod?: CarrierCodInfo;
 }
 
 export interface ShippingCarrierGateway {

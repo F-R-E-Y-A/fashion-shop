@@ -1,6 +1,6 @@
 ---
 title: Sổ nợ kỹ thuật
-updated: 2026-11-29
+updated: 2026-12-03
 status: đang dùng
 owner: Bảo
 ---
@@ -35,3 +35,4 @@ Thêm mục: cấp mã tăng dần, đừng xoá mục đã xong mà đổi tr�
 | ND-19 | Ảnh mồ côi trên Cloudinary: khách tải ảnh xong mà không gửi đánh giá, hoặc gửi thất bại, thì ảnh nằm lại trong `freya/reviews/<userId>/` ([ADR-055](features/uploads/LOG.md#adr-055)). Ảnh bị thay khi sửa đánh giá thì đã xoá | Chỉ tốn dung lượng, không lộ ra trang nào vì chưa gắn vào đánh giá; mỗi tài khoản tối đa 30 phiếu mỗi giờ | Trên nhánh `feature/ph-01-reviews` (PR vào develop chờ duyệt): sổ `media_uploads` và worker xoá theo lô 100 ảnh mỗi lệnh ([ADR-056](features/uploads/LOG.md#adr-056)); quét thư mục bị loại vì tốn lệnh Admin API theo tổng số ảnh | Mở; chờ Bảo chốt ADR-056 rồi đóng |
 | ND-20 | Chưa tải ảnh thật lên Cloudinary lần nào; kiểm thử HTTP dùng kho giả `test/helpers/fake-image-storage.ts` | Cần tài khoản Cloudinary và `CLOUDINARY_URL` trên Render; agent không được tạo tài khoản thay người | Bảo tạo tài khoản, đặt biến, thử một đánh giá có ảnh trên staging trước khi demo đánh giá có ảnh | Mở |
 | ND-26 | Trên staging, `req.ip` ở Render có thể là IP ra của Vercel, vì web chuyển `/api` qua Vercel (`apps/web/vercel.json:8-11`) và `TRUST_PROXY_HOPS=1` (`render.yaml:24`); khi đó mọi khách chung một bộ đếm IP của giới hạn chung ([ADR-128](LOG.md#adr-128)) và của Auth (suy luận, chưa đo) | Ngưỡng IP để rộng (đọc 300, ghi 60 mỗi phút); người đã đăng nhập đếm theo tài khoản nên không bị ảnh hưởng | Trước demo: ghi log tạm `req.ip` và `X-Forwarded-For` trên staging để đo, rồi chỉnh `TRUST_PROXY_HOPS` hoặc ngưỡng | Mở |
+| ND-27 | Đơn hoàn về shop hoặc giao thất bại chưa được đối soát thu hộ và phí với GHN: lượt đối soát chỉ lấy vận đơn `DELIVERED` ([cod-reconciliation.service.ts:177](../apps/api/src/modules/shipping/cod-reconciliation.service.ts#L177), [ADR-204](features/shipping/LOG.md#adr-204)) | Đơn hoàn không thu tiền hộ; tiền shop ghi chuyển `COD-FAILED` theo luồng hoàn kho ([ADR-201](features/shipping/LOG.md#adr-201)); phí hoàn GHN tính vào ví shop, admin xem trên trang GHN | Khi đối soát phí GHN hoặc chuyển GHN production | Mở |
