@@ -19,6 +19,7 @@ const { request, addresses, createAddress, AddressFormStub } = vi.hoisted(() => 
 }));
 vi.mock('@/features/account', () => ({
   useAuth: () => ({ user: { id: 'u1' }, authenticatedRequest: request }),
+  useOptionalAuth: () => ({ user: { id: 'u1' }, authenticatedRequest: request }),
   listAddresses: addresses,
   addressKeys: { list: (id: string) => ['addresses', id] },
   createAddress,
@@ -393,6 +394,30 @@ describe('PH-11 checkout UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ ưu đãi và tính lại' }));
     expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
     expect(request).toHaveBeenLastCalledWith('/checkout/preview', {
+      method: 'POST',
+      body: { addressId: 'a1' },
+    });
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+
+  it('BUG-070: bỏ qua và xóa freya_applied_promotion nếu thuộc tài khoản khác hoặc giỏ khác', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({
+        kind: 'VOUCHER',
+        id: 'v-other',
+        code: 'OTHERUSER',
+        name: 'Mã ưu đãi OTHERUSER',
+        discountAmount: '30000',
+        discountType: 'FIXED_AMOUNT',
+        userId: 'someone-else',
+        cartId: 'cart-other',
+      }),
+    );
+    request.mockResolvedValue(quote);
+    show();
+    expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
+    expect(request).toHaveBeenCalledWith('/checkout/preview', {
       method: 'POST',
       body: { addressId: 'a1' },
     });

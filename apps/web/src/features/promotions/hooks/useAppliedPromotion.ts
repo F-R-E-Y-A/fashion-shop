@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useOptionalAuth } from '@/features/account';
+
 import type { EvaluatedPromotionItem, VoucherApplyResult } from '../api/promotions.api.js';
 
 export interface AppliedPromotionState {
@@ -10,6 +12,7 @@ export interface AppliedPromotionState {
   discountAmount: string;
   discountType: string;
   cartId?: string;
+  userId?: string | null;
   automatic?: boolean;
 }
 
@@ -36,11 +39,27 @@ function saveToStorage(val: AppliedPromotionState | null): void {
   }
 }
 
+/** Xoa uu dai dang luu trong sessionStorage khi doi phien hoac dang xuat (BUG-070). */
+export function clearAppliedPromotion(): void {
+  saveToStorage(null);
+}
+
+/** Chi giu uu dai khi khop tai khoan hien tai; khac tai khoan (hoac khach sau khi da dang nhap) thi xoa. */
+export function clearAppliedPromotionForOtherUser(userId: string | null): void {
+  const current = loadFromStorage();
+  if (!current?.userId) return;
+  if (!userId || current.userId !== userId) {
+    saveToStorage(null);
+  }
+}
+
 export function useAppliedPromotion() {
-  const [applied, setApplied] = useState<AppliedPromotionState | null>(loadFromStorage);
+  const auth = useOptionalAuth();
+  const currentUserId = auth?.user?.id ?? null;
+  const [rawApplied, setRawApplied] = useState<AppliedPromotionState | null>(loadFromStorage);
 
   useEffect(() => {
-    const onSync = () => setApplied(loadFromStorage());
+    const onSync = () => setRawApplied(loadFromStorage());
     window.addEventListener(EVENT_NAME, onSync);
     window.addEventListener('storage', onSync);
     return () => {
@@ -48,6 +67,17 @@ export function useAppliedPromotion() {
       window.removeEventListener('storage', onSync);
     };
   }, []);
+
+  const mismatchUser = Boolean(
+    rawApplied?.userId && currentUserId && rawApplied.userId !== currentUserId,
+  );
+  useEffect(() => {
+    if (mismatchUser) {
+      saveToStorage(null);
+    }
+  }, [mismatchUser]);
+
+  const applied = mismatchUser ? null : rawApplied;
 
   const applyVoucherResult = useCallback(
     (result: VoucherApplyResult, cartId?: string, automatic?: boolean) => {
@@ -59,31 +89,36 @@ export function useAppliedPromotion() {
         discountAmount: result.discountAmount,
         discountType: result.discountType,
         cartId,
+        userId: currentUserId,
         automatic,
       };
       saveToStorage(state);
-      setApplied(state);
+      setRawApplied(state);
     },
-    [],
+    [currentUserId],
   );
 
-  const applyEvaluatedPromotion = useCallback((item: EvaluatedPromotionItem, cartId?: string) => {
-    const state: AppliedPromotionState = {
-      kind: 'PROMOTION',
-      id: item.promotionId,
-      name: item.name,
-      discountAmount: item.discountAmount,
-      discountType: item.discountType,
-      cartId,
-      automatic: true,
-    };
-    saveToStorage(state);
-    setApplied(state);
-  }, []);
+  const applyEvaluatedPromotion = useCallback(
+    (item: EvaluatedPromotionItem, cartId?: string) => {
+      const state: AppliedPromotionState = {
+        kind: 'PROMOTION',
+        id: item.promotionId,
+        name: item.name,
+        discountAmount: item.discountAmount,
+        discountType: item.discountType,
+        cartId,
+        userId: currentUserId,
+        automatic: true,
+      };
+      saveToStorage(state);
+      setRawApplied(state);
+    },
+    [currentUserId],
+  );
 
   const removePromotion = useCallback(() => {
     saveToStorage(null);
-    setApplied(null);
+    setRawApplied(null);
   }, []);
 
   return {

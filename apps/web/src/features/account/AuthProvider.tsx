@@ -18,6 +18,11 @@ import {
   setAccessTokenGetter,
 } from '@/core';
 import { cartKeys, mergeCart } from '@/features/cart';
+import {
+  clearAppliedPromotion,
+  clearAppliedPromotionForOtherUser,
+  promotionKeys,
+} from '@/features/promotions';
 
 import {
   login as loginRequest,
@@ -101,6 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const purgeAccountData = useCallback(() => {
     void queryClient?.resetQueries({ queryKey: cartKeys.all });
+    void queryClient?.cancelQueries({ queryKey: promotionKeys.all });
+    queryClient?.removeQueries({ queryKey: promotionKeys.all });
     void queryClient?.cancelQueries({ queryKey: sessionQueryKeys.all });
     queryClient?.removeQueries({ queryKey: sessionQueryKeys.all });
     void queryClient?.cancelQueries({ queryKey: ['uncertain'] });
@@ -110,6 +117,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Mo mot epoch moi: huy moi request cua phien truoc va xoa cache tai khoan cua no. */
   const startEpoch = useCallback(
     (next: AuthResponse | null) => {
+      const previousUserId = userRef.current?.id ?? null;
+      const nextUserId = next?.user.id ?? null;
       epochRef.current += 1;
       sessionAbortRef.current.abort();
       sessionAbortRef.current = new AbortController();
@@ -117,6 +126,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userRef.current = next?.user ?? null;
       setAccessToken(next?.accessToken ?? null);
       setUser(next?.user ?? null);
+      // BUG-070: doi/ket thuc phien thi xoa uu dai da luu; khoi phuc phien thi xoa neu thuoc tai khoan khac.
+      if (previousUserId !== null) {
+        clearAppliedPromotion();
+      } else {
+        clearAppliedPromotionForOtherUser(nextUserId);
+      }
       purgeAccountData();
     },
     [purgeAccountData],

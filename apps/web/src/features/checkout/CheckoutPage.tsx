@@ -11,7 +11,7 @@ import {
   listAddresses,
   useAuth,
 } from '@/features/account';
-import { cartKeys } from '@/features/cart';
+import { type Cart, cartKeys } from '@/features/cart';
 import { useAppliedPromotion } from '@/features/promotions';
 
 import styles from './Checkout.module.css';
@@ -82,17 +82,29 @@ export function CheckoutPage() {
     },
   });
   // Uu dai khach chon o gio (sessionStorage). Chi gui ma/id; so tien do may chu tinh lai (UC-07.2).
+  // BUG-070: kiem tra khop userId va cartId (neu gio da co trong cache) de khong mang uu dai tu gio/tai khoan khac.
   const { applied, removePromotion } = useAppliedPromotion();
+  const cachedCart = client.getQueryData<Cart>(cartKeys.current());
+  const appliedMatchesSession =
+    Boolean(applied) &&
+    (!applied?.userId || applied.userId === user?.id) &&
+    (!applied?.cartId || !cachedCart?.cartId || applied.cartId === cachedCart.cartId);
+  const activeApplied = appliedMatchesSession ? applied : null;
+  useEffect(() => {
+    if (applied && !appliedMatchesSession) {
+      removePromotion();
+    }
+  }, [applied, appliedMatchesSession, removePromotion]);
   const discountBody =
-    applied?.kind === 'VOUCHER'
-      ? { voucherCode: applied.code }
-      : applied
-        ? { promotionId: applied.id }
+    activeApplied?.kind === 'VOUCHER'
+      ? { voucherCode: activeApplied.code }
+      : activeApplied
+        ? { promotionId: activeApplied.id }
         : {};
   const key = checkoutKeys.preview(
     user!.id,
     addressId,
-    applied ? `${applied.kind}:${applied.id}` : '',
+    activeApplied ? `${activeApplied.kind}:${activeApplied.id}` : '',
   );
   const preview = useQuery({
     queryKey: key,

@@ -76,8 +76,8 @@ export interface CartOffers {
 export const promotionKeys = {
   all: ['promotions'] as const,
   availableVouchers: () => [...promotionKeys.all, 'vouchers', 'available'] as const,
-  evaluate: (subtotal: string, count: number, itemsSignature = '') =>
-    [...promotionKeys.all, 'evaluate', subtotal, count, itemsSignature] as const,
+  evaluate: (subtotal: string, count: number, itemsSignature = '', actor = 'guest', epoch = 0) =>
+    [...promotionKeys.all, 'evaluate', actor, epoch, subtotal, count, itemsSignature] as const,
   activePromotions: () => [...promotionKeys.all, 'active'] as const,
 };
 

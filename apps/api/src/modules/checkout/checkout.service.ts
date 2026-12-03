@@ -345,12 +345,28 @@ export class CheckoutService {
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
-    const appliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
-    const discountAmount = appliedDiscount?.amount ?? '0.00';
+    const rawAppliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
+    // BUG-050: kep so tien giam trong [0, subtotal] va chan don tong <= 0 (422) truoc CHECK DB payments_amount_positive_ck.
+    const clampedDiscount = rawAppliedDiscount
+      ? Decimal.min(
+          Decimal.max(new Decimal(rawAppliedDiscount.amount), new Decimal(0)),
+          new Decimal(subtotalAmount),
+        )
+      : new Decimal(0);
+    const discountAmount = clampedDiscount.toFixed(2);
+    const appliedDiscount = rawAppliedDiscount
+      ? { ...rawAppliedDiscount, amount: discountAmount }
+      : null;
     // Mien phi ship tinh theo tien hang SAU giam (docs/features/shipping/README.md).
-    const afterDiscount = new Decimal(subtotalAmount).minus(discountAmount).toFixed(2);
+    const afterDiscount = new Decimal(subtotalAmount).minus(clampedDiscount).toFixed(2);
     const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx);
     const totalAmount = new Decimal(afterDiscount).plus(shipping.fee).toFixed(2);
+    if (new Decimal(totalAmount).lte(0)) {
+      throw new UnprocessableEntityException({
+        error: 'INVALID_ORDER_TOTAL',
+        message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
+      });
+    }
     const codBlocked = await this.codBlock(userId, totalAmount, tx);
     const fingerprint = createHash('sha256')
       .update(
@@ -409,8 +425,9 @@ export class CheckoutService {
           throw await this.ownHold(userId, pending, error, tx);
         // Don cho dang giu don vi cuoi nen gio thay het hang: chi ra don do, khong bao khach chon lai gio.
         if (!(error instanceof UnprocessableEntityException)) throw error;
-        // Loi uu dai khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
-        if ((error.getResponse() as { error?: string }).error === 'DISCOUNT_INVALID') throw error;
+        // Loi uu dai hoac tong don <= 0 khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
+        const errCode = (error.getResponse() as { error?: string }).error;
+        if (errCode === 'DISCOUNT_INVALID' || errCode === 'INVALID_ORDER_TOTAL') throw error;
         if (pending)
           throw new ConflictException({
             error: 'PENDING_ORDER_EXISTS',
