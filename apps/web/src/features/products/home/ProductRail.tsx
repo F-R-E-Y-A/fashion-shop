@@ -24,7 +24,7 @@ export function paramsForProductBlock(block: HomepageProductBlockConfig): ListPr
   if (block.source === 'category' && block.query.trim()) {
     return { categorySlug: block.query.trim(), pageSize: block.limit };
   }
-  if (block.source === 'search' && block.query.trim()) {
+  if (block.source === 'search' && block.query.trim().length >= 2) {
     return { search: block.query.trim(), pageSize: block.limit, log: false };
   }
   return { sort: 'newest', pageSize: block.limit };

@@ -35,10 +35,7 @@ function CmsProductGrid({ block }: { block: HomepageProductBlockConfig }) {
   });
   if (query.data && query.data.items.length === 0) return null;
   const hasLink = Boolean(
-    block.id !== 'featured' &&
-    block.linkLabel.trim() &&
-    block.linkUrl.trim() &&
-    isSafeSettingUrl(block.linkUrl),
+    block.linkLabel.trim() && block.linkUrl.trim() && isSafeSettingUrl(block.linkUrl),
   );
   return (
     <section
@@ -84,38 +81,12 @@ export function HomePage() {
   const { homepage } = settings;
   const enabledBlocks = homepage.productBlocks.filter((block) => block.enabled);
   const [firstBlock, ...restBlocks] = enabledBlocks;
-  const { announcement, visibility } = homepage;
-  const showAnnouncement = Boolean(announcement.enabled && announcement.text.trim());
-  const announcementHasLink = Boolean(
-    announcement.linkUrl.trim() && isSafeSettingUrl(announcement.linkUrl),
-  );
+  const { visibility } = homepage;
 
   return (
     <>
       <title>{settings.shopName || STORE_NAME}</title>
       <meta name="description" content={DESCRIPTION} />
-      {showAnnouncement && (
-        <div className={styles.announcement} role="region" aria-label="Thông báo cửa hàng">
-          {announcementHasLink ? (
-            isExternalHttpUrl(announcement.linkUrl) ? (
-              <a
-                className={styles.announcementLink}
-                href={announcement.linkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {announcement.text}
-              </a>
-            ) : (
-              <Link className={styles.announcementLink} to={announcement.linkUrl}>
-                {announcement.text}
-              </Link>
-            )
-          ) : (
-            <span>{announcement.text}</span>
-          )}
-        </div>
-      )}
       <HeroSearch hero={homepage.hero} />
       {visibility.showCategoryMarquee && <CategoryMarquee />}
       {/* data-reveal: lop nang cao theo cuon dinh nghia o styles.css — trinh duyet khong ho tro

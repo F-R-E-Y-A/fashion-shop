@@ -23,6 +23,8 @@ vi.mock('@/features/account', () => ({
   }),
   AdminForbidden: () => <div>Không có quyền</div>,
   adminAccessGeneration: () => 1,
+  SessionChangedError: class SessionChangedError extends Error {},
+  shouldRetryAdminQuery: () => false,
 }));
 
 function sampleSettings(overrides: Partial<AdminShopSettings> = {}): AdminShopSettings {
@@ -198,6 +200,114 @@ describe('AdminSettingsPage (PH-03)', () => {
     await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/cập nhật ở nơi khác/i);
+  });
+
+  it('chặn lưu khi ô ngưỡng freeship để trống (không tự biến thành 0)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ enabled: false, maxBytes: 5242880, formats: ['jpg'] }), {
+            status: 200,
+          }),
+      ),
+    );
+    mockRequest.mockResolvedValueOnce(sampleSettings());
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const freeShipInput = await screen.findByLabelText(/Ngưỡng miễn phí vận chuyển/i);
+    await user.clear(freeShipInput);
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Ngưỡng miễn phí vận chuyển không được để trống/i,
+    );
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('chặn lưu khi khối sản phẩm nguồn search có từ khóa ngắn hơn 2 ký tự', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ enabled: false, maxBytes: 5242880, formats: ['jpg'] }), {
+            status: 200,
+          }),
+      ),
+    );
+    mockRequest.mockResolvedValueOnce(
+      sampleSettings({
+        homepage: {
+          ...DEFAULT_HOMEPAGE_CMS,
+          productBlocks: [
+            {
+              id: 'search-block',
+              eyebrow: 'Tìm',
+              title: 'Khối tìm kiếm',
+              source: 'search',
+              query: 'polo',
+              limit: 8,
+              linkLabel: 'Xem',
+              linkUrl: '/tim-kiem',
+              enabled: true,
+            },
+          ],
+        },
+      }),
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const queryInput = await screen.findByLabelText(/Từ khóa tìm kiếm/i);
+    await user.clear(queryInput);
+    await user.type(queryInput, 'M');
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/ít nhất 2 ký tự/i);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('giữ nguyên expectedUpdatedAt từ thời điểm tạo bản nháp dù query nền cập nhật mốc mới', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ enabled: false, maxBytes: 5242880, formats: ['jpg'] }), {
+            status: 200,
+          }),
+      ),
+    );
+    const v1 = sampleSettings({ updatedAt: '2026-12-03T10:00:00.000Z' });
+    const v2 = sampleSettings({ updatedAt: '2026-12-03T10:09:00.000Z' });
+    mockRequest.mockResolvedValueOnce(v1).mockResolvedValueOnce(v2);
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter>
+          <AdminSettingsPage />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    const hotlineInput = await screen.findByLabelText(/Hotline/i);
+    await user.type(hotlineInput, '9');
+
+    // Mo phong query nen tai lai ban moi v2 trong luc admin dang giu ban nhap tu v1
+    client.setQueryData(['session', 'admin', 'settings', 'admin-1'], v2);
+
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    await waitFor(() => {
+      const patchCall = mockRequest.mock.calls.find(
+        ([path, opts]) => path === '/admin/settings' && opts?.method === 'PATCH',
+      );
+      expect(patchCall?.[1]?.body?.expectedUpdatedAt).toBe('2026-12-03T10:00:00.000Z');
+    });
   });
 
   it('hiện trạng thái lỗi và nút Thử lại khi tải cài đặt thất bại', async () => {

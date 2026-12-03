@@ -219,5 +219,26 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
     });
     expect(audits).toHaveLength(1);
     expect(first.body.updatedAt).toBeTruthy();
+
+    // Chan null va mang sai kieu (400 thay vi 500)
+    await t.http.patch('/api/admin/settings').set(adminAuth()).send({ shopName: null }).expect(400);
+    await t.http
+      .patch('/api/admin/settings')
+      .set(adminAuth())
+      .send({ homepage: { productBlocks: [[]] } })
+      .expect(400);
+
+    // Hai request PATCH dong thoi cung expectedUpdatedAt -> dung 1 thanh cong (200) va 1 xung dot (409)
+    const [r1, r2] = await Promise.all([
+      t.http
+        .patch('/api/admin/settings')
+        .set(adminAuth())
+        .send({ shopName: 'Race A', expectedUpdatedAt: first.body.updatedAt }),
+      t.http
+        .patch('/api/admin/settings')
+        .set(adminAuth())
+        .send({ shopName: 'Race B', expectedUpdatedAt: first.body.updatedAt }),
+    ]);
+    expect([r1.status, r2.status].sort()).toEqual([200, 409]);
   });
 });

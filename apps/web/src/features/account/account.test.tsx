@@ -22,6 +22,8 @@ vi.mock('@/features/notifications', () => ({
 }));
 vi.mock('@/features/settings', () => ({
   AdminSettingsPage: () => null,
+  isExternalHttpUrl: (v: string) => /^https?:\/\//i.test(v.trim()),
+  isSafeSettingUrl: () => true,
   usePublicShopSettings: () => ({
     shopName: 'F.R.E.Y.A.',
     taxCode: '',

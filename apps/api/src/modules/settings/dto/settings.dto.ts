@@ -9,13 +9,14 @@ import {
   IsISO8601,
   IsNotEmpty,
   IsNumber,
-  IsOptional,
+  IsObject,
   IsString,
   Matches,
   Max,
   MaxLength,
   Min,
   registerDecorator,
+  ValidateIf,
   ValidateNested,
   type ValidationArguments,
   type ValidationOptions,
@@ -30,6 +31,9 @@ import {
 
 const trimString = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+/** Bo qua validation chi khi field khong duoc gui (`undefined`); `null` van bi chan 400. */
+const WhenDefined = () => ValidateIf((_obj, value) => value !== undefined);
 
 function IsSafeSettingUrl(validationOptions?: ValidationOptions) {
   return (object: object, propertyName: string) => {
@@ -50,21 +54,64 @@ function IsSafeSettingUrl(validationOptions?: ValidationOptions) {
   };
 }
 
+function IsParseableIsoTimestamp(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isParseableIsoTimestamp',
+      target: object.constructor,
+      propertyName,
+      options: {
+        message: 'expectedUpdatedAt phải là mốc thời gian ISO 8601 hợp lệ',
+        ...validationOptions,
+      },
+      validator: {
+        validate(value: unknown) {
+          if (typeof value !== 'string') return false;
+          // Yeu cau dang YYYY-MM-DDT... de tranh 2026-W01-1 hay 20261203 (new Date -> Invalid Date).
+          if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) return false;
+          return !Number.isNaN(new Date(value).getTime());
+        },
+      },
+    });
+  };
+}
+
+function IsValidProductBlockQuery(validationOptions?: ValidationOptions) {
+  return (object: object, propertyName: string) => {
+    registerDecorator({
+      name: 'isValidProductBlockQuery',
+      target: object.constructor,
+      propertyName,
+      options: {
+        message: 'Từ khóa tìm kiếm cho khối sản phẩm cần ít nhất 2 ký tự',
+        ...validationOptions,
+      },
+      validator: {
+        validate(value: unknown, args: ValidationArguments) {
+          const block = args.object as { source?: HomepageSectionSource };
+          if (block.source !== 'search') return true;
+          return typeof value === 'string' && value.trim().length >= 2;
+        },
+      },
+    });
+  };
+}
+
 export class UpdateHomepageAnnouncementDto {
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean({ message: 'announcement.enabled phải là boolean' })
   enabled?: boolean;
 
   @ApiPropertyOptional({ maxLength: 200 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(200, { message: 'Nội dung thanh thông báo tối đa 200 ký tự' })
   text?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(500)
@@ -74,7 +121,7 @@ export class UpdateHomepageAnnouncementDto {
 
 export class UpdateHomepageHeroDto {
   @ApiPropertyOptional({ maxLength: 160 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @IsNotEmpty({ message: 'Tiêu đề banner không được để trống' })
@@ -82,14 +129,14 @@ export class UpdateHomepageHeroDto {
   title?: string;
 
   @ApiPropertyOptional({ maxLength: 400 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(400, { message: 'Mô tả banner tối đa 400 ký tự' })
   subtitle?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(500)
@@ -100,35 +147,35 @@ export class UpdateHomepageHeroDto {
     maxLength: 255,
     description: 'Khóa ảnh vừa tải qua POST /admin/settings/upload-tickets',
   })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(255)
   imageUploadKey?: string;
 
   @ApiPropertyOptional({ maxLength: 160 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(160)
   imageAlt?: string;
 
   @ApiPropertyOptional({ maxLength: 120 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(120)
   searchPlaceholder?: string;
 
   @ApiPropertyOptional({ maxLength: 60 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(60)
   ctaLabel?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(500)
@@ -148,7 +195,7 @@ export class UpdateHomepageProductBlockDto {
   id!: string;
 
   @ApiPropertyOptional({ maxLength: 60 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(60)
@@ -166,10 +213,14 @@ export class UpdateHomepageProductBlockDto {
   source!: HomepageSectionSource;
 
   @ApiPropertyOptional({ maxLength: 120 })
-  @IsOptional()
+  @ValidateIf(
+    (obj: { source?: HomepageSectionSource }, value) =>
+      obj.source === 'search' || value !== undefined,
+  )
   @Transform(trimString)
   @IsString()
   @MaxLength(120)
+  @IsValidProductBlockQuery()
   query?: string;
 
   @ApiProperty({ minimum: 1, maximum: 20 })
@@ -179,14 +230,14 @@ export class UpdateHomepageProductBlockDto {
   limit!: number;
 
   @ApiPropertyOptional({ maxLength: 60 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(60)
   linkLabel?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(500)
@@ -200,54 +251,58 @@ export class UpdateHomepageProductBlockDto {
 
 export class UpdateHomepageVisibilityDto {
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean()
   showCategoryMarquee?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean()
   showCategoryBento?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean()
   showOccasionTiles?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean()
   showAudienceDuo?: boolean;
 
   @ApiPropertyOptional()
-  @IsOptional()
+  @WhenDefined()
   @IsBoolean()
   showMaterialStory?: boolean;
 }
 
 export class UpdateHomepageCmsDto {
   @ApiPropertyOptional({ type: UpdateHomepageAnnouncementDto })
-  @IsOptional()
+  @WhenDefined()
+  @IsObject({ message: 'homepage.announcement phải là đối tượng JSON' })
   @ValidateNested()
   @Type(() => UpdateHomepageAnnouncementDto)
   announcement?: UpdateHomepageAnnouncementDto;
 
   @ApiPropertyOptional({ type: UpdateHomepageHeroDto })
-  @IsOptional()
+  @WhenDefined()
+  @IsObject({ message: 'homepage.hero phải là đối tượng JSON' })
   @ValidateNested()
   @Type(() => UpdateHomepageHeroDto)
   hero?: UpdateHomepageHeroDto;
 
   @ApiPropertyOptional({ type: [UpdateHomepageProductBlockDto] })
-  @IsOptional()
+  @WhenDefined()
   @IsArray()
   @ArrayMaxSize(6, { message: 'Tối đa 6 khối sản phẩm trên trang chủ' })
+  @IsObject({ each: true, message: 'Mỗi phần tử trong productBlocks phải là đối tượng JSON' })
   @ValidateNested({ each: true })
   @Type(() => UpdateHomepageProductBlockDto)
   productBlocks?: UpdateHomepageProductBlockDto[];
 
   @ApiPropertyOptional({ type: UpdateHomepageVisibilityDto })
-  @IsOptional()
+  @WhenDefined()
+  @IsObject({ message: 'homepage.visibility phải là đối tượng JSON' })
   @ValidateNested()
   @Type(() => UpdateHomepageVisibilityDto)
   visibility?: UpdateHomepageVisibilityDto;
@@ -255,7 +310,7 @@ export class UpdateHomepageCmsDto {
 
 export class UpdateShopSettingsDto {
   @ApiPropertyOptional({ example: 'F.R.E.Y.A.', maxLength: 120 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @IsNotEmpty({ message: 'Tên shop không được để trống' })
@@ -263,7 +318,7 @@ export class UpdateShopSettingsDto {
   shopName?: string;
 
   @ApiPropertyOptional({ example: '0312345678', maxLength: 32 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(32, { message: 'Mã số thuế tối đa 32 ký tự' })
@@ -271,7 +326,7 @@ export class UpdateShopSettingsDto {
   taxCode?: string;
 
   @ApiPropertyOptional({ example: '1900 6868', maxLength: 32 })
-  @IsOptional()
+  @WhenDefined()
   @Transform(trimString)
   @IsString()
   @MaxLength(32, { message: 'Hotline tối đa 32 ký tự' })
@@ -279,21 +334,22 @@ export class UpdateShopSettingsDto {
   hotline?: string;
 
   @ApiPropertyOptional({ example: 500000, minimum: 0, maximum: 100000000 })
-  @IsOptional()
+  @WhenDefined()
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Ngưỡng freeship phải là số hợp lệ' })
   @Min(0, { message: 'Ngưỡng freeship không được âm' })
   @Max(100_000_000, { message: 'Ngưỡng freeship tối đa 100.000.000đ' })
   freeShipThreshold?: number;
 
   @ApiPropertyOptional({ example: 5, minimum: 1, maximum: 100 })
-  @IsOptional()
+  @WhenDefined()
   @IsInt({ message: 'Ngưỡng tồn thấp phải là số nguyên' })
   @Min(1, { message: 'Ngưỡng tồn thấp tối thiểu là 1' })
   @Max(100, { message: 'Ngưỡng tồn thấp tối đa là 100' })
   lowStockThreshold?: number;
 
   @ApiPropertyOptional({ type: UpdateHomepageCmsDto })
-  @IsOptional()
+  @WhenDefined()
+  @IsObject({ message: 'homepage phải là đối tượng JSON' })
   @ValidateNested()
   @Type(() => UpdateHomepageCmsDto)
   homepage?: UpdateHomepageCmsDto;
@@ -302,8 +358,9 @@ export class UpdateShopSettingsDto {
     format: 'date-time',
     description: 'Khóa lạc quan chống ghi đè khi nhiều tab cùng sửa cài đặt',
   })
-  @IsOptional()
+  @WhenDefined()
   @IsISO8601({}, { message: 'expectedUpdatedAt phải là ISO 8601 hợp lệ' })
+  @IsParseableIsoTimestamp()
   expectedUpdatedAt?: string;
 }
 

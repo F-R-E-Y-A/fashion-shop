@@ -76,14 +76,46 @@ describe('AdminSettingsController & UpdateShopSettingsDto', () => {
 
   it.each([
     [{ freeShipThreshold: -1 }, 'freeShipThreshold'],
+    [{ freeShipThreshold: null }, 'freeShipThreshold'],
     [{ lowStockThreshold: 0 }, 'lowStockThreshold'],
     [{ lowStockThreshold: 101 }, 'lowStockThreshold'],
     [{ lowStockThreshold: 2.5 }, 'lowStockThreshold'],
+    [{ lowStockThreshold: null }, 'lowStockThreshold'],
     [{ shopName: '   ' }, 'shopName'],
+    [{ shopName: null }, 'shopName'],
+    [{ expectedUpdatedAt: '2026-W01-1' }, 'expectedUpdatedAt'],
+    [{ expectedUpdatedAt: '20261203' }, 'expectedUpdatedAt'],
+    [{ homepage: [] }, 'homepage'],
+    [{ homepage: null }, 'homepage'],
+    [{ homepage: { hero: [] } }, 'homepage'],
+    [{ homepage: { announcement: [] } }, 'homepage'],
+    [{ homepage: { visibility: [] } }, 'homepage'],
+    [{ homepage: { productBlocks: [[]] } }, 'homepage'],
     [{ homepage: { hero: { imageUrl: 'javascript:alert(1)' } } }, 'homepage'],
+    [{ homepage: { hero: { imageUrl: 'https:example.com/no-slashes.png' } } }, 'homepage'],
     [{ homepage: { hero: { ctaUrl: 'data:text/html,<script>' } } }, 'homepage'],
     [
       { homepage: { announcement: { enabled: true, text: 'Sale', linkUrl: '//evil.com' } } },
+      'homepage',
+    ],
+    [
+      {
+        homepage: {
+          productBlocks: [
+            {
+              id: 'short-search',
+              eyebrow: 'Tìm',
+              title: 'Quá ngắn',
+              source: 'search',
+              query: 'M',
+              limit: 8,
+              linkLabel: 'Xem',
+              linkUrl: '/tim-kiem',
+              enabled: true,
+            },
+          ],
+        },
+      },
       'homepage',
     ],
     [

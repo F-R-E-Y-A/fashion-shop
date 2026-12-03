@@ -9,6 +9,7 @@ import {
   DEFAULT_HOMEPAGE_CONFIG,
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_SHOP_NAME,
+  normalizeHomepageConfig,
   SHOP_SETTINGS_AUDIT_ENTITY_ID,
   SHOP_SETTINGS_ID,
 } from './settings.defaults.js';
@@ -43,6 +44,7 @@ function setup(
   const upsert = overrides.upsert ?? vi.fn().mockResolvedValue(createMockRow());
   const auditCreate = overrides.auditCreate ?? vi.fn().mockResolvedValue({ id: 'audit-1' });
   const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     shopSetting: { findUnique, upsert },
     auditLog: { create: auditCreate },
   };
@@ -256,5 +258,67 @@ describe('ShopSettingsService', () => {
         'admin-1',
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('từ chối expectedUpdatedAt không parse được thành Date (400) và từ khóa tìm kiếm 1 ký tự (400)', async () => {
+    const { service } = setup();
+
+    await expect(
+      service.updateSettings({ expectedUpdatedAt: '2026-W01-1' }, 'admin-1'),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      service.updateSettings(
+        {
+          homepage: {
+            productBlocks: [
+              {
+                id: 's1',
+                eyebrow: '',
+                title: 'Tìm kiếm',
+                source: 'search',
+                query: 'M',
+                limit: 8,
+                linkLabel: 'Xem',
+                linkUrl: '/tim-kiem',
+                enabled: true,
+              },
+            ],
+          },
+        },
+        'admin-1',
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('getAdminSettings luôn đọc thẳng DB (bỏ qua cache) và updateSettings khoá pg_advisory_xact_lock', async () => {
+    const row1 = createMockRow({ shopName: 'Ban 1' });
+    const row2 = createMockRow({ shopName: 'Ban 2' });
+    const findUnique = vi.fn().mockResolvedValueOnce(row1).mockResolvedValueOnce(row2);
+    const { service, tx } = setup({ findUnique });
+    // Bat cache TTL gia lap moi truong production
+    (service as unknown as { cacheTtlMs: number }).cacheTtlMs = 30_000;
+
+    const pub = await service.getPublicSettings();
+    expect(pub.shopName).toBe('Ban 1');
+
+    // Admin phai doc thang DB (thay Ban 2), khong bi ket cache 30s
+    const admin = await service.getAdminSettings();
+    expect(admin.shopName).toBe('Ban 2');
+    expect(findUnique).toHaveBeenCalledTimes(2);
+
+    await service.updateSettings({ shopName: 'Ban 3' }, 'admin-1');
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('normalizeHomepageConfig sinh id duy nhất khi nhiều khối bị trùng fallback id', () => {
+    const normalized = normalizeHomepageConfig({
+      productBlocks: [
+        { id: 'block-2', title: 'Khối A', source: 'newest', limit: 4, enabled: true },
+        { id: 'block-2', title: 'Khối B', source: 'featured', limit: 4, enabled: true },
+      ],
+    });
+    const ids = normalized.productBlocks.map((b) => b.id);
+    expect(new Set(ids).size).toBe(2);
   });
 });

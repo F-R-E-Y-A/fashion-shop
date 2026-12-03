@@ -224,7 +224,7 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     expect(document.title).toBe('F.R.E.Y.A.');
   });
 
-  it('PH-03/AC2: trang chu doi banner, thanh thong bao, khoi san pham va an/hien muc theo CMS admin nhap', async () => {
+  it('PH-03/AC2: trang chu doi banner, khoi san pham, lien ket featured va an/hien muc theo CMS admin nhap', async () => {
     stubFetch((url) => {
       if (url.pathname.endsWith('/settings/public')) {
         return jsonResponse({
@@ -240,7 +240,7 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
               ...DEFAULT_PUBLIC_SHOP_SETTINGS.homepage.hero,
               title: 'Bộ sưu tập Thu Đông 2026',
               ctaLabel: 'Khám phá áo',
-              ctaUrl: '/danh-muc/ao',
+              ctaUrl: 'HTTPS://freya.example/bst',
             },
             productBlocks: [
               {
@@ -254,6 +254,17 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
                 linkUrl: '/danh-muc/ao',
                 enabled: true,
               },
+              {
+                id: 'featured',
+                eyebrow: 'Được chọn',
+                title: 'Nổi bật tuần này',
+                source: 'featured',
+                query: '',
+                limit: 8,
+                linkLabel: 'Khám phá nổi bật',
+                linkUrl: '/tim-kiem?featured=true',
+                enabled: true,
+              },
             ],
             visibility: {
               showCategoryMarquee: false,
@@ -265,6 +276,9 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
           },
         });
       }
+      if (url.pathname.endsWith('/products') && url.searchParams.get('featured') === 'true') {
+        return jsonResponse(productPage([product({ id: 'feat-1', name: 'Sản phẩm nổi bật' })]));
+      }
       return undefined;
     });
 
@@ -273,14 +287,14 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Bộ sưu tập Thu Đông 2026' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Freeship đơn từ 300.000đ toàn quốc' }),
-    ).toHaveAttribute('href', '/tim-kiem');
-    expect(screen.getByRole('link', { name: 'Khám phá áo' })).toHaveAttribute(
-      'href',
-      '/danh-muc/ao',
-    );
+    const cta = screen.getByRole('link', { name: 'Khám phá áo' });
+    expect(cta).toHaveAttribute('href', 'HTTPS://freya.example/bst');
+    expect(cta).toHaveAttribute('target', '_blank');
     expect(screen.getByRole('heading', { name: 'Áo Polo chọn lọc' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Khám phá nổi bật' })).toHaveAttribute(
+      'href',
+      '/tim-kiem?featured=true',
+    );
     expect(screen.queryByText('Ba lối vào tủ đồ')).not.toBeInTheDocument();
     expect(document.title).toBe('FREYA Boutique');
   });

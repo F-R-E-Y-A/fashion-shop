@@ -1,5 +1,6 @@
 export const SHOP_SETTINGS_ID = 'default';
 export const SHOP_SETTINGS_AUDIT_ENTITY_ID = '00000000-0000-4000-8000-000000000196';
+export const SHOP_SETTINGS_LOCK_KEY = 196001;
 
 export const DEFAULT_SHOP_NAME = 'F.R.E.Y.A.';
 export const DEFAULT_TAX_CODE = '';
@@ -119,9 +120,11 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
+const HTTP_URL_PREFIX = /^https?:\/\//i;
+
 /**
  * Chi chap nhan chuoi rong, duong dan tuong doi bat dau bang `/` (khong `//`), hoac `http(s)://`.
- * Chan `javascript:`, `data:`, `vbscript:`, va ky tu dieu khien.
+ * Chan `javascript:`, `data:`, `vbscript:`, `https:no-slashes`, va ky tu dieu khien.
  */
 export function isSafeSettingUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -130,9 +133,10 @@ export function isSafeSettingUrl(value: string): boolean {
   if (trimmed.startsWith('/')) {
     return !trimmed.startsWith('//') && !trimmed.startsWith('/\\');
   }
+  if (!HTTP_URL_PREFIX.test(trimmed)) return false;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && Boolean(parsed.host);
   } catch {
     return false;
   }
@@ -186,8 +190,13 @@ export function normalizeHomepageConfig(raw: unknown): HomepageCmsConfig {
     for (let i = 0; i < Math.min(6, obj.productBlocks.length); i++) {
       const item = asRecord(obj.productBlocks[i]);
       if (!item) continue;
-      const rawId = pickString(item.id, `block-${i + 1}`, 48).replace(/[^a-zA-Z0-9_-]/g, '');
-      const id = rawId && !seenIds.has(rawId) ? rawId : `block-${i + 1}`;
+      const rawId = pickString(item.id, '', 48).replace(/[^a-zA-Z0-9_-]/g, '');
+      let id = rawId;
+      let suffix = i + 1;
+      while (!id || seenIds.has(id)) {
+        id = `block-${suffix}`;
+        suffix += 1;
+      }
       seenIds.add(id);
       const title = pickString(item.title, '', 120);
       if (!title) continue;

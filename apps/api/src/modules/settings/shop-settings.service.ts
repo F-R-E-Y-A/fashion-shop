@@ -22,6 +22,7 @@ import {
   normalizeHomepageConfig,
   SHOP_SETTINGS_AUDIT_ENTITY_ID,
   SHOP_SETTINGS_ID,
+  SHOP_SETTINGS_LOCK_KEY,
 } from './settings.defaults.js';
 
 interface ShopSettingsSnapshot {
@@ -44,6 +45,7 @@ const CACHE_TTL_MS = 30_000;
 @Injectable()
 export class ShopSettingsService {
   private cache: CacheEntry | null = null;
+  private cacheVersion = 0;
   private readonly cacheTtlMs = process.env.NODE_ENV === 'test' ? 0 : CACHE_TTL_MS;
 
   constructor(
@@ -52,6 +54,7 @@ export class ShopSettingsService {
   ) {}
 
   invalidateCache(): void {
+    this.cacheVersion += 1;
     this.cache = null;
   }
 
@@ -94,21 +97,27 @@ export class ShopSettingsService {
     };
   }
 
-  private async loadSnapshot(tx?: Prisma.TransactionClient): Promise<ShopSettingsSnapshot> {
-    if (!tx && this.cacheTtlMs > 0 && this.cache && this.cache.expiresAt > Date.now()) {
+  private async loadSnapshot(
+    tx?: Prisma.TransactionClient,
+    bypassCache = false,
+  ): Promise<ShopSettingsSnapshot> {
+    const useCache = !tx && !bypassCache && this.cacheTtlMs > 0;
+    if (useCache && this.cache && this.cache.expiresAt > Date.now()) {
       return this.cache.value;
     }
+    const readVersion = this.cacheVersion;
     const db = tx ?? this.prisma;
     const row = await db.shopSetting.findUnique({ where: { id: SHOP_SETTINGS_ID } });
     const snapshot = this.toSnapshot(row);
-    if (!tx && this.cacheTtlMs > 0) {
+    // Chi ghi cache neu khong co luot update/invalidate nao xen vao trong luc cho DB.
+    if (useCache && readVersion === this.cacheVersion) {
       this.cache = { value: snapshot, expiresAt: Date.now() + this.cacheTtlMs };
     }
     return snapshot;
   }
 
   async getPublicSettings(): Promise<PublicShopSettingsResponse> {
-    const s = await this.loadSnapshot();
+    const s = await this.loadSnapshot(undefined, false);
     return {
       shopName: s.shopName,
       taxCode: s.taxCode,
@@ -119,8 +128,9 @@ export class ShopSettingsService {
     };
   }
 
+  /** Admin luon doc thang DB (khong qua cache 30s) de tranh ket vong 409 khi tai lai ban moi nhat. */
   async getAdminSettings(): Promise<AdminShopSettingsResponse> {
-    const s = await this.loadSnapshot();
+    const s = await this.loadSnapshot(undefined, true);
     return {
       shopName: s.shopName,
       taxCode: s.taxCode,
@@ -150,6 +160,12 @@ export class ShopSettingsService {
     ];
     for (const block of patch.productBlocks ?? []) {
       candidates.push([`homepage.productBlocks.${block.id}.linkUrl`, block.linkUrl]);
+      if (block.source === 'search' && (block.query ?? '').trim().length < 2) {
+        throw new BadRequestException({
+          error: 'INVALID_BLOCK_QUERY',
+          message: 'Từ khóa tìm kiếm cho khối sản phẩm cần ít nhất 2 ký tự.',
+        });
+      }
     }
     for (const [field, url] of candidates) {
       if (url !== undefined && !isSafeSettingUrl(url)) {
@@ -236,6 +252,17 @@ export class ShopSettingsService {
       this.assertSafeHomepageUrls(dto.homepage);
     }
 
+    let expectedDate: Date | null = null;
+    if (dto.expectedUpdatedAt !== undefined) {
+      expectedDate = new Date(dto.expectedUpdatedAt);
+      if (Number.isNaN(expectedDate.getTime())) {
+        throw new BadRequestException({
+          error: 'INVALID_EXPECTED_UPDATED_AT',
+          message: 'expectedUpdatedAt không phải mốc thời gian ISO 8601 hợp lệ.',
+        });
+      }
+    }
+
     const uploadKey = dto.homepage?.hero?.imageUploadKey?.trim();
     let resolvedHeroImageUrl: string | undefined;
     if (uploadKey) {
@@ -250,10 +277,15 @@ export class ShopSettingsService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Tuan tu hoa moi luot ghi ban ghi singleton trong Postgres de chong lost update / dua CAS.
+      if (typeof tx.$queryRaw === 'function') {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(${SHOP_SETTINGS_LOCK_KEY})`;
+      }
+
       const existing = await tx.shopSetting.findUnique({ where: { id: SHOP_SETTINGS_ID } });
 
-      if (dto.expectedUpdatedAt && existing) {
-        if (existing.updatedAt.toISOString() !== new Date(dto.expectedUpdatedAt).toISOString()) {
+      if (expectedDate && existing) {
+        if (existing.updatedAt.toISOString() !== expectedDate.toISOString()) {
           throw new ConflictException({
             error: 'SETTINGS_CONFLICT',
             message: 'Cài đặt vừa được cập nhật ở nơi khác. Tải lại trang để xem bản mới nhất.',
@@ -280,6 +312,12 @@ export class ShopSettingsService {
         await this.uploads.attach(actorUserId, [uploadKey], tx, { purpose: 'homepage' });
       }
 
+      const now = new Date();
+      const nextUpdatedAt =
+        existing && now.getTime() <= existing.updatedAt.getTime()
+          ? new Date(existing.updatedAt.getTime() + 1)
+          : now;
+
       const saved = await tx.shopSetting.upsert({
         where: { id: SHOP_SETTINGS_ID },
         create: {
@@ -290,6 +328,7 @@ export class ShopSettingsService {
           freeShipThreshold: nextFreeShipThreshold,
           lowStockThreshold: nextLowStockThreshold,
           homepageConfig: nextHomepage as unknown as Prisma.InputJsonValue,
+          updatedAt: nextUpdatedAt,
         },
         update: {
           shopName: nextShopName,
@@ -298,6 +337,7 @@ export class ShopSettingsService {
           freeShipThreshold: nextFreeShipThreshold,
           lowStockThreshold: nextLowStockThreshold,
           homepageConfig: nextHomepage as unknown as Prisma.InputJsonValue,
+          updatedAt: nextUpdatedAt,
         },
       });
 

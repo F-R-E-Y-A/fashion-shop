@@ -139,6 +139,8 @@ function hasControlChar(value: string): boolean {
   return false;
 }
 
+const HTTP_URL_PREFIX = /^https?:\/\//i;
+
 /** Chi chap nhan chuoi rong, duong dan noi bo `/` (khong `//`) hoac `http(s)://`. */
 export function isSafeSettingUrl(value: string): boolean {
   const trimmed = value.trim();
@@ -147,15 +149,15 @@ export function isSafeSettingUrl(value: string): boolean {
   if (trimmed.startsWith('/')) {
     return !trimmed.startsWith('//') && !trimmed.startsWith('/\\');
   }
+  if (!HTTP_URL_PREFIX.test(trimmed)) return false;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    return (parsed.protocol === 'https:' || parsed.protocol === 'http:') && Boolean(parsed.host);
   } catch {
     return false;
   }
 }
 
 export function isExternalHttpUrl(value: string): boolean {
-  const trimmed = value.trim();
-  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
+  return HTTP_URL_PREFIX.test(value.trim());
 }

@@ -5,6 +5,8 @@ import { ApiError, postExternalForm, sessionQueryKeys } from '@/core';
 import {
   adminAccessGeneration,
   AdminForbidden,
+  SessionChangedError,
+  shouldRetryAdminQuery,
   useAdminForbidden,
   useAuth,
 } from '@/features/account';
@@ -43,6 +45,12 @@ interface SettingsFormState {
   showOccasionTiles: boolean;
   showAudienceDuo: boolean;
   showMaterialStory: boolean;
+}
+
+interface DraftState {
+  form: SettingsFormState;
+  /** Giu moc updatedAt luc bat dau sua ban nhap de query tai lai nen khong lam mat kiem tra 409. */
+  expectedUpdatedAt: string | null;
 }
 
 interface FeedbackNotice {
@@ -90,9 +98,15 @@ function toFormState(data: AdminShopSettings): SettingsFormState {
 
 function validateForm(form: SettingsFormState): string | null {
   if (!form.shopName.trim()) return 'Tên cửa hàng không được để trống.';
+  if (!form.freeShipThreshold.trim()) {
+    return 'Ngưỡng miễn phí vận chuyển không được để trống.';
+  }
   const freeShip = Number(form.freeShipThreshold);
   if (!Number.isFinite(freeShip) || freeShip < 0 || freeShip > 100_000_000) {
     return 'Ngưỡng miễn phí vận chuyển phải từ 0 đến 100.000.000 VNĐ.';
+  }
+  if (!form.lowStockThreshold.trim()) {
+    return 'Ngưỡng cảnh báo tồn thấp không được để trống.';
   }
   const lowStock = Number(form.lowStockThreshold);
   if (!Number.isInteger(lowStock) || lowStock < 1 || lowStock > 100) {
@@ -107,6 +121,9 @@ function validateForm(form: SettingsFormState): string | null {
   ];
   for (const block of form.productBlocks) {
     if (!block.title.trim()) return 'Tiêu đề khối sản phẩm không được để trống.';
+    if (block.source === 'search' && block.query.trim().length < 2) {
+      return `Từ khóa tìm kiếm ở khối "${block.title}" cần ít nhất 2 ký tự.`;
+    }
     if (!Number.isInteger(block.limit) || block.limit < 1 || block.limit > 20) {
       return `Số sản phẩm ở khối "${block.title}" phải từ 1 đến 20.`;
     }
@@ -126,7 +143,7 @@ export function AdminSettingsPage() {
   const queryClient = useQueryClient();
   const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
 
-  const [draft, setDraft] = useState<SettingsFormState | null>(null);
+  const [draft, setDraft] = useState<DraftState | null>(null);
   const [notice, setNotice] = useState<FeedbackNotice | null>(null);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const noticeSeq = useRef(0);
@@ -140,8 +157,10 @@ export function AdminSettingsPage() {
 
   const settingsQuery = useQuery({
     queryKey: settingsKeys.admin(actorId),
-    queryFn: () => guardQuery(() => authenticatedRequest<AdminShopSettings>('/admin/settings')),
+    queryFn: ({ signal }) =>
+      guardQuery(() => authenticatedRequest<AdminShopSettings>('/admin/settings', { signal })),
     enabled: !forbidden,
+    retry: shouldRetryAdminQuery,
   });
 
   const uploadConfigQuery = useQuery({
@@ -152,7 +171,7 @@ export function AdminSettingsPage() {
   });
 
   const baseForm = settingsQuery.data ? toFormState(settingsQuery.data) : null;
-  const form = draft ?? baseForm;
+  const form = draft?.form ?? baseForm;
   const dirty = draft !== null;
 
   const saveMutation = useMutation({
@@ -178,6 +197,7 @@ export function AdminSettingsPage() {
       pushNotice('success', 'Đã lưu cài đặt cửa hàng và cập nhật trang chủ.');
     },
     onError: (error) => {
+      if (error instanceof SessionChangedError) return;
       if (error instanceof ApiError && error.body.statusCode === 403) {
         markForbidden();
         return;
@@ -202,8 +222,12 @@ export function AdminSettingsPage() {
 
   const mutateDraft = (updater: (current: SettingsFormState) => SettingsFormState) => {
     setDraft((prev) => {
-      const current = prev ?? (settingsQuery.data ? toFormState(settingsQuery.data) : null);
-      return current ? updater(current) : prev;
+      if (prev) return { ...prev, form: updater(prev.form) };
+      if (!settingsQuery.data) return prev;
+      return {
+        form: updater(toFormState(settingsQuery.data)),
+        expectedUpdatedAt: settingsQuery.data.updatedAt,
+      };
     });
   };
 
@@ -275,11 +299,17 @@ export function AdminSettingsPage() {
       pushNotice('error', 'Ảnh banner vượt quá dung lượng tối đa cho phép.');
       return;
     }
+    const epoch = getSessionEpoch();
+    const accessGen = adminAccessGeneration(queryClient, actorId);
+    const isCurrentSession = () =>
+      epoch === getSessionEpoch() && accessGen === adminAccessGeneration(queryClient, actorId);
+
     setUploadingBanner(true);
     try {
       const ticket = await authenticatedRequest<UploadTicket>('/admin/settings/upload-tickets', {
         method: 'POST',
       });
+      if (!isCurrentSession()) return;
       const formData = new FormData();
       for (const [k, v] of Object.entries(ticket.fields)) {
         formData.append(k, v);
@@ -289,6 +319,7 @@ export function AdminSettingsPage() {
         ticket.uploadUrl,
         formData,
       );
+      if (!isCurrentSession()) return;
       const previewUrl = uploaded.secure_url || uploaded.url || '';
       mutateDraft((prev) => ({
         ...prev,
@@ -297,6 +328,7 @@ export function AdminSettingsPage() {
       }));
       pushNotice('success', 'Đã tải ảnh banner lên. Bấm "Lưu cài đặt" để áp dụng ra trang chủ.');
     } catch (error) {
+      if (error instanceof SessionChangedError || !isCurrentSession()) return;
       if (error instanceof ApiError && error.body.statusCode === 403) {
         markForbidden();
         return;
@@ -332,13 +364,16 @@ export function AdminSettingsPage() {
       return;
     }
 
+    const expectedUpdatedAt = draft
+      ? draft.expectedUpdatedAt
+      : (settingsQuery.data?.updatedAt ?? null);
     const payload: UpdateShopSettingsPayload = {
       shopName: form.shopName.trim(),
       taxCode: form.taxCode.trim(),
       hotline: form.hotline.trim(),
       freeShipThreshold: Number(form.freeShipThreshold),
       lowStockThreshold: Number(form.lowStockThreshold),
-      ...(settingsQuery.data?.updatedAt ? { expectedUpdatedAt: settingsQuery.data.updatedAt } : {}),
+      ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
       homepage: {
         announcement: {
           enabled: form.announcementEnabled,
@@ -861,7 +896,7 @@ export function AdminSettingsPage() {
                         <span>
                           {block.source === 'category'
                             ? 'Slug danh mục (ví dụ: ao, quan, phu-kien)'
-                            : 'Từ khóa tìm kiếm (ví dụ: polo, linen)'}
+                            : 'Từ khóa tìm kiếm (tối thiểu 2 ký tự, ví dụ: polo, linen)'}
                         </span>
                         <input
                           type="text"
