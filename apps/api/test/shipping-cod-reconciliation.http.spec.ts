@@ -215,6 +215,11 @@ describe('PH-02 doi soat COD GHN (PostgreSQL)', () => {
       .expect(400);
     await t.http
       .post(`/api/admin/cod-reconciliations/${orderId}/resolve`)
+      .set(adminAuth())
+      .send({ note: '   ' })
+      .expect(400);
+    await t.http
+      .post(`/api/admin/cod-reconciliations/${orderId}/resolve`)
       .set(customerAuth())
       .send({ note: 'x' })
       .expect(403);
