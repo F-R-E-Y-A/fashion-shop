@@ -62,6 +62,12 @@ services:
       # Kho anh danh gia (ADR-055): cloudinary://<key>:<secret>@<cloud>. De trong thi tat tai anh.
       - key: CLOUDINARY_URL
         sync: false
+      # Diem lay hang GHN cho bao gia phi/thoi gian giao (ADR-203): thieu thi GHN tra 400 va roi ve 30k.
+      # Dien gia tri tren dashboard Render sau khi chot kho lay hang.
+      - key: GHN_FROM_DISTRICT_ID
+        sync: false
+      - key: GHN_FROM_WARD_CODE
+        sync: false
 
   # Bo dem rate limit/OTP dung chung. Free Key Value khong luu du lieu qua lan restart.
   - type: keyvalue

@@ -1,6 +1,6 @@
 ---
 title: Shipping — nhật ký
-updated: 2026-12-02
+updated: 2026-12-03
 status: đang dùng
 owner: Duy
 ---
@@ -191,7 +191,12 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 ### Kết quả mong đợi → thực tế
 Mong đợi:
 - `npm run check`, `npm run build -w apps/web`, `npm run docs:lint` và kiểm thử HTTP `shipping-ghn.http.spec.ts` + `db:drift` trên CI xanh 12/12; không gọi GHN thật trong test tự động.
-Thực tế: đang kiểm định trên PR nhánh `feature/ph-02-ghn-fee`.
+Thực tế:
+- Kiểm thử tự động xanh 12/12 CI trên PR `#208` (`4606605`); đã khai bổ sung `GHN_FROM_DISTRICT_ID` và `GHN_FROM_WARD_CODE` (`sync: false`) trong [render.yaml](../../../render.yaml) vì gọi thử ngày 03/12 thiếu hai biến này GHN sandbox trả 400 và báo giá rơi về 30.000đ.
+- Số đo GHN sandbox ngày 03/12 (Bảo đo, chỉ gọi tính phí không tạo đơn, hộp 30×25×10 cm):
+  - **Q.1 TP.HCM:** từ 200 g tới 3 kg đều **20.900đ**; giá trị hàng 3.000.000đ thì **35.900đ** (phí khai giá 15.000đ).
+  - **Ngọc Hiển, Cà Mau:** từ 200 g tới 1,5 kg đều **57.200đ**; 2 kg là **64.900đ**; giá trị hàng 3.000.000đ là **72.200đ**.
+- Ngưỡng freeship tạm giữ `SHIPPING_FREE_THRESHOLD` trong lúc chờ PR `#215` (`#196`) gộp vào `develop`, sau đó sẽ gộp `develop` vào nhánh để đổi sang `ShopSettingsService.getFreeShipThreshold(tx)` và gỡ biến env.
 
 ### Điều kiện xem lại
 - Khi cài đặt shop (#196) hoàn tất: chuyển nguồn đọc ngưỡng miễn phí ship từ `SHIPPING_FREE_THRESHOLD` sang cài đặt shop.
