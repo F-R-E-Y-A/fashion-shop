@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
@@ -50,6 +52,7 @@ import {
   PromotionEvaluatorService,
 } from './engine/index.js';
 import { lockPromotion } from './promotion-concurrency.js';
+import { validatePromotionConditions } from './promotion-conditions.validator.js';
 import { lockVoucher, toIsoString, type VoucherLockedRow } from './voucher-concurrency.js';
 
 type QuotedVoucher = Prisma.VoucherGetPayload<{
@@ -86,6 +89,8 @@ export function isComplexConditions(conditions: unknown): boolean {
 
 @Injectable()
 export class PromotionsService {
+  private readonly logger = new Logger(PromotionsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly evaluator: PromotionEvaluatorService = new PromotionEvaluatorService(),
@@ -423,29 +428,84 @@ export class PromotionsService {
 
   /**
    * Lay danh sach cac voucher dang ACTIVE va con hieu luc (cho khach hang xem/chon nhanh).
+   * BUG-034: loc han muc su dung ngay trong SQL truoc LIMIT 20 de voucher het luot khong day voucher con luot ra ngoai.
    */
   async getAvailableVouchers(): Promise<VoucherResponse[]> {
     const now = new Date();
-    const vouchers = await this.prisma.voucher.findMany({
-      where: {
-        status: VoucherStatus.ACTIVE,
-        refunds: { none: {} },
-        OR: [{ startsAt: null }, { startsAt: { lte: now } }],
-        AND: [{ OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
-      },
-      include: {
-        _count: {
-          select: { usages: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-    });
+    const rows = await this.prisma.$queryRaw<
+      Array<{
+        id: string;
+        code: string;
+        status: VoucherStatus;
+        discountType: DiscountType;
+        discountValue: Decimal | string;
+        maxDiscountAmount: Decimal | string | null;
+        minOrderAmount: Decimal | string | null;
+        categorySlug: string | null;
+        usageLimit: number | null;
+        perUserLimit: number | null;
+        startsAt: Date | string | null;
+        endsAt: Date | string | null;
+        createdAt: Date | string;
+        updatedAt: Date | string;
+        usageCount: number;
+      }>
+    >`
+      SELECT
+        v.id,
+        v.code,
+        v.status,
+        v.discount_type AS "discountType",
+        v.discount_value AS "discountValue",
+        v.max_discount_amount AS "maxDiscountAmount",
+        v.min_order_amount AS "minOrderAmount",
+        v.category_slug AS "categorySlug",
+        v.usage_limit AS "usageLimit",
+        v.per_user_limit AS "perUserLimit",
+        v.starts_at AS "startsAt",
+        v.ends_at AS "endsAt",
+        v.created_at AS "createdAt",
+        v.updated_at AS "updatedAt",
+        COALESCE(u.usage_count, 0)::int AS "usageCount"
+      FROM public.vouchers v
+      LEFT JOIN (
+        SELECT voucher_id, COUNT(*)::int AS usage_count
+        FROM public.voucher_usages
+        GROUP BY voucher_id
+      ) u ON u.voucher_id = v.id
+      WHERE v.status = 'ACTIVE'::public.voucher_status
+        AND NOT EXISTS (
+          SELECT 1 FROM public.refunds r WHERE r.voucher_code = v.code
+        )
+        AND (v.starts_at IS NULL OR v.starts_at <= ${now})
+        AND (v.ends_at IS NULL OR v.ends_at >= ${now})
+        AND (v.usage_limit IS NULL OR COALESCE(u.usage_count, 0) < v.usage_limit)
+      ORDER BY v.created_at DESC, v.id DESC
+      LIMIT 20
+    `;
 
-    return vouchers
-      .filter((v) => v.usageLimit === null || v._count.usages < v.usageLimit)
-      .slice(0, 20)
-      .map((v) => this.mapVoucherToResponse(v, v._count.usages));
+    return rows.map((row) =>
+      this.mapVoucherToResponse(
+        {
+          id: row.id,
+          code: row.code,
+          status: row.status,
+          discountType: row.discountType,
+          discountValue: new Decimal(row.discountValue),
+          maxDiscountAmount:
+            row.maxDiscountAmount !== null ? new Decimal(row.maxDiscountAmount) : null,
+          minOrderAmount: row.minOrderAmount !== null ? new Decimal(row.minOrderAmount) : null,
+          categorySlug: row.categorySlug,
+          usageLimit: row.usageLimit,
+          perUserLimit: row.perUserLimit,
+          startsAt: row.startsAt ? new Date(row.startsAt) : null,
+          endsAt: row.endsAt ? new Date(row.endsAt) : null,
+          createdAt: new Date(row.createdAt),
+          updatedAt: new Date(row.updatedAt),
+        },
+        Number(row.usageCount ?? 0),
+      ),
+    );
   }
 
   async listExpiringVouchers(now: Date, deadline: Date) {
@@ -930,32 +990,40 @@ export class PromotionsService {
   }
 
   async deleteVoucher(id: string): Promise<{ ok: boolean; message: string }> {
-    const voucher = await this.prisma.voucher.findUnique({
-      where: { id },
-      include: {
-        _count: { select: { usages: true } },
-      },
+    const deactivateMessage =
+      'Mã giảm giá đã có lượt sử dụng trong đơn hàng, hệ thống đã chuyển trạng thái sang ngưng hoạt động (INACTIVE) để bảo vệ toàn vẹn dữ liệu.';
+    // BUG-037: goi transaction + lockVoucher (FOR UPDATE) de chan TOCTOU giua dem luot va xoa.
+    return this.prisma.$transaction(async (tx) => {
+      const locked = await lockVoucher(tx, id);
+      if (!locked) {
+        throw new NotFoundException('Không tìm thấy mã giảm giá');
+      }
+
+      const usagesCount = await tx.voucherUsage.count({ where: { voucherId: id } });
+      if (usagesCount > 0) {
+        await tx.voucher.update({
+          where: { id },
+          data: { status: VoucherStatus.INACTIVE },
+        });
+        return { ok: true, message: deactivateMessage };
+      }
+
+      try {
+        await tx.voucher.delete({ where: { id } });
+        return { ok: true, message: 'Đã xóa mã giảm giá thành công' };
+      } catch (err: unknown) {
+        const errorObj =
+          typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : null;
+        if (errorObj?.code === 'P2003') {
+          await tx.voucher.update({
+            where: { id },
+            data: { status: VoucherStatus.INACTIVE },
+          });
+          return { ok: true, message: deactivateMessage };
+        }
+        throw err;
+      }
     });
-
-    if (!voucher) {
-      throw new NotFoundException('Không tìm thấy mã giảm giá');
-    }
-
-    if (voucher._count.usages > 0) {
-      // Bảo vệ lịch sử: Voucher đã có đơn hàng dùng thì chuyển sang INACTIVE thay vì xóa cứng
-      await this.prisma.voucher.update({
-        where: { id },
-        data: { status: VoucherStatus.INACTIVE },
-      });
-      return {
-        ok: true,
-        message:
-          'Mã giảm giá đã có lượt sử dụng trong đơn hàng, hệ thống đã chuyển trạng thái sang ngưng hoạt động (INACTIVE) để bảo vệ toàn vẹn dữ liệu.',
-      };
-    }
-
-    await this.prisma.voucher.delete({ where: { id } });
-    return { ok: true, message: 'Đã xóa mã giảm giá thành công' };
   }
 
   // ================= ADMIN: QUẢN LÝ CHƯƠNG TRÌNH KM (UC-10.1) =================
@@ -1007,6 +1075,11 @@ export class PromotionsService {
 
     if (dto.startsAt && dto.endsAt && new Date(dto.endsAt) <= new Date(dto.startsAt)) {
       throw new BadRequestException('Thời gian kết thúc phải sau thời gian bắt đầu');
+    }
+
+    const conditionsError = validatePromotionConditions(dto.conditions);
+    if (conditionsError) {
+      throw new BadRequestException(conditionsError);
     }
 
     const trimmedName = dto.name.trim();
@@ -1143,9 +1216,12 @@ export class PromotionsService {
     const dtoEndsAt = dto.endsAt ? new Date(dto.endsAt).getTime() : null;
     if (existingEndsAt !== dtoEndsAt) return false;
 
-    const existingCondStr = JSON.stringify(existing.conditions ?? null);
-    const dtoCondStr = JSON.stringify(dto.conditions ?? null);
-    if (existingCondStr !== dtoCondStr) return false;
+    // BUG-040: so sanh sau JSON khong phu thuoc thu tu key do PostgreSQL jsonb sap xep lai.
+    const normalizeJson = (value: unknown): unknown =>
+      value === undefined || value === null ? null : JSON.parse(JSON.stringify(value));
+    if (!isDeepStrictEqual(normalizeJson(existing.conditions), normalizeJson(dto.conditions))) {
+      return false;
+    }
 
     return true;
   }
@@ -1172,6 +1248,13 @@ export class PromotionsService {
           throw new BadRequestException(
             'Chương trình khuyến mãi có cấu hình phức tạp (chỉ xem), không thể thay đổi trạng thái.',
           );
+        }
+      }
+
+      if (dto.conditions !== undefined) {
+        const conditionsError = validatePromotionConditions(dto.conditions);
+        if (conditionsError) {
+          throw new BadRequestException(conditionsError);
         }
       }
 
@@ -1429,28 +1512,35 @@ export class PromotionsService {
     const applicablePromotions: EvaluatedPromotionItem[] = [];
 
     for (const promo of activePromotions) {
-      const evalResult = await this.evaluator.evaluateCandidate(
-        {
-          id: promo.id,
-          name: promo.name,
-          discountType: promo.discountType,
-          discountValue: promo.discountValue,
-          maxDiscountAmount: promo.maxDiscountAmount,
-          minOrderAmount: promo.minOrderAmount,
-          conditions: promo.conditions as Record<string, unknown> | null,
-        },
-        context,
-      );
+      try {
+        const evalResult = await this.evaluator.evaluateCandidate(
+          {
+            id: promo.id,
+            name: promo.name,
+            discountType: promo.discountType,
+            discountValue: promo.discountValue,
+            maxDiscountAmount: promo.maxDiscountAmount,
+            minOrderAmount: promo.minOrderAmount,
+            conditions: promo.conditions as Record<string, unknown> | null,
+          },
+          context,
+        );
 
-      if (evalResult.eligible && evalResult.evaluated) {
-        applicablePromotions.push({
-          promotionId: evalResult.evaluated.promotionId,
-          name: evalResult.evaluated.name,
-          discountType: evalResult.evaluated.discountType,
-          discountAmount: evalResult.evaluated.discountAmount.toDecimalPlaces(2).toString(),
-          finalAmount: evalResult.evaluated.finalAmount.toDecimalPlaces(2).toString(),
-          breakdown: evalResult.evaluated.breakdown,
-        });
+        if (evalResult.eligible && evalResult.evaluated) {
+          applicablePromotions.push({
+            promotionId: evalResult.evaluated.promotionId,
+            name: evalResult.evaluated.name,
+            discountType: evalResult.evaluated.discountType,
+            discountAmount: evalResult.evaluated.discountAmount.toDecimalPlaces(2).toString(),
+            finalAmount: evalResult.evaluated.finalAmount.toDecimalPlaces(2).toString(),
+            breakdown: evalResult.evaluated.breakdown,
+          });
+        }
+      } catch (error) {
+        // BUG-028: co lap loi cua tung chuong trinh co cau hinh JSONB hong, khong lam 500 evaluate/checkout.
+        this.logger.warn(
+          `Bỏ qua khuyến mãi ${promo.id} do lỗi cấu hình điều kiện: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
 
