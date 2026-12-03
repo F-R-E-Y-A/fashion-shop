@@ -76,8 +76,8 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
       if (this.backInStockRun) return;
       this.backInStockRun = this.backInStock
         .check(new Date(), () => this.stopping)
-        .catch(() => {
-          this.logger.warn('Không quét được báo có hàng');
+        .catch((error: unknown) => {
+          this.logger.warn(`Không quét được báo có hàng: ${(error as Error).message}`);
         })
         .finally(() => {
           this.backInStockRun = undefined;
@@ -87,8 +87,8 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
       if (this.cartAlertRun) return;
       this.cartAlertRun = this.cartAlerts
         .check(new Date(), () => this.stopping)
-        .catch(() => {
-          this.logger.warn('Không quét được báo món trong giỏ');
+        .catch((error: unknown) => {
+          this.logger.warn(`Không quét được báo món trong giỏ: ${(error as Error).message}`);
         })
         .finally(() => {
           this.cartAlertRun = undefined;

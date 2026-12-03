@@ -10,6 +10,7 @@ import { EmailOutboxService } from '../src/modules/notifications/email-outbox.se
 import { NotificationsService } from '../src/modules/notifications/index.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { countSql } from './helpers/sql-spy.js';
 
 const LINK = '/san-pham/ao-thun-co-tron-basic?color=den&size=M';
 
@@ -185,6 +186,36 @@ describe('UC-13.4 báo khi có hàng theo biến thể', () => {
     await service.check();
     expect(await inbox(buyer.headers)).toHaveLength(2);
     expect(await mails()).toHaveLength(2);
+  });
+
+  it('UC-13.4/AC4 nhiều khách cùng chờ một biến thể: mỗi khách một email, cả lô xếp hàng đợi bằng một lệnh ghi', async () => {
+    const buyers = await Promise.all(
+      ['bis-many-1', 'bis-many-2', 'bis-many-3'].map((name) => actor(`${name}@fixture.test`)),
+    );
+    const target = await variant();
+    await stock(target.id, 0);
+    for (const buyer of buyers) await subscribe(target.id, buyer.headers).expect(200);
+    await stock(target.id, 5);
+
+    // Transaction nhan viec dung han mac dinh 5 giay cua Prisma: so lenh ghi khong duoc tang theo
+    // so khach cho (toi da 100 moi luot).
+    const inserts = countSql(/insert\s+into\s+"?public"?\."?email_outbox"?/i);
+    try {
+      await service.check(later());
+      expect(inserts.count()).toBe(1);
+    } finally {
+      inserts.restore();
+    }
+
+    for (const buyer of buyers) expect(await inbox(buyer.headers)).toHaveLength(1);
+    const sent = await mails();
+    expect(sent.map(({ to }) => to).sort()).toEqual(buyers.map(({ email }) => email).sort());
+    for (const mail of sent) {
+      expect(mail.subject).toBe('[F.R.E.Y.A.] Sản phẩm bạn chờ đã có hàng');
+      expect(mail.text).toContain(LINK);
+    }
+    expect(await t.prisma.emailOutbox.count()).toBe(3);
+    expect(await t.prisma.backInStockSubscription.count()).toBe(0);
   });
 
   it('UC-13.4/AC4 nhập kho từ trang admin cũng kích hoạt qua revision tồn kho', async () => {
