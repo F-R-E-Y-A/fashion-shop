@@ -279,6 +279,18 @@ interface Hit {
   s: number;
 }
 
+// Diem danh gia co trong so Bayesian (m = 5, prior = 3.5) de tranh san pham 1 danh gia 5 sao
+// xep tren san pham co hang tram danh gia 4.8 sao; san pham chua co danh gia (count = 0) dung cuoi.
+const RATING_PRIOR_COUNT = 5;
+const RATING_PRIOR_MEAN = 3.5;
+
+function weightedRating(p: PreparedProduct): number {
+  const count = p.ratingCount ?? 0;
+  if (count <= 0) return 0;
+  const average = p.ratingAverage ?? 0;
+  return (count * average + RATING_PRIOR_COUNT * RATING_PRIOR_MEAN) / (count + RATING_PRIOR_COUNT);
+}
+
 // Sap theo gia thi hoa theo thu tu nap (khong theo diem) de khop duong liet ke cu.
 const SORTS: Record<SortKey, (a: Hit, b: Hit) => number> = {
   relevance: (a, b) => b.s - a.s || a.p.i - b.p.i,
@@ -290,7 +302,7 @@ const SORTS: Record<SortKey, (a: Hit, b: Hit) => number> = {
     Number(b.p.featured) - Number(a.p.featured) ||
     a.p.i - b.p.i,
   rating: (a, b) =>
-    (b.p.ratingAverage ?? 0) - (a.p.ratingAverage ?? 0) ||
+    weightedRating(b.p) - weightedRating(a.p) ||
     (b.p.ratingCount ?? 0) - (a.p.ratingCount ?? 0) ||
     a.p.i - b.p.i,
 };

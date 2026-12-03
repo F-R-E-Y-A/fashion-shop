@@ -406,14 +406,39 @@ describe('PH-01 Issue #192: BUG-030 (ND-14 loc co ton kho + mau x co) va viec 73
     expect(redM.facets.size.get('S')).toBe(2);
   });
 
-  it('UC-03.1 viec 73: sap xep theo ban chay (bestselling) va danh gia (rating)', () => {
+  it('UC-03.1 viec 73: sap xep theo ban chay (bestselling) va danh gia co trong so (rating)', () => {
     const ranked = prepareProducts([
       row({ id: 'a', name: 'Áo A', soldCount: 2, ratingAverage: 4.9, ratingCount: 12 }),
       row({ id: 'b', name: 'Áo B', soldCount: 25, ratingAverage: 4.1, ratingCount: 5 }),
       row({ id: 'c', name: 'Áo C', soldCount: 10, ratingAverage: 4.9, ratingCount: 30 }),
+      row({ id: 'one5', name: 'Áo 1 lượt 5 sao', soldCount: 1, ratingAverage: 5, ratingCount: 1 }),
+      row({
+        id: 'many48',
+        name: 'Áo 120 lượt 4.8 sao',
+        soldCount: 8,
+        ratingAverage: 4.8,
+        ratingCount: 120,
+      }),
+      row({ id: 'unrated', name: 'Áo chưa có đánh giá', soldCount: 0 }),
     ]);
 
-    expect(ids(search(ranked, { sort: 'bestselling' }))).toEqual(['b', 'c', 'a']);
-    expect(ids(search(ranked, { sort: 'rating' }))).toEqual(['c', 'a', 'b']);
+    expect(ids(search(ranked, { sort: 'bestselling' }))).toEqual([
+      'b',
+      'c',
+      'many48',
+      'a',
+      'one5',
+      'unrated',
+    ]);
+    // 120 luot 4.8 sao (4.748) > 30 luot 4.9 sao (4.700) > 12 luot 4.9 sao (4.488)
+    // > 5 luot 4.1 sao (3.800) > 1 luot 5.0 sao (3.750) > chua co danh gia (0).
+    expect(ids(search(ranked, { sort: 'rating' }))).toEqual([
+      'many48',
+      'c',
+      'a',
+      'b',
+      'one5',
+      'unrated',
+    ]);
   });
 });
