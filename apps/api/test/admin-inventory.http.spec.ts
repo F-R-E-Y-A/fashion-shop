@@ -543,4 +543,36 @@ describe('UC-13.1 tồn kho admin HTTP PostgreSQL', () => {
       .send({ ...payload, requestKey: 'invalid-uuid' })
       .expect(400);
   });
+
+  it('BUG-026 / RT-10: hai lệnh adjust song song với UUID chữ hoa và chữ thường dùng chung khóa advisory, không mất cập nhật', async () => {
+    await t.prisma.stockMovement.deleteMany({ where: { productVariantId: variantId } });
+    await t.prisma.inventory.upsert({
+      where: { productVariantId: variantId },
+      create: { productVariantId: variantId, quantityOnHand: 10 },
+      update: { quantityOnHand: 10 },
+    });
+
+    const upperVariantId = variantId.toUpperCase();
+    const lowerVariantId = variantId.toLowerCase();
+    expect(upperVariantId).not.toBe(lowerVariantId);
+
+    const [resA, resB] = await Promise.all([
+      t.http
+        .post(`${path}/${upperVariantId}/adjust`)
+        .set(headers())
+        .send({ type: 'RECEIPT', quantity: 7, reason: 'Nhập song song chữ hoa' }),
+      t.http
+        .post(`${path}/${lowerVariantId}/adjust`)
+        .set(headers())
+        .send({ type: 'RECEIPT', quantity: 5, reason: 'Nhập song song chữ thường' }),
+    ]);
+
+    expect(resA.status).toBe(200);
+    expect(resB.status).toBe(200);
+    expect(
+      (await t.prisma.inventory.findUniqueOrThrow({ where: { productVariantId: variantId } }))
+        .quantityOnHand,
+    ).toBe(22);
+    expect(await t.prisma.stockMovement.count({ where: { productVariantId: variantId } })).toBe(2);
+  });
 });

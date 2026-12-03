@@ -1,6 +1,7 @@
 import { Controller, Get, Param, Query, Sse } from '@nestjs/common';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
+import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import { CatalogEventsService } from './catalog-events.service.js';
 import { ListProductsQuery } from './dto/list-products.query.js';
 import { ProductListResponse, ProductResponse } from './dto/product.response.js';
@@ -29,6 +30,7 @@ export class ProductsController {
     private readonly events: CatalogEventsService,
   ) {}
 
+  @SkipGlobalRateLimit()
   @Sse('events')
   @ApiOperation({ summary: 'Theo doi thay doi gia va ton kha dung (SSE)' })
   stream() {

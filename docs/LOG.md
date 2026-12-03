@@ -1,6 +1,6 @@
 ---
 title: Nhật ký quyết định toàn hệ thống
-updated: 2026-11-03
+updated: 2026-11-29
 status: đang dùng
 owner: Bảo
 ---
@@ -1091,3 +1091,52 @@ Thực tế (21/11, đo trên cây làm việc chưa commit của nhánh local `
 
 ### Điều kiện xem lại
 Staging rời gói có máy chủ ngủ (hạ hạn đọc xuống); máy chủ có thao tác dài hơn 75 giây; cần câu thân thiện cho lỗi 500 có thân; nhóm đổi `retry` toàn cục; thêm service worker hoặc bộ đệm ngoại tuyến.
+
+<a id="adr-128"></a>
+## 2026-11-22 · ADR-128 — Thêm giới hạn tần suất chung rộng tay cho mọi đường dẫn, một thông điệp 429 cho cả hệ thống
+
+**Loại:** quyết định · **Phạm vi:** cả nhóm: mọi đường dẫn API, `apps/api/src/common/rate-limit/`, `apps/web/src/core/` · **Trạng thái:** đề xuất · **Người quyết:** Bảo đề xuất theo góp ý (4) của cô; Tài review · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Có giới hạn riêng cho đăng nhập, đăng ký, OTP (`auth/rate-limit.policy.ts:31`), đặt hàng (`checkout/checkout-rate-limit.service.ts:33`), gợi ý tìm kiếm (`products/search/suggest-rate-limit.service.ts:32`) và tải ảnh (`uploads/uploads.service.ts:230`; số dòng trên nhánh này). Các đường dẫn còn lại không có giới hạn: một tài khoản hay một máy gọi lặp `GET /api/products` hoặc `POST` quản trị thì không bị chặn.
+- Bốn chỗ trên tự dựng `HttpException` 429 với bốn câu thông báo khác nhau. Ở web chỉ màn đăng nhập hiểu 429; query mặc định còn thử lại một lần khi bị 429 (`core/queryClient.ts`, nay sửa ở dòng 22).
+- Đợt tải ảnh lớn nhất là mỗi ảnh một `POST /admin/products/upload-tickets` (`product-media-action.tsx:600`, `AdminProductNewPage.tsx:414`), tệp đi thẳng tới kho ngoài. 30 ảnh là khoảng 31 lượt ghi trong một phút. Poll dày nhất là 5 giây (`OrderPage.tsx:44`).
+- Staging: Vercel chuyển `/api/:path*` sang Render (`apps/web/vercel.json:8-11`), `TRUST_PROXY_HOPS=1` (`render.yaml:24`). Vì vậy `req.ip` trên Render có thể là IP ra của Vercel và nhiều khách dùng chung một bộ đếm IP (suy luận, chưa đo). Hạn chế này đã có sẵn với các giới hạn IP của Auth, ghi ở [ND-26](TECH_DEBT.md).
+- Khách mở trang chủ một lần bắn 14 GET: `/categories` và `/cart` của khung trang, rồi 1 kệ mới, 4 ô dịp (`OccasionTiles.tsx:13`), 2 ô nam/nữ (`AudienceDuo.tsx:27-32`), 4 ô chất liệu (`MaterialStory.tsx:11`), 1 lưới nổi bật (`HomePage.tsx:23-26`). Trang chi tiết bắn 4 GET, thêm 2 khi cuộn tới đánh giá (`ProductReviews.tsx:193-201`). Nếu mọi khách chung một IP thì mức đọc 300 chỉ đủ khoảng 21 lượt mở trang chủ mỗi phút cho tất cả khách (suy luận từ ND-26).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ giữ giới hạn riêng | Không đổi gì | OWASP API4:2023 (tiêu thụ tài nguyên không giới hạn) còn hở ở mọi đường khác | — |
+| **B. Guard toàn cục rộng tay, theo tài khoản nếu có JWT hợp lệ, không thì theo IP; tách đọc và ghi (chọn)** | Một lưới an toàn cho mọi đường dẫn mới mà không phải nhớ gắn; ngưỡng chỉnh bằng biến môi trường, `0` là tắt | Thêm một lượt Redis mỗi request; khách sau cùng một proxy dùng chung bộ đếm IP | Được: đặt cả bốn biến về `0` |
+| C. Để tầng biên (Cloudflare, WAF) lo | Chặn được cả tấn công lớn | Render Free và Vercel chưa có WAF cấu hình được; không biết tài khoản nào đang gọi | Được |
+
+**Chọn B.** Ngưỡng mặc định mỗi phút: tài khoản đọc 120, ghi 60; IP đọc 300, ghi 60. Đọc là `GET/HEAD/OPTIONS`. Ghi 60 chứ không 30, vì 30 ảnh đã là 31 lượt ghi. IP rộng hơn tài khoản vì nhiều người có thể đứng sau một IP.
+- Guard chạy trước guard của đường dẫn nên chưa có `req.user`. Nó tự kiểm chữ ký và hạn của Bearer JWT, không truy vấn DB. Token thiếu hoặc sai thì đếm theo IP.
+- Khoá Redis chỉ chứa HMAC của tài khoản hoặc IP, cùng khuôn với Auth.
+- Redis lỗi thì cho qua, vì chặn cả trang do sự cố hạ tầng gây hại hơn kẻ gọi nhiều.
+- Bỏ qua bằng `@SkipGlobalRateLimit()`: IPN của VNPAY và MoMo, webhook vận chuyển (bên thứ ba thử lại, 429 làm lệch trạng thái đơn), `healthz` (CD đợi nó), ba luồng SSE (`EventSource` không nối lại sau phản hồi khác 200), `POST /auth/refresh` (`AuthProvider.tsx:141-156` đăng xuất khi làm mới lỗi).
+- Mọi 429 dùng `RateLimitedException` với một câu chung, `code` là `RATE_LIMITED`, số giây chờ ở header `Retry-After`. CORS mở `exposedHeaders: ['Retry-After']` để web đọc được.
+- Web có `isRateLimited`, `rateLimitedMessage` (thêm "sau N giây/phút" khi đọc được header); query không thử lại 429.
+- Không thêm thông báo 429 chung trên toàn giao diện, để khỏi chồng với bản vá thời gian chờ HTTP đang làm riêng.
+
+Trade-off chấp nhận: thêm một lượt Redis cho mỗi request; trên staging khách có thể chung bộ đếm IP. Chống DDoS thật vẫn là việc của tầng biên.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo: "Tại sao phải giới hạn? Chuẩn prod phải làm vậy sao" | Trả lời: OWASP API4:2023 đòi giới hạn tài nguyên; lưới rộng tay để người dùng thật không chạm, không thay chống DDoS |
+| AI gợi ý | Claude Opus 5.5: ghi 30/phút | sửa thành 60 sau khi đếm luồng tải 30 ảnh |
+| AI gợi ý | Claude Opus 5.5: đánh số ADR-127 | sửa thành 128, vì `feature/ph-01-detail-gallery` đã dùng 126 và 127 |
+| Người phản biện | Tài review | [TBD — hỏi Tài] |
+
+**Kết luận:** thêm lưới giới hạn chung rộng tay, bỏ qua các đường mà 429 gây hỏng luồng, gom mọi 429 về một khuôn.
+**Bằng chứng:** `npx vitest run --root apps/api --project http test/global-rate-limit.http.spec.ts` (CSDL thử riêng, Redis db 5) → `Tests 8 passed (8)`. Kiểm ngược: bỏ dòng `APP_GUARD` → 4 bài đỏ; guard bỏ qua dấu skip → bài IPN/webhook/healthz/refresh đỏ. Web: `npx vitest run src/core src/app/AuthRefinement.test.tsx src/features/returns src/features/reviews src/features/products/admin` → `Tests 287 passed (287)`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: người dùng thật trên staging không gặp 429 khi duyệt, đặt hàng, quản trị và tải 30 ảnh; một vòng lặp gọi API bị chặn trong vòng một phút.
+Thực tế: [TBD — đo trên staging sau khi gộp].
+- Áp lại 29/11 lên nhánh local `task/dot3-ratelimit-ghn`, gốc `52982a6` (đỉnh PR #173 gồm năm phần). Gỡ tay 4 tệp: thêm `@SkipGlobalRateLimit()` cho hai luồng SSE thông báo mới của PR #174, giữ import phân trang của checkout. Nợ đổi số từ ND-21 thành ND-26 vì các lane chưa gộp đã dùng ND-21 tới ND-25. `vitest run --project http test/global-rate-limit.http.spec.ts test/auth.http.spec.ts test/shipping-ghn.http.spec.ts` → `Tests 98 passed (98)`.
+
+### Điều kiện xem lại
+Có tầng biên (Cloudflare hay WAF) cấu hình được; staging đo ra khách chung một IP; người dùng thật báo gặp 429; chuyển sang Azure.

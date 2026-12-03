@@ -165,9 +165,10 @@ export class BackInStockService {
           tx,
         );
         if (outcome === 'restocked') {
-          for (const row of reachable) {
-            await this.outbox.enqueue(tx, this.email(variant, emailOf.get(row.user_id)!));
-          }
+          await this.outbox.enqueueMany(
+            tx,
+            reachable.map((row) => this.email(variant, emailOf.get(row.user_id)!)),
+          );
         }
         return { claimed: rows.length, recipients: delivered };
       });

@@ -1,8 +1,9 @@
 import { createHmac } from 'node:crypto';
 
-import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { RateLimitedException } from '../../../common/rate-limit/rate-limited.exception.js';
 import type { Env } from '../../../infra/config/env.js';
 import { RateLimiter, type RateLimitResult } from '../../../infra/rate-limit/rate-limiter.js';
 
@@ -28,15 +29,7 @@ export class SuggestRateLimitService {
   async enforce(ip: string | undefined): Promise<void> {
     const result = await this.consume(ip ?? 'unknown');
     if (result && !result.allowed) {
-      // Cung hinh dang voi 429 cua Auth: AllExceptionsFilter dat header Retry-After tu retryAfterSeconds.
-      throw new HttpException(
-        {
-          error: 'RATE_LIMITED',
-          message: 'Qua nhieu yeu cau, hay thu lai sau',
-          retryAfterSeconds: result.retryAfterSeconds,
-        },
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw new RateLimitedException(result.retryAfterSeconds);
     }
   }
 

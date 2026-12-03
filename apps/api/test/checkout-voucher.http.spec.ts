@@ -236,4 +236,32 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
     expect(await t.prisma.order.count()).toBe(0);
     expect(await t.prisma.inventoryReservation.count()).toBe(0);
   });
+
+  it('UC-07.2/AC8 giỏ gợi ý mã gần nhất mua thêm là dùng được và giảm hơn ưu đãi đang có', async () => {
+    // Tam tinh 520.000, GIAM30K dang giam 30.000. FREYAVIP du toi thieu van vuong hang VIP.
+    const base = { status: VoucherStatus.ACTIVE, discountType: DiscountType.FIXED_AMOUNT };
+    await t.prisma.voucher.createMany({
+      data: [
+        { ...base, code: 'XA100K', discountValue: 100000, minOrderAmount: 600000 },
+        { ...base, code: 'GAN40K', discountValue: 40000, minOrderAmount: 550000 },
+        { ...base, code: 'NHO20K', discountValue: 20000, minOrderAmount: 530000 },
+        { ...base, code: 'FREYAVIP', discountValue: 200000, minOrderAmount: 540000 },
+      ],
+    });
+    const first = (await cartOffers().expect(200)).body;
+    expect(first.nextOffer).toEqual({
+      code: 'GAN40K',
+      missingAmount: '30000',
+      discountAmount: '40000',
+    });
+
+    await t.prisma.voucher.delete({ where: { code: 'GAN40K' } });
+    expect((await cartOffers().expect(200)).body.nextOffer).toMatchObject({
+      code: 'XA100K',
+      missingAmount: '80000',
+    });
+
+    await t.prisma.voucher.delete({ where: { code: 'XA100K' } });
+    expect((await cartOffers().expect(200)).body.nextOffer).toBeNull();
+  });
 });

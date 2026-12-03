@@ -1,6 +1,6 @@
 import { type ChangeEvent, useEffect, useId, useRef, useState } from 'react';
 
-import { ApiError, requestErrorCode } from '@/core';
+import { ApiError, rateLimitedMessage, requestErrorCode } from '@/core';
 import { ConfirmDialog } from '@/ui';
 
 import {
@@ -48,9 +48,8 @@ function saveMessage(error: unknown): string {
 
 function uploadMessage(error: unknown): string {
   if (error instanceof ApiError && typeof error.body.message === 'string') {
-    return error.body.statusCode >= 500 || error.body.statusCode === 429
-      ? error.body.message
-      : 'Không xin được phiếu tải ảnh.';
+    if (error.body.statusCode === 429) return rateLimitedMessage(error);
+    return error.body.statusCode >= 500 ? error.body.message : 'Không xin được phiếu tải ảnh.';
   }
   return error instanceof Error && error.message.startsWith('Kho ảnh')
     ? error.message

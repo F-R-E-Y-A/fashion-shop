@@ -303,4 +303,15 @@ describe('thông báo trong transaction, publish sau commit', () => {
     );
     warnSpy.mockRestore();
   });
+
+  it('BUG-047: OrdersService.lock chuẩn hóa UUID hoa/thường về cùng khóa advisory order:<lowercase>', async () => {
+    const executeRaw = vi.fn().mockResolvedValue(1);
+    const service = new OrdersService({} as never);
+    const upper = 'ABCDEF12-3456-4789-8ABC-DEF012345678';
+
+    await service.lock(upper, { $executeRaw: executeRaw } as never);
+
+    expect(executeRaw).toHaveBeenCalledTimes(1);
+    expect(executeRaw.mock.calls[0]?.[1]).toBe(`order:${upper.toLowerCase()}`);
+  });
 });

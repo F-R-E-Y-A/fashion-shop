@@ -197,8 +197,14 @@ describe('PH-02 regression: Cart ownership (HTTP, mocked persistence)', () => {
           ? { 'x-guest-token': 'guest-token' }
           : { Authorization: `Bearer ${tokenA}`, 'x-guest-token': 'guest-token' };
       const first = await http.get('/api/cart').set(headers).expect(200);
-      const cartId = first.body.cartId;
-      await http.post('/api/cart/items').set(headers).send({ variantId, quantity: 2 }).expect(201);
+      expect(first.body.itemCount).toBe(0);
+      const added = await http
+        .post('/api/cart/items')
+        .set(headers)
+        .send({ variantId, quantity: 2 })
+        .expect(201);
+      const cartId = added.body.cartId;
+      expect(cartId).toBeTruthy();
       const read = await http.get('/api/cart').set(headers).expect(200);
       expect(read.body).toMatchObject({ cartId, itemCount: 2 });
       const updated = await http
@@ -291,5 +297,15 @@ describe('PH-02 regression: Cart ownership (HTTP, mocked persistence)', () => {
   it('guest token sai dinh dang bi chan 400', async () => {
     await http.get('/api/cart').set('x-guest-token', 'invalid token').expect(400);
     expect(prisma.cart.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('BUG-036: GET va DELETE gio chua ton tai khong tao dong Cart rong trong DB', async () => {
+    const freshToken = 'fresh-guest-no-cart-row';
+    const res = await http.get('/api/cart').set('x-guest-token', freshToken).expect(200);
+    expect(res.body).toMatchObject({ cartId: '', items: [], itemCount: 0, total: '0.00' });
+    await http.delete(`/api/cart/items/${variantId}`).set('x-guest-token', freshToken).expect(200);
+    await http.delete('/api/cart').set('x-guest-token', freshToken).expect(200);
+    expect(prisma.cart.create).not.toHaveBeenCalled();
+    expect(carts).toHaveLength(2);
   });
 });

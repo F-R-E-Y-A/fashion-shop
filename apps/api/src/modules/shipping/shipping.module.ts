@@ -9,6 +9,7 @@ import { PromotionsModule } from '../promotions/index.js';
 import { AdminShipmentController } from './admin-shipment.controller.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
+import { ShipmentPollWorker } from './shipment-poll.worker.js';
 import { ShipmentWebhookController } from './shipment-webhook.controller.js';
 import { ShippingService } from './shipping.service.js';
 
@@ -22,7 +23,7 @@ import { ShippingService } from './shipping.service.js';
     PromotionsModule,
   ],
   controllers: [AdminShipmentController, ShipmentWebhookController],
-  providers: [ShippingService, GhnCarrierGateway, MockCarrierGateway],
+  providers: [ShippingService, GhnCarrierGateway, MockCarrierGateway, ShipmentPollWorker],
   exports: [ShippingService],
 })
 export class ShippingModule {}

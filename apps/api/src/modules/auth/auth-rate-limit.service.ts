@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import { RateLimitedException } from '../../common/rate-limit/rate-limited.exception.js';
 import type { Env } from '../../infra/config/env.js';
 import { RateLimiter } from '../../infra/rate-limit/rate-limiter.js';
 import {
@@ -11,7 +12,6 @@ import {
   type RateLimitedEndpoint,
   type RateLimitRule,
 } from './rate-limit.policy.js';
-import { RateLimitedException } from './rate-limited.exception.js';
 
 interface Subject {
   /** req.ip; da la dia chi khach that khi TRUST_PROXY_HOPS khop voi ha tang. */

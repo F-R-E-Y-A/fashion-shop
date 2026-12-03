@@ -56,12 +56,20 @@ export interface CartVoucherOffer extends VoucherEligibility {
   voucher: Voucher;
 }
 
+/** Goi y mua them gan nhat de giam nhieu hon uu dai dang co (viec 147). */
+export interface CartNextOffer {
+  code: string;
+  missingAmount: string;
+  discountAmount: string;
+}
+
 export interface CartOffers {
   cartId: string;
   selectionKey: string;
   subtotal: string;
   offers: CartVoucherOffer[];
   automaticPromotion: EvaluatedPromotionItem | null;
+  nextOffer?: CartNextOffer | null;
   requestedVoucher: VoucherEligibility | null;
 }
 

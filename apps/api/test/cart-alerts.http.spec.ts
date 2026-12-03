@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CartAlertsService } from '../src/modules/notifications/cart-alerts.service.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { countSql } from './helpers/sql-spy.js';
 
 type Inbox = { title: string; message: string; link: string }[];
 
@@ -252,6 +253,70 @@ describe('UC-15.1 báo món trong giỏ giảm giá hoặc sắp hết', () => {
       expect(await inbox(buyer.headers, 'CART_PRICE_DROP')).toHaveLength(1);
     }
     expect(await t.prisma.notificationCartAlert.count()).toBe(3);
+  });
+
+  it('UC-15.1/AC9 mốc của cả trang quét ghi bằng một lệnh, tạo mới lẫn cập nhật, giữ đúng giá, giờ và ô trống', async () => {
+    const buyers = await Promise.all(
+      ['ca-bulk-1', 'ca-bulk-2', 'ca-bulk-3'].map((name) => actor(`${name}@fixture.test`)),
+    );
+    const [black, large] = await Promise.all([
+      variant(),
+      variant('ao-thun-co-tron-basic', 'den', 'L'),
+    ]);
+    await stock(black.id, 10);
+    await stock(large.id, 10);
+    for (const buyer of buyers) {
+      await add(buyer.headers, black.id);
+      await add(buyer.headers, large.id);
+    }
+    await price(black.id, 149000);
+    await price(large.id, 159000);
+    await stock(large.id, 2);
+
+    // Mot transaction 15 giay cho ca trang: so lenh ghi moc khong duoc tang theo so dong gio.
+    const writes = countSql(/(insert\s+into|update)\s+"?public"?\."?notification_cart_alerts"?/i);
+    try {
+      await service.check(day(1));
+      expect(writes.count()).toBe(1);
+    } finally {
+      writes.restore();
+    }
+    for (const buyer of buyers) {
+      expect(await inbox(buyer.headers, 'CART_PRICE_DROP')).toHaveLength(1);
+      expect(await inbox(buyer.headers, 'CART_LOW_STOCK')).toHaveLength(1);
+    }
+    const marks = async (variantId: string) =>
+      (await t.prisma.notificationCartAlert.findMany({ where: { variantId } })).map((row) => ({
+        baseline: row.baselinePrice?.toFixed(2) ?? null,
+        notified: row.notifiedPrice?.toFixed(2) ?? null,
+        lowAt: row.lowStockNotifiedAt?.toISOString() ?? null,
+      }));
+    const blackFirst = { baseline: '199000.00', notified: '149000.00', lowAt: null };
+    expect(await marks(black.id)).toEqual([blackFirst, blackFirst, blackFirst]);
+    const largeFirst = {
+      baseline: expect.any(String) as string,
+      notified: '159000.00',
+      lowAt: day(1).toISOString(),
+    };
+    expect(await marks(large.id)).toEqual([largeFirst, largeFirst, largeFirst]);
+
+    // Ngay sau giam sau hon: cap nhat 3 moc da co cung bang mot lenh, moc khong doi giu nguyen.
+    await price(black.id, 129000);
+    const updates = countSql(/(insert\s+into|update)\s+"?public"?\."?notification_cart_alerts"?/i);
+    try {
+      await service.check(day(2));
+      expect(updates.count()).toBe(1);
+    } finally {
+      updates.restore();
+    }
+    expect(await t.prisma.notificationCartAlert.count()).toBe(6);
+    const blackSecond = { baseline: '199000.00', notified: '129000.00', lowAt: null };
+    expect(await marks(black.id)).toEqual([blackSecond, blackSecond, blackSecond]);
+    expect(await marks(large.id)).toEqual([largeFirst, largeFirst, largeFirst]);
+    for (const buyer of buyers) {
+      expect(await inbox(buyer.headers, 'CART_PRICE_DROP')).toHaveLength(2);
+      expect(await inbox(buyer.headers, 'CART_LOW_STOCK')).toHaveLength(1);
+    }
   });
 
   it('UC-15.1/AC9 dòng giỏ đang bị khóa thì lượt quét bỏ qua, không chờ; lượt sau báo', async () => {
