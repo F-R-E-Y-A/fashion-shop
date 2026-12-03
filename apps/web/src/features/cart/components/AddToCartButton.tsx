@@ -38,7 +38,7 @@ export function AddToCartButton({
             Đã thêm vào giỏ.
           </p>
         )}
-        {mutation.error && (
+        {mutation.error && mutation.variables === variantId && (
           <p role="alert" style={{ margin: '4px 0 0' }}>
             {requestErrorText(mutation.error, 'mutation')}
           </p>

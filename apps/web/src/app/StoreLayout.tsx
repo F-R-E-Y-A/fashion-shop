@@ -30,7 +30,12 @@ const SYMBOL = {
 
 /** Cua gio hang tren khung: so mon doc tu cache dung chung voi trang /gio-hang. */
 function CartLink() {
-  const { data: cart } = useQuery({ queryKey: cartKeys.current(), queryFn: getCart });
+  const { isLoading } = useAuth();
+  const { data: cart } = useQuery({
+    queryKey: cartKeys.current(),
+    queryFn: getCart,
+    enabled: !isLoading,
+  });
   const count = cart?.itemCount ?? 0;
 
   return (

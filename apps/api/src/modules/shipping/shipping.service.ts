@@ -100,6 +100,8 @@ export const CARRIER_ACTION_RULES: Record<
 const INTENT_CREATING_PREFIX = 'creating';
 const INTENT_UNCERTAIN_PREFIX = 'create_uncertain';
 const IN_FLIGHT_CREATING_TTL_MS = 45_000;
+/** Ma FAILED ket thuc cua GHN khong the chuyen nguoc lai IN_TRANSIT / DELIVERED (BUG-054). */
+const TERMINAL_FAILED_CARRIER_STATUSES = new Set(['cancel', 'lost', 'damage', 'scrap']);
 
 function isCreatingIntent(carrierStatus?: string | null): boolean {
   return Boolean(
@@ -1137,6 +1139,16 @@ export class ShippingService {
     const storedCarrierAt = shipment.carrierUpdatedAt ?? null;
     const isRedeliveryFromFailed =
       currentStatus === 'FAILED' && (status === 'IN_TRANSIT' || status === 'DELIVERED');
+
+    if (
+      isRedeliveryFromFailed &&
+      shipment.carrierStatus &&
+      TERMINAL_FAILED_CARRIER_STATUSES.has(shipment.carrierStatus.toLowerCase())
+    ) {
+      throw new ConflictException(
+        `Vận đơn đã ở trạng thái kết thúc (${shipment.carrierStatus}), không thể chuyển sang ${status}.`,
+      );
+    }
 
     if (meta?.requireRealCarrier) {
       // Nếu bản ghi đã đổi trong lúc syncShipmentFromCarrier đang gọi GHN ngoài lock, luôn từ chối 409 để tránh ghi đè mù.
