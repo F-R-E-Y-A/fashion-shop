@@ -53,7 +53,6 @@ const COD_HOLD_DAYS = 3;
  * (ADR-038); refundPayment van doi payment SUCCEEDED nen don huy chua thu tien khong lot vao.
  */
 export const REFUNDABLE: OrderStatus[] = [
-  'CONFIRMED',
   'PAYMENT_REVIEW',
   'DELIVERED',
   'PARTIALLY_REFUNDED',
@@ -917,12 +916,12 @@ export class CheckoutService {
       include: { shipment: true },
     });
     if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    // Hoan thang don chua roi kho thi hang van ghi da ban, voucher khong tra lai (BUG-044).
+    if (order.status === 'CONFIRMED')
+      throw new ConflictException('Đơn chưa rời kho: dùng Hủy và hoàn tiền.');
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
@@ -1291,10 +1290,7 @@ export class CheckoutService {
     });
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
