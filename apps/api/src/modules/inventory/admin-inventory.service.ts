@@ -12,9 +12,13 @@ import {
   AdminAdjustStockDto,
   AdminInventoryDetail,
   AdminInventoryPage,
+  AdminInventoryRow,
   AdminLowStockItem,
   AdminLowStockResponse,
   InventoryPageQuery,
+  type InventorySortOption,
+  type InventoryStockStatus,
+  ListAdminInventoryQuery,
   LowStockQuery,
 } from './dto/admin-inventory.dto.js';
 import { lockStock, normalizeVariantId } from './inventory-operations.js';
@@ -61,20 +65,142 @@ export class AdminInventoryService {
     });
   }
 
-  list(query: InventoryPageQuery): Promise<AdminInventoryPage> {
+  list(query: ListAdminInventoryQuery): Promise<AdminInventoryPage> {
+    const q = query.q?.trim() || undefined;
+    const stockStatus: InventoryStockStatus = query.stockStatus ?? 'all';
+    const threshold = query.threshold ?? 5;
+    const sort: InventorySortOption = query.sort ?? 'sku_asc';
+
+    if (!q && stockStatus === 'all' && sort === 'sku_asc') {
+      return this.prisma.$transaction(
+        async (tx) => {
+          const asOf = new Date();
+          const variants = await tx.productVariant.findMany({
+            select: selection,
+            orderBy: [{ sku: 'asc' }, { id: 'asc' }],
+            skip: skipOf(query),
+            take: query.pageSize,
+          });
+          const total = await tx.productVariant.count();
+          return {
+            ...toPage(await this.rows(tx, variants, asOf), total, query),
+            asOf: asOf.toISOString(),
+            threshold,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
         const asOf = new Date();
-        const variants = await tx.productVariant.findMany({
-          select: selection,
-          orderBy: [{ sku: 'asc' }, { id: 'asc' }],
-          skip: skipOf(query),
-          take: query.pageSize,
-        });
-        const total = await tx.productVariant.count();
+        const conditions: Prisma.Sql[] = [];
+
+        if (q) {
+          const escaped = q.replace(/[\\%_]/g, '\\$&');
+          const like = `%${escaped}%`;
+          conditions.push(
+            Prisma.sql`(
+              pv.sku ILIKE ${like} ESCAPE '\\'
+              OR p.name ILIKE ${like} ESCAPE '\\'
+              OR c.name ILIKE ${like} ESCAPE '\\'
+              OR s.code ILIKE ${like} ESCAPE '\\'
+            )`,
+          );
+        }
+
+        switch (stockStatus) {
+          case 'low_or_out':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) <= ${threshold})`,
+            );
+            break;
+          case 'low_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) > 0 AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) <= ${threshold})`,
+            );
+            break;
+          case 'out_of_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) = 0)`,
+            );
+            break;
+          case 'in_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) > ${threshold})`,
+            );
+            break;
+          case 'untracked':
+            conditions.push(Prisma.sql`i.quantity_on_hand IS NULL`);
+            break;
+          case 'all':
+            break;
+        }
+
+        const whereClause =
+          conditions.length > 0
+            ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+            : Prisma.empty;
+
+        const orderByClause =
+          sort === 'available_asc'
+            ? Prisma.sql`ORDER BY "availableQuantity" ASC NULLS LAST, pv.sku ASC, pv.id ASC`
+            : sort === 'available_desc'
+              ? Prisma.sql`ORDER BY "availableQuantity" DESC NULLS LAST, pv.sku ASC, pv.id ASC`
+              : Prisma.sql`ORDER BY pv.sku ASC, pv.id ASC`;
+
+        const items = await tx.$queryRaw<AdminInventoryRow[]>`
+          SELECT
+            pv.id::text AS "id",
+            pv.sku,
+            p.name AS "productName",
+            c.name AS "colorName",
+            s.code AS "sizeCode",
+            i.quantity_on_hand::int AS "quantityOnHand",
+            COALESCE(r.reserved, 0)::int AS "reservedQuantity",
+            CASE
+              WHEN i.quantity_on_hand IS NULL THEN NULL
+              ELSE GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0))::int
+            END AS "availableQuantity"
+          FROM product_variants pv
+          LEFT JOIN inventory i ON i.product_variant_id = pv.id
+          INNER JOIN products p ON p.id = pv.product_id
+          INNER JOIN colors c ON c.id = pv.color_id
+          INNER JOIN sizes s ON s.id = pv.size_id
+          LEFT JOIN (
+            SELECT product_variant_id, SUM(quantity)::int AS reserved
+            FROM inventory_reservations
+            WHERE released_at IS NULL AND expires_at > ${asOf}
+            GROUP BY product_variant_id
+          ) r ON r.product_variant_id = pv.id
+          ${whereClause}
+          ${orderByClause}
+          LIMIT ${query.pageSize}
+          OFFSET ${skipOf(query)}
+        `;
+
+        const countResult = await tx.$queryRaw<Array<{ count: string | number | bigint }>>`
+          SELECT COUNT(*)::text AS count
+          FROM product_variants pv
+          LEFT JOIN inventory i ON i.product_variant_id = pv.id
+          INNER JOIN products p ON p.id = pv.product_id
+          INNER JOIN colors c ON c.id = pv.color_id
+          INNER JOIN sizes s ON s.id = pv.size_id
+          LEFT JOIN (
+            SELECT product_variant_id, SUM(quantity)::int AS reserved
+            FROM inventory_reservations
+            WHERE released_at IS NULL AND expires_at > ${asOf}
+            GROUP BY product_variant_id
+          ) r ON r.product_variant_id = pv.id
+          ${whereClause}
+        `;
+
+        const total = Number(countResult[0]?.count ?? 0);
         return {
-          ...toPage(await this.rows(tx, variants, asOf), total, query),
+          ...toPage(items, total, query),
           asOf: asOf.toISOString(),
+          threshold,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },

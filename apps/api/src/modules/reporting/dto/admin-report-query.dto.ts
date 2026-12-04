@@ -122,3 +122,21 @@ export class AdminReportQueryDto {
   @IsIn([5, 10, 20], { message: 'top chỉ được nhận giá trị 5, 10 hoặc 20' })
   top?: ValidTopLimit = 10;
 }
+
+export class AdminReportExportQueryDto {
+  @ApiPropertyOptional({ description: 'Từ ngày (YYYY-MM-DD)', example: '2026-11-05' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsDateRangeValidConstraint)
+  from?: string;
+
+  @ApiPropertyOptional({ description: 'Đến ngày (YYYY-MM-DD)', example: '2026-12-04' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsDateRangeValidConstraint)
+  to?: string;
+}

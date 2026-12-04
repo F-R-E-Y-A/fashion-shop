@@ -309,6 +309,12 @@ function AdminOverview() {
         )}
 
         <div className={styles.panelFooter}>
+          <Link
+            to="/admin/inventory?stockStatus=low_or_out&sort=available_asc"
+            className={styles.footerLink}
+          >
+            Xem tất cả sắp hết
+          </Link>
           <Link to="/admin/inventory" className={styles.footerLink}>
             Mở tồn kho
           </Link>

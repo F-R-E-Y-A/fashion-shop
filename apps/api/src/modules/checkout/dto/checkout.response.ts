@@ -71,6 +71,12 @@ export class ProductSnapshotResponse {
 }
 export class OrderItemResponse {
   @ApiProperty() variantId!: string;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Chi co o duong dan quan tri (phuc vu in phieu dong goi).',
+  })
+  sku?: string | null;
   @ApiProperty() quantity!: number;
   @ApiProperty() price!: string;
   @ApiProperty({ type: ProductSnapshotResponse }) snapshot!: ProductSnapshotResponse;

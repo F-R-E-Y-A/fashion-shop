@@ -1,6 +1,6 @@
 ---
 title: Tồn kho — bản đồ
-updated: 2026-11-13
+updated: 2026-12-04
 status: đã triển khai quản trị tồn kho, cảnh báo tồn thấp và nhập/điều chỉnh tồn
 owner: Duy
 ---
@@ -51,6 +51,12 @@ Endpoint `POST /api/admin/inventory/:id/adjust` và hộp thoại **Nhập / Đi
 - Bắt buộc nhập lý do (`reason`, tối đa 255 ký tự), lưu kèm `actor_user_id` và khóa idempotency `request_key` (`@unique`) vào bảng `stock_movements`; gửi lại cùng `requestKey` do mất phản hồi sẽ trả về kết quả đã ghi thay vì cộng trùng tồn kho.
 - Khoá biến thể bằng `lockStock` trong giao dịch `ReadCommitted` (lấy `asOf` sau khi giữ khoá để thấy các lượt giữ hàng vừa commit); chặn điều chỉnh tồn vật lý thấp hơn lượng đang giữ (`reservedQuantity`) còn hiệu lực.
 - Trên giao diện, hộp thoại dùng `ConfirmDialog` chuẩn (giữ vòng Tab, phím Escape, trả focus về nút mở) và xử lý `403` bằng `markForbidden` (đóng hộp thoại, xóa cache quản trị theo phiên).
+
+## Tìm/lọc SKU và danh sách sắp hết đầy đủ — PH-03 (Issue #197)
+
+- Mở rộng `GET /api/admin/inventory` hỗ trợ tìm theo mã SKU/tên sản phẩm/màu/cỡ (`q`), lọc trạng thái tồn (`stockStatus`: `all`, `low_or_out`, `low_stock`, `out_of_stock`, `in_stock`, `untracked`), ngưỡng (`threshold`, 1..100, mặc định 5) và sắp xếp (`sort`: `sku_asc`, `available_asc`, `available_desc`) với phân trang đầy đủ trong giao dịch `RepeatableRead`.
+- Màn `/admin/inventory` bổ sung thanh tìm kiếm, tab lọc trạng thái, chọn ngưỡng sắp hết, chọn sắp xếp và giữ nguyên bộ lọc khi mở chi tiết biến thể; khối Tồn thấp trên `/admin` gắn thêm liên kết **Xem tất cả sắp hết** dẫn thẳng tới `/admin/inventory?stockStatus=low_or_out&sort=available_asc`.
+- Giữ nguyên hợp đồng `GET /api/admin/inventory/low-stock` (`limit <= 10`) cho màn Tổng quan.
 
 ## Đối soát tồn kho (K3)
 

@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
+import { vietnamDayEndExclusive, vietnamDayStart } from '../../common/dates/calendar-date.util.js';
 import { type PageInput, skipOf } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -44,7 +45,10 @@ export async function runPostCommitHooks(hooks: PostCommitHook[]): Promise<void>
 }
 
 const details = {
-  items: { orderBy: { productVariantId: 'asc' as const } },
+  items: {
+    orderBy: { productVariantId: 'asc' as const },
+    include: { productVariant: { select: { sku: true } } },
+  },
   payments: {
     orderBy: { createdAt: 'desc' as const },
     // So hoan tien (REFUND:*, REFUND-INTENT:*) de trang don hien so da hoan va lenh dang cho.
@@ -59,12 +63,18 @@ const details = {
   shipment: true,
 };
 
-export interface AdminOrderQuery {
+export interface AdminOrderFilter {
   statuses?: OrderStatus[];
   /** Don can shop ra tay: PAYMENT_REVIEW, lenh hoan chua chot, don huy da thu tien chua hoan. */
   attention?: boolean;
   /** Ma don hoac email khach, khong phan biet hoa thuong. */
   q?: string;
+  /** Loc theo ngay tao don (gio VN, YYYY-MM-DD, gom ca hai dau). */
+  from?: string;
+  to?: string;
+}
+
+export interface AdminOrderQuery extends AdminOrderFilter {
   page: number;
   pageSize: number;
 }
@@ -200,8 +210,7 @@ export class OrdersService {
     return { items, total };
   }
 
-  /** Danh sach cho quan tri: moi khach, loc trang thai va ma don/email, moi nhat truoc. */
-  async adminList(query: AdminOrderQuery) {
+  private buildAdminWhere(query: AdminOrderFilter): Prisma.OrderWhereInput {
     const q = query.q?.trim();
     const attention: Prisma.OrderWhereInput[] = [
       { status: 'PAYMENT_REVIEW' },
@@ -216,9 +225,17 @@ export class OrdersService {
       },
       { status: 'CANCELLED', payments: { some: { status: 'SUCCEEDED' } } },
     ];
-    const where: Prisma.OrderWhereInput = {
+    const createdAt: Prisma.DateTimeFilter | undefined =
+      query.from || query.to
+        ? {
+            ...(query.from ? { gte: vietnamDayStart(query.from) } : {}),
+            ...(query.to ? { lt: vietnamDayEndExclusive(query.to) } : {}),
+          }
+        : undefined;
+    return {
       ...(query.statuses?.length ? { status: { in: query.statuses } } : {}),
       ...(query.attention ? { AND: [{ OR: attention }] } : {}),
+      ...(createdAt ? { createdAt } : {}),
       ...(q
         ? {
             OR: [
@@ -228,6 +245,11 @@ export class OrdersService {
           }
         : {}),
     };
+  }
+
+  /** Danh sach cho quan tri: moi khach, loc trang thai, ngay dat va ma don/email, moi nhat truoc. */
+  async adminList(query: AdminOrderQuery) {
+    const where = this.buildAdminWhere(query);
     const [items, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
@@ -244,13 +266,55 @@ export class OrdersService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: skipOf(query),
         take: query.pageSize,
       }),
       this.prisma.order.count({ where }),
     ]);
     return { items, total };
+  }
+
+  /** Xuat danh sach don khop bo loc de tao CSV (gioi han an toan toi da 5.000 dong). */
+  async adminExport(query: AdminOrderFilter, limit = 5_000) {
+    const where = this.buildAdminWhere(query);
+    return this.prisma.order.findMany({
+      where,
+      include: details,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+  }
+
+  /** Cap nhat ghi chu noi bo don hang (chi ADMIN) va ghi audit log duoi khoa don. */
+  async updateInternalNote(id: string, actorUserId: string, note: string | null) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(id, tx);
+      const existing = await tx.order.findUnique({
+        where: { id },
+        select: { id: true, orderCode: true, internalNote: true },
+      });
+      if (!existing) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      const updated = await tx.order.update({
+        where: { id },
+        data: { internalNote: note },
+        include: details,
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId,
+          action: 'ORDER_INTERNAL_NOTE_UPDATED',
+          entityType: 'Order',
+          entityId: id,
+          metadata: {
+            orderCode: existing.orderCode,
+            previousNote: existing.internalNote,
+            nextNote: note,
+          },
+        },
+      });
+      return updated;
+    });
   }
 
   async create(

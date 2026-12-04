@@ -1,10 +1,18 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
-import { formatDateTime, formatPrice, samePaginatedQuery } from '@/core';
 import {
+  classifyRequestError,
+  downloadBlob,
+  formatDateTime,
+  formatPrice,
+  samePaginatedQuery,
+} from '@/core';
+import {
+  adminAccessGeneration,
   AdminForbidden,
+  SessionChangedError,
   shouldRetryAdminQuery,
   useAdminForbidden,
   useAuth,
@@ -16,6 +24,7 @@ import {
   adminOrderErrorText,
   adminOrderKeys,
   type AdminOrderPage,
+  exportOrdersPath,
   gatewayLabel,
   listPath,
   ORDER_TABS,
@@ -25,49 +34,67 @@ import {
 } from './admin-orders.api.js';
 import styles from './AdminOrders.module.css';
 import {
+  isValidOrderDate,
   normalizeOrderSearch,
   ORDER_QUERY_MAX,
   orderListPath,
   parseOrderListSearch,
 } from './order-list-query.js';
 
-/** /admin/orders: don moi khach theo tab trang thai, tim ma don/email, phan trang (ADR-038). */
+/** /admin/orders: don moi khach theo tab trang thai, ngay dat, tim ma don/email, xuat CSV (ADR-038, #197). */
 export function AdminOrdersPage() {
   const { user, getSessionEpoch } = useAuth();
   return <AdminOrders key={`${user?.id}:${getSessionEpoch()}`} />;
 }
 
 function AdminOrders() {
-  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
+  const { user, authenticatedRequest: request, authenticatedBlob, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
-  const { forbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
+  const client = useQueryClient();
+  const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
   const location = useLocation();
   const navigate = useNavigate();
   const { query, canonical } = parseOrderListSearch(location.search);
-  const { tab, q, page } = query;
+  const { tab, q, from, to, page } = query;
   const needsCanonical = location.search !== canonical;
   const [draft, setDraft] = useState(q);
+  const [fromDraft, setFromDraft] = useState(from);
+  const [toDraft, setToDraft] = useState(to);
+  const [dateError, setDateError] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [syncedNavigation, setSyncedNavigation] = useState(location.key);
   if (syncedNavigation !== location.key) {
     setSyncedNavigation(location.key);
     setDraft(q);
+    setFromDraft(from);
+    setToDraft(to);
+    setDateError('');
   }
-  const key = adminOrderKeys.list(actorId, tab, q, page);
+  const key = adminOrderKeys.list(actorId, tab, q, page, from, to);
   const result = useQuery({
     queryKey: key,
     queryFn: ({ signal }) =>
-      guardQuery(() => request<AdminOrderPage>(listPath(tab, q, page), { signal })),
+      guardQuery(() => request<AdminOrderPage>(listPath(tab, q, page, from, to), { signal })),
     enabled: Boolean(actorId) && !forbidden && !needsCanonical,
     placeholderData: (previous, previousQuery) =>
       previousQuery && samePaginatedQuery(previousQuery.queryKey, key) ? previous : undefined,
     retry: shouldRetryAdminQuery,
   });
-  const update = (next: { tab?: OrderTab; q?: string; page?: number }) => {
+  const update = (next: {
+    tab?: OrderTab;
+    q?: string;
+    from?: string;
+    to?: string;
+    page?: number;
+  }) => {
     navigate(
       orderListPath({
         ...query,
         ...next,
         q: normalizeOrderSearch(next.q ?? q),
+        from: next.from !== undefined ? next.from : from,
+        to: next.to !== undefined ? next.to : to,
         page: next.page ?? 1,
       }),
     );
@@ -76,20 +103,82 @@ function AdminOrders() {
     event.preventDefault();
     update({ q: draft.trim() });
   };
+  const applyDateChange = (nextFrom: string, nextTo: string) => {
+    setFromDraft(nextFrom);
+    setToDraft(nextTo);
+    if (nextFrom && !isValidOrderDate(nextFrom)) {
+      setDateError('Ngày bắt đầu không hợp lệ.');
+      return;
+    }
+    if (nextTo && !isValidOrderDate(nextTo)) {
+      setDateError('Ngày kết thúc không hợp lệ.');
+      return;
+    }
+    if (nextFrom && nextTo && nextFrom > nextTo) {
+      setDateError('Từ ngày không được lớn hơn đến ngày.');
+      return;
+    }
+    setDateError('');
+    update({ from: nextFrom, to: nextTo });
+  };
+  const handleExportCsv = async () => {
+    if (exporting || forbidden || dateError) return;
+    const epoch = getSessionEpoch();
+    const access = adminAccessGeneration(client, actorId);
+    setExporting(true);
+    setExportError('');
+    try {
+      const { blob, filename } = await authenticatedBlob(exportOrdersPath(tab, q, from, to));
+      if (getSessionEpoch() !== epoch || adminAccessGeneration(client, actorId) !== access) return;
+      downloadBlob(blob, filename ?? 'don-hang.csv');
+    } catch (error) {
+      if (
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(client, actorId) !== access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'list') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setExportError(`Không xuất được tệp CSV: ${adminOrderErrorText(error, 'list')}`);
+    } finally {
+      setExporting(false);
+    }
+  };
   const data = result.data;
   if (forbidden) return <AdminForbidden />;
   if (needsCanonical) return <Navigate to={orderListPath(query)} replace />;
   const outOfRange = Boolean(
     data && !result.isPlaceholderData && data.items.length === 0 && page > 1,
   );
+  const hasFilters = Boolean(q || from || to);
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <div className={styles.headingRow}>
-          <h1 className={styles.title}>Đơn hàng</h1>
-          {data && <p className={styles.count}>{data.total} đơn</p>}
+        <div className={styles.headerRow}>
+          <div>
+            <div className={styles.headingRow}>
+              <h1 className={styles.title}>Đơn hàng</h1>
+              {data && <p className={styles.count}>{data.total} đơn</p>}
+            </div>
+            <p className={styles.description}>
+              Theo dõi đơn, lọc theo ngày/trạng thái, xuất CSV và xử lý các bước vận hành.
+            </p>
+          </div>
+          <div className={styles.headerActions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              disabled={exporting || Boolean(dateError)}
+              onClick={() => void handleExportCsv()}
+            >
+              {exporting ? 'Đang xuất CSV…' : 'Xuất CSV'}
+            </button>
+          </div>
         </div>
-        <p className={styles.description}>Theo dõi đơn và xử lý các bước vận hành.</p>
       </header>
 
       <nav className={styles.tabs} aria-label="Lọc theo trạng thái">
@@ -137,7 +226,50 @@ function AdminOrders() {
             )}
           </div>
         </form>
+
+        <div className={styles.dateFilters} aria-label="Lọc theo ngày đặt hàng">
+          <label className={styles.dateField} htmlFor="admin-order-from">
+            Từ ngày
+            <input
+              id="admin-order-from"
+              type="date"
+              className={styles.dateInput}
+              value={fromDraft}
+              onChange={(event) => applyDateChange(event.target.value, toDraft)}
+            />
+          </label>
+          <label className={styles.dateField} htmlFor="admin-order-to">
+            Đến ngày
+            <input
+              id="admin-order-to"
+              type="date"
+              className={styles.dateInput}
+              value={toDraft}
+              onChange={(event) => applyDateChange(fromDraft, event.target.value)}
+            />
+          </label>
+          {(from || to || fromDraft || toDraft) && (
+            <button
+              type="button"
+              className={styles.clearButton}
+              onClick={() => applyDateChange('', '')}
+            >
+              Xóa ngày
+            </button>
+          )}
+        </div>
       </div>
+
+      {dateError && (
+        <p className={styles.notice} data-tone="error" role="alert">
+          {dateError}
+        </p>
+      )}
+      {exportError && (
+        <p className={styles.notice} data-tone="error" role="alert">
+          {exportError}
+        </p>
+      )}
 
       {result.isPending && <Loading label="Đang tải đơn hàng…" />}
       {result.isError && (
@@ -151,7 +283,7 @@ function AdminOrders() {
           label={
             outOfRange
               ? `Trang ${page} không có dữ liệu.`
-              : tab === 'attention' && !q
+              : tab === 'attention' && !hasFilters
                 ? 'Không có đơn nào cần xử lý. Đơn cần đối soát, lệnh hoàn chưa chốt hoặc đơn hủy đã thu tiền sẽ hiện ở đây.'
                 : 'Không có đơn khớp bộ lọc.'
           }
