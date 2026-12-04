@@ -278,8 +278,8 @@ export class ShopSettingsService {
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // Tuan tu hoa moi luot ghi ban ghi singleton trong Postgres de chong lost update / dua CAS.
-      if (typeof tx.$queryRaw === 'function') {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(${SHOP_SETTINGS_LOCK_KEY})`;
+      if (typeof tx.$executeRaw === 'function') {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(${SHOP_SETTINGS_LOCK_KEY})`;
       }
 
       const existing = await tx.shopSetting.findUnique({ where: { id: SHOP_SETTINGS_ID } });

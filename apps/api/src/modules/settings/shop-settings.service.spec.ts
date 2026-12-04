@@ -44,7 +44,7 @@ function setup(
   const upsert = overrides.upsert ?? vi.fn().mockResolvedValue(createMockRow());
   const auditCreate = overrides.auditCreate ?? vi.fn().mockResolvedValue({ id: 'audit-1' });
   const tx = {
-    $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(0),
     shopSetting: { findUnique, upsert },
     auditLog: { create: auditCreate },
   };
@@ -308,7 +308,7 @@ describe('ShopSettingsService', () => {
     expect(findUnique).toHaveBeenCalledTimes(2);
 
     await service.updateSettings({ shopName: 'Ban 3' }, 'admin-1');
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
   });
 
   it('normalizeHomepageConfig sinh id duy nhất khi nhiều khối bị trùng fallback id', () => {
