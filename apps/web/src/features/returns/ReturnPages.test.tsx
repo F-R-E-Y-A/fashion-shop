@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MyReturnsPage } from './MyReturnsPage.js';
 import { ReturnDetailPage } from './ReturnDetailPage.js';
-import { apiError, page, returnRequest, stubBrowser } from './returns.fixtures.js';
+import { apiError, line, page, returnRequest, stubBrowser } from './returns.fixtures.js';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/features/account', async (importOriginal) => ({
@@ -108,6 +108,27 @@ describe('UC-14.1 khách theo dõi yêu cầu trả hàng', () => {
       '/don-hang/o1',
     );
     expect(screen.queryByRole('button', { name: 'Huỷ yêu cầu' })).not.toBeInTheDocument();
+  });
+
+  it('BUG-055 chi tiết: món được giảm giá ghi rõ phần đã trừ, món không giảm thì không ghi', async () => {
+    request.mockResolvedValue(
+      returnRequest({
+        items: [
+          line({
+            name: 'Quần jean',
+            unitPrice: '400000.00',
+            quantity: 1,
+            refundAmount: '371429.00',
+          }),
+          line({ orderItemId: 'oi2', name: 'Nón', quantity: 1 }),
+        ],
+        refundAmount: '571429.00',
+      }),
+    );
+    showDetail();
+    const jeans = (await screen.findByText('Quần jean')).closest('li')!;
+    expect(jeans).toHaveTextContent('Đã trừ giảm giá 28.571');
+    expect(screen.getByText('Nón').closest('li')!).not.toHaveTextContent('Đã trừ giảm giá');
   });
 
   it('UC-14.1/AC1 bị từ chối: hiện lý do shop ghi, tiến trình dừng ở "Bị từ chối"', async () => {

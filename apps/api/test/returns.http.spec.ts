@@ -639,6 +639,59 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     );
   });
 
+  it('BUG-055 don 3 x 100.000 giam 10.000: tra ca don hoan dung 290.000, yeu cau COMPLETED', async () => {
+    await w.deliveredItem();
+    const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();
+    const bought = await t.prisma.orderItem.findUniqueOrThrow({ where: { id: orderItemId } });
+    const variants = await t.prisma.productVariant.findMany({
+      where: { id: { not: bought.productVariantId } },
+      orderBy: { id: 'asc' },
+      take: 2,
+      select: { id: true },
+    });
+    await t.prisma.inventory.createMany({
+      data: variants.map(({ id }) => ({ productVariantId: id, quantityOnHand: 5 })),
+    });
+    await t.prisma.orderItem.update({
+      where: { id: orderItemId },
+      data: { quantity: 1, unitPrice: '100000' },
+    });
+    await t.prisma.orderItem.createMany({
+      data: variants.map(({ id }) => ({
+        orderId,
+        productVariantId: id,
+        quantity: 1,
+        unitPrice: '100000',
+        productSnapshot: {},
+      })),
+    });
+    await t.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        subtotalAmount: '300000',
+        discountAmount: '10000',
+        shippingFeeAmount: '0',
+        totalAmount: '290000',
+      },
+    });
+    await t.prisma.payment.update({ where: { id: paymentId }, data: { amount: '290000' } });
+    const items = await t.prisma.orderItem.findMany({ where: { orderId } });
+
+    const created = await submit(w.buyer, orderId, {
+      items: items.map((item) => ({ orderItemId: item.id, quantity: 1 })),
+      reasonCode: 'SIZE_MISMATCH',
+    }).expect(201);
+    expect(created.body.refundAmount).toBe('290000.00');
+    expect(
+      created.body.items.map((item: { refundAmount: string }) => item.refundAmount).sort(),
+    ).toEqual(['96666.00', '96667.00', '96667.00']);
+    await admin(`${created.body.id}/approve`).expect(200);
+    await admin(`${created.body.id}/receive`).expect(200);
+    const done = await admin(`${created.body.id}/refund`).expect(200);
+    expect(done.body.status).toBe('COMPLETED');
+    expect(await refundedAmounts(paymentId)).toEqual(['290000.00']);
+  });
+
   it('UC-14.2/AC7 sai thu tu: nhan hang khi chua duyet, hoan khi chua nhan: 409, kho va tien khong doi', async () => {
     const { orderId, orderItemId } = await w.deliveredItem();
     const created = await submit(w.buyer, orderId, {

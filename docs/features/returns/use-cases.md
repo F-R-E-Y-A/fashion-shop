@@ -1,6 +1,6 @@
 ---
 title: UC-14.1 và UC-14.2 Trả hàng — đặc tả use case
-updated: 2026-11-25
+updated: 2026-12-03
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -110,7 +110,7 @@ Là một **quản trị viên**, tôi muốn **duyệt yêu cầu trả, ghi nh
 ### Quy tắc nghiệp vụ
 | Mã | Quy tắc |
 |---|---|
-| BR1 | Tiền hoàn = đơn giá lúc mua × số lượng trả của từng món; phí giao gốc chỉ hoàn khi trả cả đơn vì lỗi của shop |
+| BR1 | Tiền hoàn = đơn giá lúc mua × số lượng trả, trừ phần giảm giá của đơn chia cho món đó, tròn đồng ([ADR-208](LOG.md#adr-208)); phí giao gốc chỉ hoàn khi trả cả đơn vì lỗi của shop |
 | BR2 | Hoàn online theo luật của UC-14.3; sổ cổng vẫn ở `payment_transactions` |
 | BR3 | Nhận hàng và cộng kho cùng một transaction, có khoá đơn |
 | BR4 | Khi hoàn xong, admin chỉ còn xem được chứng từ. Job xóa dữ liệu tài khoản mã hóa sau hạn khiếu nại. [Chính sách lưu:136](../../../apps/api/src/modules/returns/refund-account.service.ts#L136) |

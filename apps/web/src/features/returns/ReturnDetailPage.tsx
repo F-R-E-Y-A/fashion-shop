@@ -10,6 +10,7 @@ import {
   REASON_LABELS,
   REFUND_METHOD_TEXT,
   refundAmountLabel,
+  type ReturnLine,
   type ReturnRequest,
   type ReturnStatus,
   STATUS_LABELS,
@@ -60,6 +61,10 @@ function cancelMessage(error: unknown): string {
     ? 'Shop vừa xử lý yêu cầu này nên không huỷ được nữa. Trang đã tải lại.'
     : 'Không huỷ được yêu cầu. Kiểm tra kết nối rồi thử lại.';
 }
+
+/** Phan giam gia cua don da chia cho mon nay (ADR-208). */
+const discountOf = (item: ReturnLine) =>
+  Number(item.unitPrice) * item.quantity - Number(item.refundAmount);
 
 /** /tai-khoan/tra-hang/:id: tien trinh, san pham, so tien hoan va nut huy khi shop chua duyet. */
 export function ReturnDetailPage() {
@@ -146,6 +151,11 @@ export function ReturnDetailPage() {
                     {item.variantLabel ? `${item.variantLabel} · ` : ''}
                     {formatPrice(item.unitPrice)} × {item.quantity}
                   </p>
+                  {discountOf(item) > 0 && (
+                    <p className={styles.muted}>
+                      Đã trừ giảm giá {formatPrice(String(discountOf(item)))}
+                    </p>
+                  )}
                 </div>
                 <p className={styles.amount}>{formatPrice(item.refundAmount)}</p>
               </li>
