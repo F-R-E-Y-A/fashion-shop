@@ -692,6 +692,35 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect(await refundedAmounts(paymentId)).toEqual(['290000.00']);
   });
 
+  it('BUG-056 don nguoi khac, don chua giao, khoa anh khong co phieu: tu choi ma khong hoi kho anh', async () => {
+    const placed = await w.placeOrder();
+    const body = (key: string) => ({
+      items: [{ orderItemId: placed.orderItemId, quantity: 1 }],
+      reasonCode: 'DEFECTIVE',
+      refundAccount: account,
+      mediaKeys: [key],
+    });
+    const mine = await photo(w.buyer);
+    const foreign = await photo(w.other);
+    const inspect = vi.spyOn(storage, 'inspect');
+    try {
+      await submit(w.other, placed.orderId, body(foreign)).expect(404);
+      await submit(w.buyer, placed.orderId, body(mine)).expect(409);
+      await w.markDelivered(placed.orderId);
+      const forged = await submit(
+        w.buyer,
+        placed.orderId,
+        body(`freya/returns/${w.buyer.id}/khong-co-phieu`),
+      ).expect(422);
+      expect(forged.body.code).toBe('INVALID_MEDIA');
+      expect(inspect).not.toHaveBeenCalled();
+      await submit(w.buyer, placed.orderId, body(mine)).expect(201);
+      expect(inspect).toHaveBeenCalledTimes(1);
+    } finally {
+      inspect.mockRestore();
+    }
+  });
+
   it('UC-14.2/AC7 sai thu tu: nhan hang khi chua duyet, hoan khi chua nhan: 409, kho va tien khong doi', async () => {
     const { orderId, orderItemId } = await w.deliveredItem();
     const created = await submit(w.buyer, orderId, {

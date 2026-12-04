@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { PageQuery } from '../../common/pagination/page.query.js';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CheckoutService } from '../checkout/index.js';
 import { NotificationsService } from '../notifications/index.js';
@@ -111,27 +112,13 @@ export class ReturnsService {
       throw photoRequiredError();
     if (new Set(input.items.map((line) => line.orderItemId)).size !== input.items.length)
       throw invalidReturnItems('Mỗi món chỉ chọn một lần.');
+    // Chan don khong tra duoc truoc khi ton lenh hoi kho anh (BUG-056); duoi khoa don kiem lai lan nua.
+    await this.assertReturnable(await this.checkout.orders.get(orderId, userId), this.prisma);
     // Hoi kho anh truoc, ngoai khoa don: N anh kiem song song, khong giu khoa trong luc cho mang.
     const media: ResolvedMedia[] = await this.uploads.resolveMedia(userId, 'return', keys);
 
     const { id, recipients } = await this.checkout.withOrder(orderId, userId, async (order, tx) => {
-      const active = await tx.return.findFirst({
-        where: { orderId, status: { in: [...ACTIVE_RETURN_STATUSES] } },
-        select: { id: true },
-      });
-      const deliveredAt = deliveredAtOf(order);
-      const paid = order.payments.filter((payment) => payment.status === 'SUCCEEDED');
-      const blocker = this.blockerOf(
-        order,
-        deliveredAt,
-        active !== null,
-        paid.length > 0,
-        new Date(),
-      );
-      if (blocker === 'RETURN_EXISTS') throw returnExists();
-      if (blocker === 'WINDOW_CLOSED') throw returnWindowClosed();
-      if (blocker) throw returnNotAllowed();
-
+      const paid = await this.assertReturnable(order, tx);
       for (const line of input.items) {
         const item = order.items.find((row) => row.id === line.orderItemId);
         if (!item) throw invalidReturnItems('Món được chọn không thuộc đơn này.');
@@ -249,6 +236,26 @@ export class ReturnsService {
       });
     });
     return this.get(id, userId);
+  }
+
+  /** Nem loi neu don khong tra duoc; tra ve cac luot da thu tien. */
+  private async assertReturnable(order: OrderDetails, db: Prisma.TransactionClient) {
+    const active = await db.return.findFirst({
+      where: { orderId: order.id, status: { in: [...ACTIVE_RETURN_STATUSES] } },
+      select: { id: true },
+    });
+    const paid = order.payments.filter((payment) => payment.status === 'SUCCEEDED');
+    const blocker = this.blockerOf(
+      order,
+      deliveredAtOf(order),
+      active !== null,
+      paid.length > 0,
+      new Date(),
+    );
+    if (blocker === 'RETURN_EXISTS') throw returnExists();
+    if (blocker === 'WINDOW_CLOSED') throw returnWindowClosed();
+    if (blocker) throw returnNotAllowed();
+    return paid;
   }
 
   private blockerOf(
