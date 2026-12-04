@@ -50,6 +50,7 @@ for (const viewport of [
 
     // Chuyển hướng tới trang chi tiết
     await expect(page).toHaveURL(/\/admin\/promotions\/[0-9a-f-]+/u);
+    const detailUrl = page.url();
     await expect(page.getByRole('heading', { name: campaignName })).toBeVisible();
     await expect(page.getByText('Ngưng hoạt động')).toBeVisible();
 
@@ -70,43 +71,59 @@ for (const viewport of [
     await expect(page.getByText('Đã cập nhật chiến dịch thành công.')).toBeVisible();
     await expect(page.getByRole('heading', { name: updatedName })).toBeVisible();
 
-    // 4. Kích hoạt chiến dịch (Bật trạng thái)
-    const activateBtn = page.getByRole('button', { name: 'Kích hoạt chiến dịch' });
-    await expect(activateBtn).toBeVisible();
-    await activateBtn.click();
+    let activated = false;
+    try {
+      // 4. Kích hoạt chiến dịch (Bật trạng thái)
+      const activateBtn = page.getByRole('button', { name: 'Kích hoạt chiến dịch' });
+      await expect(activateBtn).toBeVisible();
+      await activateBtn.click();
 
-    // Hộp ConfirmDialog
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByRole('heading', { name: 'Kích hoạt chiến dịch khuyến mãi' }),
-    ).toBeVisible();
-
-    // Kiểm tra phím Escape đóng hộp thoại
-    await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-    await expect(activateBtn).toBeFocused();
-
-    // Mở lại và xác nhận kích hoạt
-    await activateBtn.click();
-    await expect(dialog).toBeVisible();
-    const confirmBtn = dialog.getByRole('button', { name: 'Kích hoạt ngay' });
-    await confirmBtn.click();
-
-    await expect(page.getByText(/Đã kích hoạt chiến dịch/)).toBeVisible();
-    await expect(page.getByText('Đang hoạt động')).toBeVisible();
-
-    // 5. Quay lại danh sách
-    await page.goto('/admin/promotions');
-    await expect(page.getByRole('heading', { name: 'Chương trình khuyến mãi' })).toBeVisible();
-    if (viewport.width >= 720) {
-      await expect(page.getByRole('table')).toBeVisible();
-      await expect(page.getByRole('table').getByText(updatedName)).toBeVisible();
-    } else {
-      await expect(page.getByRole('table')).toBeHidden();
+      // Hộp ConfirmDialog
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
       await expect(
-        page.locator('[class*="cardName"]').filter({ hasText: updatedName }),
+        dialog.getByRole('heading', { name: 'Kích hoạt chiến dịch khuyến mãi' }),
       ).toBeVisible();
+
+      // Kiểm tra phím Escape đóng hộp thoại
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+      await expect(activateBtn).toBeFocused();
+
+      // Mở lại và xác nhận kích hoạt
+      await activateBtn.click();
+      await expect(dialog).toBeVisible();
+      const confirmBtn = dialog.getByRole('button', { name: 'Kích hoạt ngay' });
+      await confirmBtn.click();
+
+      await expect(page.getByText(/Đã kích hoạt chiến dịch/)).toBeVisible();
+      await expect(page.getByText('Đang hoạt động')).toBeVisible();
+      activated = true;
+
+      // 5. Quay lại danh sách
+      await page.goto('/admin/promotions');
+      await expect(page.getByRole('heading', { name: 'Chương trình khuyến mãi' })).toBeVisible();
+      if (viewport.width >= 720) {
+        await expect(page.getByRole('table')).toBeVisible();
+        await expect(page.getByRole('table').getByText(updatedName)).toBeVisible();
+      } else {
+        await expect(page.getByRole('table')).toBeHidden();
+        await expect(
+          page.locator('[class*="cardName"]').filter({ hasText: updatedName }),
+        ).toBeVisible();
+      }
+    } finally {
+      // BUG-095: luon tat chien dich E2E sau khi chay de khong lam lech tinh gia/khuyen mai cua cac bai sau.
+      if (activated && !page.isClosed()) {
+        await page.goto(detailUrl);
+        const deactivateBtn = page.getByRole('button', { name: 'Ngưng chiến dịch' });
+        if (await deactivateBtn.isVisible().catch(() => false)) {
+          await deactivateBtn.click();
+          const dialog = page.getByRole('dialog');
+          await dialog.getByRole('button', { name: 'Ngưng kích hoạt' }).click();
+          await expect(page.getByText('Ngưng hoạt động')).toBeVisible();
+        }
+      }
     }
   });
 }
