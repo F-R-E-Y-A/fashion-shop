@@ -51,7 +51,7 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 }
 
 export function CheckoutPage() {
-  const { user, authenticatedRequest: request } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
@@ -84,7 +84,11 @@ export function CheckoutPage() {
   // Uu dai khach chon o gio (sessionStorage). Chi gui ma/id; so tien do may chu tinh lai (UC-07.2).
   // BUG-070: kiem tra khop userId va cartId (neu gio da co trong cache) de khong mang uu dai tu gio/tai khoan khac.
   const { applied, removePromotion } = useAppliedPromotion();
-  const cachedCart = client.getQueryData<Cart>(cartKeys.current());
+  const cartScope =
+    typeof getSessionEpoch === 'function'
+      ? `${user?.id ?? 'guest'}:${getSessionEpoch()}`
+      : undefined;
+  const cachedCart = client.getQueryData<Cart>(cartKeys.current(cartScope));
   const appliedMatchesSession =
     Boolean(applied) &&
     (!applied?.userId || applied.userId === user?.id) &&
@@ -163,10 +167,12 @@ export function CheckoutPage() {
   useEffect(() => {
     if (previewSoldOut) void client.invalidateQueries({ queryKey: cartKeys.all });
   }, [previewSoldOut, client]);
-  // Ma het luot/het han hoac gio khong con du dieu kien: cho khach bo uu dai va tinh lai.
-  const discountInvalid =
-    (preview.error instanceof ApiError && preview.error.body.code === 'DISCOUNT_INVALID') ||
-    (submit.error instanceof ApiError && submit.error.body.code === 'DISCOUNT_INVALID');
+  // Ma het luot/het han, gio khong con du dieu kien, hoac uu dai giam tong thanh toan ve <= 0: cho khach bo uu dai va tinh lai.
+  const isDiscountDropError = (error: unknown) =>
+    error instanceof ApiError &&
+    (error.body.code === 'DISCOUNT_INVALID' ||
+      (error.body.code === 'INVALID_ORDER_TOTAL' && Boolean(activeApplied)));
+  const discountInvalid = isDiscountDropError(preview.error) || isDiscountDropError(submit.error);
   const dropDiscount = () => {
     submit.reset();
     removePromotion();

@@ -69,7 +69,7 @@ export function useAppliedPromotion() {
   }, []);
 
   const mismatchUser = Boolean(
-    rawApplied?.userId && currentUserId && rawApplied.userId !== currentUserId,
+    rawApplied?.userId && auth && !auth.isLoading && rawApplied.userId !== currentUserId,
   );
   useEffect(() => {
     if (mismatchUser) {

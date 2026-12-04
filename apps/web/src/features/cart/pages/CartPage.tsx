@@ -222,6 +222,7 @@ export function CartPage() {
   } = useQuery({
     queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
+    enabled: !auth?.isLoading,
   });
 
   const updateMut = useCartMutation(
