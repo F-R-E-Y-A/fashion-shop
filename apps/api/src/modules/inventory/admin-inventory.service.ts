@@ -289,7 +289,7 @@ export class AdminInventoryService {
           }
           afterQty = dto.quantity;
           // BUG-039: cho phep khoi tao ton 0 cho bien the chua co ban ghi ton (currentQty === null),
-          // bo qua tao StockMovement delta=0 vi DB co CHECK (quantity_delta <> 0).
+          // van ghi StockMovement ADJUSTMENT (delta=0, afterQuantity=0) de giu idempotency requestKey va dau vet kiem toan.
           delta = afterQty - (currentQty ?? 0);
         } else {
           throw new BadRequestException('Loại thao tác không hợp lệ');
@@ -323,27 +323,25 @@ export class AdminInventoryService {
           update: { quantityOnHand: afterQty },
         });
 
-        if (delta !== 0) {
-          try {
-            await tx.stockMovement.create({
-              data: {
-                productVariantId: variantId,
-                movementType: dto.type,
-                quantityDelta: delta,
-                afterQuantity: afterQty,
-                reason: trimmedReason,
-                actorUserId: actorUserId ?? null,
-                ...(requestKey ? { requestKey } : {}),
-              },
-            });
-          } catch (error) {
-            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-              throw new ConflictException(
-                'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
-              );
-            }
-            throw error;
+        try {
+          await tx.stockMovement.create({
+            data: {
+              productVariantId: variantId,
+              movementType: dto.type,
+              quantityDelta: delta,
+              afterQuantity: afterQty,
+              reason: trimmedReason,
+              actorUserId: actorUserId ?? null,
+              ...(requestKey ? { requestKey } : {}),
+            },
+          });
+        } catch (error) {
+          if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+            throw new ConflictException(
+              'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
+            );
           }
+          throw error;
         }
 
         const items = await tx.stockMovement.findMany({

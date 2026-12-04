@@ -560,8 +560,9 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
-    it('BUG-039: cho phép khởi tạo tồn 0 cho biến thể chưa theo dõi tồn (null) qua ADJUSTMENT và bỏ qua StockMovement delta 0', async () => {
+    it('BUG-039: cho phép khởi tạo tồn 0 cho biến thể chưa theo dõi tồn (null) qua ADJUSTMENT và vẫn ghi StockMovement kèm requestKey', async () => {
       const { service, tx, variant } = setup();
+      const requestKey = '44444444-4444-4444-8444-444444444444';
       tx.productVariant.findUnique.mockResolvedValue({ ...variant, inventory: null });
       tx.inventoryReservation.groupBy.mockResolvedValue([]);
 
@@ -569,6 +570,7 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
         type: 'ADJUSTMENT',
         quantity: 0,
         reason: 'Khởi tạo tồn bằng 0 cho biến thể mới',
+        requestKey,
       });
 
       expect(tx.inventory.upsert).toHaveBeenCalledWith({
@@ -576,7 +578,17 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
         create: { productVariantId: 'v1', quantityOnHand: 0 },
         update: { quantityOnHand: 0 },
       });
-      expect(tx.stockMovement.create).not.toHaveBeenCalled();
+      expect(tx.stockMovement.create).toHaveBeenCalledWith({
+        data: {
+          productVariantId: 'v1',
+          movementType: 'ADJUSTMENT',
+          quantityDelta: 0,
+          afterQuantity: 0,
+          reason: 'Khởi tạo tồn bằng 0 cho biến thể mới',
+          actorUserId: null,
+          requestKey,
+        },
+      });
       expect(result.quantityOnHand).toBe(0);
       expect(result.availableQuantity).toBe(0);
     });

@@ -39,6 +39,9 @@ function makePrisma() {
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
+    refund: {
+      count: vi.fn().mockResolvedValue(0),
+    },
     order: {
       count: vi.fn(),
       aggregate: vi.fn(),
@@ -1038,6 +1041,65 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
       expect(metrics.isNewCustomer).toBe(false);
       expect(metrics.orderCount).toBe(0);
       expect(metrics.isVipCustomer).toBe(false);
+    });
+
+    it('BUG-037: deleteVoucher chuyển INACTIVE khi voucher đang gắn với Refund (0 lượt dùng) và chạy fallback P2003 ở transaction mới ngoài tx đã abort', async () => {
+      const voucherId = 'a0000000-0000-4000-a000-000000000037';
+      prisma.$queryRaw.mockResolvedValue([
+        { id: voucherId, code: 'REFUND50K', status: VoucherStatus.ACTIVE },
+      ]);
+      prisma.voucherUsage.count.mockResolvedValue(0);
+      prisma.refund.count.mockResolvedValueOnce(1);
+      prisma.voucher.update.mockResolvedValue({ id: voucherId, status: VoucherStatus.INACTIVE });
+
+      const res1 = await service.deleteVoucher(voucherId);
+      expect(res1.ok).toBe(true);
+      expect(prisma.voucher.delete).not.toHaveBeenCalled();
+      expect(prisma.voucher.update).toHaveBeenCalledWith({
+        where: { id: voucherId },
+        data: { status: VoucherStatus.INACTIVE },
+      });
+
+      // Fallback P2003 phai mo mot $transaction moi (lan thu 2), khong update tren cung tx da aborted.
+      prisma.$transaction.mockClear();
+      prisma.voucher.update.mockClear();
+      prisma.refund.count.mockResolvedValueOnce(0);
+      prisma.voucher.delete.mockRejectedValueOnce(
+        Object.assign(new Error('FK violation'), { code: 'P2003' }),
+      );
+
+      const res2 = await service.deleteVoucher(voucherId);
+      expect(res2.ok).toBe(true);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(prisma.voucher.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('BUG-040: updatePromotion dùng areJsonEqual cho nhánh no-op của conditions', async () => {
+      const promoId = 'a0000000-0000-4000-a000-000000000041';
+      const now = new Date('2026-12-03T00:00:00.000Z');
+      prisma.$queryRaw.mockResolvedValue([{ id: promoId, updatedAt: now }]);
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: promoId,
+        name: 'KM Don Gian',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: new Decimal('20000'),
+        maxDiscountAmount: null,
+        minOrderAmount: null,
+        conditions: {},
+        status: PromotionStatus.ACTIVE,
+        startsAt: null,
+        endsAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const res = await service.updatePromotion(promoId, {
+        expectedUpdatedAt: now.toISOString(),
+        conditions: {},
+      });
+
+      expect(res.updatedAt).toBe(now.toISOString());
+      expect(prisma.promotion.update).not.toHaveBeenCalled();
     });
   });
 });

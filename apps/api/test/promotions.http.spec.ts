@@ -728,5 +728,46 @@ describe('UC-07.2 & UC-10.1 & UC-10.2 Promotions & Vouchers HTTP & Concurrency',
       expect(codes).toContain(oldAvailable.code);
       expect(codes.some((c) => c.startsWith('EXHAUSTED_'))).toBe(false);
     });
+
+    it('BUG-037: xóa voucher hoàn tiền đang gắn với Refund (0 lượt dùng) chuyển INACTIVE sạch trên Postgres thật, không lỗi 500 25P02', async () => {
+      const admin = await adminSession();
+      const customer = await customerSession();
+
+      const refundVoucher = await t.prisma.voucher.create({
+        data: {
+          code: 'REFUND_RESTRICT_50K',
+          status: VoucherStatus.ACTIVE,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(50000),
+        },
+      });
+      const order = await createDummyOrder('REF-DEL-1', CUSTOMER_EMAIL, customer.id, 'DELIVERED');
+      const payment = await t.prisma.payment.create({
+        data: {
+          orderId: order.id,
+          method: 'COD',
+          status: 'SUCCEEDED',
+          amount: new Decimal(100000),
+        },
+      });
+      await t.prisma.refund.create({
+        data: {
+          paymentId: payment.id,
+          amount: new Decimal(50000),
+          idempotencyKey: 'refund-del-voucher-bug037',
+          channel: 'VOUCHER',
+          voucherCode: refundVoucher.code,
+        },
+      });
+
+      const delRes = await t.http
+        .delete(`/api/admin/vouchers/${refundVoucher.id}`)
+        .set(bearer(admin.accessToken));
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.ok).toBe(true);
+
+      const stored = await t.prisma.voucher.findUnique({ where: { id: refundVoucher.id } });
+      expect(stored?.status).toBe(VoucherStatus.INACTIVE);
+    });
   });
 });

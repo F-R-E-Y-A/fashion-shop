@@ -991,39 +991,50 @@ export class PromotionsService {
 
   async deleteVoucher(id: string): Promise<{ ok: boolean; message: string }> {
     const deactivateMessage =
-      'Mã giảm giá đã có lượt sử dụng trong đơn hàng, hệ thống đã chuyển trạng thái sang ngưng hoạt động (INACTIVE) để bảo vệ toàn vẹn dữ liệu.';
-    // BUG-037: goi transaction + lockVoucher (FOR UPDATE) de chan TOCTOU giua dem luot va xoa.
-    return this.prisma.$transaction(async (tx) => {
-      const locked = await lockVoucher(tx, id);
-      if (!locked) {
-        throw new NotFoundException('Không tìm thấy mã giảm giá');
-      }
+      'Mã giảm giá đã có lượt sử dụng hoặc gắn giao dịch hoàn tiền, hệ thống đã chuyển trạng thái sang ngưng hoạt động (INACTIVE) để bảo vệ toàn vẹn dữ liệu.';
+    // BUG-037: goi transaction + lockVoucher (FOR UPDATE) de chan TOCTOU giua dem luot/hoan tien va xoa.
+    // Neu van dinh P2003 (vi pham khoa ngoai), transaction hien tai tren Postgres da o trang thai aborted
+    // (25P02), nen nhanh fallback chuyen INACTIVE bat buoc chay trong mot transaction moi o ngoai.
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const locked = await lockVoucher(tx, id);
+        if (!locked) {
+          throw new NotFoundException('Không tìm thấy mã giảm giá');
+        }
 
-      const usagesCount = await tx.voucherUsage.count({ where: { voucherId: id } });
-      if (usagesCount > 0) {
-        await tx.voucher.update({
-          where: { id },
-          data: { status: VoucherStatus.INACTIVE },
-        });
-        return { ok: true, message: deactivateMessage };
-      }
-
-      try {
-        await tx.voucher.delete({ where: { id } });
-        return { ok: true, message: 'Đã xóa mã giảm giá thành công' };
-      } catch (err: unknown) {
-        const errorObj =
-          typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : null;
-        if (errorObj?.code === 'P2003') {
+        const [usagesCount, refundsCount] = await Promise.all([
+          tx.voucherUsage.count({ where: { voucherId: id } }),
+          tx.refund.count({ where: { voucherCode: locked.code } }),
+        ]);
+        if (usagesCount > 0 || refundsCount > 0) {
           await tx.voucher.update({
             where: { id },
             data: { status: VoucherStatus.INACTIVE },
           });
           return { ok: true, message: deactivateMessage };
         }
-        throw err;
+
+        await tx.voucher.delete({ where: { id } });
+        return { ok: true, message: 'Đã xóa mã giảm giá thành công' };
+      });
+    } catch (err: unknown) {
+      const errorObj =
+        typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : null;
+      if (errorObj?.code === 'P2003') {
+        return this.prisma.$transaction(async (tx) => {
+          const locked = await lockVoucher(tx, id);
+          if (!locked) {
+            throw new NotFoundException('Không tìm thấy mã giảm giá');
+          }
+          await tx.voucher.update({
+            where: { id },
+            data: { status: VoucherStatus.INACTIVE },
+          });
+          return { ok: true, message: deactivateMessage };
+        });
       }
-    });
+      throw err;
+    }
   }
 
   // ================= ADMIN: QUẢN LÝ CHƯƠNG TRÌNH KM (UC-10.1) =================
@@ -1217,13 +1228,17 @@ export class PromotionsService {
     if (existingEndsAt !== dtoEndsAt) return false;
 
     // BUG-040: so sanh sau JSON khong phu thuoc thu tu key do PostgreSQL jsonb sap xep lai.
-    const normalizeJson = (value: unknown): unknown =>
-      value === undefined || value === null ? null : JSON.parse(JSON.stringify(value));
-    if (!isDeepStrictEqual(normalizeJson(existing.conditions), normalizeJson(dto.conditions))) {
+    if (!this.areJsonEqual(existing.conditions, dto.conditions)) {
       return false;
     }
 
     return true;
+  }
+
+  private areJsonEqual(left: unknown, right: unknown): boolean {
+    const normalize = (value: unknown): unknown =>
+      value === undefined || value === null ? null : JSON.parse(JSON.stringify(value));
+    return isDeepStrictEqual(normalize(left), normalize(right));
   }
 
   async updatePromotion(id: string, dto: UpdatePromotionDto): Promise<PromotionResponse> {
@@ -1352,7 +1367,7 @@ export class PromotionsService {
         if (t1 !== t2) isNoOp = false;
       }
       if (dto.conditions !== undefined) {
-        if (JSON.stringify(dto.conditions) !== JSON.stringify(existing.conditions)) {
+        if (!this.areJsonEqual(dto.conditions, existing.conditions)) {
           isNoOp = false;
         }
       }
