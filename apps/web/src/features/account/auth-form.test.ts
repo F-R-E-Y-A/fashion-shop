@@ -11,10 +11,16 @@ import {
 } from './auth-form.js';
 
 describe('Auth validation and safe navigation', () => {
-  it('retains the current backend policy rather than introducing a frontend-only migration', () => {
+  it('BUG-012 enforces backend password policy including 72 UTF-8 byte ceiling', () => {
     expect(validatePassword('Abcdefg1')).toBeUndefined();
-    expect(validatePassword('A1' + 'é'.repeat(40))).toBeUndefined();
+    expect(validatePassword('A1' + 'é'.repeat(35))).toBeUndefined(); // 72 UTF-8 bytes
+    expect(validatePassword('A1' + 'é'.repeat(36))).toBeDefined(); // 74 UTF-8 bytes > 72
+    expect(validatePassword('A1' + 'a'.repeat(71))).toBeDefined(); // 73 ASCII bytes > 72
     expect(validatePassword('twelveletters')).toBeDefined();
+  });
+  it('BUG-009 excludes /tai-khoan/doi-mat-khau from safeReturnLocation', () => {
+    expect(safeReturnLocation('/tai-khoan/doi-mat-khau')).toBeUndefined();
+    expect(safeReturnLocation('/doi-mat-khau')).toBeUndefined();
   });
   it.each([
     'https://evil.example',

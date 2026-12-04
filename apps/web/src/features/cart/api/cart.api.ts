@@ -46,7 +46,10 @@ function ensureGuestToken(): void {
 
 export const cartKeys = {
   all: ['cart'] as const,
-  current: () => [...cartKeys.all, 'current'] as const,
+  current: (scope?: string) =>
+    scope
+      ? ([...cartKeys.all, 'current', scope] as const)
+      : ([...cartKeys.all, 'current'] as const),
   offers: (cartId: string | undefined, selectionKey: string, code: string | undefined) =>
     [...cartKeys.all, 'offers', cartId, selectionKey, code] as const,
 };

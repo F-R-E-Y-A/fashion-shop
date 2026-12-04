@@ -169,7 +169,11 @@ export function categoryErrorText(error: unknown, target: RequestTarget): string
 export function categoryMutationErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     const status = error.body.statusCode;
-    const msg = typeof error.body.message === 'string' ? error.body.message : '';
+    const msg = Array.isArray(error.body.message)
+      ? error.body.message.filter((item) => typeof item === 'string' && item.trim()).join('. ')
+      : typeof error.body.message === 'string'
+        ? error.body.message
+        : '';
     if (status === 409) {
       return msg || 'Xung đột dữ liệu hoặc phiên bản trên máy chủ. Vui lòng tải lại.';
     }

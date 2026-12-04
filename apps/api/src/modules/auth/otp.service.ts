@@ -94,9 +94,15 @@ export class OtpService {
       return incremented.count === 0 ? { status: 'ATTEMPTS_EXCEEDED' } : { status: 'INVALID' };
     }
 
+    const consumedAt = new Date();
     const consumed = await client.otpCode.updateMany({
-      where: { id: otp.id, consumedAt: null },
-      data: { consumedAt: new Date() },
+      where: {
+        id: otp.id,
+        consumedAt: null,
+        attemptCount: { lt: OTP_MAX_ATTEMPTS },
+        expiresAt: { gt: consumedAt },
+      },
+      data: { consumedAt },
     });
     // count === 0 means a concurrent request already consumed or invalidated (resend) this exact
     // row between our read above and this write; only the winner may report VERIFIED.

@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
+import { useOptionalAuth } from '@/features/account';
 import {
   type CartOffers,
   useAppliedPromotion,
@@ -23,6 +24,10 @@ function matchesCart(offers: CartOffers, cart?: Cart) {
 
 export function useCartOffers(cart: Cart | undefined, busy: boolean) {
   const client = useQueryClient();
+  const auth = useOptionalAuth();
+  const cartKey = cartKeys.current(
+    auth ? `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}` : undefined,
+  );
   const { applied, applyVoucherResult, applyEvaluatedPromotion, removePromotion } =
     useAppliedPromotion();
   const manualCode =
@@ -37,8 +42,8 @@ export function useCartOffers(cart: Cart | undefined, busy: boolean) {
     staleTime: 0,
     queryFn: async ({ signal }) => {
       const result = await getCartOffers(manualCode, signal);
-      if (!matchesCart(result, client.getQueryData(cartKeys.current()))) {
-        void client.invalidateQueries({ queryKey: cartKeys.current() });
+      if (!matchesCart(result, client.getQueryData(cartKey))) {
+        void client.invalidateQueries({ queryKey: cartKey });
         throw new Error('Giỏ hàng vừa thay đổi. Vui lòng thử lại.');
       }
       return result;
@@ -99,8 +104,8 @@ export function useCartOffers(cart: Cart | undefined, busy: boolean) {
 
   async function checkCode(code: string, signal: AbortSignal) {
     const result = await getCartOffers(code, signal);
-    if (!matchesCart(result, client.getQueryData(cartKeys.current()))) {
-      void client.invalidateQueries({ queryKey: cartKeys.current() });
+    if (!matchesCart(result, client.getQueryData(cartKey))) {
+      void client.invalidateQueries({ queryKey: cartKey });
       throw new Error('Giỏ hàng vừa thay đổi. Vui lòng kiểm tra lại mã.');
     }
     return result.requestedVoucher;

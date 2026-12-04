@@ -31,7 +31,12 @@ const SYMBOL = {
 
 /** Cua gio hang tren khung: so mon doc tu cache dung chung voi trang /gio-hang. */
 function CartLink() {
-  const { data: cart } = useQuery({ queryKey: cartKeys.current(), queryFn: getCart });
+  const auth = useAuth();
+  const cartScope = `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}`;
+  const { data: cart } = useQuery({
+    queryKey: cartKeys.current(cartScope),
+    queryFn: getCart,
+  });
   const count = cart?.itemCount ?? 0;
 
   return (
