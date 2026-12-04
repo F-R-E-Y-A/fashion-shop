@@ -90,6 +90,12 @@ function colorSummary(variants: RowVariant[]): { swatches: string[]; count: numb
   return { swatches: swatches.slice(0, MAX_SWATCHES), count: names.size };
 }
 
+function hasPriceRangeOf(variants: RowVariant[]): boolean {
+  if (variants.length <= 1) return false;
+  const prices = variants.map((variant) => variant.salePrice ?? variant.listPrice);
+  return Prisma.Decimal.max(...prices).gt(Prisma.Decimal.min(...prices));
+}
+
 export function toProductResponse(
   row: {
     id: string;
@@ -126,6 +132,7 @@ export function toProductResponse(
     description: row.description,
     // Decimal -> chuoi, giao dien tu dinh dang. Khong tra Float.
     price: price.toString(),
+    hasPriceRange: hasPriceRangeOf(row.variants),
     imageUrl: primary?.url ?? null,
     hoverImageUrl: hover?.url ?? null,
     categoryName: row.category.name,

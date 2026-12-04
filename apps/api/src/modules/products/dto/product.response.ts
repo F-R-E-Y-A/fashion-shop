@@ -22,6 +22,10 @@ export class ProductResponse {
   })
   price!: string;
   @ApiPropertyOptional({
+    description: 'true khi cac bien the dang ban co nhieu muc gia khac nhau (hien "Tu X d")',
+  })
+  hasPriceRange?: boolean;
+  @ApiPropertyOptional({
     nullable: true,
     description: 'URL ProductImage dau tien theo sort_order; null neu chua co anh',
   })

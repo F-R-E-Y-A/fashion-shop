@@ -168,6 +168,29 @@ export class InventoryService {
     );
   }
 
+  /**
+   * Tong so luong ban rong theo bien the (SALE am, RETURN duong -> -SUM(quantityDelta), san 0).
+   * Dung cho sap xep "ban chay nhat" cua Products ma khong can doc bang orders.
+   */
+  async getSoldQuantitiesByVariants(variantIds: string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(variantIds)];
+    const result = new Map<string, number>();
+    if (ids.length === 0) return result;
+    const rows = await this.prisma.stockMovement.groupBy({
+      by: ['productVariantId'],
+      where: {
+        productVariantId: { in: ids },
+        movementType: { in: ['SALE', 'RETURN'] },
+      },
+      _sum: { quantityDelta: true },
+    });
+    for (const row of rows) {
+      const netSold = Math.max(0, -(row._sum.quantityDelta ?? 0));
+      if (netSold > 0) result.set(row.productVariantId, netSold);
+    }
+    return result;
+  }
+
   listLowStock(db: Prisma.TransactionClient, threshold: number, now: Date) {
     return db.$queryRaw<{ id: string; sku: string; available: number }[]>`
       SELECT pv.id, pv.sku,
