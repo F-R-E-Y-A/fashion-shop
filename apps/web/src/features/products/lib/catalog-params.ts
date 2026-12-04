@@ -26,7 +26,14 @@ export const emptyCatalogParams: CatalogParams = {
   page: 1,
 };
 
-const SORTS: readonly ProductSort[] = ['relevance', 'newest', 'price_asc', 'price_desc'];
+const SORTS: readonly ProductSort[] = [
+  'relevance',
+  'newest',
+  'bestselling',
+  'rating',
+  'price_asc',
+  'price_desc',
+];
 const MAX_QUERY = 120;
 const MAX_LIST = 10;
 

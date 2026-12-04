@@ -184,7 +184,11 @@ export function ProductDetailPage() {
           </div>
           <div className={styles.priceRow}>
             <p className={styles.price}>
-              {formatPrice(variant?.price ?? data.price)}
+              {variant
+                ? formatPrice(variant.price)
+                : data.hasPriceRange
+                  ? `Từ ${formatPrice(data.price)}`
+                  : formatPrice(data.price)}
               {displayedListPrice && <s>{formatPrice(displayedListPrice)}</s>}
             </p>
             <p className={styles.sku}>
@@ -229,7 +233,7 @@ export function ProductDetailPage() {
           )}
           {!hideSize && (
             <fieldset className={styles.choices}>
-              <legend>Cỡ</legend>
+              <legend>Chọn cỡ</legend>
               {sizes.map((code) => (
                 <button
                   type="button"

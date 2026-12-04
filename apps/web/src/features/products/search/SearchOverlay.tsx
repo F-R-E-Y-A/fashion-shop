@@ -9,8 +9,10 @@ import { categoryKeys, getCategories } from '../api/index.js';
 import { emptyCatalogParams, writeCatalogParams } from '../lib/catalog-params.js';
 import { buildGroups, type OverlayOption } from './overlay-groups.js';
 import { OverlayList } from './OverlayList.js';
+import { EXAMPLE_QUERIES } from './search-content.js';
 import { readRecentSearches, rememberSearch } from './search-history.js';
 import styles from './SearchOverlay.module.css';
+import { useSearchHints } from './useSearchHints.js';
 import { useSuggestions } from './useSuggestions.js';
 
 const searchUrl = (q: string) =>
@@ -34,14 +36,21 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
   const trimmed = text.trim();
   const categories = useQuery({ queryKey: categoryKeys.tree(), queryFn: getCategories });
   const suggestions = useSuggestions(text);
+  const examples = useSearchHints(EXAMPLE_QUERIES);
 
   const groups = useMemo(
     () =>
       buildGroups(
-        { text: trimmed, recent, categories: categories.data ?? [], suggestion: suggestions.data },
+        {
+          text: trimmed,
+          recent,
+          categories: categories.data ?? [],
+          suggestion: suggestions.data,
+          examples,
+        },
         `${uid}-o`,
       ),
-    [trimmed, recent, categories.data, suggestions.data, uid],
+    [trimmed, recent, categories.data, suggestions.data, examples, uid],
   );
   const options = useMemo(() => groups.flatMap((group) => group.options), [groups]);
   // Vi tri dang chon chi co gia tri voi dung danh sach da tao ra no: danh sach doi thi ve "chua chon".
