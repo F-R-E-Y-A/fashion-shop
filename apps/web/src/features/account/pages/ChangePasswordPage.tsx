@@ -46,8 +46,10 @@ export function ChangePasswordPage() {
 
     setIsSubmitting(true);
     try {
-      await changePassword(currentPassword, newPassword);
+      const notice = 'Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.';
+      await changePassword(currentPassword, newPassword, { loginNotice: notice });
       setIsChanged(true);
+      navigate('/login', { replace: true, state: { notice } });
     } catch (submitError) {
       if (submitError instanceof SessionChangedError) {
         setError(submitError.message);

@@ -1,11 +1,17 @@
 import { registerDecorator, type ValidationOptions } from 'class-validator';
 
+export const PASSWORD_MAX_BYTES = 72;
+
 export const PASSWORD_POLICY_MESSAGE =
-  'Mat khau phai co it nhat 8 ky tu, mot chu cai hoa va mot chu so';
+  'Mat khau phai tu 8 ky tu den toi da 72 byte UTF-8, co mot chu cai hoa va mot chu so';
 
 export function isStrongPassword(value: unknown): value is string {
   return (
-    typeof value === 'string' && value.length >= 8 && /[A-Z]/u.test(value) && /\d/u.test(value)
+    typeof value === 'string' &&
+    value.length >= 8 &&
+    Buffer.byteLength(value, 'utf8') <= PASSWORD_MAX_BYTES &&
+    /[A-Z]/u.test(value) &&
+    /\d/u.test(value)
   );
 }
 

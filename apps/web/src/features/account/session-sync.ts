@@ -21,6 +21,7 @@ export class SessionChangedError extends Error {
 
 const AUTH_LOCK_NAME = 'fashion-shop:auth-refresh';
 const SESSION_MARKER_KEY = 'fashion-shop:auth-session';
+const PENDING_LOGOUT_KEY = 'fashion-shop:auth-pending-logout';
 const SESSION_CHANNEL_NAME = 'fashion-shop:auth';
 const SESSION_CHANGED = 'session-changed';
 
@@ -94,6 +95,31 @@ export function sessionMarkerChanged(known: SessionMarker, current: SessionMarke
 export function holdsCurrentSession(known: SessionMarker): boolean {
   const current = readSessionMarker();
   return known !== undefined && current !== undefined && known === current;
+}
+
+/** Ghi nhan dang xuat chua duoc may chu xac nhan (loi mang) de F5 thu thu hoi lai thay vi khoi phuc phien (BUG-013). */
+export function markPendingLogout(): void {
+  try {
+    localStorage.setItem(PENDING_LOGOUT_KEY, '1');
+  } catch {
+    // Storage bi chan: giu hanh vi tot nhat co the.
+  }
+}
+
+export function clearPendingLogout(): void {
+  try {
+    localStorage.removeItem(PENDING_LOGOUT_KEY);
+  } catch {
+    // Storage bi chan.
+  }
+}
+
+export function hasPendingLogout(): boolean {
+  try {
+    return localStorage.getItem(PENDING_LOGOUT_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 export interface SessionChannel {

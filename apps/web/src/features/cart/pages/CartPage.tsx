@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { formatPrice, requestErrorText } from '@/core';
+import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
 import { ErrorNote, VariantPicker } from '@/ui';
@@ -211,13 +212,15 @@ function CartItemRow({
 
 export function CartPage() {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const cartScope = auth ? `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}` : undefined;
   const {
     data: cart,
     isPending,
     isError,
     refetch,
   } = useQuery({
-    queryKey: cartKeys.current(),
+    queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
   });
 

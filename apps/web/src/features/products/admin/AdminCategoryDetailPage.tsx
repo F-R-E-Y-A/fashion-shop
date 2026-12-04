@@ -198,8 +198,8 @@ function AdminCategoryDetailPageScope() {
     const parsedSortOrder = Number(sortOrderInput.trim() === '' ? '0' : sortOrderInput.trim());
     const nextErrors: { name?: string; sortOrder?: string } = {};
 
-    if (!trimmedName || trimmedName.length > 120) {
-      nextErrors.name = 'Tên danh mục phải từ 1 đến 120 ký tự.';
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      nextErrors.name = 'Tên danh mục phải từ 2 đến 120 ký tự.';
     }
     if (
       !Number.isInteger(parsedSortOrder) ||
@@ -524,16 +524,19 @@ function AdminCategoryDetailPageScope() {
         </div>
       )}
 
-      {editNotice && (
+      {(editNotice || uncertainEdit) && (
         <div
           ref={editNoticeRef}
           tabIndex={-1}
-          className={`${styles.notice} ${editNotice.error ? styles.noticeError : styles.noticeSuccess}`}
-          role={editNotice.error ? 'alert' : 'status'}
+          className={`${styles.notice} ${editNotice?.error || uncertainEdit ? styles.noticeError : styles.noticeSuccess}`}
+          role={editNotice?.error || uncertainEdit ? 'alert' : 'status'}
           aria-live="polite"
           data-testid="edit-category-notice"
         >
-          <span>{editNotice.text}</span>
+          <span>
+            {editNotice?.text ??
+              'Không thể xác nhận kết quả lưu thay đổi từ máy chủ. Hãy kiểm tra lại trạng thái trước khi thao tác tiếp.'}
+          </span>
           <div className={styles.noticeActions}>
             {uncertainEdit && (
               <button
@@ -556,14 +559,16 @@ function AdminCategoryDetailPageScope() {
                 Tải lại dữ liệu mới nhất trên máy chủ
               </button>
             )}
-            <button
-              type="button"
-              className={styles.toggleButton}
-              onClick={() => setEditNotice(null)}
-              aria-label="Đóng thông báo chỉnh sửa"
-            >
-              Đóng
-            </button>
+            {editNotice && !uncertainEdit && (
+              <button
+                type="button"
+                className={styles.toggleButton}
+                onClick={() => setEditNotice(null)}
+                aria-label="Đóng thông báo chỉnh sửa"
+              >
+                Đóng
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -581,7 +586,7 @@ function AdminCategoryDetailPageScope() {
               type="text"
               className={styles.formInput}
               value={name}
-              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
               maxLength={120}
               onChange={(e) => {
                 setName(e.target.value);
@@ -616,9 +621,7 @@ function AdminCategoryDetailPageScope() {
               name="parentId"
               className={styles.formSelect}
               value={parentId}
-              disabled={
-                saving || recheckingEdit || hasChildren || uncertainEdit?.status === 'pending'
-              }
+              disabled={saving || recheckingEdit || hasChildren || Boolean(uncertainEdit)}
               onChange={(e) => {
                 setParentId(e.target.value);
                 setDirty(true);
@@ -662,7 +665,7 @@ function AdminCategoryDetailPageScope() {
               step={1}
               className={styles.formInput}
               value={sortOrderInput}
-              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
               onChange={(e) => {
                 setSortOrderInput(e.target.value);
                 setDirty(true);
@@ -683,9 +686,7 @@ function AdminCategoryDetailPageScope() {
           <button
             type="submit"
             className={styles.primaryBtn}
-            disabled={
-              saving || recheckingEdit || conflictStale || uncertainEdit?.status === 'pending'
-            }
+            disabled={saving || recheckingEdit || conflictStale || Boolean(uncertainEdit)}
             data-testid="submit-save-category"
           >
             {saving ? 'Đang lưu…' : 'Lưu thay đổi'}

@@ -4,10 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '@/app';
+import { ApiError } from '@/core';
 import { type AuthenticatedUser, AuthProvider } from '@/features/account';
 
 import { type AdminReportSummaryResponse } from './admin-reporting.api';
+import { parseReportQueryParams } from './admin-reporting-query';
 import { DailyRevenueChart } from './AdminReportCharts';
+import { reportError } from './use-admin-reports';
 
 const adminActor: AuthenticatedUser = {
   id: 'a0000000-0000-4000-8000-000000000001',
@@ -298,5 +301,89 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
 
     rerender(<DailyRevenueChart items={items30d.slice(0, 7)} />);
     expect(screen.getByText('Ngày cao điểm (01/11):')).toBeInTheDocument();
+  });
+
+  it('BUG-060 chan khoang 367 ngay (diff=366) o ca form lan parser URL nhung cho phep 366 ngay', async () => {
+    // 2025-11-01 -> 2026-11-02 co 367 ngay bao gom 2 dau (diff=366): phai bi parser reset ve mac dinh
+    const overRange = parseReportQueryParams(new URLSearchParams('from=2025-11-01&to=2026-11-02'));
+    expect(overRange.from).not.toBe('2025-11-01');
+
+    // 2025-11-01 -> 2026-11-01 co dung 366 ngay bao gom 2 dau (diff=365): hop le
+    const exactRange = parseReportQueryParams(new URLSearchParams('from=2025-11-01&to=2026-11-01'));
+    expect(exactRange.from).toBe('2025-11-01');
+    expect(exactRange.to).toBe('2026-11-01');
+
+    setup();
+    await screen.findByRole('heading', { name: 'Báo cáo bán hàng' });
+
+    fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2025-11-01' } });
+    fireEvent.change(screen.getByLabelText('Đến ngày'), { target: { value: '2026-11-02' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+
+    expect(
+      await screen.findByText('Khoảng thời gian tối đa được tra cứu là 366 ngày.'),
+    ).toBeInTheDocument();
+  });
+
+  it('BUG-061 hien canh bao snapshot cu khi giu mo trang qua 10 phut ma khong bam Lam moi', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const startTime = new Date('2026-11-13T00:05:00.000Z');
+      vi.setSystemTime(startTime);
+
+      setup('/admin/reports', adminActor, () =>
+        reply({
+          ...mockSummaryReady,
+          metadata: {
+            ...mockSummaryReady.metadata!,
+            lastCompletedAt: '2026-11-13T00:00:00.000Z',
+          },
+        }),
+      );
+
+      await screen.findByText(/● Sẵn sàng \(Snapshot v1\)/);
+      expect(screen.queryByText(/Dữ liệu có thể đã cũ/)).not.toBeInTheDocument();
+
+      // Troi qua 6 phut (tong 11 phut tu lastCompletedAt) ma khong bam Lam moi
+      await vi.advanceTimersByTimeAsync(6 * 60 * 1000);
+
+      expect(screen.getByText(/Dữ liệu có thể đã cũ/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('BUG-062 reportError tra thong bao tham so khong hop le cho HTTP 400 thay vi loi mang', () => {
+    const error = new ApiError({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Khoang thoi gian toi da 366 ngay',
+      path: '/api/admin/reports/summary',
+      timestamp: '2026-11-13T00:00:00.000Z',
+    });
+
+    expect(reportError(error)).toBe('Khoảng ngày hoặc tham số báo cáo không hợp lệ.');
+  });
+
+  it('BUG-067 hien trang thai rong cho bang Don hang theo trang thai khi totalOrdersInCohort = 0 du BE tra du dong count = 0', async () => {
+    setup('/admin/reports', adminActor, () =>
+      reply({
+        ...mockSummaryReady,
+        summary: {
+          ...mockSummaryReady.summary!,
+          totalOrdersInCohort: 0,
+        },
+        ordersByStatus: [
+          { status: 'DELIVERED', count: 0, percentage: 0 },
+          { status: 'CONFIRMED', count: 0, percentage: 0 },
+          { status: 'CANCELLED', count: 0, percentage: 0 },
+        ],
+      }),
+    );
+
+    expect(
+      await screen.findByText('Chưa có đơn hàng nào được tạo trong khoảng ngày này.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('orders-status-chart')).not.toBeInTheDocument();
   });
 });

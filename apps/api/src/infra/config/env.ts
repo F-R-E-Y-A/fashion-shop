@@ -183,6 +183,16 @@ export const envSchema = z
     GHN_FROM_WARD_CODE: z.string().default(''),
     // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
     GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
+    /** Worker tong hop snapshot bao cao dinh ky (BUG-088): mac dinh tat o local/test, bat o staging/prod. */
+    REPORTING_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .default(false),
+    REPORTING_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 60 * 1000),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {

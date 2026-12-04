@@ -6,7 +6,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/core';
 
 import { AdminReviewsPage } from './AdminReviewsPage.js';
-import type { AdminReview } from './reviews.api.js';
+import { type AdminReview, reviewKeys } from './reviews.api.js';
 
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('@/features/account', async (importOriginal) => ({
@@ -89,6 +89,7 @@ function show(path = '/admin/reviews') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { client };
 }
 
 describe('UC-11.2 quản trị duyệt và phản hồi đánh giá', () => {
@@ -300,5 +301,33 @@ describe('UC-11.2 quản trị duyệt và phản hồi đánh giá', () => {
       ),
     );
     expect(screen.getByRole('tab', { name: 'Chờ duyệt' })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('BUG-063 duyet danh gia trong admin cung invalidate cache storefront cua san pham', async () => {
+    const pending = adminReview({
+      status: 'PENDING',
+      product: {
+        name: 'Áo thun cổ tròn',
+        slug: 'ao-thun-co-tron',
+        imageUrl: null,
+        available: true,
+      },
+    });
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/reviews/r1/approve') return { ...pending, status: 'APPROVED' };
+      if (path.startsWith('/admin/reviews?')) return page([pending]);
+      throw new Error(`Không mong đợi ${path}`);
+    });
+    const { client } = show();
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+
+    await screen.findByText('Áo thun cổ tròn');
+    fireEvent.click(screen.getByRole('button', { name: 'Duyệt' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Xác nhận' }));
+    expect(await screen.findByText('Đã duyệt, đánh giá đang hiển thị.')).toBeInTheDocument();
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: reviewKeys.product('ao-thun-co-tron'),
+    });
   });
 });
