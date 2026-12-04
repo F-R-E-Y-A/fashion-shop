@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-25
+updated: 2026-12-04
 status: đang làm
 owner: Bảo
 ---
@@ -72,11 +72,11 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 
 ### Catalog FREYA cho đồ án (#92)
 
-Với PostgreSQL local và DB riêng đã migrate/seed, chạy thử bằng `npm run catalog:curated -w apps/api`, rồi ghi bằng `npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop_l9` (thay tên DB cho khớp `.env`). Lệnh lấy [tệp catalog đã chọn](../../../tools/crawler/curation/catalog.jsonl) và gọi [ProductsService.importProducts](../../../apps/api/src/modules/products/products.service.ts#L73) qua [script nạp](../../../apps/api/scripts/import-curated-catalog.ts). Các trường `fit`, `sizeSystem` và `weightGrams` nằm trong [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L74) để lane bảng cỡ và phí giao hàng dùng tiếp.
+Với PostgreSQL local và DB riêng đã migrate/seed, chạy thử bằng `npm run catalog:curated -w apps/api`, rồi ghi bằng `npm run catalog:curated -w apps/api -- --apply --confirm-db <tên DB trong .env>`. Mỗi biến thể chưa có tồn được đặt 20 chiếc, ghi vào sổ kho; nạp lại không đổi số đang có. Lệnh lấy [tệp catalog đã chọn](../../../tools/crawler/curation/catalog.jsonl) và gọi [ProductsService.importProducts](../../../apps/api/src/modules/products/products.service.ts#L73) qua [script nạp](../../../apps/api/scripts/import-curated-catalog.ts). Các trường `fit`, `sizeSystem` và `weightGrams` nằm trong [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L74) để lane bảng cỡ và phí giao hàng dùng tiếp.
 
-Tài có thể dựng lại từ snapshot ngoài kho bằng `node tools/crawler/src/curate-cli.ts <thư-mục-run> --build <đường-dẫn-output>`. Đối chiếu [hạn mức và quy tắc](../../../tools/crawler/curation/rules.json), [nội dung theo ID nguồn](../../../tools/crawler/curation/content.jsonl) và SHA-256 lệnh in cuối. [ADR-155](LOG.md#adr-155) giữ quyết định chọn lọc.
+Bản cào gốc `full-20261120` đã mất ngày 28/11/2026, nên `catalog.jsonl` là bản duy nhất của 300 sản phẩm này; sửa thì sửa thẳng tệp đó. Lần cào sau dựng catalog mới bằng `node tools/crawler/src/curate-cli.ts <thư-mục-run> --build <đường-dẫn-output>`. Đối chiếu [hạn mức và quy tắc](../../../tools/crawler/curation/rules.json), [nội dung theo ID nguồn](../../../tools/crawler/curation/content.jsonl) và SHA-256 lệnh in cuối. [ADR-155](LOG.md#adr-155) giữ quyết định chọn lọc.
 
-**Giới hạn sử dụng (#91).** Catalog phục vụ đồ án học thuật. Tiêu đề và mô tả đã biên tập lại. Ảnh đang hotlink từ YODY, URL nguồn có trong tệp catalog và được giữ theo màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm xuất hiện trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án. Bảo xác nhận quyền trước khi công bố rộng rãi hoặc thương mại hóa. Sau đó chuyển các ảnh được phép lên Cloudinary và thay ảnh còn lại bằng ảnh có quyền sử dụng. [ADR-156](LOG.md#adr-156) · [ND-20](../../TECH_DEBT.md)
+**Giới hạn sử dụng (#91).** Catalog phục vụ đồ án học thuật. Tiêu đề và mô tả đã biên tập lại. Ảnh đang hotlink từ YODY, URL nguồn có trong tệp catalog và được giữ theo màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm xuất hiện trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án. Bảo xác nhận quyền trước khi công bố rộng rãi hoặc thương mại hóa. Sau đó chuyển các ảnh được phép lên Cloudinary và thay ảnh còn lại bằng ảnh có quyền sử dụng. [ADR-156](LOG.md#adr-156) · [ND-29](../../TECH_DEBT.md)
 
 ### Quy trình staging HT-03 trước đây
 

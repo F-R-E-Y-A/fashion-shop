@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-11-25
+updated: 2026-12-04
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -69,7 +69,7 @@ Là một **khách vãng lai**, tôi muốn **duyệt sản phẩm theo nhóm (�
 - **AC3** (thuận) Mỗi phần tử có `id, name, slug, brandName, imageUrl, price, listPrice`; `listPrice` khác `null` chỉ khi đang giảm giá. Điểm đánh giá trung bình **chưa thuộc PH-01**, thêm khi có hàm công bố của feature đánh giá
 - **AC4** (biên) Hai trang liền nhau không trùng sản phẩm; `total` khớp số sản phẩm thoả BR1; `page=0`, `page` không phải số, `pageSize` vượt 60 hoặc tham số lạ trả 400
 - **AC5** (âm) `GET /api/categories/<slug không có>` trả 404 `NOT_FOUND`
-- **AC6** (thuận) Catalog FREYA lấy đúng 300 sản phẩm theo hạn mức danh mục và đối tượng. Các dòng có ma trận màu × cỡ đầy đủ, ảnh theo màu, giá VND hợp lệ và nội dung riêng. Cùng snapshot và seed phải xuất lại cùng catalog.
+- **AC6** (thuận) Catalog FREYA lấy đúng 300 sản phẩm theo hạn mức danh mục và đối tượng. Các dòng có ma trận màu × cỡ đầy đủ, ảnh theo màu, giá VND hợp lệ và nội dung riêng. Sản phẩm nào cũng có biến thể còn hàng. Cùng snapshot và seed phải xuất lại cùng catalog.
 
 ---
 

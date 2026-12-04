@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — nhật ký quyết định và thay đổi
-updated: 2026-11-22
+updated: 2026-12-04
 status: đang dùng
 owner: Bảo
 ---
@@ -823,7 +823,7 @@ Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Sc
 | Phương án | Được gì | Mất gì | Đảo ngược được không |
 |---|---|---|---|
 | Giữ toàn bộ biến thể nguồn | Nhiều nhóm hàng | Ma trận thiếu và giá demo khó kiểm | Có |
-| **Chọn theo hạn mức và xuất dữ liệu riêng** | Tái lập theo seed, kiểm từng màu và SKU | Số mẫu phụ kiện ít, lệ thuộc danh mục lá hiện có | Có, dựng lại từ snapshot |
+| **Chọn theo hạn mức và xuất dữ liệu riêng** | Tái lập theo seed, kiểm từng màu và SKU | Số mẫu phụ kiện ít, lệ thuộc danh mục lá hiện có | Có |
 | Chỉ seed hàng giả | Tách hoàn toàn khỏi dữ liệu bên ngoài | Ít đặc trưng thực tế để kiểm tìm kiếm và cỡ | Có |
 
 **Chọn phương án theo hạn mức.** Giữ giá VND hợp lệ. Khi giá hiệu dụng thiếu hoặc dưới sàn, dùng giá demo của danh mục, đánh dấu SKU đã thay và bỏ giá so sánh. Cân nặng lấy theo danh mục. Không suy ra phom hoặc thành phần khi thiếu căn cứ.
@@ -833,6 +833,8 @@ Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Sc
 Mong đợi: đủ 300 dòng, mỗi màu đủ cỡ và ảnh, lệnh nạp chạy lại giữ SKU. Kiểm bằng bài `UC-03.1/AC6`, `UC-03.4/AC7` và SHA-256 từ [lệnh dựng catalog](../../../tools/crawler/src/curate-cli.ts).
 
 Thực tế: lệnh dựng từ `full-20261120` xuất 300 sản phẩm, 3.515 biến thể và 5.313 URL ảnh. Lệnh `npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop_l9` kiểm lại đủ các bản ghi trên DB lane. Bài HTTP kiểm thêm việc nạp lại giữ ID SKU và ảnh đúng màu.
+
+04/12/2026: nguồn không có số tồn nên lần nạp đầu đặt 20 chiếc mỗi biến thể; không có bước này thì không mua được món nào. Nạp trên DB trống ra 300 sản phẩm, 3.515 biến thể, sản phẩm nào cũng còn hàng. Danh sách có bộ lọc trả lời trung vị 58 ms, p95 109 ms trên máy dev (20 lượt `curl`, `facets=true`), số đo `ND-28` đang chờ. Bản cào gốc `full-20261120` đã mất ngày 28/11, không dựng lại được cùng catalog.
 
 ### Điều kiện xem lại
 
@@ -854,7 +856,9 @@ Khi có giá bán đã duyệt, cân nặng đã đo hoặc danh mục FREYA m�
 | **Hotlink trong demo học thuật** | Review được màu và ảnh nguồn, chưa cần kho ảnh | CDN có thể đổi hoặc gỡ ảnh, quyền vẫn cần xác nhận | Có |
 | Dùng ảnh do nhóm sở hữu hoặc được cấp phép ngay | Kiểm soát được nguồn và quyền | Cần chuẩn bị ảnh tương ứng từng màu | Có |
 
-**Chọn hotlink cho demo học thuật.** Khi có xác nhận quyền, dùng Cloudinary cho ảnh được phép. Thay các ảnh còn lại bằng ảnh nhóm sở hữu hoặc đã được cấp phép. [ND-20](../../TECH_DEBT.md)
+**Chọn hotlink cho demo học thuật.** Khi có xác nhận quyền, dùng Cloudinary cho ảnh được phép. Thay các ảnh còn lại bằng ảnh nhóm sở hữu hoặc đã được cấp phép. [ND-29](../../TECH_DEBT.md)
+
+Bảo chốt ngày 03/12/2026: PR chỉ gồm script và chữ đã viết lại, ảnh là link tới YODY kèm nguồn, không lưu ảnh vào repo.
 
 ### Kết quả mong đợi → thực tế
 

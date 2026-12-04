@@ -11,11 +11,14 @@ import { config as loadEnv } from 'dotenv';
 import { PrismaClient } from '../src/generated/prisma/client.js';
 import { prismaConnection } from '../src/infra/prisma/connection.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
-import { InventoryService } from '../src/modules/inventory/index.js';
+import { applyStockCounts, InventoryService } from '../src/modules/inventory/index.js';
 import { type ImportProductRow, ProductsService } from '../src/modules/products/index.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const publishedCatalog = resolve(root, 'tools/crawler/curation/catalog.jsonl');
+
+/** Nguon khong co so ton; moi bien the demo bat dau voi so nay. */
+export const DEMO_STOCK = 20;
 
 interface CuratedRow extends ImportProductRow {
   attributes: {
@@ -156,6 +159,18 @@ export async function importCuratedCatalog(
   const results = await products.importProducts(rows);
   const failed = results.filter((row) => row.status === 'failed');
   if (failed.length) throw new Error('Import có dòng lỗi: ' + JSON.stringify(failed));
+  // Chi dat ton cho bien the chua tung co ton: nap lai khong xoa so da ban hay da kiem ke.
+  const unstocked = await prisma.productVariant.findMany({
+    where: { sku: { in: [...sourcesBySku.keys()] }, inventory: null },
+    select: { sku: true },
+  });
+  if (unstocked.length) {
+    const stocked = await applyStockCounts(
+      prisma,
+      unstocked.map(({ sku }) => ({ sku, quantity: DEMO_STOCK })),
+    );
+    if (stocked.outcome === 'REJECTED') throw new Error(stocked.errors.join('; '));
+  }
   const ids = [
     ...new Set(results.flatMap((row) => (row.status === 'failed' ? [] : row.productId))),
   ];
@@ -177,7 +192,13 @@ export async function importCuratedCatalog(
     throw new Error('Kiểm tra sau import lệch: ' + JSON.stringify({ expected, persisted }));
   }
   const created = results.filter((row) => row.status === 'created').length;
-  return { mode: 'apply', created, updated: results.length - created, persisted };
+  return {
+    mode: 'apply',
+    created,
+    updated: results.length - created,
+    stocked: unstocked.length,
+    persisted,
+  };
 }
 
 async function main() {

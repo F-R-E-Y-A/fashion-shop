@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { importCuratedCatalog, readCuratedCatalog } from '../scripts/import-curated-catalog.js';
+import {
+  DEMO_STOCK,
+  importCuratedCatalog,
+  readCuratedCatalog,
+} from '../scripts/import-curated-catalog.js';
 import type { ImportProductRow } from '../src/modules/products/index.js';
 import { ProductsService } from '../src/modules/products/index.js';
 import { PRODUCTS, skuOf } from './fixtures/catalog-products.js';
@@ -69,6 +73,16 @@ describe('ProductsService.importProducts — M2', () => {
       include: { product: true },
     });
     expect(before.product.attributes).toMatchObject(row.attributes);
+    const skus = { in: row.variants.map((variant) => variant.sku) };
+    const stock = () => t.prisma.inventory.findMany({ where: { productVariant: { sku: skus } } });
+    expect((await stock()).map((item) => item.quantityOnHand)).toEqual(
+      row.variants.map(() => DEMO_STOCK),
+    );
+    // Da ban bot: nap lai khong duoc dat ton ve so ban dau.
+    await t.prisma.inventory.update({
+      where: { productVariantId: before.id },
+      data: { quantityOnHand: 3 },
+    });
     const colors = [...new Map(row.variants.map(({ color }) => [color!.code, color!])).values()];
     const [firstColor, otherColor] = colors;
     await t.prisma.color.update({
@@ -83,6 +97,9 @@ describe('ProductsService.importProducts — M2', () => {
       id: before.id,
       productId: before.productId,
     });
+    expect(
+      (await stock()).find((item) => item.productVariantId === before.id)?.quantityOnHand,
+    ).toBe(3);
     const detail = await t.http.get('/api/products/' + before.product.slug).expect(200);
     expect(detail.body).toMatchObject({
       name: row.name,
@@ -93,7 +110,9 @@ describe('ProductsService.importProducts — M2', () => {
     expect(detail.body.variants).toHaveLength(row.variants.length);
     expect(detail.body.variants).toContainEqual(expect.objectContaining({ sizeCode: '2XL' }));
     expect(detail.body.colors).toHaveLength(colors.length);
-    expect(detail.body.colors).toEqual(expect.arrayContaining(colors));
+    expect(detail.body.colors).toEqual(
+      expect.arrayContaining(colors.map((color) => expect.objectContaining(color))),
+    );
     expect(await t.prisma.color.findUnique({ where: { code: firstColor!.code } })).toMatchObject({
       id: before.colorId,
       name: firstColor!.name,
