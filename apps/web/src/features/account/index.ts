@@ -1,3 +1,5 @@
+import { lazy } from 'react';
+
 export { shouldRetryAdminQuery } from './admin/admin-errors.js';
 export {
   adminAccessGeneration,
@@ -24,6 +26,9 @@ export { AddressPage } from './pages/AddressPage.js';
 export { ChangePasswordPage } from './pages/ChangePasswordPage.js';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage.js';
 export { LoginPage } from './pages/LoginPage.js';
+export const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })),
+);
 export { ProfilePage } from './pages/ProfilePage.js';
 export { RegisterPage } from './pages/RegisterPage.js';
 export { ResetPasswordPage } from './pages/ResetPasswordPage.js';
