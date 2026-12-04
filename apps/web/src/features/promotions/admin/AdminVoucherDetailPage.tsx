@@ -50,7 +50,12 @@ export function AdminVoucherDetailPage() {
   const {
     open: openStatusDialog,
     dialogProps,
+    notice: statusNotice,
+    noticeRef: statusNoticeRef,
+    clearNotice: clearStatusNotice,
+    recheckCurrent: recheckStatus,
     pending: isStatusPending,
+    checking: isStatusChecking,
   } = useVoucherStatusAction();
 
   // Form states
@@ -108,6 +113,7 @@ export function AdminVoucherDetailPage() {
     queryKey: uncertainMarkerKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const uncertainMarker = markerQuery.data ?? null;
 
@@ -284,40 +290,41 @@ export function AdminVoucherDetailPage() {
           : styles.badgeInactive;
 
   function validateClient(): boolean {
+    const DECIMAL_PATTERN = /^\d+(?:\.\d{1,2})?$/;
+    const POSITIVE_INT_PATTERN = /^[1-9]\d*$/;
     const errs: Record<string, string> = {};
     const normCode = code.trim().toUpperCase();
     if (!normCode || normCode.length < 3 || normCode.length > 30) {
       errs.code = 'Mã giảm giá phải từ 3 đến 30 ký tự.';
     }
-    const val = parseFloat(discountValue);
-    if (isNaN(val) || val <= 0) {
+    const trimmedDiscount = discountValue.trim();
+    const val = Number(trimmedDiscount);
+    if (!DECIMAL_PATTERN.test(trimmedDiscount) || !Number.isFinite(val) || val <= 0) {
       errs.discountValue = 'Giá trị giảm phải là số lớn hơn 0.';
     } else if (discountType === 'PERCENTAGE' && val > 100) {
       errs.discountValue = 'Phần trăm giảm không được vượt quá 100%.';
     }
-    if (maxDiscountAmount) {
-      const maxVal = parseFloat(maxDiscountAmount);
-      if (isNaN(maxVal) || maxVal <= 0) {
-        errs.maxDiscountAmount = 'Mức giảm tối đa phải lớn hơn 0.';
+    const trimmedMax = maxDiscountAmount.trim();
+    if (trimmedMax) {
+      const maxVal = Number(trimmedMax);
+      if (!DECIMAL_PATTERN.test(trimmedMax) || !Number.isFinite(maxVal) || maxVal <= 0) {
+        errs.maxDiscountAmount = 'Mức giảm tối đa phải là số dương hợp lệ.';
       }
     }
-    if (minOrderAmount) {
-      const minVal = parseFloat(minOrderAmount);
-      if (isNaN(minVal) || minVal < 0) {
-        errs.minOrderAmount = 'Giá trị đơn tối thiểu không được âm.';
+    const trimmedMin = minOrderAmount.trim();
+    if (trimmedMin) {
+      const minVal = Number(trimmedMin);
+      if (!DECIMAL_PATTERN.test(trimmedMin) || !Number.isFinite(minVal) || minVal < 0) {
+        errs.minOrderAmount = 'Giá trị đơn tối thiểu phải là số không âm hợp lệ.';
       }
     }
-    if (usageLimit) {
-      const uVal = parseInt(usageLimit, 10);
-      if (isNaN(uVal) || uVal < 1) {
-        errs.usageLimit = 'Lượt dùng tối đa phải là số nguyên từ 1 trở lên.';
-      }
+    const trimmedUsage = usageLimit.trim();
+    if (trimmedUsage && !POSITIVE_INT_PATTERN.test(trimmedUsage)) {
+      errs.usageLimit = 'Lượt dùng tối đa phải là số nguyên từ 1 trở lên.';
     }
-    if (perUserLimit) {
-      const pVal = parseInt(perUserLimit, 10);
-      if (isNaN(pVal) || pVal < 1) {
-        errs.perUserLimit = 'Lượt dùng mỗi người phải là số nguyên từ 1 trở lên.';
-      }
+    const trimmedPerUser = perUserLimit.trim();
+    if (trimmedPerUser && !POSITIVE_INT_PATTERN.test(trimmedPerUser)) {
+      errs.perUserLimit = 'Lượt dùng mỗi người phải là số nguyên từ 1 trở lên.';
     }
     if (startsAt && endsAt) {
       if (new Date(endsAt) <= new Date(startsAt)) {
@@ -590,7 +597,12 @@ export function AdminVoucherDetailPage() {
           className={`${styles.toggleButton} ${
             voucher.status === 'ACTIVE' ? styles.toggleDeactivate : styles.toggleActivate
           }`}
-          disabled={isStatusPending || Boolean(uncertainMarker)}
+          disabled={
+            isStatusPending ||
+            isStatusChecking ||
+            Boolean(recheckStatus) ||
+            Boolean(uncertainMarker)
+          }
           onClick={(e) =>
             openStatusDialog(
               {
@@ -606,6 +618,36 @@ export function AdminVoucherDetailPage() {
           {voucher.status === 'ACTIVE' ? 'Ngừng hoạt động' : 'Kích hoạt mã'}
         </button>
       </header>
+
+      {(statusNotice || recheckStatus) && (
+        <div ref={statusNoticeRef} tabIndex={-1}>
+          <ActionFeedback
+            noticeKey={statusNotice?.key ?? `status-uncertain-${voucher.id}`}
+            sessionScope={sessionScope}
+            tone={
+              statusNotice?.recheck || recheckStatus
+                ? 'warning'
+                : statusNotice?.error
+                  ? 'error'
+                  : 'success'
+            }
+            message={
+              statusNotice?.text ??
+              'Chưa rõ kết quả thao tác trạng thái do gián đoạn kết nối. Vui lòng đối chiếu trạng thái trước khi thao tác tiếp.'
+            }
+            onDismiss={clearStatusNotice}
+            action={
+              recheckStatus
+                ? {
+                    label: isStatusChecking ? 'Đang kiểm tra…' : 'Kiểm tra lại',
+                    onClick: recheckStatus,
+                    disabled: isStatusChecking,
+                  }
+                : undefined
+            }
+          />
+        </div>
+      )}
 
       {activeNotice && (
         <div ref={formNoticeRef} tabIndex={-1}>

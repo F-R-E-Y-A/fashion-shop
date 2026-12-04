@@ -1,4 +1,4 @@
-import { type FormEvent, useState, useTransition } from 'react';
+import { type FormEvent, useEffect, useState, useTransition } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { AdminForbidden, formatAdminDateTime } from '@/features/account';
@@ -71,6 +71,14 @@ export function AdminReportsPage() {
   const [validationError, setValidationError] = useState<string | null>(null);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
 
+  // Cap nhat dong ho dinh ky de canh bao snapshot cu (isStale) kich hoat khi giu mo trang (BUG-061).
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCheckedAt(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // Synced with URL
   const { query, forbidden, data } = useAdminReports(queryParams);
 
@@ -93,7 +101,8 @@ export function AdminReportsPage() {
       return;
     }
     const diff = getDaysDifference(draftFrom, draftTo);
-    if (diff > 366) {
+    // BE yeu cau tong so ngay bao gom ca 2 dau <= 366 (diffDays + 1 <= 366, BUG-060).
+    if (diff + 1 > 366) {
       setValidationError('Khoảng thời gian tối đa được tra cứu là 366 ngày.');
       return;
     }
@@ -132,9 +141,10 @@ export function AdminReportsPage() {
 
   const activePreset = detectActivePreset(queryParams.from, queryParams.to);
 
+  const referenceNow = Math.max(checkedAt, query.dataUpdatedAt);
   const isStale =
-    data?.metadata?.lastCompletedAt &&
-    checkedAt - new Date(data.metadata.lastCompletedAt).getTime() > 10 * 60 * 1000;
+    Boolean(data?.metadata?.lastCompletedAt) &&
+    referenceNow - new Date(data!.metadata!.lastCompletedAt).getTime() > 10 * 60 * 1000;
 
   const isNetNegative =
     data?.summary?.netRevenueAmount && Number(data.summary.netRevenueAmount) < 0;
@@ -401,7 +411,7 @@ export function AdminReportsPage() {
                 </div>
               </div>
 
-              {ordersByStatusList.length === 0 ? (
+              {ordersByStatusList.length === 0 || (data.summary?.totalOrdersInCohort ?? 0) === 0 ? (
                 <div className={styles.emptyState}>
                   Chưa có đơn hàng nào được tạo trong khoảng ngày này.
                 </div>

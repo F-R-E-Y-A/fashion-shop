@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '@/app';
+import { configureUncertainQueryDefaults, isAdminQueryForActor } from '@/core';
 import { type AuthenticatedUser, AuthProvider, useAuth } from '@/features/account';
 
 import {
@@ -982,6 +983,66 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
 
       expect(screen.getByRole('button', { name: 'Tạo mã giảm giá' })).toBeDisabled();
       expect(screen.getByText(/Chưa rõ kết quả tạo mã/)).toBeInTheDocument();
+    });
+
+    it('BUG-085 adminVouchersKeys.uncertainMarker dung prefix uncertain/admin de huong gcTime Infinity va bi xoa khi 403', () => {
+      const key = adminVouchersKeys.uncertainMarker(adminActor.id, 'create', 'new');
+      expect(key[0]).toBe('uncertain');
+      expect(key[1]).toBe('admin');
+      expect(isAdminQueryForActor({ queryKey: key } as never, adminActor.id)).toBe(true);
+
+      const realClient = new QueryClient();
+      configureUncertainQueryDefaults(realClient);
+      realClient.setQueryData(key, { type: 'create', code: 'TEST', payload: {}, timestamp: 1 });
+      const q = realClient.getQueryCache().find({ queryKey: key });
+      expect(q?.gcTime).toBe(Infinity);
+    });
+
+    it('BUG-087 chan chuoi tien co dau cham/phay ngan cach (50.000 / 50,000) o form voucher ma khong tao marker khoa', async () => {
+      const b = setupBackend();
+      const user = userEvent.setup();
+      mountVouchers('/admin/vouchers/new');
+      await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
+
+      await user.type(screen.getByLabelText(/Mã voucher/), 'BADMONEY1');
+      await user.selectOptions(screen.getByLabelText(/Hình thức giảm giá/), 'FIXED_AMOUNT');
+      await user.type(screen.getByLabelText(/Giá trị giảm/), '50,000');
+      await user.click(screen.getByRole('button', { name: 'Tạo mã giảm giá' }));
+
+      expect(await screen.findByText(/Giá trị giảm phải là số/i)).toBeInTheDocument();
+      expect(
+        b.requests.filter((r) => r.method === 'POST' && r.path === '/api/admin/vouchers'),
+      ).toHaveLength(0);
+      expect(screen.getByRole('button', { name: 'Tạo mã giảm giá' })).not.toBeDisabled();
+    });
+
+    it('BUG-089 AdminVoucherDetailPage hien ActionFeedback va nut doi chieu khi doi trang thai loi mang', async () => {
+      const b = setupBackend();
+      b.state.override = (r) =>
+        r.method === 'PATCH' && r.path.includes('/api/admin/vouchers/')
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : undefined;
+      const user = userEvent.setup();
+      mountVouchers(`/admin/vouchers/${sampleVoucher1.id}`);
+      await screen.findByRole('heading', { name: 'SUMMER20' });
+
+      await user.click(screen.getByRole('button', { name: 'Ngừng hoạt động' }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Ngừng hoạt động' }));
+
+      expect(await screen.findByText(/Chưa rõ kết quả thao tác/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Kiểm tra lại' })).toBeInTheDocument();
+    });
+
+    it('BUG-094 AdminVouchersPage hien nut Ve trang 1 khi mo ?page=99 rong', async () => {
+      const b = setupBackend();
+      b.state.override = (r) =>
+        r.method === 'GET' && r.path.startsWith('/api/admin/vouchers') && r.path.includes('page=99')
+          ? reply({ items: [], total: 2, page: 99, pageSize: 12, totalPages: 1 })
+          : undefined;
+      mountVouchers('/admin/vouchers?page=99');
+
+      expect(await screen.findByRole('button', { name: 'Về trang 1' })).toBeInTheDocument();
     });
   });
 });
