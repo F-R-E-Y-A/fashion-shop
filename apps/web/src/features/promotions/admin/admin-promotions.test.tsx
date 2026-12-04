@@ -18,6 +18,7 @@ import {
   type AdminPromotionDetail,
   type AdminPromotionListResponse,
   adminPromotionsKeys,
+  doesPromotionMatchPayload,
 } from './admin-promotions.api.js';
 import { AdminPromotionDetailPage } from './AdminPromotionDetailPage.js';
 import { AdminPromotionNewPage } from './AdminPromotionNewPage.js';
@@ -311,6 +312,10 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
             ...sampleSimplePromotion,
             name: 'Khuyến mãi Gặp lỗi',
             discountValue: '10',
+            maxDiscountAmount: null,
+            minOrderAmount: null,
+            startsAt: null,
+            endsAt: null,
             status: 'INACTIVE',
           }),
           {
@@ -1589,6 +1594,104 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
       expect(detailLink.style.minHeight).toBe('44px');
       expect(toggleBtn.style.minHeight).toBe('44px');
       expect(viewLink.style.minHeight).toBe('44px');
+    });
+
+    it('BUG-084 doesPromotionMatchPayload so sanh du maxDiscountAmount, minOrderAmount, startsAt va endsAt', () => {
+      const basePromo: AdminPromotionDetail = {
+        ...sampleSimplePromotion,
+        maxDiscountAmount: '50000.00',
+        minOrderAmount: '200000.00',
+        startsAt: '2026-11-01T00:00:00.000Z',
+        endsAt: '2026-12-01T00:00:00.000Z',
+      };
+
+      expect(
+        doesPromotionMatchPayload(basePromo, {
+          name: basePromo.name,
+          maxDiscountAmount: '50000',
+          minOrderAmount: '200000',
+          startsAt: '2026-11-01T00:00:00Z',
+          endsAt: '2026-12-01T00:00:00Z',
+        }),
+      ).toBe(true);
+
+      expect(doesPromotionMatchPayload(basePromo, { maxDiscountAmount: '80000' })).toBe(false);
+      expect(doesPromotionMatchPayload(basePromo, { minOrderAmount: '300000' })).toBe(false);
+      expect(doesPromotionMatchPayload(basePromo, { startsAt: '2026-11-02T00:00:00.000Z' })).toBe(
+        false,
+      );
+      expect(doesPromotionMatchPayload(basePromo, { endsAt: '2026-12-10T00:00:00.000Z' })).toBe(
+        false,
+      );
+    });
+
+    it('BUG-089 AdminPromotionDetailPage hien ActionFeedback, nut doi chieu va khoa nut toggle khi doi trang thai loi mang', async () => {
+      setupMockFetch({
+        patch: () => Promise.reject(new TypeError('Failed to fetch')),
+      });
+      const user = userEvent.setup();
+      renderWithProviders(
+        <Routes>
+          <Route path="/admin/promotions/:id" element={<AdminPromotionDetailPage />} />
+        </Routes>,
+        `/admin/promotions/${sampleSimplePromotion.id}`,
+      );
+
+      const toggleBtn = await screen.findByRole('button', { name: 'Ngưng chiến dịch' });
+      await user.click(toggleBtn);
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Ngưng kích hoạt' }));
+
+      expect(
+        await screen.findByRole('button', { name: 'Kiểm tra lại trạng thái' }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByText(/Chưa xác nhận được kết quả/i).length).toBeGreaterThan(0);
+      expect(screen.getByRole('button', { name: 'Ngưng chiến dịch' })).toBeDisabled();
+    });
+
+    it('BUG-094 bo qua maxDiscountAmount an khi doi sang FIXED_AMOUNT va hien nut Ve trang 1 o ?page=99', async () => {
+      const createSpy = vi.fn(
+        () =>
+          new Response(JSON.stringify({ ...sampleSimplePromotion, discountType: 'FIXED_AMOUNT' }), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+      );
+      setupMockFetch({ create: createSpy });
+      const user = userEvent.setup();
+      renderWithProviders(
+        <Routes>
+          <Route path="/admin/promotions/new" element={<AdminPromotionNewPage />} />
+          <Route path="/admin/promotions/:id" element={<div data-testid="detail-ok">OK</div>} />
+        </Routes>,
+        '/admin/promotions/new',
+      );
+
+      await user.type(await screen.findByLabelText(/Tên chương trình khuyến mãi/i), 'Giam co dinh');
+      await user.type(screen.getByLabelText(/Mức giảm tối đa/i), '-100');
+      await user.selectOptions(screen.getByLabelText(/Loại giảm giá/i), 'FIXED_AMOUNT');
+      await user.type(screen.getByLabelText(/Giá trị giảm/i), '50000');
+      await user.click(screen.getByRole('button', { name: 'Lưu chiến dịch' }));
+
+      expect(await screen.findByTestId('detail-ok')).toBeInTheDocument();
+      expect(createSpy).toHaveBeenCalledTimes(1);
+
+      cleanup();
+      setupMockFetch({
+        getList: () =>
+          new Response(
+            JSON.stringify({ items: [], total: 5, page: 99, pageSize: 12, totalPages: 1 }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          ),
+      });
+      renderWithProviders(
+        <Routes>
+          <Route path="/admin/promotions" element={<AdminPromotionsPage />} />
+        </Routes>,
+        '/admin/promotions?page=99',
+      );
+
+      expect(await screen.findByRole('button', { name: 'Về trang 1' })).toBeInTheDocument();
     });
   });
 });

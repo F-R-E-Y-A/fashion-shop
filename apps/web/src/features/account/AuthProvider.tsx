@@ -26,9 +26,12 @@ import {
   register as registerRequest,
 } from './api/index.js';
 import {
+  clearPendingLogout,
   createAuthLock,
+  hasPendingLogout,
   holdsCurrentSession,
   linkAbortSignals,
+  markPendingLogout,
   openSessionChannel,
   readSessionMarker,
   SessionChangedError,
@@ -49,7 +52,14 @@ interface AuthContextValue {
   register(credentials: Credentials): Promise<RegisterResponse>;
   logout(): Promise<void>;
   /** Thanh cong thi xoa access token/user o bo nho: nguoi dung phai dang nhap lai. */
-  changePassword(currentPassword: string, newPassword: string): Promise<void>;
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+    options?: { loginNotice?: string },
+  ): Promise<void>;
+  /** Thong bao chuyen sang trang dang nhap sau khi ket thuc phien chu dong (vd: doi mat khau). */
+  loginNotice: string | null;
+  clearLoginNotice(): void;
   /** Ket qua thuoc phien da ket thuc hay da doi danh tinh thi nem SessionChangedError. */
   authenticatedRequest<T>(
     path: string,
@@ -85,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loginNotice, setLoginNotice] = useState<string | null>(null);
   const [authLock] = useState(createAuthLock);
   const accessTokenRef = useRef<string | null>(null);
   const userRef = useRef<AuthenticatedUser | null>(null);
@@ -100,7 +111,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const channelRef = useRef<SessionChannel | null>(null);
 
   const purgeAccountData = useCallback(() => {
-    void queryClient?.resetQueries({ queryKey: cartKeys.all });
+    void queryClient?.cancelQueries({ queryKey: cartKeys.all });
+    queryClient?.removeQueries({ queryKey: cartKeys.all });
     void queryClient?.cancelQueries({ queryKey: sessionQueryKeys.all });
     queryClient?.removeQueries({ queryKey: sessionQueryKeys.all });
     void queryClient?.cancelQueries({ queryKey: ['uncertain'] });
@@ -110,6 +122,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Mo mot epoch moi: huy moi request cua phien truoc va xoa cache tai khoan cua no. */
   const startEpoch = useCallback(
     (next: AuthResponse | null) => {
+      const prevUserId = userRef.current?.id ?? null;
+      const nextUserId = next?.user.id ?? null;
       epochRef.current += 1;
       sessionAbortRef.current.abort();
       sessionAbortRef.current = new AbortController();
@@ -117,9 +131,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       userRef.current = next?.user ?? null;
       setAccessToken(next?.accessToken ?? null);
       setUser(next?.user ?? null);
+      if (next !== null) setLoginNotice(null);
       purgeAccountData();
+      if (prevUserId !== null && prevUserId !== nextUserId) {
+        try {
+          sessionStorage.removeItem('freya_applied_promotion');
+          window.dispatchEvent(new Event('freya:promotion-changed'));
+        } catch {
+          // Storage bi chan.
+        }
+        queryClient?.removeQueries({ queryKey: ['promotions'] });
+      }
     },
-    [purgeAccountData],
+    [purgeAccountData, queryClient],
   );
 
   /** Chi xoa trang thai trong tab nay; khong goi may chu, khong dang xuat phien cua tab khac. */
@@ -144,6 +168,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       flight.promise = authLock(async (signal) => {
         // Co the da cho khoa lau: kiem lai ngay truoc khi gui, roi moi xoay cookie.
         if (stale()) return { kind: 'STALE' } as const;
+        if (initial && hasPendingLogout()) {
+          // Lan dang xuat truoc loi mang nen cookie co the con song: thu thu hoi lai, khong khoi phuc phien (BUG-013).
+          try {
+            await logoutRequest(signal);
+            clearPendingLogout();
+          } catch {
+            // Giu co cho lan tai lai sau.
+          }
+          return { kind: 'STALE' } as const;
+        }
         const marker = readSessionMarker();
         if (!initial && sessionMarkerChanged(knownMarkerRef.current, marker)) {
           return { kind: 'MARKER_CHANGED' } as const;
@@ -250,6 +284,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (intentRef.current !== intent) return null;
         const result = await loginRequest(credentials, signal);
         // Cookie da la cua phien moi ngay khi phan hoi ve, du ket qua co con duoc dung hay khong.
+        clearPendingLogout();
         knownMarkerRef.current = writeSessionMarker();
         return result;
       });
@@ -263,6 +298,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     intentRef.current += 1;
+    setLoginNotice(null);
     endLocalSession();
     try {
       const ended = await authLock(async (signal) => {
@@ -273,8 +309,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         knownMarkerRef.current = writeSessionMarker();
         try {
           await logoutRequest(signal);
+          clearPendingLogout();
         } catch {
-          // The local session remains cleared even when an idempotent logout request cannot finish.
+          // Ghi nhan de lan tai lai trang thu thu hoi lai cookie thay vi tu khoi phuc phien cu (BUG-013).
+          markPendingLogout();
         }
         return true;
       });
@@ -361,7 +399,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const changePassword = useCallback(
-    async (currentPassword: string, newPassword: string): Promise<void> => {
+    async (
+      currentPassword: string,
+      newPassword: string,
+      options?: { loginNotice?: string },
+    ): Promise<void> => {
       const epoch = epochRef.current;
       const userId = userRef.current?.id;
       if (!userId) throw new Error('Yeu cau nay can dang nhap');
@@ -402,12 +444,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         await attempt();
       }
+      setLoginNotice(options?.loginNotice ?? null);
       endLocalSession();
       channelRef.current?.notify();
     },
     [authLock, endLocalSession, refreshSession],
   );
 
+  const clearLoginNotice = useCallback(() => setLoginNotice(null), []);
   const getSessionEpoch = useCallback(() => epochRef.current, []);
 
   const value: AuthContextValue = {
@@ -419,6 +463,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     register,
     logout,
     changePassword,
+    loginNotice,
+    clearLoginNotice,
     authenticatedRequest,
     authenticatedStream,
     getSessionEpoch,

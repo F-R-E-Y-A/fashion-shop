@@ -31,7 +31,7 @@ export function useInventory<T>(key: readonly unknown[], path: string) {
   };
 }
 export function inventoryError(error: unknown) {
-  const kind = classifyRequestError(error, 'detail');
+  const kind = classifyRequestError(error, 'list');
   if (kind === 'not-found') return 'Không tìm thấy biến thể này.';
   if (kind === 'invalid') return 'Thông tin đường dẫn hoặc phân trang không hợp lệ.';
   if (kind === 'unauthenticated') return 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.';

@@ -317,14 +317,17 @@ export function ProductReviews({ slug }: { slug: string }) {
           )}
         </>
       )}
-      <ReportDialog
-        review={reporting}
-        onClose={() => setReporting(null)}
-        onDone={() => {
-          setReporting(null);
-          setNotice('Đã gửi báo cáo. Cảm ơn bạn đã giúp shop giữ đánh giá trung thực.');
-        }}
-      />
+      {reporting && (
+        <ReportDialog
+          key={reporting.id}
+          review={reporting}
+          onClose={() => setReporting(null)}
+          onDone={() => {
+            setReporting(null);
+            setNotice('Đã gửi báo cáo. Cảm ơn bạn đã giúp shop giữ đánh giá trung thực.');
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -177,7 +177,7 @@ export function AdminPromotionDetailPage() {
       errors.discountValue = 'Mức giảm phần trăm không được vượt quá 100%';
     }
 
-    if (maxDiscountAmount) {
+    if (discountType === 'PERCENTAGE' && maxDiscountAmount) {
       const maxNum = Number(maxDiscountAmount);
       if (isNaN(maxNum) || maxNum <= 0) {
         errors.maxDiscountAmount = 'Mức giảm tối đa phải là số lớn hơn 0';
@@ -424,12 +424,43 @@ export function AdminPromotionDetailPage() {
                 type="button"
                 className={`${styles.btn} ${styles.btnSecondary}`}
                 onClick={(e) => statusAction.openDialog(data, e.currentTarget)}
-                disabled={Boolean(uncertainMarker)}
+                disabled={
+                  Boolean(uncertainMarker) ||
+                  statusAction.isPending ||
+                  statusAction.isItemLocked(data.id)
+                }
               >
                 {data.status === 'ACTIVE' ? 'Ngưng chiến dịch' : 'Kích hoạt chiến dịch'}
               </button>
             )}
           </header>
+
+          {(statusAction.notice || statusAction.isItemLocked(data.id)) && (
+            <ActionFeedback
+              noticeKey={statusAction.notice?.key ?? `status-locked-${data.id}`}
+              sessionScope={statusAction.sessionScope}
+              tone={
+                statusAction.isItemLocked(data.id)
+                  ? 'warning'
+                  : statusAction.notice?.error
+                    ? 'error'
+                    : 'success'
+              }
+              message={
+                statusAction.notice?.text ??
+                'Chưa xác nhận được kết quả chuyển trạng thái do gián đoạn kết nối. Vui lòng kiểm tra lại trạng thái trước khi thao tác tiếp.'
+              }
+              onDismiss={statusAction.clearNotice}
+              action={
+                statusAction.isItemLocked(data.id)
+                  ? {
+                      label: 'Kiểm tra lại trạng thái',
+                      onClick: () => void statusAction.recheckStatus(data.id),
+                    }
+                  : undefined
+              }
+            />
+          )}
 
           {complex && (
             <div role="alert" className={`${styles.banner} ${styles.bannerWarning}`}>
@@ -474,16 +505,6 @@ export function AdminPromotionDetailPage() {
                   ? { label: 'Tải lại dữ liệu mới nhất', onClick: handleReload }
                   : undefined
               }
-            />
-          )}
-
-          {statusAction.notice && (
-            <ActionFeedback
-              noticeKey={statusAction.notice.key}
-              sessionScope={statusAction.sessionScope}
-              tone={statusAction.notice.error ? 'error' : 'success'}
-              message={statusAction.notice.text}
-              onDismiss={statusAction.clearNotice}
             />
           )}
 

@@ -59,11 +59,12 @@ export function useVoucherStatusAction() {
     }
   };
 
-  const checkKey = [...adminVouchersKeys.all(actor), 'uncertain-status', epoch];
+  const checkKey = ['uncertain', 'admin', 'vouchers', actor, 'status', epoch] as const;
   const check = useQuery<VoucherActionTarget | null>({
     queryKey: checkKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const needsCheck = check.data ?? null;
   const setNeedsCheck = (value: VoucherActionTarget | null) => client.setQueryData(checkKey, value);
