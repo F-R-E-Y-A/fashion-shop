@@ -1,7 +1,8 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import type { Env } from '../src/infra/config/env.js';
 import { authFlows } from './helpers/auth-flow.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { FakeImageStorage } from './helpers/fake-image-storage.js';
@@ -21,7 +22,12 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
   let flows: ReturnType<typeof authFlows>;
 
   beforeAll(async () => {
-    t = await createTestApp({ imageStorage: storage });
+    t = await createTestApp({
+      imageStorage: storage,
+      config: {
+        REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64'),
+      } as Partial<Env>,
+    });
     flows = authFlows(t);
   });
 
@@ -110,7 +116,7 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
         entityType: 'PRODUCT_VARIANT',
         entityId: variant.id,
         metadata: {
-          after: { listPrice: '499000' },
+          after: { listPrice: '499000.00' },
         },
       });
 
