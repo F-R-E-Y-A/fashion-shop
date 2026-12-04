@@ -8,6 +8,7 @@ import { StoreLayout } from './StoreLayout.js';
 vi.mock('@/features/account', () => ({
   hasAdminRole: () => false,
   useAuth: () => ({
+    getSessionEpoch: () => 0,
     isAuthenticated: false,
     isLoading: false,
     logout: vi.fn(),
