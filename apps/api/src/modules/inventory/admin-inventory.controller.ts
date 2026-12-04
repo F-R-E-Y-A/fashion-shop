@@ -35,9 +35,9 @@ import {
 @ApiTags('admin-inventory')
 @ApiBearerAuth()
 @Controller('admin/inventory')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
-@ApiForbiddenResponse({ description: 'Cần quyền ADMIN' })
+@ApiForbiddenResponse({ description: 'Cần quyền ADMIN hoặc STAFF' })
 @ApiBadRequestResponse({ description: 'UUID hoặc phân trang không hợp lệ' })
 export class AdminInventoryController {
   constructor(private readonly inventory: AdminInventoryService) {}

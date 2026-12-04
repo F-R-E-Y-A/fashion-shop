@@ -20,26 +20,34 @@ export function AdminBrand() {
   );
 }
 
-export function AdminNavigation({ onNavigate }: { onNavigate?: () => void }) {
+const NAV_ITEMS = [
+  { path: '/admin', label: 'Tổng quan', icon: 'overview', adminOnly: false },
+  { path: '/admin/reports', label: 'Báo cáo', icon: 'reports', adminOnly: false },
+  { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory', adminOnly: false },
+  { path: '/admin/categories', label: 'Danh mục', icon: 'categories', adminOnly: false },
+  { path: '/admin/products', label: 'Sản phẩm', icon: 'products', adminOnly: false },
+  { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
+  { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions', adminOnly: false },
+  { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: false },
+  { path: '/admin/users', label: 'Người dùng', icon: 'users', adminOnly: true },
+  { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders', adminOnly: false },
+  { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },
+  { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
+  { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
+  { path: '/admin/audit-logs', label: 'Nhật ký', icon: 'audit', adminOnly: true },
+] as const;
+
+export function AdminNavigation({
+  onNavigate,
+  isAdmin = true,
+}: {
+  onNavigate?: () => void;
+  isAdmin?: boolean;
+}) {
+  const visibleItems = isAdmin ? NAV_ITEMS : NAV_ITEMS.filter((item) => !item.adminOnly);
   return (
     <nav className={styles.nav} aria-label="Điều hướng quản trị">
-      {(
-        [
-          { path: '/admin', label: 'Tổng quan', icon: 'overview' },
-          { path: '/admin/reports', label: 'Báo cáo', icon: 'reports' },
-          { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory' },
-          { path: '/admin/categories', label: 'Danh mục', icon: 'categories' },
-          { path: '/admin/products', label: 'Sản phẩm', icon: 'products' },
-          { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products' },
-          { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions' },
-          { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers' },
-          { path: '/admin/users', label: 'Người dùng', icon: 'users' },
-          { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders' },
-          { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews' },
-          { path: '/admin/returns', label: 'Trả hàng', icon: 'returns' },
-          { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns' },
-        ] as const
-      ).map((item) => (
+      {visibleItems.map((item) => (
         <NavLink
           key={item.path}
           to={item.path}
@@ -62,10 +70,12 @@ export function AdminDrawer({
   onClose,
   returnFocusRef,
   mainRef,
+  isAdmin = true,
 }: {
   onClose: () => void;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   mainRef: RefObject<HTMLElement | null>;
+  isAdmin?: boolean;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -130,7 +140,7 @@ export function AdminDrawer({
         </button>
       </div>
       <p className={styles.navLabel}>Quản lý cửa hàng</p>
-      <AdminNavigation onNavigate={onClose} />
+      <AdminNavigation onNavigate={onClose} isAdmin={isAdmin} />
       <Link className={styles.store} to="/" onClick={onClose}>
         Về cửa hàng ↗
       </Link>

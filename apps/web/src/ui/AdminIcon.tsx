@@ -12,6 +12,7 @@ type Name =
   | 'orders'
   | 'reviews'
   | 'returns'
+  | 'audit'
   | 'menu'
   | 'close'
   | 'filter';
@@ -29,6 +30,8 @@ const paths: Record<Name, string> = {
   orders: 'm12 3 9 5-9 5-9-5 9-5 M3 8v9l9 5 9-5V8 M12 13v9',
   reviews: 'm12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9L12 3z',
   returns: 'M9 14 4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
+  audit:
+    'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2 M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v0a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2z M9 12h6 M9 16h4',
   menu: 'M4 6h16 M4 12h16 M4 18h16',
   close: 'm6 6 12 12 M6 18 18 6',
   filter: 'M4 6h16 M7 12h10 M10 18h4',

@@ -19,7 +19,7 @@ import { ShippingService } from './shipping.service.js';
 
 @ApiTags('admin-shipping')
 @ApiBearerAuth()
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @Controller('admin/orders')
 export class AdminShipmentController {
   constructor(private readonly shippingService: ShippingService) {}

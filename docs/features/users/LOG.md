@@ -441,3 +441,31 @@ Tài yêu cầu chốt Draft để bắt đầu review tổng thể. Câu giữ 
 quy trình; mở Ready cho người khác duyệt, không tick thay review hoặc AC9. Zoom 200% thật vẫn chưa kiểm,
 CI phải đúng head cuối và người khác duyệt trước merge. Không đổi các AC, runtime, quyền hoặc DB.
 Mục Draft phía trên là trạng thái ở lần công bố trước, được hiệu đính tại đây theo luật append-only.
+
+
+<a id="adr-207"></a>
+
+## 2026-12-04 · ADR-207 — Nhật ký thao tác đầy đủ, phân quyền vai `STAFF` và công cụ sản phẩm hàng loạt / nhập CSV
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/audit`, `apps/api/src/modules/auth`, `apps/api/src/modules/users`, `apps/api/src/modules/products`, `apps/api/src/modules/orders`, `apps/api/src/modules/checkout`, `apps/api/src/modules/returns`, `apps/web/src/features/audit`, `apps/web/src/features/account`, `apps/web/src/features/products/admin`, `apps/web/src/app` · **Trạng thái:** đã áp dụng · **Người quyết:** Tài · **Issue:** #198
+
+### Hiện trạng
+
+- `audit_logs` trước đây chỉ ghi khóa/mở khóa tài khoản và lần xem tài khoản ngân hàng hoàn tiền (`VIEW_REFUND_ACCOUNT`), chưa ghi đổi giá biến thể, đổi trạng thái đơn hàng, hoàn tiền, cấp/gỡ vai `STAFF`, sửa sản phẩm hàng loạt hay nhập CSV; chưa có API/màn hình xem nhật ký.
+- Hệ thống chỉ có hai vai `ADMIN` và `CUSTOMER`; nhân viên vận hành không có vai riêng tách biệt khỏi các thao tác tài chính nhạy cảm (hoàn tiền, trả hàng, cài đặt hệ thống, quản trị người dùng, nhật ký).
+
+### Quyết định
+
+1. **Migration dữ liệu vai `STAFF` và chỉ mục `audit_logs`** (`20261204110000_ph03_staff_role_and_audit_indexes`): nạp vai `STAFF` bằng migration (giữ đúng bất biến ADR-018) và thêm 5 chỉ mục lọc theo thời gian, hành động, đối tượng và người thao tác.
+2. **Audit log đầy đủ & không lộ PII:**
+   - Giữ nguyên mã `VIEW_REFUND_ACCOUNT` (được `payment-refunds.service.ts` truy vấn) và bổ sung metadata không chứa số tài khoản đầy đủ (`orderCode`, `returnId`, `bankBin`, `accountLast4`).
+   - Ghi bổ sung: `VARIANT_PRICE_UPDATED`, `ORDER_STATUS_CHANGED`, `REFUND_COMPLETED`, `REFUND_FAILED`, `GRANT_STAFF_ROLE`, `REVOKE_STAFF_ROLE`, `PRODUCT_BULK_UPDATED`, `PRODUCTS_CSV_IMPORTED`.
+   - Cung cấp `GET /api/admin/audit-logs` (`ADMIN`-only) và màn `/admin/audit-logs` có lọc theo hành động, đối tượng, ngày (+07:00) và từ khóa.
+3. **Phân quyền `STAFF` chặt hai lớp (API + Router):**
+   - `ADMIN` cấp/gỡ vai `STAFF` qua `POST /api/admin/users/:id/grant-staff` và `revoke-staff`.
+   - `STAFF` truy cập được khu vận hành (sản phẩm, danh mục, bảng cỡ, tồn kho, đơn hàng & vận đơn, khuyến mãi, mã giảm giá, đánh giá, báo cáo, thông báo).
+   - `ADMIN`-only bắt buộc ở máy chủ và chặn ngay tại React Router (`<RequireAdmin allowedRoles={['ADMIN']} inline />`) để tránh 403 khóa phiên toàn cục ở UI: hoàn tiền (`/admin/refunds`, `/admin/payments/*`, `/admin/orders/:id/cancel-refund`), trả hàng (`/admin/returns/*`), người dùng (`/admin/users/*`), nhật ký (`/admin/audit-logs`), và cài đặt (`/admin/settings`).
+   - Trên `/admin` (Tổng quan), vô hiệu hóa query `/admin/users` cho `STAFF` để không kích hoạt 403.
+4. **Sửa sản phẩm hàng loạt & nhập CSV không thêm thư viện ngoài:**
+   - `PATCH /api/admin/products/bulk` hỗ trợ bật/tắt bán, chuyển danh mục lá và điều chỉnh giá theo `%` hoặc `VND`, tự tính lại `priceFrom` và ghi audit log từng biến thể đổi giá.
+   - `POST /api/admin/products/import-csv` dùng bộ phân tích RFC-4180 nội bộ (`csv-parser.ts`), hỗ trợ `dryRun` xem trước không ghi DB và báo lỗi từng dòng.

@@ -9,6 +9,7 @@
 export const RoleCode = {
   CUSTOMER: 'CUSTOMER',
   ADMIN: 'ADMIN',
+  STAFF: 'STAFF',
 } as const;
 
 export type RoleCode = (typeof RoleCode)[keyof typeof RoleCode];

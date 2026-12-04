@@ -240,6 +240,111 @@ export class AdminUsersService {
     });
   }
 
+  async grantStaffRole(actorId: string, targetId: string): Promise<AdminUserResponse> {
+    const normalizedTarget = targetId.trim().toLowerCase();
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: normalizedTarget },
+        select: {
+          id: true,
+          status: true,
+          userRoles: { select: { role: { select: { code: true } } } },
+        },
+      });
+      if (!target) return { status: 'NOT_FOUND' as const };
+      if (target.status !== UserStatus.ACTIVE) return { status: 'USER_NOT_ACTIVE' as const };
+      if (target.userRoles.some(({ role }) => role.code === RoleCode.STAFF)) {
+        return { status: 'ALREADY_STAFF' as const };
+      }
+      const staffRole = await tx.role.findUniqueOrThrow({ where: { code: RoleCode.STAFF } });
+      await tx.userRole.create({
+        data: { userId: normalizedTarget, roleId: staffRole.id },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: AdminAuditAction.GRANT_STAFF_ROLE,
+          entityType: AUDIT_ENTITY_USER,
+          entityId: normalizedTarget,
+          metadata: { role: RoleCode.STAFF },
+        },
+      });
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: normalizedTarget },
+        select: adminUserSelect,
+      });
+      return { status: 'CHANGED' as const, user };
+    });
+
+    if (outcome.status === 'NOT_FOUND') {
+      throw new NotFoundException({
+        error: 'USER_NOT_FOUND',
+        message: 'Không tìm thấy tài khoản.',
+      });
+    }
+    if (outcome.status === 'USER_NOT_ACTIVE') {
+      throw new ConflictException({
+        error: 'USER_NOT_ACTIVE',
+        message: 'Chỉ cấp vai nhân viên cho tài khoản đang hoạt động.',
+      });
+    }
+    if (outcome.status === 'ALREADY_STAFF') {
+      throw new ConflictException({
+        error: 'ROLE_ALREADY_ASSIGNED',
+        message: 'Tài khoản này đã có vai nhân viên (STAFF).',
+      });
+    }
+    return this.toResponse(outcome.user);
+  }
+
+  async revokeStaffRole(actorId: string, targetId: string): Promise<AdminUserResponse> {
+    const normalizedTarget = targetId.trim().toLowerCase();
+    const outcome = await this.prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({
+        where: { id: normalizedTarget },
+        select: {
+          id: true,
+          userRoles: { select: { roleId: true, role: { select: { code: true } } } },
+        },
+      });
+      if (!target) return { status: 'NOT_FOUND' as const };
+      const staffBinding = target.userRoles.find(({ role }) => role.code === RoleCode.STAFF);
+      if (!staffBinding) return { status: 'NOT_STAFF' as const };
+
+      await tx.userRole.delete({
+        where: { userId_roleId: { userId: normalizedTarget, roleId: staffBinding.roleId } },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: actorId,
+          action: AdminAuditAction.REVOKE_STAFF_ROLE,
+          entityType: AUDIT_ENTITY_USER,
+          entityId: normalizedTarget,
+          metadata: { role: RoleCode.STAFF },
+        },
+      });
+      const user = await tx.user.findUniqueOrThrow({
+        where: { id: normalizedTarget },
+        select: adminUserSelect,
+      });
+      return { status: 'CHANGED' as const, user };
+    });
+
+    if (outcome.status === 'NOT_FOUND') {
+      throw new NotFoundException({
+        error: 'USER_NOT_FOUND',
+        message: 'Không tìm thấy tài khoản.',
+      });
+    }
+    if (outcome.status === 'NOT_STAFF') {
+      throw new ConflictException({
+        error: 'ROLE_NOT_ASSIGNED',
+        message: 'Tài khoản này hiện không có vai nhân viên (STAFF).',
+      });
+    }
+    return this.toResponse(outcome.user);
+  }
+
   private mapOutcome(
     outcome: StatusChangeOutcome,
     wrongStateCode: string,

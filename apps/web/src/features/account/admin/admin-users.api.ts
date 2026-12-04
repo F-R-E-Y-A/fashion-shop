@@ -51,3 +51,11 @@ export const changeAdminUserStatus = (
   signal?: AbortSignal,
 ): Promise<AdminUser> =>
   request(`/admin/users/${encodeURIComponent(id)}/${action}`, { method: 'POST', signal });
+
+export const changeAdminUserStaffRole = (
+  request: AuthenticatedRequest,
+  id: string,
+  action: 'grant-staff' | 'revoke-staff',
+  signal?: AbortSignal,
+): Promise<AdminUser> =>
+  request(`/admin/users/${encodeURIComponent(id)}/${action}`, { method: 'POST', signal });

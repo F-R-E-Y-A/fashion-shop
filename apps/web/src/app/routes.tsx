@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   AccountLayout,
   AddressPage,
+  ADMIN_ROLE,
   AdminUserDetailPage,
   AdminUsersPage,
   ChangePasswordPage,
@@ -67,6 +68,7 @@ const AdminInventoryDetailPage = lazyExport(loadInventory, 'AdminInventoryDetail
 const AdminInventoryPage = lazyExport(loadInventory, 'AdminInventoryPage');
 
 const AdminOverviewPage = lazyExport(() => import('@/features/overview'), 'AdminOverviewPage');
+const AdminAuditLogsPage = lazyExport(() => import('@/features/audit'), 'AdminAuditLogsPage');
 
 const loadPromotions = () => import('@/features/promotions');
 const AdminPromotionDetailPage = lazyExport(loadPromotions, 'AdminPromotionDetailPage');
@@ -196,14 +198,20 @@ export function AppRoutes() {
               <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
               <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
-              <Route path="users" element={<AdminUsersPage />} />
-              <Route path="users/:id" element={<AdminUserDetailPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
-              <Route path="refunds" element={<RefundQueuePage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
-              <Route path="returns" element={<AdminReturnsPage />} />
-              <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+
+              {/* Khu vuc nhay cam chi danh cho ADMIN: STAFF bi chan ngay tai router, khong goi API 403. */}
+              <Route element={<RequireAdmin allowedRoles={[ADMIN_ROLE]} inline />}>
+                <Route path="users" element={<AdminUsersPage />} />
+                <Route path="users/:id" element={<AdminUserDetailPage />} />
+                <Route path="refunds" element={<RefundQueuePage />} />
+                <Route path="returns" element={<AdminReturnsPage />} />
+                <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+                <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+                <Route path="settings" element={<NotFoundPage />} />
+              </Route>
             </Route>
           </Route>
         </Routes>

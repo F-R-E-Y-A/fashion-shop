@@ -116,7 +116,10 @@ export class NotificationsService {
     const broadcasts = items.some(({ userId, forAdmin }) => forAdmin && !userId);
     const admins = broadcasts
       ? await db.user.findMany({
-          where: { status: 'ACTIVE', userRoles: { some: { role: { code: RoleCode.ADMIN } } } },
+          where: {
+            status: 'ACTIVE',
+            userRoles: { some: { role: { code: { in: [RoleCode.ADMIN, RoleCode.STAFF] } } } },
+          },
           select: { id: true },
         })
       : [];
