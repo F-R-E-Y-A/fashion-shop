@@ -735,3 +735,30 @@ Thực tế (28/11, đo trên cây chưa commit của nhánh local `task/l1-cust
 - Log staging chỉ ra lý do của mục 11; khi đó chọn cách sửa thật, có thể là giới hạn (a) hay (b).
 - `main.ts` thu hẹp mức log, vì `reason=MISSING_COOKIE` sẽ không còn in.
 - Đổi `AUTH_LOCK_TIMEOUT_MS`, hay API không còn ngủ (đổi gói Render).
+
+
+<a id="adr-208"></a>
+
+## 2026-12-05 · ADR-208 — Xác thực 2 bước (2FA TOTP) cho tài khoản `ADMIN` và đăng nhập OAuth Google/Zalo
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/auth`, `apps/api/src/infra/config/env.ts`, `apps/web/src/features/account`, `apps/web/src/app` · **Trạng thái:** đã áp dụng · **Người quyết:** Tài · **Issue:** #199
+
+### Hiện trạng
+
+- Đăng nhập chỉ dùng email + mật khẩu; tài khoản `ADMIN` chưa có lớp xác thực thứ hai (TOTP + mã khôi phục khi mất máy).
+- Khách hàng chưa có luồng đăng nhập nhanh bằng Google hoặc Zalo.
+
+### Quyết định
+
+1. **TOTP RFC 6238 nội bộ, không thêm thư viện ngoài (`totp.util.ts`):**
+   - Sinh khóa Base32 160-bit (`randomBytes(20)`), kiểm tra mã 6 chữ số (SHA-1, bước 30 giây, cho phép lệch ±1 bước) bằng `timingSafeEqual`.
+   - Khóa TOTP được mã hóa AES-256-GCM (dẫn xuất từ `OTP_PEPPER`) trước khi lưu vào `users.totp_secret_encrypted`.
+   - Khi kích hoạt (`POST /api/auth/2fa/enable`), hệ thống phát 8 mã khôi phục `XXXX-XXXX` dùng một lần, lưu băm HMAC-SHA256 trong `user_recovery_codes` và đánh dấu `used_at` nguyên tử (`WHERE id = ... AND used_at IS NULL`).
+2. **Luồng challenge 2FA và giới hạn tốc độ (phụ thuộc #190):**
+   - Tài khoản đã bật 2FA khi gửi mật khẩu đúng ở `POST /api/auth/login` nhận `{ requiresTwoFactor: true, challengeToken }` (JWT ngắn hạn 5 phút, `purpose: '2fa_login'`) và chưa được cấp access token hay refresh cookie.
+   - `POST /api/auth/2fa/verify-login` áp chính sách `RATE_LIMIT_POLICY.VERIFY_2FA` (5 lần/15 phút theo tài khoản, 30 lần/15 phút theo IP), nhận mã TOTP 6 chữ số hoặc mã khôi phục, ghi `AuditLog` khi dùng mã khôi phục (`ADMIN_2FA_RECOVERY_USED`).
+   - OAuth không bao giờ vượt qua 2FA: nếu tài khoản đích đã bật 2FA, callback OAuth cũng trả `challengeToken`.
+3. **Đăng nhập OAuth Google & Zalo (`user_oauth_accounts`):**
+   - `GET /api/auth/oauth/:provider/url` cấp `state` JWT 10 phút chống CSRF; `POST /api/auth/oauth/:provider/callback` đổi `code` qua `OAuthProviderGateway` (tách lớp trừu tượng để kiểm thử HTTP không gọi mạng ngoài).
+   - Quy tắc tài khoản (AC2): lần đầu chưa có email trùng → tạo tài khoản `CUSTOMER` ở trạng thái `ACTIVE` với mật khẩu băm ngẫu nhiên; nếu email đã xác thực trùng tài khoản sẵn có (`ACTIVE` hoặc `PENDING_VERIFICATION`) → gộp đúng vào tài khoản đó mà không tạo bản sao; tài khoản `LOCKED`/`DISABLED` luôn bị từ chối `401`.
+   - Biến môi trường `GOOGLE_*`, `ZALO_*` đều tùy chọn (mặc định rỗng) để môi trường dev/CI không cần bí mật ngoài vẫn khởi động bình thường.

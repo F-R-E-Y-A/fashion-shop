@@ -37,6 +37,27 @@ export class TokenService {
     return this.jwt.verifyAsync<AccessTokenPayload>(accessToken);
   }
 
+  signPurposeToken<T extends Record<string, unknown>>(
+    purpose: string,
+    payload: T,
+    expiresInSeconds: number,
+  ): Promise<string> {
+    return this.jwt.signAsync({ ...payload, purpose }, { expiresIn: expiresInSeconds });
+  }
+
+  async verifyPurposeToken<T extends Record<string, unknown>>(
+    purpose: string,
+    token: string,
+  ): Promise<T | null> {
+    try {
+      const decoded = await this.jwt.verifyAsync<T & { purpose?: string }>(token);
+      if (decoded.purpose !== purpose) return null;
+      return decoded;
+    } catch {
+      return null;
+    }
+  }
+
   generateRefreshToken(): string {
     return randomBytes(48).toString('base64url');
   }

@@ -39,9 +39,11 @@ export function AdminLayout() {
                       ? 'Trả hàng'
                       : pathname.startsWith('/admin/notifications')
                         ? 'Thông báo'
-                        : pathname === '/admin/size-charts'
-                          ? 'Bảng cỡ'
-                          : 'Tổng quan';
+                        : pathname.startsWith('/admin/security')
+                          ? 'Bảo mật 2FA'
+                          : pathname === '/admin/size-charts'
+                            ? 'Bảng cỡ'
+                            : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);

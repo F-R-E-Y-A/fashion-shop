@@ -72,6 +72,16 @@ export const RATE_LIMIT_POLICY = {
     ip: { limit: 300, windowSeconds: FIFTEEN_MINUTES },
     onStoreError: 'ALLOW',
   },
+  // PH-03 #199 (phu thuoc #190): gioi han thu ma TOTP / ma khoi phuc (5 lan sai / 15 phut).
+  VERIFY_2FA: {
+    identity: { limit: 5, windowSeconds: FIFTEEN_MINUTES },
+    ip: { limit: 30, windowSeconds: FIFTEEN_MINUTES },
+    onStoreError: 'ALLOW',
+  },
+  OAUTH_CALLBACK: {
+    ip: { limit: 30, windowSeconds: FIFTEEN_MINUTES },
+    onStoreError: 'ALLOW',
+  },
 } as const satisfies Record<string, EndpointRateLimit>;
 
 export type RateLimitedEndpoint = keyof typeof RATE_LIMIT_POLICY;

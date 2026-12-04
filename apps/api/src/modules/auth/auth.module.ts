@@ -11,10 +11,13 @@ import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import { GlobalRateLimitGuard } from './global-rate-limit.guard.js';
+import { OAuthService } from './oauth.service.js';
+import { HttpOAuthProviderGateway, OAuthProviderGateway } from './oauth-provider.gateway.js';
 import { OtpService } from './otp.service.js';
 import { PasswordHasherService } from './password-hasher.service.js';
 import { RolesGuard } from './roles.guard.js';
 import { TokenService } from './token.service.js';
+import { TotpService } from './totp.service.js';
 
 /** Phase 1 security primitives; HTTP endpoints are added in later PH3 phases. */
 @Module({
@@ -33,13 +36,24 @@ import { TokenService } from './token.service.js';
     AuthGuard,
     AuthRateLimitService,
     AuthService,
+    OAuthService,
+    { provide: OAuthProviderGateway, useClass: HttpOAuthProviderGateway },
     OtpService,
     PasswordHasherService,
     RolesGuard,
     TokenService,
+    TotpService,
     // Gioi han tan suat chung cho moi route (ADR-128). Dat o Auth vi can TokenService de dem theo tai khoan.
     { provide: APP_GUARD, useClass: GlobalRateLimitGuard },
   ],
-  exports: [AuthGuard, AuthService, PasswordHasherService, RolesGuard, TokenService],
+  exports: [
+    AuthGuard,
+    AuthService,
+    OAuthService,
+    PasswordHasherService,
+    RolesGuard,
+    TokenService,
+    TotpService,
+  ],
 })
 export class AuthModule {}

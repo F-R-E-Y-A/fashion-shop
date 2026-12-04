@@ -5,6 +5,11 @@ import type {
   AuthResponse,
   Credentials,
   ForgotPasswordResponse,
+  LoginResponse,
+  OAuthCallbackResponse,
+  OAuthProviders,
+  OAuthProviderSlug,
+  OAuthUrlResponse,
   RegisterResponse,
   ResendVerificationResponse,
   ResetPasswordResponse,
@@ -62,10 +67,46 @@ export function resetPassword(
   });
 }
 
-export const login = (credentials: Credentials, signal?: AbortSignal): Promise<AuthResponse> =>
-  apiRequest<AuthResponse>('/auth/login', {
+export const login = (credentials: Credentials, signal?: AbortSignal): Promise<LoginResponse> =>
+  apiRequest<LoginResponse>('/auth/login', {
     method: 'POST',
     body: credentials,
+    signal,
+    ...cookieRequest,
+  });
+
+export const verifyTwoFactorLogin = (
+  challengeToken: string,
+  code: string,
+  signal?: AbortSignal,
+): Promise<AuthResponse> =>
+  apiRequest<AuthResponse>('/auth/2fa/verify-login', {
+    method: 'POST',
+    body: { challengeToken, code },
+    signal,
+    ...cookieRequest,
+  });
+
+export const getOAuthProviders = (signal?: AbortSignal): Promise<OAuthProviders> =>
+  apiRequest<OAuthProviders>('/auth/oauth/providers', { signal });
+
+export const getOAuthUrl = (
+  provider: OAuthProviderSlug,
+  redirect?: string,
+): Promise<OAuthUrlResponse> => {
+  const query = redirect ? `?redirect=${encodeURIComponent(redirect)}` : '';
+  return apiRequest<OAuthUrlResponse>(`/auth/oauth/${provider}/url${query}`);
+};
+
+export const completeOAuthCallback = (
+  provider: OAuthProviderSlug,
+  code: string,
+  state: string,
+  signal?: AbortSignal,
+): Promise<OAuthCallbackResponse> =>
+  apiRequest<OAuthCallbackResponse>(`/auth/oauth/${provider}/callback`, {
+    method: 'POST',
+    body: { code, state },
     signal,
     ...cookieRequest,
   });

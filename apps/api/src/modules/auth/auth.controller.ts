@@ -2,10 +2,13 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   HttpStatus,
   Ip,
+  Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -44,16 +47,40 @@ import {
 import { LoginRequest, RegisterRequest } from './dto/auth-credentials.request.js';
 import { ChangePasswordRequest } from './dto/change-password.request.js';
 import { ForgotPasswordRequest } from './dto/forgot-password.request.js';
+import {
+  OAuthCallbackDto,
+  OAuthLoginResponse,
+  OAuthProviderParam,
+  OAuthProvidersResponse,
+  OAuthUrlQuery,
+  OAuthUrlResponse,
+} from './dto/oauth.dto.js';
 import { ResendVerificationRequest } from './dto/resend-verification.request.js';
 import { ResetPasswordRequest } from './dto/reset-password.request.js';
+import {
+  DisableTotpDto,
+  EnableTotpDto,
+  type LoginOrChallengeResponse,
+  RegenerateRecoveryCodesDto,
+  TwoFactorDisableResponse,
+  TwoFactorEnableResponse,
+  TwoFactorRecoveryCodesResponse,
+  TwoFactorSetupResponse,
+  TwoFactorStatusResponse,
+  VerifyTwoFactorLoginDto,
+} from './dto/totp.dto.js';
 import { VerifyEmailRequest } from './dto/verify-email.request.js';
 import { VerifyPasswordResetOtpRequest } from './dto/verify-password-reset-otp.request.js';
+import { OAuthService } from './oauth.service.js';
 import {
   clearRefreshCookieOptions,
   REFRESH_TOKEN_COOKIE_NAME,
   refreshCookieOptions,
   refreshTokenFromCookieHeader,
 } from './refresh-cookie.js';
+import { RequireRoles } from './require-roles.decorator.js';
+import { RoleCode } from './role-code.js';
+import { TotpService } from './totp.service.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -61,6 +88,8 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly config: ConfigService<Env, true>,
+    private readonly totp: TotpService,
+    private readonly oauth: OAuthService,
   ) {}
 
   @Get('me')
@@ -281,10 +310,134 @@ export class AuthController {
     @Body() request: LoginRequest,
     @Ip() ip: string | undefined,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<AuthResponse> {
+  ): Promise<LoginOrChallengeResponse> {
     const result = await this.auth.login(request, ip);
+    if (result.requiresTwoFactor) {
+      return { requiresTwoFactor: true, challengeToken: result.challengeToken };
+    }
     this.setRefreshCookie(response, result.refreshToken);
     return { accessToken: result.accessToken, user: result.user };
+  }
+
+  // --- 2FA TOTP cho ADMIN (PH-03 #199) ---
+
+  @Post('2fa/verify-login')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Xac thuc buoc 2FA khi dang nhap (ma TOTP 6 so hoac ma khoi phuc dung 1 lan)',
+  })
+  @ApiOkResponse({ type: AuthResponse })
+  @ApiUnauthorizedResponse({ description: 'Challenge het han hoac ma TOTP/khoi phuc khong dung' })
+  @ApiTooManyRequestsResponse({ description: 'Vuot gioi han thu ma 2FA' })
+  async verifyTwoFactorLogin(
+    @Body() dto: VerifyTwoFactorLoginDto,
+    @Ip() ip: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<AuthResponse> {
+    const session = await this.totp.verifyLoginChallenge(dto, ip);
+    this.setRefreshCookie(response, session.refreshToken);
+    return { accessToken: session.accessToken, user: session.user };
+  }
+
+  @Get('2fa/status')
+  @RequireRoles(RoleCode.ADMIN)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xem trang thai 2FA va so ma khoi phuc con lai cua tai khoan ADMIN' })
+  @ApiOkResponse({ type: TwoFactorStatusResponse })
+  twoFactorStatus(@CurrentUser() user: CurrentUserType): Promise<TwoFactorStatusResponse> {
+    return this.totp.getStatus(user.id);
+  }
+
+  @Post('2fa/setup')
+  @RequireRoles(RoleCode.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Khoi tao khoa bi mat TOTP va otpauth URI de quet ma QR (ADMIN)' })
+  @ApiOkResponse({ type: TwoFactorSetupResponse })
+  twoFactorSetup(@CurrentUser() user: CurrentUserType): Promise<TwoFactorSetupResponse> {
+    return this.totp.beginSetup(user.id);
+  }
+
+  @Post('2fa/enable')
+  @RequireRoles(RoleCode.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Xac nhan ma TOTP dau tien de bat 2FA va nhan 8 ma khoi phuc (ADMIN)' })
+  @ApiOkResponse({ type: TwoFactorEnableResponse })
+  twoFactorEnable(
+    @CurrentUser() user: CurrentUserType,
+    @Body() dto: EnableTotpDto,
+  ): Promise<TwoFactorEnableResponse> {
+    return this.totp.enable(user.id, dto);
+  }
+
+  @Post('2fa/disable')
+  @RequireRoles(RoleCode.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tat 2FA sau khi xac minh mat khau va ma TOTP/khoi phuc (ADMIN)' })
+  @ApiOkResponse({ type: TwoFactorDisableResponse })
+  twoFactorDisable(
+    @CurrentUser() user: CurrentUserType,
+    @Body() dto: DisableTotpDto,
+  ): Promise<TwoFactorDisableResponse> {
+    return this.totp.disable(user.id, dto);
+  }
+
+  @Post('2fa/recovery-codes/regenerate')
+  @RequireRoles(RoleCode.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tao bo 8 ma khoi phuc moi (huy bo cu) sau khi xac minh TOTP (ADMIN)' })
+  @ApiOkResponse({ type: TwoFactorRecoveryCodesResponse })
+  regenerateRecoveryCodes(
+    @CurrentUser() user: CurrentUserType,
+    @Body() dto: RegenerateRecoveryCodesDto,
+  ): Promise<TwoFactorRecoveryCodesResponse> {
+    return this.totp.regenerateRecoveryCodes(user.id, dto);
+  }
+
+  // --- Dang nhap OAuth Google / Zalo (PH-03 #199) ---
+
+  @Get('oauth/providers')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Danh sach nha cung cap OAuth (Google, Zalo) dang duoc bat' })
+  @ApiOkResponse({ type: OAuthProvidersResponse })
+  oauthProviders(): OAuthProvidersResponse {
+    return this.oauth.getEnabledProviders();
+  }
+
+  @Get('oauth/:provider/url')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Tao URL uy quyen OAuth2 kem state chong CSRF cho Google hoac Zalo' })
+  @ApiOkResponse({ type: OAuthUrlResponse })
+  @ApiServiceUnavailableResponse({ description: 'Nha cung cap OAuth chua duoc cau hinh' })
+  oauthAuthorizationUrl(
+    @Param() { provider }: OAuthProviderParam,
+    @Query() query: OAuthUrlQuery,
+  ): Promise<OAuthUrlResponse> {
+    return this.oauth.createAuthorizationUrl(provider, query.redirect);
+  }
+
+  @Post('oauth/:provider/callback')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Xu ly callback OAuth2: tao tai khoan lan dau hoac gop vao tai khoan cung email',
+  })
+  @ApiOkResponse({ type: OAuthLoginResponse })
+  async oauthCallback(
+    @Param() { provider }: OAuthProviderParam,
+    @Body() dto: OAuthCallbackDto,
+    @Ip() ip: string | undefined,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<OAuthLoginResponse> {
+    const result = await this.oauth.handleCallback(provider, dto, ip);
+    if (result.refreshToken) {
+      this.setRefreshCookie(response, result.refreshToken);
+    }
+    return result.response;
   }
 
   private setRefreshCookie(response: Response, refreshToken: string): void {

@@ -193,6 +193,13 @@ export const envSchema = z
       .int()
       .positive()
       .default(5 * 60 * 1000),
+    /** Dang nhap OAuth Google / Zalo (PH-03 #199, ADR-208). Bo trong thi tat nut dang nhap tuong ung. */
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    GOOGLE_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
+    ZALO_APP_ID: z.string().default(''),
+    ZALO_APP_SECRET: z.string().default(''),
+    ZALO_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {
