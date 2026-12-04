@@ -90,6 +90,14 @@ export interface SuggestResponse {
   queries: SuggestQuery[];
 }
 
+export interface SearchHintsResponse {
+  hints: string[];
+}
+
 /** Goi y cho o tim kiem toan cuc. `signal` huy yeu cau cu khi khach go tiep. */
 export const suggest = (q: string, signal?: AbortSignal): Promise<SuggestResponse> =>
   apiGet<SuggestResponse>('/search/suggest', { q }, { signal });
+
+/** Cac chip goi y lay tu du lieu danh muc that (viec 70). */
+export const getSearchHints = (signal?: AbortSignal): Promise<SearchHintsResponse> =>
+  apiGet<SearchHintsResponse>('/search/hints', undefined, { signal });

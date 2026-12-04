@@ -16,6 +16,7 @@ import {
   apiStream,
   sessionQueryKeys,
   setAccessTokenGetter,
+  setAuthenticatedRequester,
 } from '@/core';
 import { cartKeys, mergeCart } from '@/features/cart';
 import {
@@ -393,6 +394,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       withAuthenticatedSession(options, (requestOptions) => apiRequest<T>(path, requestOptions)),
     [withAuthenticatedSession],
   );
+
+  useEffect(() => {
+    setAuthenticatedRequester(authenticatedRequest);
+    return () => {
+      setAuthenticatedRequester(null);
+    };
+  }, [authenticatedRequest]);
 
   const authenticatedStream = useCallback<AuthContextValue['authenticatedStream']>(
     (path, options, consume) =>

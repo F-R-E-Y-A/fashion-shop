@@ -77,4 +77,12 @@ describe('catalog-params (UC-03.2, UC-03.3)', () => {
       }),
     ).toBe(4);
   });
+
+  it('chap nhan sort=bestselling va sort=rating (viec 73)', () => {
+    expect(read('sort=bestselling').sort).toBe('bestselling');
+    expect(read('sort=rating').sort).toBe('rating');
+    expect(writeCatalogParams({ ...emptyCatalogParams, sort: 'bestselling' }).toString()).toBe(
+      'sort=bestselling',
+    );
+  });
 });
