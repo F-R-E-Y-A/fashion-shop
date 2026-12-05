@@ -1177,7 +1177,7 @@ function impacts(dialog: Dialog, order: AdminOrder): string[] {
         ];
       return [
         `Gọi cổng ${gatewayLabel(dialog.ledger.gateway)} hoàn tiền; không hoàn tác được.`,
-        'Không tự trả kho — hàng đã giao trả lại nhập kho qua luồng đổi trả.',
+        'Không tự trả kho — hàng đã giao trả lại nhập kho qua luồng trả hàng và hoàn tiền.',
       ];
     case 'resolve':
       return [
