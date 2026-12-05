@@ -1,6 +1,6 @@
 ---
 title: UC-14.1 và UC-14.2 Trả hàng — đặc tả use case
-updated: 2026-12-03
+updated: 2026-12-05
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -51,6 +51,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 | E5 | Chọn chuyển khoản nhưng thiếu thông tin tài khoản | 400 |
 | E6 | Khách huỷ yêu cầu đã được duyệt | 409 |
 | E7 | Xem yêu cầu của khách khác | 404 |
+| E8 | Các món chọn trả được giảm giá toàn bộ nên tiền hoàn bằng 0 ([ADR-208](LOG.md#adr-208)) | 422 `NOTHING_TO_REFUND`, không ghi |
 
 ### Quy tắc nghiệp vụ
 | Mã | Quy tắc |

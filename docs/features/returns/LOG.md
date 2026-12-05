@@ -1,6 +1,6 @@
 ---
 title: Trả hàng — nhật ký quyết định
-updated: 2026-12-03
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
@@ -213,6 +213,7 @@ Mỗi món làm tròn riêng tới 0,01đ, nên đơn 3 × 100.000đ giảm 10.0
 ### Kết quả mong đợi → thực tế
 Mong đợi: đơn 3 × 100.000đ giảm 10.000đ, trả cả đơn hoàn đúng 290.000đ và yêu cầu `COMPLETED`.
 Thực tế: 03/12, bài `BUG-055` trong `apps/api/test/returns.http.spec.ts` đỏ trước khi sửa (`290000.01`), xanh sau khi sửa.
+Thực tế bổ sung, 05/12 (review PR #220 của Duy): chia tròn đồng làm món được giảm gần hết hoặc hết tiền hàng ra 0đ, vi phạm `CHECK (amount > 0)` của `refunds` và `refund_items`, nên gửi yêu cầu trả hàng sập 500. Commit [`78326371`](https://github.com/F-R-E-Y-A/fashion-shop/commit/78326371) chỉ ghi `refund_items` cho món còn tiền hoàn, tổng bằng 0 thì trả 422 `NOTHING_TO_REFUND`, kẹp giảm giá trong `[0, tiền hàng]`. Lệnh kiểm: `npx vitest run --project unit src/modules/returns src/modules/checkout` (35/35) và `npx vitest run --project http test/returns.http.spec.ts test/checkout-refund.http.spec.ts` (51/51), chạy trong `apps/api`.
 
 ### Điều kiện xem lại
 Cần xuất hoá đơn hoặc báo cáo doanh thu theo từng món; khuyến mãi chỉ áp cho một số món trong đơn.

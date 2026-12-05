@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module uploads
-updated: 2026-11-19
+updated: 2026-12-05
 status: đề xuất, đã commit, PR vào develop chờ review; chưa thử với Cloudinary thật
 owner: Bảo
 ---

@@ -1,6 +1,6 @@
 ---
 title: UC-08 Thanh toán và UC-14.3 Hoàn tiền — đặc tả use case
-updated: 2026-11-29
+updated: 2026-12-05
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
