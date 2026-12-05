@@ -1,8 +1,17 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useState, useTransition } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { AdminForbidden, formatAdminDateTime } from '@/features/account';
+import { classifyRequestError, downloadBlob } from '@/core';
+import {
+  adminAccessGeneration,
+  AdminForbidden,
+  formatAdminDateTime,
+  SessionChangedError,
+  useAuth,
+} from '@/features/account';
 
+import { exportReportPath } from './admin-reporting.api';
 import {
   buildReportSearchParams,
   detectActivePreset,
@@ -69,7 +78,13 @@ export function AdminReportsPage() {
     setDraftTop(queryParams.top);
   }
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [refreshingSnapshot, setRefreshingSnapshot] = useState(false);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const { user, authenticatedRequest, authenticatedBlob, getSessionEpoch } = useAuth();
+  const actorId = user?.id ?? '';
+  const queryClient = useQueryClient();
 
   // Cap nhat dong ho dinh ky de canh bao snapshot cu (isStale) kich hoat khi giu mo trang (BUG-061).
   useEffect(() => {
@@ -80,7 +95,7 @@ export function AdminReportsPage() {
   }, []);
 
   // Synced with URL
-  const { query, forbidden, data } = useAdminReports(queryParams);
+  const { query, forbidden, markForbidden, data } = useAdminReports(queryParams);
 
   if (forbidden) return <AdminForbidden />;
 
@@ -121,6 +136,67 @@ export function AdminReportsPage() {
   const handleRefresh = () => {
     setCheckedAt(Date.now());
     void query.refetch();
+  };
+
+  const handleRebuildSnapshot = async () => {
+    if (refreshingSnapshot || forbidden) return;
+    const epoch = getSessionEpoch();
+    const access = adminAccessGeneration(queryClient, actorId);
+    setRefreshingSnapshot(true);
+    setActionError(null);
+    try {
+      await authenticatedRequest('/admin/reports/refresh', { method: 'POST' });
+      if (getSessionEpoch() !== epoch || adminAccessGeneration(queryClient, actorId) !== access)
+        return;
+      setCheckedAt(Date.now());
+      await query.refetch();
+    } catch (error) {
+      if (
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'mutation') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setActionError('Không thể tổng hợp lại số liệu báo cáo lúc này. Vui lòng thử lại.');
+    } finally {
+      setRefreshingSnapshot(false);
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (exporting || forbidden) return;
+    const epoch = getSessionEpoch();
+    const access = adminAccessGeneration(queryClient, actorId);
+    setExporting(true);
+    setActionError(null);
+    try {
+      const { blob, filename } = await authenticatedBlob(
+        exportReportPath(queryParams.from, queryParams.to),
+      );
+      if (getSessionEpoch() !== epoch || adminAccessGeneration(queryClient, actorId) !== access)
+        return;
+      downloadBlob(blob, filename ?? `doanh-thu-${queryParams.from}_${queryParams.to}.csv`);
+    } catch (error) {
+      if (
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'list') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setActionError('Không xuất được tệp CSV doanh thu. Kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const applyPreset = (presetId: ReportPresetId) => {
@@ -233,6 +309,22 @@ export function AdminReportsPage() {
           >
             {query.isFetching ? 'Đang tải…' : 'Làm mới'}
           </button>
+          <button
+            type="button"
+            className={styles.refreshButton}
+            onClick={() => void handleRebuildSnapshot()}
+            disabled={refreshingSnapshot || query.isFetching}
+          >
+            {refreshingSnapshot ? 'Đang tổng hợp…' : 'Tổng hợp lại'}
+          </button>
+          <button
+            type="button"
+            className={styles.refreshButton}
+            onClick={() => void handleExportCsv()}
+            disabled={exporting}
+          >
+            {exporting ? 'Đang xuất CSV…' : 'Xuất CSV'}
+          </button>
         </div>
       </form>
 
@@ -254,6 +346,12 @@ export function AdminReportsPage() {
       {validationError && (
         <div className={styles.errorBanner} role="alert">
           <span>{validationError}</span>
+        </div>
+      )}
+
+      {actionError && (
+        <div className={styles.errorBanner} role="alert">
+          <span>{actionError}</span>
         </div>
       )}
 
@@ -332,6 +430,18 @@ export function AdminReportsPage() {
               </p>
               <span className={styles.kpiHint}>Tiền đã thu trừ đi tiền đã hoàn</span>
             </div>
+
+            {data.summary?.paidOrderCount !== undefined && (
+              <div className={styles.kpiCard}>
+                <span className={styles.kpiLabel}>Đơn đã thanh toán</span>
+                <p className={styles.kpiValue} data-testid="kpi-paid-orders">
+                  {data.summary.paidOrderCount.toLocaleString('vi-VN')}
+                </p>
+                <span className={styles.kpiHint}>
+                  Giá trị TB/đơn: {formatVnd(data.summary.averageOrderValue ?? '0.00')}
+                </span>
+              </div>
+            )}
           </section>
 
           {/* Section Tables */}

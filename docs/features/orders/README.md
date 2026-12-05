@@ -1,6 +1,6 @@
 ---
 title: Orders — snapshot và vòng đời thanh toán
-updated: 2026-11-29
+updated: 2026-12-04
 status: phục vụ checkout PH-11, chưa có quản trị giao vận
 owner: Duy
 ---
@@ -32,3 +32,9 @@ Xem đơn/danh sách và các thao tác trong [Checkout](../checkout/README.md),
 URL/Back/Forward/chi tiết và phục hồi trang rỗng được kiểm trong Checkout web; không thêm nghiệp vụ giao vận
 hay đổi quyền ghi OrdersService. Nhánh điều hướng đã tích hợp develop `63d9798` có shell #60;
 PR #62 đã được approve và gộp tại `59098da`; Issue #61 đã đóng. README Checkout giữ trạng thái triển khai; minh chứng ở kho docs.
+
+## Vận hành đơn hàng hằng ngày — PH-03 (Issue #197, ADR-209)
+
+- **Lọc theo khoảng ngày (giờ VN) & trạng thái:** `GET /api/admin/orders` hỗ trợ thêm `from`, `to` (`YYYY-MM-DD`, tối đa 366 ngày, `from <= to`), đồng bộ URL tại `/admin/orders`.
+- **Xuất CSV chuẩn Excel:** `GET /api/admin/orders/export` xuất tối đa 5.000 đơn khớp bộ lọc dưới định dạng UTF-8 BOM (`\uFEFF`) + CRLF + chống tiêm công thức CSV.
+- **Ghi chú nội bộ & in phiếu:** `PATCH /api/admin/orders/:id/internal-note` lưu `orders.internal_note` (tối đa 2.000 ký tự, ghi `AuditLog`, không lộ trên API khách và ẩn khỏi bản in); trang `/admin/orders/:id` có nút **In phiếu giao hàng** (`@media print` ẩn khung quản trị, hiển thị SKU từng món). Chi tiết quyết định tại [ADR-209](LOG.md#adr-209).

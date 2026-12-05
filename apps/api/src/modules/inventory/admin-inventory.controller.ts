@@ -29,6 +29,7 @@ import {
   AdminLowStockResponse,
   InventoryPageQuery,
   InventoryVariantParam,
+  ListAdminInventoryQuery,
   LowStockQuery,
 } from './dto/admin-inventory.dto.js';
 
@@ -45,7 +46,7 @@ export class AdminInventoryController {
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: AdminInventoryPage })
-  list(@Query() query: InventoryPageQuery) {
+  list(@Query() query: ListAdminInventoryQuery) {
     return this.inventory.list(query);
   }
 

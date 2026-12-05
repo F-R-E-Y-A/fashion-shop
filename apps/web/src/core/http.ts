@@ -170,6 +170,51 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   }
 }
 
+export interface ApiBlobResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+function filenameFromDisposition(response: Response): string | null {
+  const headers = response.headers as Headers | undefined;
+  const header = headers?.get('Content-Disposition');
+  if (!header) return null;
+  const utf8Match = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return utf8Match[1].trim();
+    }
+  }
+  const asciiMatch = header.match(/filename="?([^";]+)"?/i);
+  return asciiMatch?.[1]?.trim() || null;
+}
+
+export async function apiBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiBlobResult> {
+  const deadline = withDeadline(options.signal, options.timeoutMs ?? WRITE_TIMEOUT_MS);
+  try {
+    const response = await requestResponse(path, {
+      ...options,
+      signal: deadline.signal,
+      headers: {
+        Accept: 'text/csv, application/octet-stream, */*',
+        ...options.headers,
+      },
+    });
+    const blob = await response.blob();
+    return { blob, filename: filenameFromDisposition(response) };
+  } catch (error) {
+    deadline.signal.throwIfAborted();
+    throw error;
+  } finally {
+    deadline.dispose();
+  }
+}
+
 export async function apiStream(
   path: string,
   options: ApiRequestOptions,

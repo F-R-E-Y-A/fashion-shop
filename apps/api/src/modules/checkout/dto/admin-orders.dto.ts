@@ -1,7 +1,25 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+  MaxLength,
+  Validate,
+  ValidateIf,
+  type ValidationArguments,
+  ValidatorConstraint,
+  type ValidatorConstraintInterface,
+} from 'class-validator';
 
+import {
+  diffCalendarDays,
+  isValidCalendarDate,
+  IsValidCalendarDateConstraint,
+} from '../../../common/dates/calendar-date.util.js';
 import { PageQuery } from '../../../common/pagination/page.query.js';
 import { OrderResponse, OrderStatusEventResponse } from './checkout.response.js';
 
@@ -19,6 +37,88 @@ export const ADMIN_ORDER_STATUSES = [
   'REFUNDED',
 ] as const;
 export type AdminOrderStatus = (typeof ADMIN_ORDER_STATUSES)[number];
+
+const trimToUndefined = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const text = value.trim();
+  return text === '' ? undefined : text;
+};
+
+@ValidatorConstraint({ name: 'isOrderDateRangeValid', async: false })
+export class IsOrderDateRangeValidConstraint implements ValidatorConstraintInterface {
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    const obj = args.object as { from?: string; to?: string };
+    if (obj.from === undefined || obj.to === undefined) return true;
+    if (!isValidCalendarDate(obj.from) || !isValidCalendarDate(obj.to)) return true;
+    if (obj.from > obj.to) return false;
+    return diffCalendarDays(obj.from, obj.to) + 1 <= 366;
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    const obj = args.object as { from?: string; to?: string };
+    if (obj.from && obj.to && obj.from > obj.to) {
+      return 'Ngày bắt đầu (from) không được lớn hơn ngày kết thúc (to).';
+    }
+    return 'Khoảng thời gian lọc đơn không được vượt quá 366 ngày.';
+  }
+}
+
+export class ExportAdminOrdersQuery {
+  @ApiPropertyOptional({
+    description: 'Mot hoac nhieu trang thai, cach nhau bang dau phay',
+    example: 'PROCESSING,SHIPPED',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' && value.trim()
+      ? value.split(',').map((item) => item.trim())
+      : undefined,
+  )
+  @IsIn(ADMIN_ORDER_STATUSES, { each: true, message: 'status khong hop le' })
+  @IsOptional()
+  status?: AdminOrderStatus[];
+
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'true: don can shop xu ly (doi soat, lenh hoan chua chot, huy da thu tien)',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean({ message: 'attention chi nhan true hoac false' })
+  @IsOptional()
+  attention?: boolean;
+
+  @ApiPropertyOptional({ description: 'Ma don hoac email khach', maxLength: 254 })
+  @Transform(trimToUndefined)
+  @IsString()
+  @MaxLength(254)
+  @IsOptional()
+  q?: string;
+
+  @ApiPropertyOptional({
+    description: 'Từ ngày đặt hàng (YYYY-MM-DD, giờ VN)',
+    example: '2026-12-01',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsOrderDateRangeValidConstraint)
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: 'Đến ngày đặt hàng (YYYY-MM-DD, giờ VN)',
+    example: '2026-12-04',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsOrderDateRangeValidConstraint)
+  to?: string;
+}
 
 export class ListAdminOrdersQuery extends PageQuery {
   @ApiPropertyOptional({
@@ -46,14 +146,55 @@ export class ListAdminOrdersQuery extends PageQuery {
   attention?: boolean;
 
   @ApiPropertyOptional({ description: 'Ma don hoac email khach', maxLength: 254 })
-  @Transform(({ value }: { value: unknown }) => {
-    const text = typeof value === 'string' ? value.trim() : value;
-    return text === '' ? undefined : text;
-  })
+  @Transform(trimToUndefined)
   @IsString()
   @MaxLength(254)
   @IsOptional()
   q?: string;
+
+  @ApiPropertyOptional({
+    description: 'Từ ngày đặt hàng (YYYY-MM-DD, giờ VN)',
+    example: '2026-12-01',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsOrderDateRangeValidConstraint)
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: 'Đến ngày đặt hàng (YYYY-MM-DD, giờ VN)',
+    example: '2026-12-04',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to phải có định dạng YYYY-MM-DD' })
+  @Validate(IsValidCalendarDateConstraint)
+  @Validate(IsOrderDateRangeValidConstraint)
+  to?: string;
+}
+
+export class UpdateOrderInternalNoteDto {
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    maxLength: 2000,
+    example: 'Khách hẹn giao sau 18h, gọi trước 15 phút.',
+    description: 'Ghi chú nội bộ của quản trị viên (chỉ hiển thị ở màn admin, không lộ cho khách).',
+  })
+  @Transform(({ value }: { value: unknown }) => {
+    if (value === null) return null;
+    if (typeof value !== 'string') return value;
+    const trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  })
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsString({ message: 'internalNote phải là chuỗi hoặc null.' })
+  @MaxLength(2000, { message: 'Ghi chú nội bộ không vượt quá 2000 ký tự.' })
+  internalNote!: string | null;
 }
 
 export class DeliveryFailedDto {
@@ -147,6 +288,7 @@ export class AdminOrderActionsResponse {
 export class AdminOrderResponse extends OrderResponse {
   @ApiProperty({ type: String, nullable: true }) userId!: string | null;
   @ApiProperty() customerEmail!: string;
+  @ApiProperty({ type: String, nullable: true }) internalNote!: string | null;
   @ApiProperty({ type: [OrderHistoryResponse] }) override history: OrderHistoryResponse[] = [];
   @ApiProperty({ type: [PaymentLedgerResponse] }) ledgers!: PaymentLedgerResponse[];
   @ApiProperty({
