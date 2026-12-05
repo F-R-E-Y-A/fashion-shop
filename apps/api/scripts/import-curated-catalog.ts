@@ -12,22 +12,26 @@ import { PrismaClient } from '../src/generated/prisma/client.js';
 import { prismaConnection } from '../src/infra/prisma/connection.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { applyStockCounts, InventoryService } from '../src/modules/inventory/index.js';
+import { AdminProductsService } from '../src/modules/products/admin-products.service.js';
 import { type ImportProductRow, ProductsService } from '../src/modules/products/index.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-const publishedCatalog = resolve(root, 'tools/crawler/curation/catalog.jsonl');
+/** Du lieu YODY khong vao Git (repo cong khai): dat tep o day hoac truyen --file. */
+const defaultCatalog = resolve(root, 'tools/crawler/curation/catalog.jsonl');
+/** applyStockCounts giu khoa trong mot transaction: DB o xa thi ghi tung lo nho. */
+const STOCK_BATCH = 100;
 
 /** Nguon khong co so ton; moi bien the demo bat dau voi so nay. */
 export const DEMO_STOCK = 20;
 
-interface CuratedRow extends ImportProductRow {
+export interface CuratedRow extends ImportProductRow {
   attributes: {
-    source: { provider: string; productId: string; runId: string };
+    source: { provider: string; productId: string; url?: string; runId: string };
     sizes: { code: string; sortOrder: number }[];
   } & Record<string, unknown>;
 }
 
-export async function readCuratedCatalog(path = publishedCatalog): Promise<CuratedRow[]> {
+export async function readCuratedCatalog(path = defaultCatalog): Promise<CuratedRow[]> {
   const rows = (await readFile(path, 'utf8'))
     .trim()
     .split(/\r?\n/u)
@@ -65,6 +69,7 @@ export async function importCuratedCatalog(
   products: ProductsService,
   rows: CuratedRow[],
   apply: boolean,
+  options: { hideOthers?: boolean } = {},
 ) {
   const sizes = new Map<string, number>();
   const colors = new Map<string, { name: string; hex: string }>();
@@ -123,10 +128,11 @@ export async function importCuratedCatalog(
   }
   for (const { sku, product } of existingVariants) {
     const attributes = product.attributes as CuratedRow['attributes'] | null;
+    // Hang nap tu lan cao cu khong co `source`: cung SKU YODY la cung mon, cap nhat tai cho.
+    const source = attributes?.source;
     if (
       product.isCustom ||
-      attributes?.source?.provider !== 'YODY' ||
-      attributes.source.productId !== sourcesBySku.get(sku)
+      (source && (source.provider !== 'YODY' || source.productId !== sourcesBySku.get(sku)))
     ) {
       throw new Error('SKU đang thuộc sản phẩm ngoài bộ catalog đã chọn: ' + sku);
     }
@@ -138,7 +144,18 @@ export async function importCuratedCatalog(
     variants: sourcesBySku.size,
     images: rows.reduce((total, row) => total + row.images.length, 0),
   };
-  if (!apply) return { mode: 'dry-run', expected, existingSkus: existingVariants.length };
+  if (!apply) {
+    const toHide = options.hideOthers
+      ? await prisma.product.count({
+          where: {
+            isCustom: false,
+            adminDisabled: false,
+            variants: { none: { sku: { in: [...sourcesBySku.keys()] } } },
+          },
+        })
+      : 0;
+    return { mode: 'dry-run', expected, existingSkus: existingVariants.length, toHide };
+  }
 
   for (const [code, sortOrder] of sizes) {
     await prisma.size.upsert({ where: { code }, create: { code, sortOrder }, update: {} });
@@ -164,10 +181,11 @@ export async function importCuratedCatalog(
     where: { sku: { in: [...sourcesBySku.keys()] }, inventory: null },
     select: { sku: true },
   });
-  if (unstocked.length) {
+  for (let start = 0; start < unstocked.length; start += STOCK_BATCH) {
+    const batch = unstocked.slice(start, start + STOCK_BATCH);
     const stocked = await applyStockCounts(
       prisma,
-      unstocked.map(({ sku }) => ({ sku, quantity: DEMO_STOCK })),
+      batch.map(({ sku }) => ({ sku, quantity: DEMO_STOCK })),
     );
     if (stocked.outcome === 'REJECTED') throw new Error(stocked.errors.join('; '));
   }
@@ -191,41 +209,90 @@ export async function importCuratedCatalog(
   ) {
     throw new Error('Kiểm tra sau import lệch: ' + JSON.stringify({ expected, persisted }));
   }
+  const hidden = options.hideOthers ? await hideOtherImports(prisma, ids) : 0;
   const created = results.filter((row) => row.status === 'created').length;
   return {
     mode: 'apply',
     created,
     updated: results.length - created,
     stocked: unstocked.length,
+    hidden,
     persisted,
   };
 }
 
-async function main() {
-  loadEnv({ path: resolve(root, '.env'), quiet: true });
-  const { values } = parseArgs({
-    options: { apply: { type: 'boolean' }, 'confirm-db': { type: 'string' } },
+/**
+ * Ngung ban hang nap tu nguon khac bo nay, qua dung duong "Ngung ban" cua admin: khong xoa, don cu
+ * van tro toi, admin bat lai duoc. San pham admin tao tay khong dong toi.
+ */
+async function hideOtherImports(prisma: PrismaClient, keep: string[]) {
+  const admin = new AdminProductsService(prisma as PrismaService);
+  const others = await prisma.product.findMany({
+    where: { id: { notIn: keep }, isCustom: false, adminDisabled: false },
+    select: { id: true, statusVersion: true },
   });
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) throw new Error('Thiếu DATABASE_URL.');
+  for (const { id, statusVersion } of others)
+    await admin.changeStatus(id, { adminDisabled: true, expectedVersion: statusVersion });
+  return others.length;
+}
+
+function parseCli() {
+  const { values } = parseArgs({
+    options: {
+      apply: { type: 'boolean' },
+      'confirm-db': { type: 'string' },
+      file: { type: 'string' },
+      remote: { type: 'boolean' },
+      'hide-others': { type: 'boolean' },
+    },
+  });
+  return values;
+}
+
+/**
+ * Mac dinh chi DB fashion_shop_* tren may. DB o xa (staging) can --remote, va ghi thi --confirm-db
+ * trung ten DB. Render chi nhan ket noi ma hoa: URL khong ghi sslmode thi dung require kieu libpq.
+ */
+export function targetOf(connectionString: string, remote: boolean) {
   const target = new URL(connectionString);
   const database = target.pathname.slice(1);
-  if (
-    !['localhost', '127.0.0.1', '[::1]'].includes(target.hostname) ||
-    !/^fashion_shop_[a-z0-9_]+$/u.test(database)
-  ) {
-    throw new Error('Lệnh chỉ dùng với DB fashion_shop_* riêng trên localhost.');
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
+  if (!/^[a-z0-9_]+$/u.test(database)) throw new Error('Tên DB không hợp lệ.');
+  if (local ? !/^fashion_shop_[a-z0-9_]+$/u.test(database) : !remote) {
+    throw new Error('Mặc định chỉ dùng DB fashion_shop_* trên localhost; DB ở xa cần --remote.');
   }
+  if (!local && !target.searchParams.has('sslmode')) {
+    target.searchParams.set('sslmode', 'require');
+    target.searchParams.set('uselibpqcompat', 'true');
+  }
+  return { database, local, url: target.toString() };
+}
+
+async function main() {
+  // .env khong ghi de bien da dat trong phien (vd URL staging nhap bang Read-Host).
+  loadEnv({ path: resolve(root, '.env'), quiet: true });
+  const values = parseCli();
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) throw new Error('Thiếu DATABASE_URL.');
+  const { database, url } = targetOf(connectionString, values.remote ?? false);
   if (values.apply && values['confirm-db'] !== database) {
-    throw new Error('--apply yêu cầu --confirm-db trùng với tên DB local.');
+    throw new Error('--apply yêu cầu --confirm-db trùng với tên DB đích.');
   }
-  const rows = await readCuratedCatalog();
+  const rows = await readCuratedCatalog(
+    values.file ? resolve(process.cwd(), values.file) : undefined,
+  );
   if (rows.length !== 300) throw new Error('Catalog FREYA yêu cầu đủ 300 sản phẩm.');
-  const prisma = new PrismaClient({ adapter: new PrismaPg(prismaConnection(connectionString)) });
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg(prismaConnection(url)),
+    // San pham nhieu bien the can hon 100 truy van; DB o Singapore thi 5 giay mac dinh khong du.
+    transactionOptions: { maxWait: 30_000, timeout: 120_000 },
+  });
   try {
     const serviceClient = prisma as PrismaService;
     const products = new ProductsService(serviceClient, new InventoryService(serviceClient));
-    const summary = await importCuratedCatalog(prisma, products, rows, values.apply ?? false);
+    const summary = await importCuratedCatalog(prisma, products, rows, values.apply ?? false, {
+      hideOthers: values['hide-others'] ?? false,
+    });
     process.stdout.write(JSON.stringify({ database, ...summary }, null, 2) + '\n');
   } finally {
     await prisma.$disconnect();

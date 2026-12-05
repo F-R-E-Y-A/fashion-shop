@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import rules from '../curation/rules.json' with { type: 'json' };
@@ -171,95 +171,106 @@ test('UC-03.4/AC7 tên màu tiếng Việt, sắc độ và màu nền ổn đ�
   );
 });
 
-test('UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và hotlink theo màu', () => {
-  const rows = readFileSync(new URL('../curation/catalog.jsonl', import.meta.url), 'utf8')
-    .trim()
-    .split(/\r?\n/u)
-    .map((line) => JSON.parse(line));
-  const copy = readFileSync(new URL('../curation/content.jsonl', import.meta.url), 'utf8')
-    .trim()
-    .split(/\r?\n/u)
-    .map((line) => JSON.parse(line));
-  const contentByKey = new Map(copy.map((row) => ['YODY:' + row.sourceProductId, row]));
-  const groupCounts = new Map<string, number>();
-  const skus = new Set<string>();
-  const sharedColors = new Map<string, { name: string; hex: string }>();
-  const neighborsByCode = new Map<string, Set<string>>();
-  assert.equal(rows.length, rules.count);
-  assert.equal(contentByKey.size, rules.count);
-  assert.equal(new Set(rows.map((row) => row.sourceKey)).size, rules.count);
-  for (const row of rows) {
-    const { audience, colors, sizes, sizeSystem, weightGrams } = row.attributes;
-    const group = row.categorySlug + '/' + audience;
-    groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
-    assert.equal(row.name, contentByKey.get(row.sourceKey)?.name);
-    assert.equal(row.description, contentByKey.get(row.sourceKey)?.description);
-    assert.equal(
-      weightGrams,
-      rules.categoryDefaults[row.categorySlug as keyof typeof rules.categoryDefaults].weightGrams,
-    );
-    assert.equal(row.variants.length, colors.length * sizes.length);
-    assert.equal(
-      new Set(
-        row.variants.map(
-          (v: { color: { code: string }; sizeCode: string }) => v.color.code + '/' + v.sizeCode,
-        ),
-      ).size,
-      row.variants.length,
-    );
-    for (const size of sizes) assert.equal(size.system, sizeSystem);
-    const names = new Set<string>();
-    const hexes = new Set<string>();
-    for (const color of colors) {
-      assert.match(color.name, /^\p{Lu}[\p{Ll}\p{M}]*(?: [\p{Ll}\p{M}]+)*(?: [2-9]| [1-9]\d+)?$/u);
-      assert.doesNotMatch(
-        color.name,
-        /\b(?:black|blue|gray|grey|melanger|mint|navy|pink|red|stripes|white|yellow)\b/iu,
+// Du lieu YODY khong vao Git (repo cong khai); may co tep thi kiem, CI bo qua.
+const published = new URL('../curation/catalog.jsonl', import.meta.url);
+
+test(
+  'UC-03.1/AC6 bộ catalog đã xuất có đủ nhóm, SKU, ma trận và hotlink theo màu',
+  { skip: !existsSync(published) && 'chưa có tools/crawler/curation/catalog.jsonl' },
+  () => {
+    const rows = readFileSync(published, 'utf8')
+      .trim()
+      .split(/\r?\n/u)
+      .map((line) => JSON.parse(line));
+    const copy = readFileSync(new URL('../curation/content.jsonl', import.meta.url), 'utf8')
+      .trim()
+      .split(/\r?\n/u)
+      .map((line) => JSON.parse(line));
+    const contentByKey = new Map(copy.map((row) => ['YODY:' + row.sourceProductId, row]));
+    const groupCounts = new Map<string, number>();
+    const skus = new Set<string>();
+    const sharedColors = new Map<string, { name: string; hex: string }>();
+    const neighborsByCode = new Map<string, Set<string>>();
+    assert.equal(rows.length, rules.count);
+    assert.equal(contentByKey.size, rules.count);
+    assert.equal(new Set(rows.map((row) => row.sourceKey)).size, rules.count);
+    for (const row of rows) {
+      const { audience, colors, sizes, sizeSystem, weightGrams } = row.attributes;
+      const group = row.categorySlug + '/' + audience;
+      groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
+      assert.equal(row.name, contentByKey.get(row.sourceKey)?.name);
+      assert.equal(row.description, contentByKey.get(row.sourceKey)?.description);
+      assert.equal(
+        weightGrams,
+        rules.categoryDefaults[row.categorySlug as keyof typeof rules.categoryDefaults].weightGrams,
       );
-      assert.match(color.hex, /^#[\dA-F]{6}$/u);
-      assert.ok(!names.has(color.name), row.sourceKey + ' trùng tên ' + color.name);
-      assert.ok(!hexes.has(color.hex), row.sourceKey + ' trùng hex ' + color.hex);
-      names.add(color.name);
-      hexes.add(color.hex);
-      const appearance = { name: color.name, hex: color.hex };
-      if (sharedColors.has(color.code)) assert.deepEqual(sharedColors.get(color.code), appearance);
-      sharedColors.set(color.code, appearance);
-      const neighbors = neighborsByCode.get(color.code) ?? new Set<string>();
-      for (const other of colors) if (other.code !== color.code) neighbors.add(other.name);
-      neighborsByCode.set(color.code, neighbors);
-      assert.ok(
-        row.attributes.originalValues.colors.some(
-          (original: { code: string; name: string }) =>
-            original.code === color.code && original.name.trim(),
-        ),
+      assert.equal(row.variants.length, colors.length * sizes.length);
+      assert.equal(
+        new Set(
+          row.variants.map(
+            (v: { color: { code: string }; sizeCode: string }) => v.color.code + '/' + v.sizeCode,
+          ),
+        ).size,
+        row.variants.length,
       );
-      assert.ok(
-        row.images.filter((image: { colorCode: string }) => image.colorCode === color.code)
-          .length >= rules.minImagesPerColor,
-      );
+      for (const size of sizes) assert.equal(size.system, sizeSystem);
+      const names = new Set<string>();
+      const hexes = new Set<string>();
+      for (const color of colors) {
+        assert.match(
+          color.name,
+          /^\p{Lu}[\p{Ll}\p{M}]*(?: [\p{Ll}\p{M}]+)*(?: [2-9]| [1-9]\d+)?$/u,
+        );
+        assert.doesNotMatch(
+          color.name,
+          /\b(?:black|blue|gray|grey|melanger|mint|navy|pink|red|stripes|white|yellow)\b/iu,
+        );
+        assert.match(color.hex, /^#[\dA-F]{6}$/u);
+        assert.ok(!names.has(color.name), row.sourceKey + ' trùng tên ' + color.name);
+        assert.ok(!hexes.has(color.hex), row.sourceKey + ' trùng hex ' + color.hex);
+        names.add(color.name);
+        hexes.add(color.hex);
+        const appearance = { name: color.name, hex: color.hex };
+        if (sharedColors.has(color.code))
+          assert.deepEqual(sharedColors.get(color.code), appearance);
+        sharedColors.set(color.code, appearance);
+        const neighbors = neighborsByCode.get(color.code) ?? new Set<string>();
+        for (const other of colors) if (other.code !== color.code) neighbors.add(other.name);
+        neighborsByCode.set(color.code, neighbors);
+        assert.ok(
+          row.attributes.originalValues.colors.some(
+            (original: { code: string; name: string }) =>
+              original.code === color.code && original.name.trim(),
+          ),
+        );
+        assert.ok(
+          row.images.filter((image: { colorCode: string }) => image.colorCode === color.code)
+            .length >= rules.minImagesPerColor,
+        );
+      }
+      for (const { url } of row.images) assert.equal(new URL(url).hostname, 'buggy.yodycdn.com');
+      for (const variant of row.variants) {
+        const { code, ...appearance } = variant.color;
+        assert.deepEqual(appearance, sharedColors.get(code));
+        assert.ok(!skus.has(variant.sku));
+        skus.add(variant.sku);
+        assert.match(variant.listPrice, /^[1-9]\d*$/u);
+        if (variant.salePrice) assert.ok(Number(variant.salePrice) < Number(variant.listPrice));
+      }
     }
-    for (const { url } of row.images) assert.equal(new URL(url).hostname, 'buggy.yodycdn.com');
-    for (const variant of row.variants) {
-      const { code, ...appearance } = variant.color;
-      assert.deepEqual(appearance, sharedColors.get(code));
-      assert.ok(!skus.has(variant.sku));
-      skus.add(variant.sku);
-      assert.match(variant.listPrice, /^[1-9]\d*$/u);
-      if (variant.salePrice) assert.ok(Number(variant.salePrice) < Number(variant.listPrice));
+    for (const [code, { name }] of sharedColors) {
+      const suffix = /^(.*) (\d+)$/u.exec(name);
+      if (!suffix) continue;
+      const neighbors = neighborsByCode.get(code)!;
+      const ordinal = Number(suffix[2]);
+      assert.ok(ordinal <= neighbors.size + 1, name + ' dùng mã số nguồn');
+      for (let index = 1; index < ordinal; index += 1) {
+        assert.ok(neighbors.has(index === 1 ? suffix[1]! : suffix[1] + ' ' + index));
+      }
     }
-  }
-  for (const [code, { name }] of sharedColors) {
-    const suffix = /^(.*) (\d+)$/u.exec(name);
-    if (!suffix) continue;
-    const neighbors = neighborsByCode.get(code)!;
-    const ordinal = Number(suffix[2]);
-    assert.ok(ordinal <= neighbors.size + 1, name + ' dùng mã số nguồn');
-    for (let index = 1; index < ordinal; index += 1) {
-      assert.ok(neighbors.has(index === 1 ? suffix[1]! : suffix[1] + ' ' + index));
+    for (const [group, quota] of Object.entries(rules.quotas)) {
+      assert.ok((groupCounts.get(group) ?? 0) >= quota.target);
+      assert.ok(groupCounts.get(group)! <= quota.max);
     }
-  }
-  for (const [group, quota] of Object.entries(rules.quotas)) {
-    assert.ok((groupCounts.get(group) ?? 0) >= quota.target);
-    assert.ok(groupCounts.get(group)! <= quota.max);
-  }
-});
+  },
+);

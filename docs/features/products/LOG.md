@@ -847,7 +847,7 @@ Khi có giá bán đã duyệt, cân nặng đã đo hoặc danh mục FREYA m�
 
 ### Hiện trạng
 
-[Tệp biên tập](../../../tools/crawler/curation/content.jsonl) chứa tên và mô tả viết lại theo ID. [Lệnh dựng](../../../tools/crawler/src/curate-cli.ts) giữ URL sản phẩm và URL ảnh kèm mã màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án.
+Tệp biên tập `content.jsonl` chứa tên và mô tả viết lại theo ID. [Lệnh dựng](../../../tools/crawler/src/curate-cli.ts) giữ URL sản phẩm và URL ảnh kèm mã màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án.
 
 ### Phương án
 
@@ -858,7 +858,7 @@ Khi có giá bán đã duyệt, cân nặng đã đo hoặc danh mục FREYA m�
 
 **Chọn hotlink cho demo học thuật.** Khi có xác nhận quyền, dùng Cloudinary cho ảnh được phép. Thay các ảnh còn lại bằng ảnh nhóm sở hữu hoặc đã được cấp phép. [ND-29](../../TECH_DEBT.md)
 
-Bảo chốt ngày 03/12/2026: PR chỉ gồm script và chữ đã viết lại, ảnh là link tới YODY kèm nguồn, không lưu ảnh vào repo.
+Bảo chốt ngày 03/12/2026: ảnh là link tới YODY kèm nguồn, không lưu ảnh vào repo. Ngày 04/12/2026 Bảo chốt thêm: dữ liệu sản phẩm (`catalog.jsonl`, `content.jsonl`) cũng không vào Git mà nạp thẳng vào DB staging; hàng cũ trên staging chuyển sang ngừng bán.
 
 ### Kết quả mong đợi → thực tế
 

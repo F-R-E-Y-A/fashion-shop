@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  type CuratedRow,
   DEMO_STOCK,
   importCuratedCatalog,
-  readCuratedCatalog,
 } from '../scripts/import-curated-catalog.js';
 import type { ImportProductRow } from '../src/modules/products/index.js';
 import { ProductsService } from '../src/modules/products/index.js';
@@ -29,6 +29,42 @@ function makeRow(tag: string, overrides: Partial<ImportProductRow> = {}): Import
   };
 }
 
+/** Mot dong catalog FREYA thu nho: du lieu that khong nam trong Git, chi o may nap. */
+function curatedRow(id: string, skuPrefix = 'YODY-T' + id): CuratedRow {
+  const colors = [
+    { code: 'yody-t' + id + 'a', name: 'Xám chì', hex: '#55555' + id.slice(-1) },
+    { code: 'yody-t' + id + 'b', name: 'Be', hex: '#F5F5D' + id.slice(-1) },
+  ];
+  const sizes = [
+    { code: 'M', system: 'ALPHA', sortOrder: 30 },
+    { code: '2XL', system: 'ALPHA', sortOrder: 60 },
+  ];
+  return {
+    sourceKey: 'YODY:' + id,
+    name: 'Polo thử ' + id,
+    description: 'Mô tả đã biên tập ' + id,
+    categorySlug: 'ao-thun',
+    material: 'Cotton',
+    attributes: {
+      source: { provider: 'YODY', productId: id, url: 'https://example.test/' + id, runId: 't' },
+      sizes,
+    },
+    images: colors.map((color) => ({
+      url: 'https://example.test/' + color.code + '.webp',
+      colorCode: color.code,
+      alt: 'Polo thử ' + id + ' – ' + color.name,
+    })),
+    variants: colors.flatMap((color) =>
+      sizes.map((size) => ({
+        sku: skuPrefix + '-' + color.code.slice(-1).toUpperCase() + '-' + size.code,
+        color,
+        sizeCode: size.code,
+        listPrice: '149000',
+      })),
+    ),
+  };
+}
+
 describe('ProductsService.importProducts — M2', () => {
   let t: TestApp;
   let service: ProductsService;
@@ -45,13 +81,7 @@ describe('ProductsService.importProducts — M2', () => {
   });
 
   it('UC-03.4/AC7 nạp và nạp lại dữ liệu đã chọn, giữ SKU và ảnh đúng màu trên HTTP', async () => {
-    const catalog = await readCuratedCatalog();
-    const row = catalog.find(
-      (item) =>
-        item.variants.some((variant) => variant.sizeCode === '2XL') &&
-        new Set(item.variants.map((variant) => variant.color?.code)).size > 1,
-    );
-    if (!row) throw new Error('Fixture thiếu sản phẩm cỡ 2XL');
+    const row = curatedRow('11');
     await expect(importCuratedCatalog(t.prisma, service, [row], false)).resolves.toMatchObject({
       mode: 'dry-run',
       existingSkus: 0,
@@ -118,6 +148,43 @@ describe('ProductsService.importProducts — M2', () => {
       name: firstColor!.name,
       hex: firstColor!.hex,
     });
+  });
+
+  it('UC-03.1/AC6 nạp lên DB đã có hàng cũ: cập nhật món trùng SKU, ẩn hàng cũ còn lại, giữ hàng admin tạo', async () => {
+    // Lan cao cu cung dung ma mau yody-*, nen mon trung SKU trung ca mau va co (45/45 tren du lieu that).
+    const shared = curatedRow('12', 'IMPORT-legacy');
+    shared.variants = shared.variants.slice(0, 1);
+    shared.attributes.sizes = shared.attributes.sizes.slice(0, 1);
+    shared.images = shared.images.slice(0, 1);
+    const [first] = shared.variants;
+    const legacy = (
+      await service.importProducts([
+        makeRow('legacy', {
+          variants: [{ ...first!, color: { code: first!.color!.code, name: 'Xám' } }],
+        }),
+      ])
+    )[0];
+    if (legacy?.status !== 'created') throw new Error('Thiếu hàng cũ');
+    const custom = await t.prisma.product.findFirstOrThrow({ where: { isActive: true } });
+    await t.prisma.product.update({ where: { id: custom.id }, data: { isCustom: true } });
+    const others = await t.prisma.product.count({
+      where: { isActive: true, isCustom: false, id: { not: legacy.productId } },
+    });
+
+    await expect(
+      importCuratedCatalog(t.prisma, service, [shared, curatedRow('13')], true, {
+        hideOthers: true,
+      }),
+    ).resolves.toMatchObject({ created: 1, updated: 1, hidden: others });
+    expect(
+      await t.prisma.product.findUniqueOrThrow({ where: { id: legacy.productId } }),
+    ).toMatchObject({ name: shared.name, isActive: true });
+    expect(await t.prisma.product.count({ where: { isActive: true } })).toBe(3);
+    expect(await t.prisma.product.findUniqueOrThrow({ where: { id: custom.id } })).toMatchObject({
+      isActive: true,
+    });
+    // Hang cu chi ngung ban, admin bat lai duoc: khong xoa, don cu van tro toi.
+    expect(await t.prisma.product.count({ where: { adminDisabled: true } })).toBe(others);
   });
 
   it('chạy lại cùng SKU: created rồi updated, giữ id và slug', async () => {
