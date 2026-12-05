@@ -201,6 +201,16 @@
   border-color: var(--espresso);
   background: var(--espresso);
 }
+/* Khach chua dang nhap: "bao khi co hang" la lien ket toi trang dang nhap nhung mang dang nut mua. */
+a.cart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius);
+  text-align: center;
+}
 .stock {
   color: var(--muted);
   font-size: 0.8rem;
@@ -247,6 +257,10 @@
 }
 .related {
   padding-block: 88px;
+}
+/* Hai muc lien nhau (Co the ban se thich, Da xem gan day): chi giu mot khoang 88px o giua. */
+.related + .related {
+  padding-top: 0;
 }
 /* Desktop: cot anh rong vua khung 3:4 cao --fit-h cong day doc 72px va khe 12px; cot mua toi da
    520px; ca hai can giua trong khung 1200px. Khong dinh (sticky): cot mua thap hon cot anh. */
