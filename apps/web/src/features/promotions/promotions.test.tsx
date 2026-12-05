@@ -4,9 +4,14 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { promotionKeys } from './api/promotions.api.js';
 import { BestPromotionBanner } from './components/BestPromotionBanner.js';
 import { PromotionField } from './components/PromotionField.js';
 import { VoucherModal } from './components/VoucherModal.js';
+import {
+  clearAppliedPromotion,
+  clearAppliedPromotionForOtherUser,
+} from './hooks/useAppliedPromotion.js';
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -181,5 +186,31 @@ describe('PH-10 Khuyến mãi & Voucher UI (UC-07.2, UC-10.1)', () => {
     await user.click(screen.getByRole('button', { name: 'Đóng hộp thoại' }));
     await user.click(screen.getByRole('button', { name: 'Tự chọn ưu đãi tốt nhất' }));
     expect(onReset).toHaveBeenCalledOnce();
+  });
+
+  it('BUG-070: promotionKeys.evaluate tách theo actor/epoch và clearAppliedPromotion xóa phiên khác', () => {
+    expect(promotionKeys.evaluate('500000', 2, 'sig', 'u-1', 1)).not.toEqual(
+      promotionKeys.evaluate('500000', 2, 'sig', 'u-2', 1),
+    );
+    expect(promotionKeys.evaluate('500000', 2, 'sig', 'u-1', 1)).not.toEqual(
+      promotionKeys.evaluate('500000', 2, 'sig', 'u-1', 2),
+    );
+
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({ kind: 'VOUCHER', id: 'v1', code: 'A', userId: 'u-1' }),
+    );
+    clearAppliedPromotionForOtherUser('u-1');
+    expect(sessionStorage.getItem('freya_applied_promotion')).not.toBeNull();
+
+    clearAppliedPromotionForOtherUser('u-2');
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({ kind: 'VOUCHER', id: 'v1', code: 'A', userId: 'u-1' }),
+    );
+    clearAppliedPromotion();
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
   });
 });

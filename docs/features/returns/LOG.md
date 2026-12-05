@@ -1,6 +1,6 @@
 ---
 title: Trả hàng — nhật ký quyết định
-updated: 2026-11-14
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
@@ -186,3 +186,34 @@ Mốc lưu 30 ngày là giả định sandbox để Bảo duyệt; xóa sớm kh
 
 ### Điều kiện xem lại
 Chốt thời hạn khiếu nại, chính sách xử lý dữ liệu và quy trình xoay khóa trước khi dùng merchant thật.
+
+<a id="adr-208"></a>
+## 2026-12-03 · ADR-208 — Giảm giá của đơn chia cho từng món theo tỉ lệ tiền hàng, tròn đồng, tổng luôn khớp
+
+**Loại:** quyết định · **Phạm vi:** tiền hoàn khi trả hàng · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+Mỗi món làm tròn riêng tới 0,01đ, nên đơn 3 × 100.000đ giảm 10.000đ tính ra 290.000,01đ. Số này vượt 290.000đ khách đã trả nên lệnh hoàn bị từ chối và yêu cầu kẹt ở `RECEIVED` (`BUG-055`). MoMo cũng từ chối số tiền lẻ ([momo.adapter.ts:253](../../../apps/api/src/modules/payments/momo.adapter.ts#L253)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ 0,01đ, dồn phần dư vào món cuối khi trả cả đơn (bản nháp PR #172) | Sửa ít | Trả một món vẫn ra số lẻ, MoMo từ chối | Được |
+| **B. Chia tròn đồng cho cả đơn trước, đồng còn thiếu bù cho món có phần lẻ lớn nhất (chọn)** | Tổng luôn khớp; trả món nào hoàn đúng số của món đó | Các món cùng giá có thể lệch nhau 1đ | Được |
+| C. Lưu phần giảm giá vào `order_items` lúc đặt đơn | Dùng được cho hoá đơn từng món | Cần migration và điền dữ liệu đơn cũ | Khó |
+
+**Chọn B.** Giá và giảm giá của đơn không đổi sau khi đặt, nên tính lại lúc nào cũng ra cùng kết quả; chưa cần cột mới. Trade-off chấp nhận: yêu cầu trả hàng đang mở từ trước bản này có thể lệch dưới 1đ mỗi món so với số đã lưu ở `refunds`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo: chia như vậy có đúng cách làm tài chính thông thường không? | Bỏ phương án A, chuyển sang B |
+| AI sai | Claude Opus 5.5: đề xuất đầu tiên là A, để tiền Việt lẻ tới 0,01đ | Tự phát hiện khi trả lời câu hỏi của Bảo |
+
+### Kết quả mong đợi → thực tế
+Mong đợi: đơn 3 × 100.000đ giảm 10.000đ, trả cả đơn hoàn đúng 290.000đ và yêu cầu `COMPLETED`.
+Thực tế: 03/12, bài `BUG-055` trong `apps/api/test/returns.http.spec.ts` đỏ trước khi sửa (`290000.01`), xanh sau khi sửa.
+Thực tế bổ sung, 05/12 (review PR #220 của Duy): chia tròn đồng làm món được giảm gần hết hoặc hết tiền hàng ra 0đ, vi phạm `CHECK (amount > 0)` của `refunds` và `refund_items`, nên gửi yêu cầu trả hàng sập 500. Commit [`78326371`](https://github.com/F-R-E-Y-A/fashion-shop/commit/78326371) chỉ ghi `refund_items` cho món còn tiền hoàn, tổng bằng 0 thì trả 422 `NOTHING_TO_REFUND`, kẹp giảm giá trong `[0, tiền hàng]`. Lệnh kiểm: `npx vitest run --project unit src/modules/returns src/modules/checkout` (35/35) và `npx vitest run --project http test/returns.http.spec.ts test/checkout-refund.http.spec.ts` (51/51), chạy trong `apps/api`.
+
+### Điều kiện xem lại
+Cần xuất hoá đơn hoặc báo cáo doanh thu theo từng món; khuyến mãi chỉ áp cho một số món trong đơn.

@@ -255,11 +255,12 @@ function AdminCategoryNewPageScope() {
     const parsedSortOrder = Number(sortOrderInput.trim() === '' ? '0' : sortOrderInput.trim());
 
     const nextErrors: { name?: string; slug?: string; sortOrder?: string } = {};
-    if (!trimmedName || trimmedName.length > 120) {
-      nextErrors.name = 'Tên danh mục phải từ 1 đến 120 ký tự.';
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      nextErrors.name = 'Tên danh mục phải từ 2 đến 120 ký tự.';
     }
-    if (!trimmedSlug || trimmedSlug.length > 140 || !CATEGORY_SLUG_REGEX.test(trimmedSlug)) {
-      nextErrors.slug = 'Slug chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).';
+    if (!trimmedSlug || trimmedSlug.length > 120 || !CATEGORY_SLUG_REGEX.test(trimmedSlug)) {
+      nextErrors.slug =
+        'Slug tối đa 120 ký tự, chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).';
     }
     if (
       !Number.isInteger(parsedSortOrder) ||
@@ -491,7 +492,7 @@ function AdminCategoryNewPageScope() {
                 className={styles.formInput}
                 value={derivedSlug}
                 disabled={submitting || Boolean(uncertain)}
-                maxLength={140}
+                maxLength={120}
                 onChange={(e) => {
                   setSlugTouched(true);
                   setSlugInput(e.target.value);

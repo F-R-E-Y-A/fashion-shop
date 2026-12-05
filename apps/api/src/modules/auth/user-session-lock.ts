@@ -50,3 +50,25 @@ export async function lockUserForSessionEnd(
     SELECT 1 FROM "users" WHERE "id" = ${userId}::uuid FOR NO KEY UPDATE
   `;
 }
+
+/**
+ * Khoa doc quyen theo `familyId` trong transaction refresh (xoay hoac replay) SAU khi da giu
+ * `FOR SHARE` tren `users`.
+ *
+ * Ly do (BUG-004): hai request cung family — mot dang xoay R1 -> R2, mot replay R0 — deu chi giu
+ * `FOR SHARE` tren `users` nen chay song song o muc `READ COMMITTED`. Neu lenh thu hoi family cua R0
+ * chay truoc khi R1 commit, no khong thay dong R2 chua commit va R2 song sot. Khoa advisory theo
+ * `familyId` tuan tu hoa xoay va replay cua CUNG mot family trong khi van giu nguyen kha nang refresh
+ * song song giua cac thiet bi/family khac nhau cua cung user.
+ *
+ * Thu tu khoa co dinh: `users` truoc, `refresh-family` sau, `refresh_tokens` cuoi -> khong deadlock.
+ */
+export async function lockRefreshFamily(
+  transaction: Prisma.TransactionClient,
+  familyId: string,
+): Promise<void> {
+  const normalizedFamilyId = familyId.trim().toLowerCase();
+  await transaction.$executeRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${`refresh-family:${normalizedFamilyId}`}, 0))
+  `;
+}

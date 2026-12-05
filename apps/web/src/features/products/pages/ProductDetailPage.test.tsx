@@ -432,4 +432,34 @@ describe('ProductDetailPage (UC-03.4)', () => {
     );
     expect(screen.queryByRole('heading', { name: 'ĐÃ XEM GẦN ĐÂY' })).toBeNull();
   });
+
+  it('UC-03.4 viec 70: chua chon co thi hien nhan "Chon co" va gia "Tu X d" khi co nhieu muc gia', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(
+          url.pathname.endsWith('/related')
+            ? []
+            : {
+                ...detail,
+                price: '199000',
+                hasPriceRange: true,
+                variants: [
+                  { ...detail.variants[0], price: '199000' },
+                  { ...detail.variants[1], price: '249000' },
+                ],
+              },
+        );
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('group', { name: 'Chọn cỡ' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chọn cỡ' })).toBeDisabled();
+    expect(screen.getByText(/Từ 199\.000/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    expect(screen.getByRole('button', { name: 'Thêm vào giỏ' })).toBeEnabled();
+    expect(screen.getByText(/249\.000/)).toBeInTheDocument();
+  });
 });

@@ -97,7 +97,7 @@ export function AdminPromotionNewPage() {
       errors.discountValue = 'Mức giảm phần trăm không được vượt quá 100%';
     }
 
-    if (maxDiscountAmount) {
+    if (discountType === 'PERCENTAGE' && maxDiscountAmount) {
       const maxNum = Number(maxDiscountAmount);
       if (isNaN(maxNum) || maxNum <= 0) {
         errors.maxDiscountAmount = 'Mức giảm tối đa phải là số lớn hơn 0';
@@ -135,7 +135,7 @@ export function AdminPromotionNewPage() {
       name: name.trim(),
       discountType,
       discountValue: discountValue.trim(),
-      maxDiscountAmount: maxDiscountAmount.trim() || null,
+      maxDiscountAmount: discountType === 'PERCENTAGE' ? maxDiscountAmount.trim() || null : null,
       minOrderAmount: minOrderAmount.trim() || null,
       status,
       startsAt: startsAt ? localDateTimeLocalToUtcIso(startsAt) : null,

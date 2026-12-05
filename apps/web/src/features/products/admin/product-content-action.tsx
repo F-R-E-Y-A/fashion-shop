@@ -84,11 +84,12 @@ export function useProductContentAction() {
   const sessionScope = `${actor}:${epoch}`;
   const scopedNotice = notice?.scope === sessionScope ? notice : null;
 
-  const checkKey = [...adminCatalogKeys.all(actor), 'uncertain-content', epoch];
+  const checkKey = ['uncertain', 'admin', 'products', actor, 'content', epoch] as const;
   const check = useQuery<ContentTarget | null>({
     queryKey: checkKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const needsCheck = check.data ?? null;
   const setNeedsCheck = (value: ContentTarget | null) => client.setQueryData(checkKey, value);

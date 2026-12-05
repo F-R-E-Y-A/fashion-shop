@@ -36,7 +36,7 @@ export function useAdminReports(params: ReportQueryParams) {
 }
 
 export function reportError(error: unknown): string {
-  const kind = classifyRequestError(error, 'detail');
+  const kind = classifyRequestError(error, 'list');
   if (kind === 'unauthenticated') return 'Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.';
   if (kind === 'invalid') return 'Khoảng ngày hoặc tham số báo cáo không hợp lệ.';
   return 'Không tải được báo cáo. Kiểm tra kết nối rồi thử lại.';

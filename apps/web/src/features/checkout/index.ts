@@ -1,7 +1,23 @@
+import { lazy } from 'react';
+
 export type { AdminOrderSummary } from './admin/admin-orders.api.js';
-export { AdminOrderDetailPage } from './admin/AdminOrderDetailPage.js';
-export { AdminOrdersPage } from './admin/AdminOrdersPage.js';
-export { RefundQueuePage } from './admin/RefundQueuePage.js';
-export { CheckoutPage } from './CheckoutPage.js';
-export { OrderPage, OrdersPage } from './OrderPage.js';
 export { checkoutKeys, orderBadges } from './types.js';
+
+export const AdminOrderDetailPage = lazy(() =>
+  import('./admin/AdminOrderDetailPage.js').then((m) => ({ default: m.AdminOrderDetailPage })),
+);
+export const AdminOrdersPage = lazy(() =>
+  import('./admin/AdminOrdersPage.js').then((m) => ({ default: m.AdminOrdersPage })),
+);
+export const RefundQueuePage = lazy(() =>
+  import('./admin/RefundQueuePage.js').then((m) => ({ default: m.RefundQueuePage })),
+);
+export const CheckoutPage = lazy(() =>
+  import('./CheckoutPage.js').then((m) => ({ default: m.CheckoutPage })),
+);
+export const OrderPage = lazy(() =>
+  import('./OrderPage.js').then((m) => ({ default: m.OrderPage })),
+);
+export const OrdersPage = lazy(() =>
+  import('./OrderPage.js').then((m) => ({ default: m.OrdersPage })),
+);

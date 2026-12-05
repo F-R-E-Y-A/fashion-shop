@@ -26,10 +26,16 @@ export function AddToCartButton({
           if (variantId) mutation.mutate(variantId);
         }}
       >
-        {availableQuantity === 0 ? 'Hết hàng' : mutation.isPending ? 'Đang thêm…' : 'Thêm vào giỏ'}
+        {availableQuantity === 0
+          ? 'Hết hàng'
+          : !variantId
+            ? 'Chọn cỡ'
+            : mutation.isPending
+              ? 'Đang thêm…'
+              : 'Thêm vào giỏ'}
       </button>
       <div style={{ minHeight: '2.4em' }}>
-        {!variantId && <small>Chọn phân loại để thêm vào giỏ.</small>}
+        {!variantId && <small>Chọn cỡ để thêm vào giỏ.</small>}
         {variantId && (availableQuantity === null || availableQuantity === undefined) && (
           <small>Chưa cập nhật tồn kho. Thêm vào giỏ chưa giữ hàng.</small>
         )}
@@ -38,7 +44,7 @@ export function AddToCartButton({
             Đã thêm vào giỏ.
           </p>
         )}
-        {mutation.error && (
+        {mutation.error && mutation.variables === variantId && (
           <p role="alert" style={{ margin: '4px 0 0' }}>
             {requestErrorText(mutation.error, 'mutation')}
           </p>

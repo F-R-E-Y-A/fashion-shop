@@ -39,6 +39,7 @@ import { RoleCode } from './role-code.js';
 import { TokenService } from './token.service.js';
 import {
   type LockedUserState,
+  lockRefreshFamily,
   lockUserForSession,
   lockUserForSessionEnd,
 } from './user-session-lock.js';
@@ -59,6 +60,7 @@ export class AuthService {
   public resetGateHook?: () => Promise<void>;
   public verifyGateHook?: () => Promise<void>;
   public changePasswordGateHook?: () => Promise<void>;
+  public refreshAfterRotateGateHook?: () => Promise<void>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -211,16 +213,8 @@ export class AuthService {
       return result;
     });
 
-    switch (outcome.status) {
-      case 'VERIFIED':
-        return { verified: true };
-      case 'EXPIRED':
-        throw this.otpExpired();
-      case 'ATTEMPTS_EXCEEDED':
-        throw this.otpAttemptsExceeded();
-      case 'INVALID':
-        throw this.otpInvalid();
-    }
+    if (outcome.status !== 'VERIFIED') throw this.otpInvalid();
+    return { verified: true };
   }
 
   /**
@@ -367,16 +361,8 @@ export class AuthService {
       return { status: 'VERIFIED' } as const;
     });
 
-    switch (outcome.status) {
-      case 'VERIFIED':
-        return { resetToken: rawToken };
-      case 'EXPIRED':
-        throw this.otpExpired();
-      case 'ATTEMPTS_EXCEEDED':
-        throw this.otpAttemptsExceeded();
-      case 'INVALID':
-        throw this.otpInvalid();
-    }
+    if (outcome.status !== 'VERIFIED') throw this.otpInvalid();
+    return { resetToken: rawToken };
   }
 
   /**
@@ -528,17 +514,9 @@ export class AuthService {
       return { status: 'VERIFIED', email } as const;
     });
 
-    switch (outcome.status) {
-      case 'VERIFIED':
-        await this.sendPasswordChangedNotificationWithTimeout(outcome.email);
-        return { reset: true };
-      case 'EXPIRED':
-        throw this.otpExpired();
-      case 'ATTEMPTS_EXCEEDED':
-        throw this.otpAttemptsExceeded();
-      case 'INVALID':
-        throw this.otpInvalid();
-    }
+    if (outcome.status !== 'VERIFIED') throw this.otpInvalid();
+    await this.sendPasswordChangedNotificationWithTimeout(outcome.email);
+    return { reset: true };
   }
 
   /**
@@ -619,20 +597,25 @@ export class AuthService {
    * As everywhere else, nothing throws inside the transaction for an expected outcome: the family
    * revocation must persist while the request still fails, and a throw would roll it back.
    */
-  async refresh(refreshToken: string | undefined): Promise<AuthenticationResult> {
+  async refresh(refreshToken: string | undefined, ip?: string): Promise<AuthenticationResult> {
+    // Khach chua dang nhap (khong co cookie) khong mo giao dich DB nen khong dot han muc IP (BUG-023).
     if (!refreshToken) throw this.invalidRefreshToken('MISSING_COOKIE');
+    await this.limits.enforce('REFRESH', { ip });
 
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
     const now = new Date();
     const outcome = await this.prisma.$transaction(async (transaction) => {
       const owner = await transaction.refreshToken.findUnique({
         where: { tokenHash },
-        select: { userId: true },
+        select: { userId: true, familyId: true },
       });
       if (!owner) return { status: 'UNKNOWN' } as const;
       // Khoa dong user TRUOC khi doc trang thai va xoay: lenh doc ben duoi thay trang thai sau cung,
       // va neu admin khoa tai khoan song song thi token moi tao ra se bi lenh thu hoi cua ho thay.
       await lockUserForSession(transaction, owner.userId);
+      // Tuan tu hoa xoay va replay cung family de lenh thu hoi khi replay khong bao gio bo sot token
+      // hau due chua commit o muc READ COMMITTED (BUG-004).
+      await lockRefreshFamily(transaction, owner.familyId);
 
       const current = await transaction.refreshToken.findUnique({
         where: { tokenHash },
@@ -678,6 +661,10 @@ export class AuthService {
         data: { replacedByTokenId: created.id },
       });
 
+      if (this.refreshAfterRotateGateHook) {
+        await this.refreshAfterRotateGateHook();
+      }
+
       return {
         status: 'ROTATED',
         refreshToken: nextRefreshToken,
@@ -711,8 +698,9 @@ export class AuthService {
    * Nguoi cam token cu von da thu hoi duoc ca family qua replay refresh (ADR-016), nen khong mo them
    * nang luc nao. Token la thi khong lam gi.
    */
-  async logout(refreshToken: string | undefined): Promise<void> {
+  async logout(refreshToken: string | undefined, ip?: string): Promise<void> {
     if (!refreshToken) return;
+    await this.limits.enforce('LOGOUT', { ip });
 
     const tokenHash = this.tokens.hashRefreshToken(refreshToken);
     await this.prisma.$transaction(async (transaction) => {
@@ -814,21 +802,7 @@ export class AuthService {
   private otpInvalid(): BadRequestException {
     return new BadRequestException({
       error: 'OTP_INVALID',
-      message: 'Ma xac thuc khong dung',
-    });
-  }
-
-  private otpExpired(): BadRequestException {
-    return new BadRequestException({
-      error: 'OTP_EXPIRED',
-      message: 'Ma xac thuc da het han',
-    });
-  }
-
-  private otpAttemptsExceeded(): BadRequestException {
-    return new BadRequestException({
-      error: 'OTP_ATTEMPTS_EXCEEDED',
-      message: 'Da nhap sai qua so lan cho phep, hay yeu cau ma moi',
+      message: 'Ma xac thuc khong hop le hoac da het han',
     });
   }
 
