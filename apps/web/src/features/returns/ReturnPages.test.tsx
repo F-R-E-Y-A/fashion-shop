@@ -121,14 +121,23 @@ describe('UC-14.1 khách theo dõi yêu cầu trả hàng', () => {
             refundAmount: '371429.00',
           }),
           line({ orderItemId: 'oi2', name: 'Nón', quantity: 1 }),
+          // Yeu cau cu chia giam gia co phan le: lech duoi 0,5 dong thi khong ghi "Da tru 0 d".
+          line({
+            orderItemId: 'oi3',
+            name: 'Tất',
+            unitPrice: '30000.00',
+            quantity: 1,
+            refundAmount: '29999.67',
+          }),
         ],
-        refundAmount: '571429.00',
+        refundAmount: '601428.67',
       }),
     );
     showDetail();
     const jeans = (await screen.findByText('Quần jean')).closest('li')!;
     expect(jeans).toHaveTextContent('Đã trừ giảm giá 28.571');
     expect(screen.getByText('Nón').closest('li')!).not.toHaveTextContent('Đã trừ giảm giá');
+    expect(screen.getByText('Tất').closest('li')!).not.toHaveTextContent('Đã trừ giảm giá');
   });
 
   it('UC-14.1/AC1 bị từ chối: hiện lý do shop ghi, tiến trình dừng ở "Bị từ chối"', async () => {

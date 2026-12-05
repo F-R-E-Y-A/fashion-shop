@@ -62,9 +62,17 @@ function cancelMessage(error: unknown): string {
     : 'Không huỷ được yêu cầu. Kiểm tra kết nối rồi thử lại.';
 }
 
-/** Phan giam gia cua don da chia cho mon nay (ADR-208). */
+/**
+ * Phan giam gia cua don da chia cho mon nay (ADR-208), lam tron dong nhu formatPrice: yeu cau cu con
+ * phan le duoi 0,5 dong thi khong hien dong "Da tru giam gia 0 d".
+ */
 const discountOf = (item: ReturnLine) =>
-  Number(item.unitPrice) * item.quantity - Number(item.refundAmount);
+  Math.round(Number(item.unitPrice) * item.quantity - Number(item.refundAmount));
+
+function DiscountNote({ discount }: { discount: number }) {
+  if (discount <= 0) return null;
+  return <p className={styles.muted}>Đã trừ giảm giá {formatPrice(String(discount))}</p>;
+}
 
 /** /tai-khoan/tra-hang/:id: tien trinh, san pham, so tien hoan va nut huy khi shop chua duyet. */
 export function ReturnDetailPage() {
@@ -151,11 +159,7 @@ export function ReturnDetailPage() {
                     {item.variantLabel ? `${item.variantLabel} · ` : ''}
                     {formatPrice(item.unitPrice)} × {item.quantity}
                   </p>
-                  {discountOf(item) > 0 && (
-                    <p className={styles.muted}>
-                      Đã trừ giảm giá {formatPrice(String(discountOf(item)))}
-                    </p>
-                  )}
+                  <DiscountNote discount={discountOf(item)} />
                 </div>
                 <p className={styles.amount}>{formatPrice(item.refundAmount)}</p>
               </li>
