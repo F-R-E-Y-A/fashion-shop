@@ -60,7 +60,7 @@ Làm vậy để lịch sử triển khai và thời gian từ commit tới khi 
 
 ### 4. Nạp sản phẩm cho staging
 
-Staging đã có hàng và đơn, nên cách chép 8 bảng dưới đây sẽ tự dừng. Catalog FREYA 300 sản phẩm nạp thêm bằng `catalog:curated --remote`, xem [products](../products/README.md#catalog-freya-cho-đồ-án-92).
+Staging đã có hàng và đơn, nên cách chép 8 bảng dưới đây sẽ tự dừng. Catalog FREYA 300 sản phẩm nạp thêm bằng `catalog:curated --remote`, xem [products](../products/catalog-freya.md).
 
 Blueprint chỉ seed danh mục, màu, cỡ, thương hiệu, nên staging lúc đầu có 0 sản phẩm; CD vẫn xanh vì bước kiểm chỉ xem `items` là mảng. `npm run catalog:refresh` **không** dùng được cho staging: script chỉ chạy trên CSDL `localhost` ([refresh-approved-catalog.ts:132-134](../../../apps/api/scripts/refresh-approved-catalog.ts)) và đọc bảng `staging.*` chỉ có ở máy đã crawl.
 
