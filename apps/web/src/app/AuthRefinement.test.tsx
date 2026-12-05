@@ -36,6 +36,38 @@ vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
   NotificationPage: () => null,
 }));
+vi.mock('@/features/settings', () => ({
+  AdminSettingsPage: () => null,
+  isExternalHttpUrl: (v: string) => /^https?:\/\//i.test(v.trim()),
+  isSafeSettingUrl: () => true,
+  usePublicShopSettings: () => ({
+    shopName: 'F.R.E.Y.A.',
+    taxCode: '',
+    hotline: '',
+    freeShipThreshold: '500000.00',
+    homepage: {
+      announcement: { enabled: false, text: '', linkUrl: '' },
+      hero: {
+        title: 'Kiêu hãnh qua sự hiện diện.',
+        subtitle: '',
+        imageUrl: '/images/home/hero.webp',
+        imageAlt: 'F.R.E.Y.A.',
+        searchPlaceholder: '',
+        ctaLabel: '',
+        ctaUrl: '',
+      },
+      productBlocks: [],
+      visibility: {
+        showCategoryMarquee: true,
+        showCategoryBento: true,
+        showOccasionTiles: true,
+        showAudienceDuo: true,
+        showMaterialStory: true,
+      },
+    },
+    updatedAt: null,
+  }),
+}));
 
 const request = vi.fn<(path: string, options?: RequestInit) => Promise<Response>>();
 function response(body: unknown, status = 200): Response {

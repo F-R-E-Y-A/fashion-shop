@@ -40,6 +40,7 @@ import {
   SearchPage,
 } from '@/features/products';
 import { AdminReviewsPage, MyReviewsPage } from '@/features/reviews';
+import { AdminSettingsPage } from '@/features/settings';
 import { Loading } from '@/ui';
 
 import { AuthLayout } from './AuthLayout.js';
@@ -204,6 +205,7 @@ export function AppRoutes() {
               <Route path="reviews" element={<AdminReviewsPage />} />
               <Route path="returns" element={<AdminReturnsPage />} />
               <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+              <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
           </Route>
         </Routes>

@@ -441,3 +441,31 @@ Tài yêu cầu chốt Draft để bắt đầu review tổng thể. Câu giữ 
 quy trình; mở Ready cho người khác duyệt, không tick thay review hoặc AC9. Zoom 200% thật vẫn chưa kiểm,
 CI phải đúng head cuối và người khác duyệt trước merge. Không đổi các AC, runtime, quyền hoặc DB.
 Mục Draft phía trên là trạng thái ở lần công bố trước, được hiệu đính tại đây theo luật append-only.
+
+<a id="adr-205"></a>
+## 2026-12-03 · ADR-205 — Cấm khóa mọi tài khoản có vai `ADMIN` qua API quản trị
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/users`, `apps/web/src/features/account/admin`, `docs/features/users` · **Trạng thái:** đề xuất · **Người quyết:** Tài · **Commit:** [09a20d1](https://github.com/F-R-E-Y-A/fashion-shop/commit/09a20d1)
+
+### Hiện trạng
+
+- Trước PR #213, `AdminUsersService.lock()` chỉ chặn tự khóa chính mình (`CANNOT_LOCK_SELF`), cho phép một tài khoản `ADMIN` khóa tài khoản `ADMIN` khác (kể cả hai quản trị viên khóa lẫn nhau cùng lúc làm hệ thống không còn quản trị viên nào hoạt động).
+- Giao diện quản trị người dùng đã ẩn nút khóa đối với mọi tài khoản mang vai `ADMIN` (`apps/web/src/features/account/admin/user-labels.ts:38`).
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ chặn khóa "quản trị viên hoạt động cuối cùng" | Cho phép khóa admin khác khi còn >= 2 admin | Phải khóa bảng `user_roles`/`users` chống race giữa hai admin khóa lẫn nhau; phức tạp hơn nhu cầu giai đoạn hiện tại | Có |
+| **B. Cấm khóa mọi tài khoản mang vai `ADMIN` qua API (`422 CANNOT_LOCK_ADMIN`) (chọn)** | Khớp hoàn toàn với giao diện hiện có, triệt tiêu hoàn toàn nguy cơ mất quyền quản trị do khóa chéo, xử lý đơn giản trong transaction đã khóa dòng | Khi một tài khoản `ADMIN` bị lộ mật khẩu không thể tự khóa bằng API quản trị web | Có, có thể nới sang phương án A hoặc bổ sung vai `SUPER_ADMIN` sau |
+
+**Chọn B** cho đợt hiện tại để đồng bộ giữa API và giao diện, đồng thời đóng dứt điểm lỗi khóa chéo quản trị viên (`BUG-014`). Trade-off chấp nhận: nếu một tài khoản `ADMIN` bị lộ mật khẩu, quản trị hạ tầng xử lý trực tiếp bằng CSDL hoặc script vận hành (đặt `status = 'LOCKED'`, tăng `auth_version = auth_version + 1` và đặt `revoked_at = NOW()` cho các `refresh_tokens` còn hiệu lực của tài khoản đó, sau đó đặt lại mật khẩu trước khi mở khóa).
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `POST /api/admin/users/:id/lock` với tài khoản có vai `ADMIN` trả `422 CANNOT_LOCK_ADMIN`; giao diện ánh xạ đúng mã lỗi `CANNOT_LOCK_ADMIN`.
+Thực tế: 03/12/2026 · PR #213 (`09a20d1`) đã gộp, `admin-users-lock.http.spec.ts` xanh 100%; tài liệu và ánh xạ UI bổ sung cùng PR #215.
+
+### Điều kiện xem lại
+
+Mở lại quyết định khi hệ thống phân tầng vai `SUPER_ADMIN` / `STAFF` hoặc có yêu cầu đình chỉ tài khoản quản trị trực tiếp từ giao diện web.

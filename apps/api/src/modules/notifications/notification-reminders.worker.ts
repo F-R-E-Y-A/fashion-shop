@@ -3,6 +3,7 @@ import {
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
@@ -11,11 +12,11 @@ import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { RoleCode } from '../auth/index.js';
 import { InventoryService } from '../inventory/index.js';
 import { PromotionsService } from '../promotions/index.js';
+import { DEFAULT_LOW_STOCK_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import { BackInStockService } from './back-in-stock.service.js';
 import { CartAlertsService } from './cart-alerts.service.js';
 import { NotificationsService } from './notifications.service.js';
 
-const STOCK_THRESHOLD = 5;
 const STOCK_TICK_MS = 5_000;
 const VOUCHER_TICK_MS = 60_000;
 const BATCH_SIZE = 50;
@@ -46,6 +47,7 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
     private readonly config: ConfigService<Env, true>,
     private readonly backInStock: BackInStockService,
     private readonly cartAlerts: CartAlertsService,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -106,7 +108,11 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
   }
 
   async checkStock(now = new Date()): Promise<void> {
-    const revision = await this.inventory.getAvailabilityRevision();
+    const threshold = this.shopSettings
+      ? await this.shopSettings.getLowStockThreshold()
+      : DEFAULT_LOW_STOCK_THRESHOLD;
+    const rawRevision = await this.inventory.getAvailabilityRevision();
+    const revision = `${rawRevision}:${threshold}`;
     if (revision === this.stockRevision && now.getTime() - this.lastStockScan < VOUCHER_TICK_MS)
       return;
 
@@ -115,7 +121,7 @@ export class NotificationReminders implements OnApplicationBootstrap, OnModuleDe
         SELECT pg_try_advisory_xact_lock(15136, 1) AS acquired
       `;
       if (!lock?.acquired) return null;
-      const low = await this.inventory.listLowStock(tx, STOCK_THRESHOLD, now);
+      const low = await this.inventory.listLowStock(tx, threshold, now);
       await tx.notificationStockAlert.deleteMany({
         where: { variantId: { notIn: low.map(({ id }) => id) } },
       });
