@@ -8,10 +8,10 @@ owner: Duy
 
 **Chức năng:** Ghi thay đổi mô hình và vòng đời đơn.
 
-## 2026-12-04 · PH-03 (#197) — Vận hành đơn hàng, ghi chú nội bộ và xuất CSV chuẩn Excel (`ADR-206`)
+## 2026-12-04 · PH-03 (#197) — Vận hành đơn hàng, ghi chú nội bộ và xuất CSV chuẩn Excel (`ADR-209`)
 
-<a id="adr-206"></a>
-### ADR-206 — Ghi chú nội bộ đơn hàng, xuất CSV UTF-8 BOM chống tiêm công thức và lọc vận hành admin
+<a id="adr-209"></a>
+### ADR-209 — Ghi chú nội bộ đơn hàng, xuất CSV UTF-8 BOM chống tiêm công thức và lọc vận hành admin
 
 - **Trạng thái:** đề xuất (chờ duyệt trên PR #197).
 - **Bối cảnh:** Quản trị viên cần lọc đơn theo khoảng ngày (giờ Việt Nam) và trạng thái, xuất danh sách đơn và doanh thu ra tệp CSV mở trực tiếp bằng Microsoft Excel tiếng Việt, in phiếu giao hàng gọn sạch và lưu ghi chú nội bộ trên đơn hàng; đồng thời tìm/lọc SKU và xem đầy đủ danh sách tồn thấp phân trang.

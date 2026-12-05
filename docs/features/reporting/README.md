@@ -40,4 +40,4 @@ Trang quản trị `/admin/reports` được tích hợp vào thanh điều hư�
 
 - `GET /api/admin/reports/summary` bổ sung `paidOrderCount` (tổng số đơn đã thanh toán ghi nhận trong kỳ) và `averageOrderValue` (giá trị thu trung bình/đơn) trong `summary`.
 - `POST /api/admin/reports/refresh` cho phép quản trị viên chủ động tổng hợp lại snapshot báo cáo từ các đơn đã thanh toán ngay trên giao diện (`/admin/reports` — nút **Tổng hợp lại**).
-- `GET /api/admin/reports/export?from=YYYY-MM-DD&to=YYYY-MM-DD` xuất CSV doanh thu theo ngày + dòng tổng cộng (UTF-8 BOM, CRLF, chống công thức Excel), tự động tổng hợp snapshot một lần nếu dữ liệu đang ở trạng thái `NOT_READY`. Xem thêm [ADR-206](../orders/LOG.md#adr-206).
+- `GET /api/admin/reports/export?from=YYYY-MM-DD&to=YYYY-MM-DD` xuất CSV doanh thu theo ngày + dòng tổng cộng (UTF-8 BOM, CRLF, chống công thức Excel), tự động tổng hợp snapshot một lần nếu dữ liệu đang ở trạng thái `NOT_READY`. Xem thêm [ADR-209](../orders/LOG.md#adr-209).
