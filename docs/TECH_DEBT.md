@@ -1,6 +1,6 @@
 ---
 title: Sổ nợ kỹ thuật
-updated: 2026-12-03
+updated: 2026-12-04
 status: đang dùng
 owner: Bảo
 ---
@@ -36,3 +36,4 @@ Thêm mục: cấp mã tăng dần, đừng xoá mục đã xong mà đổi tr�
 | ND-20 | Chưa tải ảnh thật lên Cloudinary lần nào; kiểm thử HTTP dùng kho giả `test/helpers/fake-image-storage.ts` | Cần tài khoản Cloudinary và `CLOUDINARY_URL` trên Render; agent không được tạo tài khoản thay người | Bảo tạo tài khoản, đặt biến, thử một đánh giá có ảnh trên staging trước khi demo đánh giá có ảnh | Mở |
 | ND-26 | Trên staging, `req.ip` ở Render có thể là IP ra của Vercel, vì web chuyển `/api` qua Vercel (`apps/web/vercel.json:8-11`) và `TRUST_PROXY_HOPS=1` (`render.yaml:24`); khi đó mọi khách chung một bộ đếm IP của giới hạn chung ([ADR-128](LOG.md#adr-128)) và của Auth (suy luận, chưa đo) | Ngưỡng IP để rộng (đọc 300, ghi 60 mỗi phút); người đã đăng nhập đếm theo tài khoản nên không bị ảnh hưởng | Trước demo: ghi log tạm `req.ip` và `X-Forwarded-For` trên staging để đo, rồi chỉnh `TRUST_PROXY_HOPS` hoặc ngưỡng | Mở |
 | ND-28 | Yêu cầu danh sách có `facets`, `sizes` hoặc `search` vẫn hỏi tồn kho của toàn bộ biến thể đang bán ở mỗi lượt gọi, chưa có cache ([catalog-search.service.ts:209](../apps/api/src/modules/products/search/catalog-search.service.ts#L209)) | Cần số tồn thật ngay cho lọc cỡ `BUG-030` (`ND-14`) và facet mà không lệch kho khi vừa có đơn; tập catalog hiện dưới 100 sản phẩm | Đo lại p95 ngay khi catalog 300 sản phẩm (#185) vào (hạn S13, 13/12/2026); nếu trễ vượt ngưỡng thì cache tồn ngắn hạn (TTL vài giây) hoặc vô hiệu hoá theo sự kiện kho | Mở |
+| ND-29 | Ảnh của 300 sản phẩm demo là link tới máy chủ YODY, chưa có xác nhận quyền dùng ([ADR-156](features/products/LOG.md#adr-156)); vài ảnh lộ logo YODY | Đồ án học thuật, không lưu ảnh vào repo | Trước khi công bố ngoài phạm vi đồ án: thay bằng ảnh được phép dùng trên Cloudinary. YODY đổi link thì demo mất ảnh | Mở |

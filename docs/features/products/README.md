@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-22
+updated: 2026-12-05
 status: đang làm
 owner: Bảo
 ---
@@ -52,7 +52,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 
 Sơ đồ, từng cột, ràng buộc và chỉ mục ở [erd.md](erd.md); lý do ở [ADR-007](LOG.md#adr-007). Tóm tắt: **biến thể là đơn vị bán**, mỗi biến thể một màu, một cỡ, một mã hàng, một giá; màu, cỡ, thương hiệu là bảng tra cứu; ảnh gắn với sản phẩm, có thể gắn với một màu; `products.price_from` giữ giá thấp nhất để sắp xếp theo giá. Giỏ hàng và tồn kho của Duy trỏ khoá ngoại vào `product_variants.id`.
 
-`prisma/seed/catalog.seed.ts#L51` chỉ upsert danh mục, thương hiệu, màu và cỡ; sản phẩm giả dành cho kiểm thử nằm trong `apps/api/test/fixtures/catalog-products.ts` và `apps/web/src/features/products/test-support/catalog-fixtures.ts`. Dữ liệu thật đi qua staging và `importProducts`, theo mục bên dưới. Không coi `npm run setup` là bước nạp sản phẩm.
+[Catalog seed](../../../apps/api/prisma/seed/catalog.seed.ts#L210) nạp danh mục, thương hiệu, màu và cỡ. Sản phẩm giả dành cho fixture của API và web. Để nạp sản phẩm đã chọn cho đồ án, chạy lệnh riêng ở mục bên dưới.
 
 ## API
 
@@ -69,6 +69,12 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 - Kiểm thử HTTP: `apps/api/test/catalog-search.http.spec.ts`.
 
 ## Nạp dữ liệu thật trên máy mới
+
+### Catalog FREYA cho đồ án (#92)
+
+300 sản phẩm đã biên tập, nạp vào DB local hoặc staging bằng `catalog:curated`; dữ liệu không nằm trong Git. Cách nạp và giới hạn: [catalog-freya.md](catalog-freya.md).
+
+### Quy trình staging HT-03 trước đây
 
 `npm run setup` chỉ seed danh mục và các bảng tra cứu, nên bạn cùng nhóm clone về sẽ thấy cửa hàng **trống**. Muốn có 90 sản phẩm thật (87 hiển thị) như máy của Bảo, chạy từ thư mục gốc, theo thứ tự:
 

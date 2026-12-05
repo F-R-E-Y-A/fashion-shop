@@ -23,6 +23,7 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "catalog:refresh": "tsx scripts/refresh-approved-catalog.ts",
+    "catalog:curated": "tsx scripts/import-curated-catalog.ts",
     "search:eval": "npm run build && tsx scripts/search-eval/run.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "ghn:sync-areas": "tsx scripts/sync-ghn-areas.ts",
