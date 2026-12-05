@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-04
+updated: 2026-12-05
 status: đang làm
 owner: Bảo
 ---

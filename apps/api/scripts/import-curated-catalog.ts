@@ -154,7 +154,16 @@ export async function importCuratedCatalog(
           },
         })
       : 0;
-    return { mode: 'dry-run', expected, existingSkus: existingVariants.length, toHide };
+    // Mon trung SKU giu ton dang co (co the 0); bao truoc de nguoi chay biet can kiem ke.
+    const soldOut = await prisma.product.count({
+      where: {
+        variants: {
+          some: { sku: { in: [...sourcesBySku.keys()] } },
+          none: { inventory: { quantityOnHand: { gt: 0 } } },
+        },
+      },
+    });
+    return { mode: 'dry-run', expected, existingSkus: existingVariants.length, toHide, soldOut };
   }
 
   for (const [code, sortOrder] of sizes) {
@@ -201,6 +210,9 @@ export async function importCuratedCatalog(
     prisma.productImage.count({ where: { productId: { in: ids } } }),
   ]);
   const persisted = { products: productCount, active, variants, images };
+  const soldOut = await prisma.product.count({
+    where: { id: { in: ids }, variants: { none: { inventory: { quantityOnHand: { gt: 0 } } } } },
+  });
   if (
     productCount !== expected.products ||
     active !== expected.active ||
@@ -217,6 +229,7 @@ export async function importCuratedCatalog(
     updated: results.length - created,
     stocked: unstocked.length,
     hidden,
+    soldOut,
     persisted,
   };
 }

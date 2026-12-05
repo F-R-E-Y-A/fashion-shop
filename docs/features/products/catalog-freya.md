@@ -1,6 +1,6 @@
 ---
 title: Catalog FREYA 300 sản phẩm — cách nạp
-updated: 2026-12-04
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---

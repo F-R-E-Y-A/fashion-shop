@@ -150,7 +150,7 @@ describe('ProductsService.importProducts — M2', () => {
     });
   });
 
-  it('UC-03.1/AC6 nạp lên DB đã có hàng cũ: cập nhật món trùng SKU, ẩn hàng cũ còn lại, giữ hàng admin tạo', async () => {
+  it('UC-03.1/AC7 nạp lên DB đã có hàng cũ: cập nhật món trùng SKU, ẩn hàng cũ còn lại, giữ hàng admin tạo', async () => {
     // Lan cao cu cung dung ma mau yody-*, nen mon trung SKU trung ca mau va co (45/45 tren du lieu that).
     const shared = curatedRow('12', 'IMPORT-legacy');
     shared.variants = shared.variants.slice(0, 1);
@@ -165,6 +165,15 @@ describe('ProductsService.importProducts — M2', () => {
       ])
     )[0];
     if (legacy?.status !== 'created') throw new Error('Thiếu hàng cũ');
+    // Hang cu da co dong ton bang 0: lenh khong tu bo sung, chi bao lai.
+    await t.prisma.inventory.create({
+      data: {
+        productVariantId: (
+          await t.prisma.productVariant.findUniqueOrThrow({ where: { sku: first!.sku } })
+        ).id,
+        quantityOnHand: 0,
+      },
+    });
     const custom = await t.prisma.product.findFirstOrThrow({ where: { isActive: true } });
     await t.prisma.product.update({ where: { id: custom.id }, data: { isCustom: true } });
     const others = await t.prisma.product.count({
@@ -175,7 +184,7 @@ describe('ProductsService.importProducts — M2', () => {
       importCuratedCatalog(t.prisma, service, [shared, curatedRow('13')], true, {
         hideOthers: true,
       }),
-    ).resolves.toMatchObject({ created: 1, updated: 1, hidden: others });
+    ).resolves.toMatchObject({ created: 1, updated: 1, hidden: others, soldOut: 1 });
     expect(
       await t.prisma.product.findUniqueOrThrow({ where: { id: legacy.productId } }),
     ).toMatchObject({ name: shared.name, isActive: true });

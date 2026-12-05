@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-04
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---

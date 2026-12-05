@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — nhật ký quyết định và thay đổi
-updated: 2026-12-04
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
