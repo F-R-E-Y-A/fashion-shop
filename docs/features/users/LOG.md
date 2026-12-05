@@ -443,9 +443,9 @@ CI phải đúng head cuối và người khác duyệt trước merge. Không �
 Mục Draft phía trên là trạng thái ở lần công bố trước, được hiệu đính tại đây theo luật append-only.
 
 
-<a id="adr-207"></a>
+<a id="adr-210"></a>
 
-## 2026-12-04 · ADR-207 — Nhật ký thao tác đầy đủ, phân quyền vai `STAFF` và công cụ sản phẩm hàng loạt / nhập CSV
+## 2026-12-04 · ADR-210 — Nhật ký thao tác đầy đủ, phân quyền vai `STAFF` và công cụ sản phẩm hàng loạt / nhập CSV
 
 **Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/audit`, `apps/api/src/modules/auth`, `apps/api/src/modules/users`, `apps/api/src/modules/products`, `apps/api/src/modules/orders`, `apps/api/src/modules/checkout`, `apps/api/src/modules/returns`, `apps/web/src/features/audit`, `apps/web/src/features/account`, `apps/web/src/features/products/admin`, `apps/web/src/app` · **Trạng thái:** đã áp dụng · **Người quyết:** Tài · **Issue:** #198
 
