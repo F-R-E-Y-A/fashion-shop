@@ -1,4 +1,12 @@
-﻿# PH-13 · Tồn kho & Nhập hàng
+---
+title: Đặc tả use case PH-13 — Tồn kho và nhập hàng (bản S2)
+updated: 2026-12-04
+status: tham khảo
+owner: Duy
+---
+# PH-13 · Tồn kho & Nhập hàng
+
+**Chức năng:** Lưu đặc tả S2 cho nhóm use case tồn kho và nhập hàng (hiện trạng xem tại [inventory/use-cases.md](../features/inventory/use-cases.md)).
 
 > Chép từ `uc-template.md`. Người viết đặc tả & người viết mã: **Phan Ngọc Duy** (sprint 2).
 

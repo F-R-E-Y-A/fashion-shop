@@ -61,6 +61,8 @@ export default defineConfig({
         GLOBAL_RATE_LIMIT_USER_WRITE: '0',
         GLOBAL_RATE_LIMIT_IP_READ: '0',
         GLOBAL_RATE_LIMIT_IP_WRITE: '0',
+        // BUG-095: tat kho anh Cloudinary tren webServer mac dinh de AC60 luon kiem nhanh chan cong bo khi chua co anh.
+        CLOUDINARY_URL: '',
       },
     },
     {
