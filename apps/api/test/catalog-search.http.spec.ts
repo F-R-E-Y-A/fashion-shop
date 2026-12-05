@@ -582,4 +582,101 @@ describe('GET /api/categories: productCount (UC-03.1)', () => {
       });
     }
   });
+
+  it('UC-03.3/AC3 Issue #192: loc co loai bien the het ton kho (BUG-030), tra hints va sort bestselling/rating dung thu tu', async () => {
+    const candidates = await t.prisma.product.findMany({
+      where: { isActive: true, variants: { some: { size: { code: 'M' }, isActive: true } } },
+      include: { variants: { include: { size: true } } },
+      orderBy: { slug: 'asc' },
+      take: 2,
+    });
+    expect(candidates.length).toBe(2);
+    const [firstProduct, secondProduct] = candidates as [
+      (typeof candidates)[number],
+      (typeof candidates)[number],
+    ];
+    const mVariants = firstProduct.variants.filter((v) => v.size.code === 'M');
+    const createdInventoryIds: string[] = [];
+    const createdMovementIds: string[] = [];
+    const savedRatings = candidates.map((p) => ({
+      id: p.id,
+      ratingAverage: p.ratingAverage,
+      ratingCount: p.ratingCount,
+    }));
+    try {
+      for (const variant of mVariants) {
+        const inv = await t.prisma.inventory.upsert({
+          where: { productVariantId: variant.id },
+          update: { quantityOnHand: 0 },
+          create: { productVariantId: variant.id, quantityOnHand: 0 },
+        });
+        createdInventoryIds.push(inv.id);
+      }
+
+      const sizeRes = await t.http.get('/api/products').query({ sizes: 'M' }).expect(200);
+      const slugsM = (sizeRes.body.items as Array<{ slug: string }>).map((item) => item.slug);
+      expect(slugsM).not.toContain(firstProduct.slug);
+
+      const hintsRes = await t.http.get('/api/search/hints').expect(200);
+      expect(Array.isArray(hintsRes.body.hints)).toBe(true);
+      expect(hintsRes.body.hints.length).toBeGreaterThan(0);
+
+      // Chen du lieu ban hang va danh gia that de kiem chung thu tu sort=bestselling va sort=rating.
+      const v1 = firstProduct.variants[0]!;
+      const v2 = secondProduct.variants[0]!;
+      const m1 = await t.prisma.stockMovement.create({
+        data: { productVariantId: v1.id, movementType: 'SALE', quantityDelta: -3 },
+      });
+      const m2 = await t.prisma.stockMovement.create({
+        data: { productVariantId: v2.id, movementType: 'SALE', quantityDelta: -15 },
+      });
+      createdMovementIds.push(m1.id, m2.id);
+
+      await t.prisma.product.update({
+        where: { id: firstProduct.id },
+        data: { ratingAverage: 4.9, ratingCount: 10 },
+      });
+      await t.prisma.product.update({
+        where: { id: secondProduct.id },
+        data: { ratingAverage: 3.5, ratingCount: 2 },
+      });
+      await t.prisma.$executeRaw`SELECT nextval('public.catalog_revision_seq')`;
+
+      const bestRes = await t.http
+        .get('/api/products')
+        .query({ pageSize: 60, sort: 'bestselling' })
+        .expect(200);
+      const bestSlugs = (bestRes.body.items as Array<{ slug: string }>).map((item) => item.slug);
+      expect(bestSlugs[0]).toBe(secondProduct.slug);
+      expect(bestSlugs.indexOf(secondProduct.slug)).toBeLessThan(
+        bestSlugs.indexOf(firstProduct.slug),
+      );
+
+      const ratingRes = await t.http
+        .get('/api/products')
+        .query({ pageSize: 60, sort: 'rating' })
+        .expect(200);
+      const ratingSlugs = (ratingRes.body.items as Array<{ slug: string }>).map(
+        (item) => item.slug,
+      );
+      expect(ratingSlugs[0]).toBe(firstProduct.slug);
+      expect(ratingSlugs.indexOf(firstProduct.slug)).toBeLessThan(
+        ratingSlugs.indexOf(secondProduct.slug),
+      );
+    } finally {
+      if (createdMovementIds.length > 0) {
+        await t.prisma.stockMovement.deleteMany({ where: { id: { in: createdMovementIds } } });
+      }
+      for (const saved of savedRatings) {
+        await t.prisma.product.update({
+          where: { id: saved.id },
+          data: { ratingAverage: saved.ratingAverage, ratingCount: saved.ratingCount },
+        });
+      }
+      if (createdInventoryIds.length > 0) {
+        await t.prisma.inventory.deleteMany({ where: { id: { in: createdInventoryIds } } });
+      }
+      await t.prisma.$executeRaw`SELECT nextval('public.catalog_revision_seq')`;
+    }
+  });
 });

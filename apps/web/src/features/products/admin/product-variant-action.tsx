@@ -29,12 +29,13 @@ import { PRODUCT_ACTION_TIMEOUT_MS } from './product-status-action.js';
 
 const variantLocks = new WeakMap<object, Set<string>>();
 const MONEY_PATTERN = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
+const MAX_VARIANT_PRICE = 999_999_999;
 
 function isValidMoneyInput(raw: string): boolean {
   const trimmed = raw.trim();
   if (!MONEY_PATTERN.test(trimmed)) return false;
   const num = Number(trimmed);
-  return Number.isFinite(num) && num > 0;
+  return Number.isFinite(num) && num > 0 && num <= MAX_VARIANT_PRICE;
 }
 
 function normalizeMoney(val: string | null | undefined): string | null {
@@ -162,11 +163,12 @@ export function useProductVariantAction(productId?: string) {
       if (
         Array.isArray(key) &&
         key[0] === 'uncertain' &&
-        key[1] === 'admin-catalog' &&
-        key[2] === 'variant-update' &&
+        key[1] === 'admin' &&
+        key[2] === 'products' &&
         key[3] === actor &&
-        key[4] === epoch &&
-        key[5] === activeProductId
+        key[4] === 'variant-update' &&
+        key[5] === epoch &&
+        key[6] === activeProductId
       ) {
         setUncertainCacheTick((n) => n + 1);
       }
@@ -179,13 +181,22 @@ export function useProductVariantAction(productId?: string) {
     queryKey: uncertainCreateKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const uncertainCreate = uncertainCreateQuery.data ?? null;
 
   // Scan QueryCache for any uncertain updates for this product (handles remount / closed modal)
   const getDiscoveredUncertainUpdate = (): UncertainVariantUpdate | null => {
     if (!actor || !activeProductId) return null;
-    const prefix = ['uncertain', 'admin-catalog', 'variant-update', actor, epoch, activeProductId];
+    const prefix = [
+      'uncertain',
+      'admin',
+      'products',
+      actor,
+      'variant-update',
+      epoch,
+      activeProductId,
+    ];
     const queries = client.getQueryCache().findAll({ queryKey: prefix, exact: false });
     for (const q of queries) {
       const data = q.state.data as UncertainVariantUpdate | null;
@@ -208,12 +219,21 @@ export function useProductVariantAction(productId?: string) {
     queryKey: uncertainUpdateKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const uncertainUpdate = uncertainUpdateQuery.data ?? discoveredUncertainUpdate;
 
   const uncertainVariantIds = new Set<string>();
   if (actor && activeProductId) {
-    const prefix = ['uncertain', 'admin-catalog', 'variant-update', actor, epoch, activeProductId];
+    const prefix = [
+      'uncertain',
+      'admin',
+      'products',
+      actor,
+      'variant-update',
+      epoch,
+      activeProductId,
+    ];
     for (const q of client.getQueryCache().findAll({ queryKey: prefix, exact: false })) {
       const data = q.state.data as UncertainVariantUpdate | null;
       if (data && (data.status === 'uncertain' || data.status === 'pending')) {
@@ -421,17 +441,19 @@ export function useProductVariantAction(productId?: string) {
     if (!createDraft.colorId) errors.colorId = 'Vui lòng chọn màu sắc.';
     if (!createDraft.sizeId) errors.sizeId = 'Vui lòng chọn kích cỡ.';
     const trimmedSku = createDraft.sku.trim();
-    if (!trimmedSku || !/^[a-zA-Z0-9_-]+$/.test(trimmedSku) || trimmedSku.length > 64) {
-      errors.sku = 'Mã SKU chỉ gồm chữ, số, gạch ngang, gạch dưới (tối đa 64 ký tự).';
+    if (!trimmedSku || !/^[a-zA-Z0-9_-]+$/.test(trimmedSku) || trimmedSku.length > 60) {
+      errors.sku = 'Mã SKU chỉ gồm chữ, số, gạch ngang, gạch dưới (tối đa 60 ký tự).';
     }
     const parsedList = Number(createDraft.listPrice);
     if (!isValidMoneyInput(createDraft.listPrice)) {
-      errors.listPrice = 'Giá niêm yết phải là số dương (tối đa 2 chữ số thập phân).';
+      errors.listPrice =
+        'Giá niêm yết phải là số dương tối đa 999.999.999 (tối đa 2 chữ số thập phân).';
     }
     if (createDraft.salePrice.trim()) {
       const parsedSale = Number(createDraft.salePrice);
       if (!isValidMoneyInput(createDraft.salePrice)) {
-        errors.salePrice = 'Giá giảm phải là số dương (tối đa 2 chữ số thập phân).';
+        errors.salePrice =
+          'Giá giảm phải là số dương tối đa 999.999.999 (tối đa 2 chữ số thập phân).';
       } else if (parsedSale > parsedList) {
         errors.salePrice = 'Giá giảm không được lớn hơn giá niêm yết.';
       }
@@ -559,12 +581,14 @@ export function useProductVariantAction(productId?: string) {
     const errors: Record<string, string> = {};
     const parsedList = Number(editDraft.listPrice);
     if (!isValidMoneyInput(editDraft.listPrice)) {
-      errors.listPrice = 'Giá niêm yết phải là số dương (tối đa 2 chữ số thập phân).';
+      errors.listPrice =
+        'Giá niêm yết phải là số dương tối đa 999.999.999 (tối đa 2 chữ số thập phân).';
     }
     if (editDraft.salePrice.trim()) {
       const parsedSale = Number(editDraft.salePrice);
       if (!isValidMoneyInput(editDraft.salePrice)) {
-        errors.salePrice = 'Giá giảm phải là số dương (tối đa 2 chữ số thập phân).';
+        errors.salePrice =
+          'Giá giảm phải là số dương tối đa 999.999.999 (tối đa 2 chữ số thập phân).';
       } else if (parsedSale > parsedList) {
         errors.salePrice = 'Giá giảm không được lớn hơn giá niêm yết.';
       }
@@ -1315,7 +1339,7 @@ export function ProductVariantFeedback({ action }: { action: ProductVariantActio
                 type="text"
                 value={createDraft.sku}
                 placeholder="VD: FREYA-AO-DEN-S"
-                maxLength={64}
+                maxLength={60}
                 aria-label="Mã SKU"
                 onChange={(e) => setCreateDraft({ ...createDraft, sku: e.target.value })}
               />

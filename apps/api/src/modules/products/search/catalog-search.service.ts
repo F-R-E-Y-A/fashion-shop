@@ -27,6 +27,7 @@ import {
 import { COLOR_FAMILY_KEYS, colorFamily, FAMILIES } from './color-family.js';
 import type { DictEntry } from './dictionary.js';
 import type { CatalogFacetsResponse } from './dto/catalog-facets.response.js';
+import type { SearchHintsResponse } from './dto/search-hints.response.js';
 import type { SuggestResponse } from './dto/suggest.response.js';
 import { ascii } from './normalize-vi.js';
 import { describeIntent } from './parse-query.js';
@@ -72,6 +73,7 @@ interface Catalog {
   sizeOrder: Map<string, number>;
   /** Nhan hien thi cua chat lieu, phom, dip mac, kieu dang, theo `${nhom}:${khoa}`. */
   attrLabels: Map<string, string>;
+  cachedHints?: { dict: readonly DictEntry[]; hints: readonly string[] };
 }
 
 const DESCRIPTION_LIMIT = 600;
@@ -93,9 +95,31 @@ const COMPLETION_ROOTS = [
 ];
 const COMPLETION_SUFFIXES = ['', ' nữ', ' nam'];
 
-function toCatalogRow(p: CatalogProduct, extracted: ExtractedAttrs): CatalogRow {
+const HINT_CANDIDATES = [
+  'Sơ mi trắng đi làm',
+  'Polo nữ thoáng mát',
+  'Quần tây nữ ống rộng',
+  'Áo khoác nam',
+  'Áo thun cotton',
+  'Quần jeans nam',
+  'Đồ đi làm công sở',
+  'Áo sơ mi nữ',
+  'Áo polo nam',
+  'Quần short',
+];
+const MAX_HINTS = 6;
+
+function toCatalogRow(
+  p: CatalogProduct,
+  extracted: ExtractedAttrs,
+  soldByVariant: ReadonlyMap<string, number>,
+): CatalogRow {
   const parent = p.category.parent;
   const realVariants = p.variants.filter((v) => v.color.code !== DEFAULT_COLOR_CODE);
+  const soldCount = p.variants.reduce(
+    (sum, v) => sum + (v.id ? (soldByVariant.get(v.id) ?? 0) : 0),
+    0,
+  );
   return {
     id: p.id,
     name: p.name,
@@ -109,6 +133,16 @@ function toCatalogRow(p: CatalogProduct, extracted: ExtractedAttrs): CatalogRow 
     colors: [...new Set(realVariants.map((v) => v.color.name))],
     colorFamilies: realVariants.map((v) => colorFamily(v.color.name, v.color.hex)),
     sizes: [...new Set(p.variants.map((v) => v.size.code))],
+    variants: p.variants.map((v) => ({
+      id: v.id ?? '',
+      colorFamily:
+        v.color.code === DEFAULT_COLOR_CODE ? null : colorFamily(v.color.name, v.color.hex),
+      size: v.size.code,
+      inStock: true,
+    })),
+    soldCount,
+    ratingAverage: p.ratingAverage ? Number(p.ratingAverage) : 0,
+    ratingCount: p.ratingCount ?? 0,
     featured: p.isFeatured,
     description: p.description ? p.description.slice(0, DESCRIPTION_LIMIT) : null,
     attrs: extracted.attrs,
@@ -196,11 +230,16 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     options: { semantic?: boolean } = {},
   ): Promise<ProductListResponse> {
     const catalog = await this.catalog();
+    const needsLiveStock =
+      (query.sizes?.length ?? 0) > 0 || query.facets === true || query.search !== undefined;
+    const { products, quantities } = needsLiveStock
+      ? await this.withLiveStock(catalog.products)
+      : { products: catalog.products, quantities: null };
     const sim =
       query.search !== undefined && options.semantic !== false
-        ? await this.semantic.scores(query.search, catalog.products)
+        ? await this.semantic.scores(query.search, products)
         : null;
-    const result = search(catalog.products, toSearchState(query), await this.dictionary.get(), sim);
+    const result = search(products, toSearchState(query), await this.dictionary.get(), sim);
 
     const start = skipOf(query);
     // Dang loc dung mot ho mau thi the dung anh cua mau do (storefront.ts).
@@ -210,7 +249,12 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       return row ? [toProductResponse(row, { preferFamily })] : [];
     });
 
-    const enriched = await withProductStock(items, pageRows(items, catalog), this.inventory);
+    const enriched = await withProductStock(
+      items,
+      pageRows(items, catalog),
+      this.inventory,
+      quantities,
+    );
     const response: ProductListResponse = toPage(enriched, result.total, query);
     if (query.search !== undefined) {
       response.interpretation = describeIntent(result.intent);
@@ -226,7 +270,8 @@ export class CatalogSearchService implements OnApplicationBootstrap {
   async suggest(q: string): Promise<SuggestResponse> {
     const catalog = await this.catalog();
     const dict = await this.dictionary.get();
-    const result = search(catalog.products, { q }, dict);
+    const { products: productsWithStock, quantities } = await this.withLiveStock(catalog.products);
+    const result = search(productsWithStock, { q }, dict);
 
     const products = result.items.slice(0, SUGGEST_PRODUCTS).flatMap((p) => {
       const row = catalog.byId.get(p.id);
@@ -247,10 +292,73 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       interpretation: describeIntent(result.intent),
       total: result.total,
       relaxed: result.relaxed,
-      products: await withProductStock(products, pageRows(products, catalog), this.inventory),
+      products: await withProductStock(
+        products,
+        pageRows(products, catalog),
+        this.inventory,
+        quantities,
+      ),
       categories,
-      queries: this.completions(q, catalog.products, dict),
+      queries: this.completions(q, productsWithStock, dict),
     };
+  }
+
+  /** Chip goi y theo du lieu that cua danh muc hien tai: chi giu cau co ket qua khong can noi (viec 70). */
+  async hints(): Promise<SearchHintsResponse> {
+    const catalog = await this.catalog();
+    const dict = await this.dictionary.get();
+    if (catalog.cachedHints?.dict === dict) return { hints: [...catalog.cachedHints.hints] };
+
+    const seen = new Set<string>();
+    const out: string[] = [];
+
+    const tryAdd = (candidate: string) => {
+      if (out.length >= MAX_HINTS) return;
+      const key = ascii(candidate.trim());
+      if (!key || seen.has(key)) return;
+      const result = search(catalog.products, { q: candidate }, dict);
+      if (result.total > 0 && result.relaxed.length === 0) {
+        seen.add(key);
+        out.push(candidate.trim());
+      }
+    };
+
+    for (const candidate of HINT_CANDIDATES) tryAdd(candidate);
+    if (out.length < MAX_HINTS) {
+      const counts = new Map<string, number>();
+      for (const product of catalog.products) {
+        counts.set(product.catName, (counts.get(product.catName) ?? 0) + 1);
+      }
+      const byCount = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+      for (const [catName] of byCount) tryAdd(catName);
+    }
+
+    catalog.cachedHints = { dict, hints: out };
+    return { hints: [...out] };
+  }
+
+  private async withLiveStock(products: PreparedProduct[]): Promise<{
+    products: PreparedProduct[];
+    quantities: Map<string, number | null> | null;
+  }> {
+    if (typeof this.inventory.getAvailableQuantities !== 'function') {
+      return { products, quantities: null };
+    }
+    const variantIds = products.flatMap((p) => (p.variants ?? []).map((v) => v.id).filter(Boolean));
+    if (variantIds.length === 0) return { products, quantities: null };
+    const quantities = await this.inventory.getAvailableQuantities(variantIds);
+    const enriched = products.map((p) => {
+      if (!p.variants) return p;
+      return {
+        ...p,
+        variants: p.variants.map((v) => {
+          if (!v.id) return v;
+          const available = quantities.get(v.id);
+          return { ...v, inStock: available === undefined || available === null || available > 0 };
+        }),
+      };
+    });
+    return { products: enriched, quantities };
   }
 
   /**
@@ -324,12 +432,18 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       for (const v of p.variants) sizeOrder.set(v.size.code, v.size.sortOrder);
     }
 
+    const allVariantIds = rows.flatMap((r) => r.variants.map((v) => v.id).filter(Boolean));
+    const soldByVariant =
+      typeof this.inventory.getSoldQuantitiesByVariants === 'function' && allVariantIds.length > 0
+        ? await this.inventory.getSoldQuantitiesByVariants(allVariantIds)
+        : new Map<string, number>();
+
     const attrLabels = new Map<string, string>();
     const catalogRows = rows.map((p) => {
       const extracted = toAttrs(p.attributes, p.material);
       for (const [key, label] of extracted.labels)
         if (!attrLabels.has(key)) attrLabels.set(key, label);
-      return toCatalogRow(p, extracted);
+      return toCatalogRow(p, extracted, soldByVariant);
     });
 
     return {

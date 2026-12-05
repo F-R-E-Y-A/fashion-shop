@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { formatPrice, requestErrorText } from '@/core';
+import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
 import { ErrorNote, VariantPicker } from '@/ui';
@@ -211,14 +212,17 @@ function CartItemRow({
 
 export function CartPage() {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  const cartScope = auth ? `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}` : undefined;
   const {
     data: cart,
     isPending,
     isError,
     refetch,
   } = useQuery({
-    queryKey: cartKeys.current(),
+    queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
+    enabled: !auth?.isLoading,
   });
 
   const updateMut = useCartMutation(
@@ -253,6 +257,12 @@ export function CartPage() {
   ];
   const busy = mutations.some((mutation) => mutation.isPending);
   const error = mutations.find((mutation) => mutation.error)?.error;
+  // BUG-079: xoa loi cu cua cac mutation anh em ngay khi nguoi dung thuc hien thao tac gio moi.
+  const clearMutationErrors = () => {
+    for (const mutation of mutations) {
+      if (mutation.error) mutation.reset();
+    }
+  };
   const offers = useCartOffers(cart, busy);
 
   // isPending, khong phai isLoading: mat mang thi truy van bi treo (paused) va chua co du lieu;
@@ -296,11 +306,26 @@ export function CartPage() {
       editing={editing === item.variantId}
       onEdit={setEditing}
       switching={switchMut.isPending}
-      onSwitch={(from, to) => switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) })}
-      onSelect={(variantId, selected) => selectMut.mutate({ variantId, selected })}
-      onUpdate={(variantId, qty) => updateMut.mutate({ variantId, quantity: qty })}
-      onRemove={(variantId) => removeMut.mutate(variantId)}
-      onAcceptPrice={(variantId, price) => acceptPriceMut.mutate({ variantId, price })}
+      onSwitch={(from, to) => {
+        clearMutationErrors();
+        switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) });
+      }}
+      onSelect={(variantId, selected) => {
+        clearMutationErrors();
+        selectMut.mutate({ variantId, selected });
+      }}
+      onUpdate={(variantId, qty) => {
+        clearMutationErrors();
+        updateMut.mutate({ variantId, quantity: qty });
+      }}
+      onRemove={(variantId) => {
+        clearMutationErrors();
+        removeMut.mutate(variantId);
+      }}
+      onAcceptPrice={(variantId, price) => {
+        clearMutationErrors();
+        acceptPriceMut.mutate({ variantId, price });
+      }}
     />
   );
 
@@ -326,7 +351,10 @@ export function CartPage() {
               type="button"
               className={styles.linkButton}
               disabled={busy || ready.length === 0}
-              onClick={() => selectAllMut.mutate(!allSelected)}
+              onClick={() => {
+                clearMutationErrors();
+                selectAllMut.mutate(!allSelected);
+              }}
             >
               {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
             </button>
@@ -334,7 +362,10 @@ export function CartPage() {
               type="button"
               className={styles.linkButton}
               disabled={busy || selectedIds.length === 0}
-              onClick={() => removeManyMut.mutate(selectedIds)}
+              onClick={() => {
+                clearMutationErrors();
+                removeManyMut.mutate(selectedIds);
+              }}
             >
               Xóa các món đã chọn
             </button>
@@ -415,7 +446,10 @@ export function CartPage() {
           <button
             type="button"
             className={styles.clear}
-            onClick={() => clearMut.mutate()}
+            onClick={() => {
+              clearMutationErrors();
+              clearMut.mutate();
+            }}
             disabled={busy}
           >
             Xóa toàn bộ giỏ

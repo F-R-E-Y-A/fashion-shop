@@ -1,12 +1,14 @@
 import { type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { useSearchHints } from '../search/useSearchHints.js';
 import styles from './HeroSearch.module.css';
 import { HERO, HERO_HINTS, searchLink } from './home-content.js';
 
 /** Hero toan khung voi o tim kiem bang cau noi tu nhien: diem nhan duy nhat cua trang chu. */
 export function HeroSearch() {
   const navigate = useNavigate();
+  const hints = useSearchHints(HERO_HINTS, HERO_HINTS.length);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -58,7 +60,7 @@ export function HeroSearch() {
           <button type="submit">Tìm</button>
         </form>
         <ul className={styles.hints}>
-          {HERO_HINTS.map((hint) => (
+          {hints.map((hint) => (
             <li key={hint}>
               <Link to={searchLink(hint)}>{hint}</Link>
             </li>

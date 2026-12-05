@@ -7,7 +7,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AdminLayout } from './AdminLayout.js';
 
-vi.mock('@/features/account', () => ({
+vi.mock('@/features/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/account')>()),
   useAuth: () => ({ user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] } }),
 }));
 beforeAll(() => {

@@ -24,6 +24,8 @@ export function SortSelect({
         >
           {withRelevance && <option value="relevance">Liên quan nhất</option>}
           <option value="newest">Mới nhất</option>
+          <option value="bestselling">Bán chạy nhất</option>
+          <option value="rating">Đánh giá cao nhất</option>
           <option value="price_asc">Giá tăng dần</option>
           <option value="price_desc">Giá giảm dần</option>
         </select>

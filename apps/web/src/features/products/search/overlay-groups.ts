@@ -29,6 +29,8 @@ interface GroupInput {
   recent: readonly string[];
   categories: readonly CategoryNode[];
   suggestion: SuggestResponse | undefined;
+  /** Cac cau goi y lay tu du lieu danh muc that; thieu thi dung EXAMPLE_QUERIES. */
+  examples?: readonly string[];
 }
 
 /** Dong "Da hieu: ..." va phan noi truy van; rong khi khong co y nao duoc hieu. */
@@ -66,7 +68,9 @@ export function buildGroups(input: GroupInput, idPrefix: string): OverlayGroup[]
     );
     add(
       'Thử hỏi',
-      EXAMPLE_QUERIES.map((q) => option({ action: { type: 'query', value: q }, primary: q })),
+      (input.examples ?? EXAMPLE_QUERIES).map((q) =>
+        option({ action: { type: 'query', value: q }, primary: q }),
+      ),
     );
     add(
       'Danh mục',

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/core';
 import { cartKeys } from '@/features/cart';
 
 import { adminCatalogKeys } from './admin-catalog.api.js';
@@ -9,6 +10,7 @@ import {
   adminCategoriesKeys,
   type AdminCategoryDetail,
   type AdminCategoryNode,
+  categoryMutationErrorText,
   type UpdateAdminCategoryPayload,
 } from './admin-categories.api.js';
 import {
@@ -813,7 +815,8 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     const view = mountCatalog('/admin/categories');
     view.client.setDefaultOptions({ queries: { retry: false } });
 
-    // Đặt sẵn dữ liệu cache giỏ hàng
+    // Chờ phiên đăng nhập và giao diện danh mục sẵn sàng rồi mới đặt cache giỏ hàng
+    await screen.findByRole('button', { name: 'Ẩn danh mục Áo' });
     view.client.setQueryData(cartKeys.all, { items: [], itemCount: 0 });
 
     await hideCategory('Áo');
@@ -1522,4 +1525,65 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
       }
     },
   );
+
+  it('BUG-092 chan ten danh muc 1 ky tu, slug > 120 ky tu va hien message[] khi 400', async () => {
+    const api = backend();
+    api.state.override = (r) =>
+      r.path === '/api/admin/categories' && r.method === 'GET' ? reply(sampleTree) : undefined;
+    mountCatalog('/admin/categories/new');
+
+    const nameInput = await screen.findByLabelText(/Tên danh mục/i);
+    const slugInput = screen.getByLabelText(/Slug/i);
+    fireEvent.change(nameInput, { target: { value: 'A' } });
+    fireEvent.change(slugInput, { target: { value: 'a'.repeat(121) } });
+    fireEvent.click(screen.getByTestId('submit-create-category'));
+
+    expect(await screen.findByText(/2 đến 120 ký tự/i)).toBeInTheDocument();
+    expect(screen.getByText(/tối đa 120 ký tự/i)).toBeInTheDocument();
+    expect(
+      api.requests.filter((r) => r.method === 'POST' && r.path === '/api/admin/categories'),
+    ).toHaveLength(0);
+
+    const err400 = new ApiError({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: ['Ten danh muc phai tu 2 ky tu', 'Slug qua dai'],
+      path: '/api/admin/categories',
+      timestamp: '2026-11-14T10:00:00.000Z',
+    });
+    expect(categoryMutationErrorText(err400)).toContain('Ten danh muc phai tu 2 ky tu');
+    expect(categoryMutationErrorText(err400)).toContain('Slug qua dai');
+  });
+
+  it('BUG-094 trang chi tiet danh muc khoa input o trang thai uncertain va giu nut doi chieu khi tat thong bao', async () => {
+    const api = backend();
+    const a = { ...sampleDetail, children: [] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${a.id}` && r.method === 'GET') return reply(a);
+      if (r.path === `/api/admin/categories/${a.id}` && r.method === 'PATCH') {
+        return failure(500);
+      }
+      return undefined;
+    };
+    const user = userEvent.setup();
+    mountCatalog(`/admin/categories/${a.id}`);
+
+    const nameInput = await screen.findByLabelText(/Tên danh mục/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Áo mới uncertain');
+    await user.click(screen.getByTestId('submit-save-category'));
+
+    expect(await screen.findByTestId('recheck-edit-btn')).toBeInTheDocument();
+    // Khi dang o trang thai uncertain, input va nut luu phai bi khoa
+    expect(screen.getByLabelText(/Tên danh mục/i)).toBeDisabled();
+    expect(screen.getByTestId('submit-save-category')).toBeDisabled();
+
+    // Tat thong bao: nut doi chieu van phai con de nguoi dung khong bi ket
+    const closeBtn = screen.queryByRole('button', { name: 'Đóng thông báo chỉnh sửa' });
+    if (closeBtn) {
+      await user.click(closeBtn);
+    }
+    expect(screen.getByTestId('recheck-edit-btn')).toBeInTheDocument();
+  });
 });

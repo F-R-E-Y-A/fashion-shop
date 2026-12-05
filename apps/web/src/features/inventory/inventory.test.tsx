@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AppRoutes } from '@/app';
+import { ApiError } from '@/core';
 import { type AuthenticatedUser, AuthProvider, useAuth } from '@/features/account';
 
 import {
@@ -13,6 +14,7 @@ import {
   quantity,
   readPage,
 } from './inventory.api.js';
+import { inventoryError } from './use-inventory.js';
 
 beforeAll(() => {
   const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal(): void };
@@ -564,6 +566,26 @@ describe('UC-13.1 tồn kho web', () => {
       fireEvent(dialog, new Event('cancel', { cancelable: true }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(document.activeElement).toBe(openBtn);
+    });
+
+    it('BUG-094 inventoryError map 400 thanh invalid va giu 404 thanh not-found', () => {
+      const err400 = new ApiError({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Bad page',
+        path: '/api/admin/inventory',
+        timestamp: '2026-11-13T00:00:00.000Z',
+      });
+      const err404 = new ApiError({
+        statusCode: 404,
+        code: 'NOT_FOUND',
+        message: 'Missing',
+        path: '/api/admin/inventory/x',
+        timestamp: '2026-11-13T00:00:00.000Z',
+      });
+
+      expect(inventoryError(err400)).toBe('Thông tin đường dẫn hoặc phân trang không hợp lệ.');
+      expect(inventoryError(err404)).toBe('Không tìm thấy biến thể này.');
     });
   });
 });

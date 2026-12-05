@@ -20,6 +20,8 @@ export function usesSearchEngine(query: ListProductsQuery): boolean {
     query.minPrice !== undefined ||
     query.maxPrice !== undefined ||
     query.facets === true ||
-    query.sort === 'relevance'
+    query.sort === 'relevance' ||
+    query.sort === 'bestselling' ||
+    query.sort === 'rating'
   );
 }

@@ -23,7 +23,14 @@ import { PageQuery } from '../../../common/pagination/page.query.js';
 import { COLOR_FAMILY_KEYS } from '../search/color-family.js';
 import { ATTR_KEY_PATTERN } from '../search/product-attributes.js';
 
-export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'relevance'] as const;
+export const PRODUCT_SORTS = [
+  'newest',
+  'price_asc',
+  'price_desc',
+  'relevance',
+  'bestselling',
+  'rating',
+] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 export const PRODUCT_AUDIENCES = ['nam', 'nu'] as const;
@@ -120,7 +127,8 @@ export class ListProductsQuery extends PageQuery {
   colors?: string[];
 
   @ApiPropertyOptional({
-    description: 'Ma co, cach nhau bang dau phay; nhieu co la HOAC. Chua xet ton kho',
+    description:
+      'Ma co, cach nhau bang dau phay; nhieu co la HOAC. Chi tinh bien the con ton kho (ND-14)',
     example: 'M,L,32',
   })
   @Transform(({ value }: { value: unknown }) => upperAll(csv(value)))

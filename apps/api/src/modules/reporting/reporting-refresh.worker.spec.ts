@@ -29,25 +29,26 @@ describe('ReportingRefreshWorker', () => {
     worker.onApplicationShutdown();
   });
 
-  it('starts interval timer when enabled and cleans up on shutdown', () => {
+  it('BUG-088 triggers an immediate non-blocking refresh on bootstrap when enabled and runs on interval', async () => {
     vi.useFakeTimers();
     vi.spyOn(configService, 'get').mockImplementation((key: string) => {
-      if (key === 'REPORTING_WORKER_ENABLED') return 'true';
-      if (key === 'REPORTING_WORKER_INTERVAL_MS') return '60000';
+      if (key === 'REPORTING_WORKER_ENABLED') return true;
+      if (key === 'REPORTING_WORKER_INTERVAL_MS') return 60000;
       return null;
     });
 
     worker.onApplicationBootstrap();
-    expect(aggregator.refreshSnapshot).not.toHaveBeenCalled();
-
-    // Advance 60 seconds
-    vi.advanceTimersByTime(60000);
+    // Chay ngay 1 luot khi khoi dong de moi truong moi/staging len READY ngay
     expect(aggregator.refreshSnapshot).toHaveBeenCalledTimes(1);
+
+    // Advance 60 seconds (va cho luot boot hoan tat microtask)
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(aggregator.refreshSnapshot).toHaveBeenCalledTimes(2);
 
     // Shutdown clears timer
     worker.onApplicationShutdown();
-    vi.advanceTimersByTime(60000);
-    expect(aggregator.refreshSnapshot).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(aggregator.refreshSnapshot).toHaveBeenCalledTimes(2);
 
     vi.useRealTimers();
   });
