@@ -61,13 +61,23 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
         })
         .expect(201);
 
-      const approved = await t.http
+      await t.http
         .post(`/api/admin/returns/${created.body.id}/approve`)
         .set(w.admin.auth)
         .send({ note: 'Duyệt trả hàng' })
         .expect(200);
 
-      const accountPath = `/api/admin/returns/refunds/${approved.body.refundId}/account`;
+      await t.http
+        .post(`/api/admin/returns/${created.body.id}/receive`)
+        .set(w.admin.auth)
+        .expect(200);
+
+      const received = await t.http
+        .get(`/api/admin/returns/${created.body.id}`)
+        .set(w.admin.auth)
+        .expect(200);
+
+      const accountPath = `/api/admin/returns/refunds/${received.body.refundId}/account`;
       await t.http.post(accountPath).set(w.admin.auth).expect(200);
       await t.http.post(accountPath).set(w.admin.auth).expect(200);
 
@@ -81,7 +91,7 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
       expect(logsRes.body.items[0]).toMatchObject({
         action: 'VIEW_REFUND_ACCOUNT',
         entityType: 'REFUND',
-        entityId: approved.body.refundId,
+        entityId: received.body.refundId,
         metadata: {
           returnId: created.body.id,
           bankBin: '970436',
