@@ -39,9 +39,10 @@ describe('ListAdminUsersQuery (UC-02.1, Issue #48)', () => {
     expect((await parse({ status: 'LOCKED', role: 'ADMIN', sort: 'email_desc' })).fields).toEqual(
       [],
     );
+    expect((await parse({ role: 'STAFF' })).fields).toEqual([]);
     expect((await parse({ status: 'locked' })).fields).toEqual(['status']);
     expect((await parse({ status: ['ACTIVE', 'LOCKED'] })).fields).toEqual(['status']);
-    expect((await parse({ role: 'STAFF' })).fields).toEqual(['role']);
+    expect((await parse({ role: 'MANAGER' })).fields).toEqual(['role']);
     expect((await parse({ sort: 'createdAt' })).fields).toEqual(['sort']);
     expect((await parse({ search: 'a' })).fields).toEqual(['search']);
   });

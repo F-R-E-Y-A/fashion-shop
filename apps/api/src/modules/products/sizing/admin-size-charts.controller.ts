@@ -16,7 +16,7 @@ import { AdminSizeChartsService } from './admin-size-charts.service.js';
 import { SizingIdParam } from './sizing.dto.js';
 
 @ApiTags('admin-size-charts')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @Controller('admin/size-charts')
 export class AdminSizeChartsController {
   constructor(private readonly charts: AdminSizeChartsService) {}
@@ -75,7 +75,7 @@ export class AdminSizeChartsController {
 }
 
 @ApiTags('admin-size-charts')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @Controller('admin/products')
 export class AdminProductSizeChartController {
   constructor(private readonly charts: AdminSizeChartsService) {}

@@ -207,15 +207,14 @@ export class AdminPaymentsController {
   }
 }
 
-/** Man quan tri don hang (ADR-038): danh sach moi khach va cac buoc shop bam tay. */
+/** Man quan tri don hang (ADR-038, #198): STAFF van hanh don, rieng cancel-refund chi ADMIN. */
 @ApiTags('admin-orders')
 @ApiBearerAuth()
-@UseGuards(AuthGuard)
-@RequireRoles(RoleCode.ADMIN)
 @Controller('admin/orders')
 export class AdminOrdersController {
   constructor(private readonly admin: OrderAdminService) {}
   @ApiOkResponse({ type: AdminOrderPageResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Get()
   @Header('Cache-Control', 'no-store')
   list(@Query() query: ListAdminOrdersQuery) {
@@ -228,24 +227,28 @@ export class AdminOrdersController {
     });
   }
   @ApiOkResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.admin.detail(id);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Post(':id/confirm-cod')
   @Header('Cache-Control', 'no-store')
   confirmCod(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     return this.admin.confirmCod(id, user.id);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Post(':id/start-processing')
   @Header('Cache-Control', 'no-store')
   startProcessing(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     return this.admin.startProcessing(id, user.id);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN)
   @Post(':id/cancel-refund')
   @Header('Cache-Control', 'no-store')
   cancelRefund(
@@ -256,6 +259,7 @@ export class AdminOrdersController {
     return this.admin.cancelRefund(id, user.id, input.reason);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Post(':id/cancel-with-carrier')
   @Header('Cache-Control', 'no-store')
   cancelWithCarrier(
@@ -266,12 +270,14 @@ export class AdminOrdersController {
     return this.admin.cancelWithCarrier(id, user.id, input.reason);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Post(':id/delivered')
   @Header('Cache-Control', 'no-store')
   delivered(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     return this.admin.markDelivered(id, user.id);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
+  @RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
   @Post(':id/delivery-failed')
   @Header('Cache-Control', 'no-store')
   deliveryFailed(

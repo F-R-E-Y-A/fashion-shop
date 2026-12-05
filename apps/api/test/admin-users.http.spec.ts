@@ -69,16 +69,17 @@ describe('UC-02.1 Quan tri tai khoan, Admin.1: GET /api/admin/users (T-M5)', () 
   }
 
   describe('danh muc vai den tu migration, khong tu seed', () => {
-    it('bang roles co dung CUSTOMER va ADMIN, va seedIdentity khong ghi them gi', async () => {
+    it('bang roles co dung ADMIN, CUSTOMER va STAFF, va seedIdentity khong ghi them gi', async () => {
       const expected = [
         { code: RoleCode.ADMIN, name: 'Administrator' },
         { code: RoleCode.CUSTOMER, name: 'Customer' },
+        { code: RoleCode.STAFF, name: 'Staff' },
       ];
       const roles = () => t.prisma.role.findMany({ select: { code: true, name: true } });
 
       expect((await roles()).sort((a, b) => a.code.localeCompare(b.code))).toEqual(expected);
-      await expect(seedIdentity(t.prisma)).resolves.toEqual({ roles: 2 });
-      expect(await roles()).toHaveLength(2);
+      await expect(seedIdentity(t.prisma)).resolves.toEqual({ roles: 3 });
+      expect(await roles()).toHaveLength(3);
     });
 
     it('dang ky van gan CUSTOMER khi vai chi den tu migration', async () => {

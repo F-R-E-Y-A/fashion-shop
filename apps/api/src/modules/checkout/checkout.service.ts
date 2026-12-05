@@ -1098,6 +1098,27 @@ export class CheckoutService {
           },
         });
         if (changed.count !== 1) throw new ConflictException('Lệnh hoàn đã được chốt.');
+        if (typeof tx.auditLog?.create === 'function') {
+          const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            actor,
+          )
+            ? actor
+            : null;
+          await tx.auditLog.create({
+            data: {
+              actorUserId: validActor,
+              action: 'REFUND_FAILED',
+              entityType: 'PAYMENT',
+              entityId: paymentId,
+              metadata: {
+                orderId: order.id,
+                orderCode: order.orderCode,
+                intentId: pending.externalTransactionId,
+                note: input.note,
+              },
+            },
+          });
+        }
         // Lenh treo vua dong co the la thu cuoi cung giu don thu thua o lai PAYMENT_REVIEW (ADR-165).
         await this.balanceReview(await this.orders.get(order.id, undefined, tx), tx, actor);
       });
@@ -1224,6 +1245,30 @@ export class CheckoutService {
         where: { id: intent.id },
         data: { status: 'PROCESSED' },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          actor,
+        )
+          ? actor
+          : null;
+        await tx.auditLog.create({
+          data: {
+            actorUserId: validActor,
+            action: 'REFUND_COMPLETED',
+            entityType: 'PAYMENT',
+            entityId: intent.paymentId,
+            metadata: {
+              orderId: current.id,
+              orderCode: current.orderCode,
+              gateway,
+              amount: claim.amount,
+              receipt: result.receipt,
+              reason: claim.reason,
+              manual: false,
+            },
+          },
+        });
+      }
       await this.closeRefund(current.id, tx, actor, claim.amount, claim.reason);
       const event = {
         intentId,
@@ -1329,6 +1374,30 @@ export class CheckoutService {
         },
       },
     });
+    if (typeof tx.auditLog?.create === 'function') {
+      const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        actor,
+      )
+        ? actor
+        : null;
+      await tx.auditLog.create({
+        data: {
+          actorUserId: validActor,
+          action: 'REFUND_COMPLETED',
+          entityType: 'PAYMENT',
+          entityId: paymentId,
+          metadata: {
+            orderId: order.id,
+            orderCode: order.orderCode,
+            gateway: payment.gateway,
+            amount: amount.toFixed(2),
+            reference: input.reference,
+            reason: input.reason,
+            manual: true,
+          },
+        },
+      });
+    }
     await this.closeRefund(order.id, tx, actor, amount.toFixed(2), input.reason);
     return receipt;
   }
