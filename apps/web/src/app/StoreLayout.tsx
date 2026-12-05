@@ -35,6 +35,7 @@ function CartLink() {
   const { data: cart } = useQuery({
     queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
+    enabled: !auth.isLoading,
   });
   const count = cart?.itemCount ?? 0;
 

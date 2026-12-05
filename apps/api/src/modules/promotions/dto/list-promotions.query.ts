@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsInt, IsOptional, Max, Min } from 'class-validator';
 
 import { PageQuery } from '../../../common/pagination/page.query.js';
+import { MAX_PAGE } from '../promotion-conditions.validator.js';
 
 // Đọc giá trị gốc: từ chối mảng, số mũ (1e3), số âm, số thực hoặc chuỗi rỗng.
 const strictInteger = ({ obj, key }: { obj: Record<string, unknown>; key: string }): number => {
@@ -15,6 +16,7 @@ export class ListPromotionsQuery extends PageQuery {
   @Transform(strictInteger)
   @IsInt({ message: 'page phải là số nguyên' })
   @Min(1, { message: 'page nhỏ nhất là 1' })
+  @Max(MAX_PAGE, { message: 'page lớn nhất là 100000' })
   @IsOptional()
   override page: number = 1;
 

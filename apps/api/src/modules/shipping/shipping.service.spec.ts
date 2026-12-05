@@ -2919,5 +2919,63 @@ describe('ShippingService', () => {
         vi.useRealTimers();
       }
     });
+
+    it.each(['cancel', 'lost', 'damage', 'scrap'] as const)(
+      'BUG-054: vận đơn FAILED với mã kết thúc %s bị chặn chuyển ngược sang IN_TRANSIT hoặc DELIVERED',
+      async (terminalCode) => {
+        const now = new Date('2026-12-03T10:00:00.000Z');
+        const shipment = {
+          id: 'ship-terminal',
+          orderId: 'ord-term',
+          carrierName: 'GHN',
+          trackingNumber: 'L4TERM01',
+          status: 'FAILED',
+          isMock: false,
+          carrierStatus: terminalCode,
+          statusNote: 'Đã kết thúc trên GHN',
+          expectedDeliveryAt: null,
+          carrierUpdatedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const mockPrisma = {
+          $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+            fn({
+              order: {
+                findUnique: vi.fn().mockResolvedValue({
+                  id: 'ord-term',
+                  orderCode: 'FRTERM01',
+                  userId: 'u1',
+                  customerEmail: 'u@test.com',
+                  status: 'SHIPPED',
+                  shipment,
+                  items: [],
+                  payments: [],
+                }),
+              },
+              shipment: { update: vi.fn() },
+            }),
+          ),
+        } as unknown as PrismaService;
+        const mockOrders = {
+          lock: vi.fn().mockResolvedValue(undefined),
+        } as unknown as OrdersService;
+        const service = new ShippingService(mockPrisma, mockOrders);
+
+        await expect(
+          service.updateShipmentStatus('ord-term', 'IN_TRANSIT', undefined, 'Giao lại', {
+            carrierStatus: 'delivering',
+            occurredAt: '2026-12-03T11:00:00.000Z',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        await expect(
+          service.updateShipmentStatus('ord-term', 'DELIVERED', undefined, 'Đã giao', {
+            carrierStatus: 'delivered',
+            occurredAt: '2026-12-03T11:00:00.000Z',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+      },
+    );
   });
 });
