@@ -17,6 +17,7 @@ import type { CreateReturnRequest } from './dto/return-input.dto.js';
 import { RefundAccountService, wipeAccount } from './refund-account.service.js';
 import {
   invalidReturnItems,
+  nothingToRefund,
   photoRequiredError,
   refundAccountRequired,
   returnExists,
@@ -37,6 +38,7 @@ import {
 import {
   type AutoRefund,
   paymentOf,
+  refundItemRows,
   refundMethodOf,
   returnInclude,
   snapshotOf,
@@ -125,6 +127,9 @@ export class ReturnsService {
         if (line.quantity > item.quantity)
           throw invalidReturnItems(`Chỉ trả được tối đa ${item.quantity} sản phẩm của món này.`);
       }
+      // Tinh truoc khi ghi gi: mon giam gia toan bo thi bao 422, khong de DB tu choi thanh 500.
+      const breakdown = refundBreakdown(order, input.items, input.reasonCode);
+      if (breakdown.total.lte(0)) throw nothingToRefund();
       const cod = refundMethodOf(paid, this.autoRefund) === 'BANK_TRANSFER';
       const channel = input.channel ?? (cod ? 'BANK_TRANSFER' : 'ORIGINAL');
       if (channel === 'ORIGINAL' && cod) throw wrongReturnState('Cổng không hỗ trợ hoàn về nguồn.');
@@ -149,7 +154,6 @@ export class ReturnsService {
         include: returnInclude,
       });
       const context = 'return:' + created.id;
-      const breakdown = refundBreakdown(order, input.items, input.reasonCode);
       await tx.refund.create({
         data: {
           idempotencyKey: context,
@@ -160,13 +164,7 @@ export class ReturnsService {
           ...(channel === 'BANK_TRANSFER'
             ? this.accounts.encrypt(context, input.refundAccount!)
             : {}),
-          items: {
-            create: breakdown.items.map((line) => ({
-              returnItemId: created.items.find((i) => i.orderItemId === line.orderItemId)!.id,
-              quantity: line.quantity,
-              amount: line.amount.toFixed(2),
-            })),
-          },
+          items: { create: refundItemRows(created.items, breakdown.items) },
         },
       });
       const recipients = await this.notifications.deliver(

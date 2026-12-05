@@ -134,6 +134,78 @@ describe('return-policy (ADR-067)', () => {
       expect(amounts(back(line, [['a', 3]]))).toEqual(['290000.00']);
     });
 
+    it('review #220 giam 299.998 tren 300.000: mon thu ba ra 0 dong, tong khop 2 dong', () => {
+      const shirts = priced('299998', [
+        ['a', 1, '100000'],
+        ['b', 1, '100000'],
+        ['c', 1, '100000'],
+      ]);
+      const whole = back(shirts, [
+        ['a', 1],
+        ['b', 1],
+        ['c', 1],
+      ]);
+      expect(amounts(whole)).toEqual(['1.00', '1.00', '0.00']);
+      expect(whole.total.toFixed(2)).toBe('2.00');
+    });
+
+    it('review #220 tra 1 trong 3 cua dong chi con 1 dong: hoan 0, khong am', () => {
+      const line = priced('299999', [['a', 3, '100000']]);
+      expect(amounts(back(line, [['a', 1]]))).toEqual(['0.00']);
+      expect(back(line, [['a', 1]]).total.toFixed(2)).toBe('0.00');
+    });
+
+    it('review #220 giam toan bo tien hang: chi hoan phi giao khi tra ca don vi loi shop', () => {
+      const free = priced('300000', [
+        ['a', 1, '100000'],
+        ['b', 2, '100000'],
+      ]);
+      const all: [string, number][] = [
+        ['a', 1],
+        ['b', 2],
+      ];
+      expect(back(free, all).total.toFixed(2)).toBe('0.00');
+      const shopFault = refundBreakdown(
+        free,
+        all.map(([orderItemId, quantity]) => ({ orderItemId, quantity })),
+        'DEFECTIVE',
+      );
+      expect(amounts(shopFault)).toEqual(['0.00', '0.00']);
+      expect(shopFault.total.toFixed(2)).toBe('30000.00');
+    });
+
+    it('review #220 giam vuot tien hang hoac gia co phan le: khong mon nao am hay vuot gia mua', () => {
+      const over = priced('400000', [
+        ['a', 1, '100000'],
+        ['b', 1, '200000'],
+      ]);
+      expect(
+        amounts(
+          back(over, [
+            ['a', 1],
+            ['b', 1],
+          ]),
+        ),
+      ).toEqual(['0.00', '0.00']);
+      const cents = priced('1000.75', [
+        ['a', 3, '99.50'],
+        ['b', 1, '1000.25'],
+        ['c', 2, '0.50'],
+      ]);
+      const result = back(cents, [
+        ['a', 3],
+        ['b', 1],
+        ['c', 2],
+      ]);
+      const gross = { a: 298.5, b: 1000.25, c: 1 } as Record<string, number>;
+      result.items.forEach((item) => {
+        expect(item.amount.gte(0)).toBe(true);
+        expect(item.amount.lte(gross[item.orderItemId]!)).toBe(true);
+      });
+      expect(result.total.toFixed(2)).toBe('299.00');
+      expect(back(cents, [['a', 1]]).items[0]!.amount.lte(result.items[0]!.amount)).toBe(true);
+    });
+
     it('nhieu mon re va giam gia nho: khong mon nao hoan qua gia mua hay am', () => {
       const lines = Array.from({ length: 10 }, (_, index): [string, number, string] => [
         `i${index}`,

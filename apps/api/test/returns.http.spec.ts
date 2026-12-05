@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { ConfigService } from '@nestjs/config';
+import { Decimal } from 'decimal.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Env } from '../src/infra/config/env.js';
@@ -690,6 +691,69 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     const done = await admin(`${created.body.id}/refund`).expect(200);
     expect(done.body.status).toBe('COMPLETED');
     expect(await refundedAmounts(paymentId)).toEqual(['290000.00']);
+  });
+
+  /** Don 3 mon x 100.000 voi giam gia va phi giao cho truoc (review #220: giam gan het tien hang). */
+  const threeShirtOrder = async (discount: string, shipping: string) => {
+    await w.deliveredItem();
+    const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();
+    const bought = await t.prisma.orderItem.findUniqueOrThrow({ where: { id: orderItemId } });
+    const variants = await t.prisma.productVariant.findMany({
+      where: { id: { not: bought.productVariantId } },
+      orderBy: { id: 'asc' },
+      take: 2,
+      select: { id: true },
+    });
+    await t.prisma.orderItem.update({
+      where: { id: orderItemId },
+      data: { quantity: 1, unitPrice: '100000' },
+    });
+    await t.prisma.orderItem.createMany({
+      data: variants.map(({ id }) => ({
+        orderId,
+        productVariantId: id,
+        quantity: 1,
+        unitPrice: '100000',
+        productSnapshot: {},
+      })),
+    });
+    const total = new Decimal(300000).minus(discount).plus(shipping).toFixed(2);
+    await t.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        subtotalAmount: '300000',
+        discountAmount: discount,
+        shippingFeeAmount: shipping,
+        totalAmount: total,
+      },
+    });
+    await t.prisma.payment.update({ where: { id: paymentId }, data: { amount: total } });
+    const items = await t.prisma.orderItem.findMany({ where: { orderId } });
+    return { orderId, items: items.map((item) => ({ orderItemId: item.id, quantity: 1 })) };
+  };
+
+  it('review #220 giam 299.998 tren 300.000: mon ra 0 dong khong ghi refund_items, khong 500', async () => {
+    const { orderId, items } = await threeShirtOrder('299998', '30000');
+    const created = await submit(w.buyer, orderId, { items, reasonCode: 'SIZE_MISMATCH' }).expect(
+      201,
+    );
+    expect(created.body.refundAmount).toBe('2.00');
+    expect(
+      created.body.items.map((item: { refundAmount: string }) => item.refundAmount).sort(),
+    ).toEqual(['0.00', '1.00', '1.00']);
+    const rows = await t.prisma.refundItem.findMany({
+      where: { refund: { returnId: created.body.id } },
+    });
+    expect(rows.map((row) => row.amount.toFixed(2))).toEqual(['1.00', '1.00']);
+  });
+
+  it('review #220 giam toan bo tien hang, ly do khong phai loi shop: 422 NOTHING_TO_REFUND', async () => {
+    const { orderId, items } = await threeShirtOrder('300000', '30000');
+    const refused = await submit(w.buyer, orderId, { items, reasonCode: 'SIZE_MISMATCH' }).expect(
+      422,
+    );
+    expect(refused.body.code).toBe('NOTHING_TO_REFUND');
+    expect(await t.prisma.return.count({ where: { orderId } })).toBe(0);
   });
 
   it('BUG-056 don nguoi khac, don chua giao, khoa anh khong co phieu: tu choi ma khong hoi kho anh', async () => {

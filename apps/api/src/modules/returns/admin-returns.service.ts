@@ -17,6 +17,7 @@ import type {
 } from './dto/return-input.dto.js';
 import { eraseDate, RefundAccountService, wipeAccount } from './refund-account.service.js';
 import {
+  nothingToRefund,
   refundAwaitingGateway,
   returnNotFound,
   returnOpenOnOrder,
@@ -26,6 +27,7 @@ import {
 import {
   type AutoRefund,
   paymentOf,
+  refundItemRows,
   refundMethodOf,
   refundOf,
   returnInclude,
@@ -189,6 +191,7 @@ export class AdminReturnsService implements OnModuleInit {
     const payment = paymentOf(row);
     if (!payment) throw wrongReturnState('Đơn không có thanh toán thành công để hoàn.');
     const breakdown = refundOf(row);
+    if (breakdown.total.lte(0)) throw nothingToRefund();
     const amount = breakdown.total.toFixed(2);
     const reason = `Trả hàng ${row.order.orderCode}`;
 
@@ -241,7 +244,7 @@ export class AdminReturnsService implements OnModuleInit {
             amount,
             idempotencyKey: refundKey(id),
             reason,
-            items: { create: this.refundItems(current, breakdown.items) },
+            items: { create: refundItemRows(current.items, breakdown.items) },
           },
         });
         if (!(await this.complete(id, tx))) throw wrongReturnState('Yêu cầu đã được hoàn tiền.');
@@ -294,7 +297,7 @@ export class AdminReturnsService implements OnModuleInit {
             idempotencyKey: refundKey(id),
             externalRefundId: intentId,
             reason,
-            items: { create: this.refundItems(current, breakdown.items) },
+            items: { create: refundItemRows(current.items, breakdown.items) },
           },
         });
       return claimed;
@@ -324,17 +327,6 @@ export class AdminReturnsService implements OnModuleInit {
       data: { status: 'COMPLETED', completedAt: new Date(), ...wipeRefundAccount },
     });
     return changed.count === 1;
-  }
-
-  private refundItems(
-    row: ReturnRow,
-    lines: { orderItemId: string; quantity: number; amount: { toFixed(n: number): string } }[],
-  ) {
-    return lines.map((line) => ({
-      returnItemId: row.items.find((item) => item.orderItemId === line.orderItemId)!.id,
-      quantity: line.quantity,
-      amount: line.amount.toFixed(2),
-    }));
   }
 
   private async load(id: string): Promise<ReturnRow> {

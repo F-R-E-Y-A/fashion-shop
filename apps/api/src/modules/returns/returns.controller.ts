@@ -20,6 +20,7 @@ import {
   ApiOperation,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
 import { PageQuery } from '../../common/pagination/page.query.js';
@@ -83,6 +84,9 @@ export class OrderReturnsController {
       'INVALID_RETURN_ITEMS, RETURN_PHOTO_REQUIRED, REFUND_ACCOUNT_REQUIRED, INVALID_MEDIA',
   })
   @ApiConflictResponse({ description: 'RETURN_NOT_ALLOWED, RETURN_WINDOW_CLOSED, RETURN_EXISTS' })
+  @ApiUnprocessableEntityResponse({
+    description: 'NOTHING_TO_REFUND: mon chon tra duoc giam gia toan bo, khong con tien de hoan',
+  })
   create(
     @CurrentUser() user: CurrentUserType,
     @Param() { id }: ReturnIdParam,
