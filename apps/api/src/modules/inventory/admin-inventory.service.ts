@@ -3,11 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { skipOf, toPage } from '../../common/pagination/page.response.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { DEFAULT_LOW_STOCK_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import {
   AdminAdjustStockDto,
   AdminInventoryDetail,
@@ -31,7 +33,10 @@ type Variant = Prisma.ProductVariantGetPayload<{ select: typeof selection }>;
 
 @Injectable()
 export class AdminInventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
+  ) {}
 
   private async rows(tx: Prisma.TransactionClient, variants: Variant[], asOf: Date) {
     const held = await tx.inventoryReservation.groupBy({
@@ -81,8 +86,12 @@ export class AdminInventoryService {
     );
   }
 
-  lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
-    const threshold = query.threshold ?? 5;
+  async lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
+    const threshold =
+      query.threshold ??
+      (this.shopSettings
+        ? await this.shopSettings.getLowStockThreshold()
+        : DEFAULT_LOW_STOCK_THRESHOLD);
     const limit = query.limit ?? 5;
     return this.prisma.$transaction(
       async (tx) => {
