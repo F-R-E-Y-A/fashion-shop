@@ -116,6 +116,11 @@ export class UploadsService {
     if (keys.some((key) => !key.startsWith(prefix) || key.length === prefix.length)) {
       throw invalidMedia('Ảnh không thuộc phiên tải lên của bạn.');
     }
+    // Khoa tu che hoac da gan thi khong ton lenh Admin API (BUG-056): chi hoi kho khi con phieu cho.
+    const pending = await this.prisma.mediaUpload.count({
+      where: { storageKey: { in: [...keys] }, ownerId: userId, status: 'PENDING' },
+    });
+    if (pending !== keys.length) throw expiredMedia();
     const images = await Promise.all(keys.map((key) => this.inspect(key)));
     if (images.some((image) => image === null)) {
       throw invalidMedia('Ảnh chưa tải lên xong hoặc đã bị xoá.');
@@ -160,7 +165,7 @@ export class UploadsService {
       },
     });
     if (taken.count !== keys.length) {
-      throw invalidMedia('Ảnh đã quá hạn hoặc đang được dọn, hãy tải lại ảnh.');
+      throw expiredMedia();
     }
   }
 
@@ -230,6 +235,10 @@ export class UploadsService {
       throw new RateLimitedException(result.retryAfterSeconds);
     }
   }
+}
+
+function expiredMedia(): UnprocessableEntityException {
+  return invalidMedia('Ảnh đã quá hạn hoặc đang được dọn, hãy tải lại ảnh.');
 }
 
 function invalidMedia(message: string): UnprocessableEntityException {

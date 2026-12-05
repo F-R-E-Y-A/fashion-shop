@@ -86,6 +86,23 @@ export function refundMethodOf(
 
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
 
+/**
+ * Dong refund_items cho cac mon con tien hoan. Mon duoc giam gia toan bo ra 0 dong; CHECK (amount > 0)
+ * cua DB khong nhan dong do nen bo qua, tong khoan hoan van dung (review #220).
+ */
+export function refundItemRows(
+  returnItems: { id: string; orderItemId: string }[],
+  lines: ReturnType<typeof refundBreakdown>['items'],
+) {
+  return lines
+    .filter((line) => line.amount.gt(0))
+    .map((line) => ({
+      returnItemId: returnItems.find((item) => item.orderItemId === line.orderItemId)!.id,
+      quantity: line.quantity,
+      amount: line.amount.toFixed(2),
+    }));
+}
+
 export function refundOf(row: ReturnRow) {
   return refundBreakdown(
     row.order,
