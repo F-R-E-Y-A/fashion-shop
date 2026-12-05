@@ -217,12 +217,17 @@ export class AdminInventoryService {
             where: { requestKey },
           });
           if (prior) {
+            // BUG-031: doi chieu theo afterQuantity bat bien (chi roi ve currentQty voi dong cu truoc migration).
+            const adjustmentMatches =
+              prior.afterQuantity !== null && prior.afterQuantity !== undefined
+                ? prior.afterQuantity === dto.quantity
+                : currentQty !== null && currentQty === dto.quantity;
             if (
               prior.productVariantId !== variantId ||
               prior.movementType !== dto.type ||
               prior.reason !== trimmedReason ||
               (dto.type === 'RECEIPT' && prior.quantityDelta !== dto.quantity) ||
-              (dto.type === 'ADJUSTMENT' && currentQty !== null && currentQty !== dto.quantity)
+              (dto.type === 'ADJUSTMENT' && !adjustmentMatches)
             ) {
               throw new ConflictException(
                 'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
@@ -292,10 +297,9 @@ export class AdminInventoryService {
             throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
           }
           afterQty = dto.quantity;
+          // BUG-039: cho phep khoi tao ton 0 cho bien the chua co ban ghi ton (currentQty === null),
+          // van ghi StockMovement ADJUSTMENT (delta=0, afterQuantity=0) de giu idempotency requestKey va dau vet kiem toan.
           delta = afterQty - (currentQty ?? 0);
-          if (delta === 0) {
-            throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
-          }
         } else {
           throw new BadRequestException('Loại thao tác không hợp lệ');
         }
@@ -334,6 +338,7 @@ export class AdminInventoryService {
               productVariantId: variantId,
               movementType: dto.type,
               quantityDelta: delta,
+              afterQuantity: afterQty,
               reason: trimmedReason,
               actorUserId: actorUserId ?? null,
               ...(requestKey ? { requestKey } : {}),
