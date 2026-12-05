@@ -4,9 +4,11 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import type { ConfigService } from '@nestjs/config';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Prisma } from '../../generated/prisma/client.js';
+import type { Env } from '../../infra/config/env.js';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type { InventoryService } from '../inventory/index.js';
 import type { NotificationsService } from '../notifications/index.js';
@@ -17,7 +19,7 @@ import { ShippingService } from './shipping.service.js';
 
 describe('ShippingService', () => {
   describe('quote', () => {
-    it('miễn phí vận chuyển khi đơn từ 500.000đ trở lên (ADR-027)', async () => {
+    it('miễn phí vận chuyển khi đơn từ 500.000đ trở lên và vẫn lưu cước gốc để shop đối chiếu (ADR-027, ADR-203)', async () => {
       const mockPrisma = {
         shippingRate: {
           findFirst: vi
@@ -29,7 +31,14 @@ describe('ShippingService', () => {
       const service = new ShippingService(mockPrisma);
       const result = await service.quote('area-1', '500000.00');
 
-      expect(result).toEqual({ rateId: 'rate-1', fee: '0.00' });
+      expect(result).toEqual({
+        rateId: 'rate-1',
+        fee: '0.00',
+        carrierFee: '30000.00',
+        source: 'RATE_TABLE',
+        expectedDeliveryAt: null,
+        freeShippingThreshold: 500_000,
+      });
     });
 
     it('tính phí chuẩn khi đơn dưới 500.000đ', async () => {
@@ -44,7 +53,14 @@ describe('ShippingService', () => {
       const service = new ShippingService(mockPrisma);
       const result = await service.quote('area-1', '250000.00');
 
-      expect(result).toEqual({ rateId: 'rate-1', fee: '30000.00' });
+      expect(result).toEqual({
+        rateId: 'rate-1',
+        fee: '30000.00',
+        carrierFee: '30000.00',
+        source: 'RATE_TABLE',
+        expectedDeliveryAt: null,
+        freeShippingThreshold: 500_000,
+      });
     });
 
     it('báo lỗi 422 khi không có biểu phí cho khu vực', async () => {
@@ -58,6 +74,216 @@ describe('ShippingService', () => {
       await expect(service.quote('area-unknown', '100000.00')).rejects.toThrow(
         UnprocessableEntityException,
       );
+    });
+
+    it('resolveCarrierQuote cache theo cặp (xã, cân nặng), tính phí GHN và giữ cước GHN khi đạt ngưỡng freeship', async () => {
+      const mockPrisma = {
+        shippingRate: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'rate-1', fee: { toFixed: () => '30000.00' } }),
+        },
+      } as unknown as PrismaService;
+      const quoteFee = vi
+        .fn()
+        .mockResolvedValueOnce({ fee: 24000, expectedDeliveryAt: '2026-12-05T10:00:00.000Z' })
+        .mockResolvedValueOnce({ fee: 39000, expectedDeliveryAt: '2026-12-07T10:00:00.000Z' });
+      const mockGhn = {
+        configured: () => true,
+        mappingSource: () => 'dev-online-gateway.ghn.vn',
+        quoteFee,
+      } as unknown as GhnCarrierGateway;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockGhn,
+      );
+
+      const first = await service.resolveCarrierQuote({ areaId: 'area-hcm', weightGrams: 400 });
+      const secondCached = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+      });
+      const heavier = await service.resolveCarrierQuote({ areaId: 'area-hcm', weightGrams: 800 });
+
+      expect(quoteFee).toHaveBeenCalledTimes(2);
+      expect(first).toMatchObject({ source: 'GHN', fee: 24000, cacheHit: false });
+      expect(secondCached).toMatchObject({ source: 'GHN', fee: 24000, cacheHit: true });
+      expect(heavier).toMatchObject({ source: 'GHN', fee: 39000, cacheHit: false });
+
+      const underThreshold = await service.quote('area-hcm', '250000.00', undefined, {
+        carrierQuote: first,
+      });
+      expect(underThreshold).toEqual({
+        rateId: 'rate-1',
+        fee: '24000.00',
+        carrierFee: '24000.00',
+        source: 'GHN',
+        expectedDeliveryAt: '2026-12-05T10:00:00.000Z',
+        freeShippingThreshold: 500_000,
+      });
+
+      // Dat nguong freeship: khach tra 0.00 nhung carrierFee van luu cuoc GHN that 39000.00 de doi chieu.
+      const freeShip = await service.quote('area-hcm', '600000.00', undefined, {
+        carrierQuote: heavier,
+      });
+      expect(freeShip).toEqual({
+        rateId: 'rate-1',
+        fee: '0.00',
+        carrierFee: '39000.00',
+        source: 'GHN',
+        expectedDeliveryAt: '2026-12-07T10:00:00.000Z',
+        freeShippingThreshold: 500_000,
+      });
+    });
+
+    it('rơi về biểu phí dự phòng và ghi log cảnh báo khi GHN lỗi/timeout hoặc xã chưa ánh xạ; tắt freeship khi SHIPPING_FREE_THRESHOLD=0', async () => {
+      const mockPrisma = {
+        shippingRate: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'rate-1', fee: { toFixed: () => '30000.00' } }),
+        },
+      } as unknown as PrismaService;
+      const quoteFee = vi
+        .fn()
+        .mockRejectedValueOnce(new ServiceUnavailableException('GHN timeout'))
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ fee: 41000, expectedDeliveryAt: null });
+      const mockGhn = {
+        configured: () => true,
+        mappingSource: () => 'dev-online-gateway.ghn.vn',
+        quoteFee,
+      } as unknown as GhnCarrierGateway;
+      const mockConfig = {
+        get: vi.fn((key: keyof Env) =>
+          key === 'SHIPPING_FREE_THRESHOLD'
+            ? 0
+            : key === 'GHN_QUOTE_CACHE_TTL_MS'
+              ? 0
+              : key === 'GHN_QUOTE_TIMEOUT_MS'
+                ? 1500
+                : undefined,
+        ),
+      } as unknown as ConfigService<Env, true>;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockGhn,
+        undefined,
+        undefined,
+        mockConfig,
+      );
+
+      const errFallback = await service.resolveCarrierQuote({ areaId: 'area-1', weightGrams: 200 });
+      expect(errFallback).toMatchObject({ source: 'RATE_TABLE', fee: null });
+      const quotedOnErr = await service.quote('area-1', '600000.00', undefined, {
+        carrierQuote: errFallback,
+      });
+      // SHIPPING_FREE_THRESHOLD=0 -> khong mien phi ship ngay ca don 600k.
+      expect(quotedOnErr).toEqual({
+        rateId: 'rate-1',
+        fee: '30000.00',
+        carrierFee: '30000.00',
+        source: 'RATE_TABLE',
+        expectedDeliveryAt: null,
+        freeShippingThreshold: 0,
+      });
+
+      const unmappedFallback = await service.resolveCarrierQuote({
+        areaId: 'area-2',
+        weightGrams: 200,
+      });
+      expect(unmappedFallback).toMatchObject({
+        source: 'RATE_TABLE',
+        fee: null,
+        fallbackReason: 'area_unmapped',
+      });
+
+      const ghnPaid = await service.resolveCarrierQuote({ areaId: 'area-1', weightGrams: 200 });
+      const quotedNoFree = await service.quote('area-1', '900000.00', undefined, {
+        carrierQuote: ghnPaid,
+      });
+      expect(quotedNoFree.fee).toBe('41000.00');
+      expect(quotedNoFree.source).toBe('GHN');
+    });
+
+    it('resolveCarrierQuote tách khóa cache theo insuranceValue và gộp yêu cầu đồng thời (single-flight)', async () => {
+      const mockPrisma = {} as unknown as PrismaService;
+      let releaseFirst!: (val: { fee: number; expectedDeliveryAt: string | null }) => void;
+      const quoteFee = vi
+        .fn()
+        .mockImplementationOnce(
+          () =>
+            new Promise((resolve) => {
+              releaseFirst = resolve;
+            }),
+        )
+        .mockResolvedValueOnce({ fee: 54000, expectedDeliveryAt: '2026-12-06T10:00:00.000Z' })
+        .mockResolvedValueOnce({ fee: 62000, expectedDeliveryAt: '2026-12-06T10:00:00.000Z' });
+      const mockGhn = {
+        configured: () => true,
+        mappingSource: () => 'dev-online-gateway.ghn.vn',
+        quoteFee,
+      } as unknown as GhnCarrierGateway;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockGhn,
+      );
+
+      // 1. Hai request dong thoi cung (areaId, weightGrams, insuranceValue) -> chi goi GHN 1 lan (single-flight).
+      const p1 = service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 200_000,
+      });
+      const p2 = service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 200_000,
+      });
+      releaseFirst({ fee: 22000, expectedDeliveryAt: '2026-12-05T10:00:00.000Z' });
+      const [r1, r2] = await Promise.all([p1, p2]);
+      expect(quoteFee).toHaveBeenCalledTimes(1);
+      expect(r1).toMatchObject({ source: 'GHN', fee: 22000 });
+      expect(r2).toMatchObject({ source: 'GHN', fee: 22000 });
+
+      // 2. Cung xa + can nang nhung insuranceValue khac (4.5M) -> khong trung cache cua don 200k.
+      const highValue = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 4_500_000,
+      });
+      expect(quoteFee).toHaveBeenCalledTimes(2);
+      expect(highValue).toMatchObject({ source: 'GHN', fee: 54000, cacheHit: false });
+
+      // 3. insuranceValue vuot tran 5M duoc kep ve 5M nen 5M va 6M dung chung mot o cache.
+      const capFive = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 5_000_000,
+      });
+      const capSix = await service.resolveCarrierQuote({
+        areaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 6_000_000,
+      });
+      expect(quoteFee).toHaveBeenCalledTimes(3);
+      expect(capFive).toMatchObject({ source: 'GHN', fee: 62000, cacheHit: false });
+      expect(capSix).toMatchObject({ source: 'GHN', fee: 62000, cacheHit: true });
     });
   });
 

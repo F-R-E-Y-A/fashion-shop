@@ -1,6 +1,6 @@
 ---
 title: Shipping — nhật ký
-updated: 2026-11-29
+updated: 2026-12-03
 status: đang dùng
 owner: Duy
 ---
@@ -165,3 +165,39 @@ Thực tế: mới kiểm bằng GHN giả trong test HTTP; chưa chạy với t
 - GHN đổi danh sách trạng thái cho phép của ba lệnh.
 - Cần vận đơn chiều ngược để lấy hàng đổi trả từ khách (việc 122).
 - Muốn tự hoàn tiền ngay khi hàng về kho.
+
+<a id="adr-203"></a>
+## 2026-12-02 · ADR-203 — Báo giá phí ship GHN ngoài giao dịch, cân nặng 200 g/món và ngưỡng freeship qua biến môi trường
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/shipping`, `apps/api/src/modules/checkout`, `apps/api/src/modules/orders`, `apps/api/prisma/schema/orders.prisma`, `apps/web/src/features/checkout` · **Trạng thái:** đề xuất · **Người quyết:** [TBD — hỏi Bảo] · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- `ShippingService.quote` hiện chỉ đọc bảng `shipping_rates` cố định 30.000đ cho mọi tỉnh/xã và cứng ngưỡng freeship 500.000đ ([shipping.service.ts](../../../apps/api/src/modules/shipping/shipping.service.ts)); khách ở xa thấy cùng mức phí với nội thành và shop chưa lưu cước thật của GHN trên đơn hàng để đối chiếu.
+- `CheckoutService.quote` chạy bên trong `prisma.$transaction` (giữ khóa giỏ/idempotency khi tạo đơn), nên không thể gọi HTTP ra GHN trực tiếp bên trong `quote` mà không giữ kết nối CSDL.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Thêm cột cân nặng từng biến thể + bảng cài đặt shop ngay trong #194 | Tính cân nặng chi tiết từng SKU | Chạm sâu schema sản phẩm và cài đặt shop (#196 chưa xong), tăng phạm vi và xung đột nhánh | Trung bình |
+| **B. Thêm `quoteFee?` vào `ShippingCarrierGateway`, gọi GHN ngoài `$transaction`, giữ mặc định 200 g/món, freeship qua `SHIPPING_FREE_THRESHOLD` (500.000đ) và lưu `carrier_shipping_fee` vào `orders` (chọn)** | Đáp ứng đủ #194 (phí GHN theo xã + ngày giao dự kiến, cache, timeout ngắn, rơi về bảng phí kèm log, lưu cước thật kể cả khi freeship); không giữ khóa DB khi gọi GHN; giữ nguyên cơ chế `QUOTE_CHANGED` | Cân nặng chưa phân biệt từng loại áo/quần; ngưỡng freeship tạm đọc từ env cho tới khi #196 xong | Dễ: thay `estimatePackageWeightGrams` và `freeShippingThreshold` khi có dữ liệu sản phẩm/#196 |
+
+**Chọn B** vì:
+1. **Giao diện `ShippingCarrierGateway`**: bổ sung phương thức tùy chọn `quoteFee?(input, options)` ([shipping-carrier.ts](../../../apps/api/src/modules/shipping/shipping-carrier.ts)) gọi song song `POST /v2/shipping-order/fee` và `POST /v2/shipping-order/leadtime` (best-effort để lỗi `leadtime` không làm rơi phí GHN hợp lệ).
+2. **Không giữ khóa CSDL**: `CheckoutService.prepareCarrierQuote` đọc nhẹ số lượng/giá trị món đang chọn (`CartService.selectedPackageSnapshot`, chỉ đọc, không sửa `isSelected`) và địa chỉ trước khi mở `$transaction`, gọi `ShippingService.resolveCarrierQuote` có cache theo `(host, areaId, weightGrams, insuranceValue)` kèm gom single-flight (`GHN_QUOTE_CACHE_TTL_MS`, mặc định 5 phút) và timeout ngắn (`GHN_QUOTE_TIMEOUT_MS`, mặc định 2,5 giây). Mọi trường hợp thiếu cấu hình, thiếu ánh xạ, timeout hoặc GHN lỗi đều ghi log `source=RATE_TABLE` và rơi về biểu phí 30.000đ.
+3. **Đề xuất cân nặng (chờ Bảo chốt)**: giữ 200 g/sản phẩm (tối thiểu 200 g), đồng nhất với `GhnCarrierGateway.createOrder` hiện tại và dễ nâng cấp sang cột gram theo biến thể/danh mục sau.
+4. **Đề xuất ngưỡng miễn phí ship (chờ Bảo chốt)**: giữ ngưỡng 500.000đ qua biến môi trường `SHIPPING_FREE_THRESHOLD` (đặt `0` để tắt) tới khi cài đặt shop (#196) có mặt; shop chịu cước GHN khi đạt ngưỡng và cước gốc luôn được lưu ở `orders.carrier_shipping_fee` (`shipping_fee_source`, `estimated_delivery_at`) để đối chiếu trên trang quản trị đơn.
+5. **Tương thích `QUOTE_CHANGED`**: giữ cấu trúc `{ rateId, fee }` trong chuỗi băm `fingerprint` để đổi phí giữa preview và đặt đơn vẫn trả `409 QUOTE_CHANGED`, còn lệch giây của `estimatedDeliveryAt` không gây lỗi giả.
+
+### Kết quả mong đợi → thực tế
+Mong đợi:
+- `npm run check`, `npm run build -w apps/web`, `npm run docs:lint` và kiểm thử HTTP `shipping-ghn.http.spec.ts` + `db:drift` trên CI xanh 12/12; không gọi GHN thật trong test tự động.
+Thực tế:
+- Kiểm thử tự động xanh 12/12 CI trên PR `#208` (`4606605`); đã khai bổ sung `GHN_FROM_DISTRICT_ID` và `GHN_FROM_WARD_CODE` (`sync: false`) trong [render.yaml](../../../render.yaml) vì gọi thử ngày 03/12 thiếu hai biến này GHN sandbox trả 400 và báo giá rơi về 30.000đ.
+- Số đo GHN sandbox ngày 03/12 (Bảo đo, chỉ gọi tính phí không tạo đơn, hộp 30×25×10 cm):
+  - **Q.1 TP.HCM:** từ 200 g tới 3 kg đều **20.900đ**; giá trị hàng 3.000.000đ thì **35.900đ** (phí khai giá 15.000đ).
+  - **Ngọc Hiển, Cà Mau:** từ 200 g tới 1,5 kg đều **57.200đ**; 2 kg là **64.900đ**; giá trị hàng 3.000.000đ là **72.200đ**.
+- Ngưỡng freeship tạm giữ `SHIPPING_FREE_THRESHOLD` trong lúc chờ PR `#215` (`#196`) gộp vào `develop`, sau đó sẽ gộp `develop` vào nhánh để đổi sang `ShopSettingsService.getFreeShipThreshold(tx)` và gỡ biến env.
+
+### Điều kiện xem lại
+- Khi cài đặt shop (#196) hoàn tất: chuyển nguồn đọc ngưỡng miễn phí ship từ `SHIPPING_FREE_THRESHOLD` sang cài đặt shop.
+- Khi sản phẩm có cân nặng theo biến thể hoặc danh mục: truyền `weightGrams` thật vào `estimatePackageWeightGrams`.

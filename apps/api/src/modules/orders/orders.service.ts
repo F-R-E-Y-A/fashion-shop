@@ -136,6 +136,10 @@ export interface NewOrder {
   /** So tien giam do server tinh (UC-07.2); '0.00' khi khong co uu dai. */
   discount?: string;
   shipping: string;
+  /** Cuoc thuc te tu hang van chuyen (hoac bieu phi du phong) luc dat don de shop doi chieu. */
+  carrierShippingFee?: string | null;
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE' | null;
+  estimatedDeliveryAt?: Date | null;
   total: string;
   items: { variantId: string; quantity: number; price: string; snapshot: Prisma.InputJsonObject }[];
 }
@@ -272,6 +276,15 @@ export class OrdersService {
         subtotalAmount: input.subtotal,
         discountAmount: input.discount ?? '0.00',
         shippingFeeAmount: input.shipping,
+        ...(input.carrierShippingFee !== undefined
+          ? { carrierShippingFee: input.carrierShippingFee }
+          : {}),
+        ...(input.shippingFeeSource !== undefined
+          ? { shippingFeeSource: input.shippingFeeSource }
+          : {}),
+        ...(input.estimatedDeliveryAt !== undefined
+          ? { estimatedDeliveryAt: input.estimatedDeliveryAt }
+          : {}),
         totalAmount: input.total,
         items: {
           create: input.items.map((item) => ({

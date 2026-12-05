@@ -45,7 +45,45 @@ import type {
   CarrierStatusEvent,
   CreateCarrierShipmentInput,
   CreateCarrierShipmentResult,
+  ShippingFeeSource,
 } from './shipping-carrier.js';
+
+export const DEFAULT_ITEM_WEIGHT_GRAMS = 200;
+export const DEFAULT_FREE_SHIPPING_THRESHOLD = 500_000;
+const MAX_INSURANCE_VALUE = 5_000_000;
+const DEFAULT_QUOTE_TIMEOUT_MS = 2_500;
+const DEFAULT_QUOTE_CACHE_TTL_MS = 300_000;
+const MAX_QUOTE_CACHE_ENTRIES = 1_000;
+
+export interface ResolvedCarrierQuote {
+  source: ShippingFeeSource;
+  fee: number | null;
+  expectedDeliveryAt: string | null;
+  fallbackReason?: string;
+  cacheHit?: boolean;
+}
+
+export interface ShippingQuoteResult {
+  rateId: string;
+  fee: string;
+  carrierFee: string;
+  source: ShippingFeeSource;
+  expectedDeliveryAt: string | null;
+  freeShippingThreshold: number;
+}
+
+/** Uoc luong can nang kien hang (gram): mac dinh 200g moi san pham, toi thieu 200g (ADR-203). */
+export function estimatePackageWeightGrams(
+  items: readonly { quantity: number; weightGrams?: number | null }[],
+): number {
+  const total = items.reduce(
+    (sum, item) =>
+      sum +
+      Math.max(100, item.weightGrams ?? DEFAULT_ITEM_WEIGHT_GRAMS) * Math.max(1, item.quantity),
+    0,
+  );
+  return Math.max(DEFAULT_ITEM_WEIGHT_GRAMS, total);
+}
 
 type ShipmentRow = {
   id: string;
@@ -268,6 +306,11 @@ function parseEventTime(raw?: string): Date | null {
 @Injectable()
 export class ShippingService {
   private readonly logger = new Logger(ShippingService.name);
+  private readonly quoteCache = new Map<
+    string,
+    { expiresAt: number; fee: number; expectedDeliveryAt: string | null }
+  >();
+  private readonly inFlightQuotes = new Map<string, Promise<ResolvedCarrierQuote>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -310,10 +353,6 @@ export class ShippingService {
     return { url: await this.ghn.printLabelUrl(shipment.trackingNumber) };
   }
 
-  /**
-   * Viec 81: hoi GHN trang thai cac van don that chua ket thuc, cu nhat truoc. Moi van don di qua
-   * syncShipmentFromCarrier nen giu khoa don va so updatedAt; mot van don loi khong chan luot.
-   */
   /**
    * Doi van don GHN theo yeu cau shop (ADR-201): huy truoc khi lay hang, giao lai, hoan ve shop.
    * Goi GHN NGOAI giao dich, roi dong bo lai qua syncShipmentFromCarrier de chi mot luong ghi trang
@@ -415,7 +454,170 @@ export class ShippingService {
     return result;
   }
 
-  async quote(areaId: string, subtotal: string, tx?: Prisma.TransactionClient) {
+  clearQuoteCache(): void {
+    this.quoteCache.clear();
+    this.inFlightQuotes.clear();
+  }
+
+  private freeShippingThreshold(): number {
+    const configured = this.config?.get('SHIPPING_FREE_THRESHOLD', { infer: true });
+    return typeof configured === 'number' && Number.isFinite(configured) && configured >= 0
+      ? configured
+      : DEFAULT_FREE_SHIPPING_THRESHOLD;
+  }
+
+  private quoteTimeoutMs(): number {
+    const configured = this.config?.get('GHN_QUOTE_TIMEOUT_MS', { infer: true });
+    return typeof configured === 'number' && Number.isFinite(configured) && configured > 0
+      ? configured
+      : DEFAULT_QUOTE_TIMEOUT_MS;
+  }
+
+  private quoteCacheTtlMs(): number {
+    const configured = this.config?.get('GHN_QUOTE_CACHE_TTL_MS', { infer: true });
+    return typeof configured === 'number' && Number.isFinite(configured) && configured >= 0
+      ? configured
+      : DEFAULT_QUOTE_CACHE_TTL_MS;
+  }
+
+  /**
+   * Tra phi va ngay giao du kien tu GHN ngoai transaction (co cache theo (host, xa, can nang, gia tri bao hiem),
+   * single-flight cho request dong thoi, va timeout ngan). Moi loi/timeout/chua cau hinh/chua anh xa deu
+   * ghi log va tra nguon RATE_TABLE de khong chan dat hang.
+   */
+  async resolveCarrierQuote(input: {
+    areaId: string;
+    weightGrams: number;
+    insuranceValue?: number;
+  }): Promise<ResolvedCarrierQuote> {
+    const weightGrams = Math.max(DEFAULT_ITEM_WEIGHT_GRAMS, Math.round(input.weightGrams));
+    const rawInsurance =
+      typeof input.insuranceValue === 'number' && Number.isFinite(input.insuranceValue)
+        ? input.insuranceValue
+        : 0;
+    const insuranceValue = Math.min(MAX_INSURANCE_VALUE, Math.max(0, Math.round(rawInsurance)));
+    const ghn = this.ghn;
+    if (!ghn?.configured() || typeof ghn.quoteFee !== 'function') {
+      this.logger.warn(
+        `[shipping-quote] source=RATE_TABLE reason=ghn_unconfigured areaId=${input.areaId} weight=${weightGrams}g`,
+      );
+      return {
+        source: 'RATE_TABLE',
+        fee: null,
+        expectedDeliveryAt: null,
+        fallbackReason: 'ghn_unconfigured',
+      };
+    }
+
+    const ttlMs = this.quoteCacheTtlMs();
+    const sourceHost = typeof ghn.mappingSource === 'function' ? ghn.mappingSource() : 'ghn';
+    const cacheKey = `${sourceHost}:${input.areaId}:${weightGrams}:${insuranceValue}`;
+    const now = Date.now();
+    if (ttlMs > 0) {
+      const cached = this.quoteCache.get(cacheKey);
+      if (cached && cached.expiresAt > now) {
+        this.logger.log(
+          `[shipping-quote] source=GHN cache=HIT areaId=${input.areaId} weight=${weightGrams}g insurance=${insuranceValue} fee=${cached.fee}`,
+        );
+        return {
+          source: 'GHN',
+          fee: cached.fee,
+          expectedDeliveryAt: cached.expectedDeliveryAt,
+          cacheHit: true,
+        };
+      }
+      if (cached) this.quoteCache.delete(cacheKey);
+    }
+
+    const existingInFlight = this.inFlightQuotes.get(cacheKey);
+    if (existingInFlight) return existingInFlight;
+
+    const pending = this.fetchCarrierQuote(
+      ghn.quoteFee.bind(ghn),
+      input.areaId,
+      weightGrams,
+      insuranceValue,
+      cacheKey,
+      ttlMs,
+    );
+    this.inFlightQuotes.set(cacheKey, pending);
+    try {
+      return await pending;
+    } finally {
+      if (this.inFlightQuotes.get(cacheKey) === pending) {
+        this.inFlightQuotes.delete(cacheKey);
+      }
+    }
+  }
+
+  private async fetchCarrierQuote(
+    quoteFee: NonNullable<GhnCarrierGateway['quoteFee']>,
+    areaId: string,
+    weightGrams: number,
+    insuranceValue: number,
+    cacheKey: string,
+    ttlMs: number,
+  ): Promise<ResolvedCarrierQuote> {
+    try {
+      const quoted = await quoteFee(
+        {
+          administrativeAreaId: areaId,
+          weightGrams,
+          insuranceValue,
+        },
+        { timeoutMs: this.quoteTimeoutMs() },
+      );
+      if (!quoted) {
+        this.logger.warn(
+          `[shipping-quote] source=RATE_TABLE reason=area_unmapped areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue}`,
+        );
+        return {
+          source: 'RATE_TABLE',
+          fee: null,
+          expectedDeliveryAt: null,
+          fallbackReason: 'area_unmapped',
+        };
+      }
+      if (ttlMs > 0) {
+        if (this.quoteCache.size >= MAX_QUOTE_CACHE_ENTRIES) {
+          const oldestKey = this.quoteCache.keys().next().value;
+          if (oldestKey !== undefined) this.quoteCache.delete(oldestKey);
+        }
+        this.quoteCache.set(cacheKey, {
+          expiresAt: Date.now() + ttlMs,
+          fee: quoted.fee,
+          expectedDeliveryAt: quoted.expectedDeliveryAt,
+        });
+      }
+      this.logger.log(
+        `[shipping-quote] source=GHN cache=MISS areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue} fee=${quoted.fee} eta=${quoted.expectedDeliveryAt ?? 'none'}`,
+      );
+      return {
+        source: 'GHN',
+        fee: quoted.fee,
+        expectedDeliveryAt: quoted.expectedDeliveryAt,
+        cacheHit: false,
+      };
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      this.logger.warn(
+        `[shipping-quote] source=RATE_TABLE reason=ghn_error areaId=${areaId} weight=${weightGrams}g insurance=${insuranceValue} error="${reason}"`,
+      );
+      return {
+        source: 'RATE_TABLE',
+        fee: null,
+        expectedDeliveryAt: null,
+        fallbackReason: reason,
+      };
+    }
+  }
+
+  async quote(
+    areaId: string,
+    subtotal: string,
+    tx?: Prisma.TransactionClient,
+    options?: { carrierQuote?: ResolvedCarrierQuote },
+  ): Promise<ShippingQuoteResult> {
     const row = await (tx ?? this.prisma).shippingRate.findFirst({
       where: {
         isActive: true,
@@ -429,9 +631,27 @@ export class ShippingService {
       orderBy: { id: 'asc' },
     });
     if (!row) throw new UnprocessableEntityException('Địa chỉ này chưa có biểu phí giao hàng.');
+    const tableFee = new Decimal(row.fee.toFixed(2));
+    const useGhn =
+      options?.carrierQuote?.source === 'GHN' &&
+      options.carrierQuote.fee !== null &&
+      Number.isFinite(options.carrierQuote.fee);
+    if (!options?.carrierQuote) {
+      this.logger.warn(
+        `[shipping-quote] source=RATE_TABLE reason=${this.ghn?.configured() ? 'no_carrier_quote' : 'ghn_unconfigured'} areaId=${areaId}`,
+      );
+    }
+    const baseFee = useGhn ? new Decimal(options!.carrierQuote!.fee!) : tableFee;
+    const freeShippingThreshold = this.freeShippingThreshold();
+    const freeApplied =
+      freeShippingThreshold > 0 && new Decimal(subtotal).gte(freeShippingThreshold);
     return {
       rateId: row.id,
-      fee: new Decimal(subtotal).gte(500_000) ? '0.00' : row.fee.toFixed(2),
+      fee: freeApplied ? '0.00' : baseFee.toFixed(2),
+      carrierFee: baseFee.toFixed(2),
+      source: useGhn ? 'GHN' : 'RATE_TABLE',
+      expectedDeliveryAt: useGhn ? (options!.carrierQuote!.expectedDeliveryAt ?? null) : null,
+      freeShippingThreshold,
     };
   }
 

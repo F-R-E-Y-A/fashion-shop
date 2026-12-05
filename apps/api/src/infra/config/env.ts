@@ -164,6 +164,8 @@ export const envSchema = z
     WEB_PUBLIC_URL: z.union([z.literal(''), z.url()]).default(''),
     /** Token bi mat xac thuc webhook hang van chuyen (header x-carrier-token hoac query token). */
     SHIPPING_WEBHOOK_SECRET: z.string().default(''),
+    /** Nguong tien hang sau giam gia de mien phi giao hang (VND). 0 = tat mien phi ship (tam dung den khi co cai dat shop #196). */
+    SHIPPING_FREE_THRESHOLD: z.coerce.number().min(0).default(500_000),
     /** Tich hop GHN o che do thu nghiem (ADR-070): bo trong Token/ShopId se tu dong dung che do mo phong du phong. */
     GHN_API_URL: z.url().default('https://dev-online-gateway.ghn.vn/shiip/public-api'),
     GHN_TOKEN: z.string().default(''),
@@ -171,6 +173,10 @@ export const envSchema = z
       .union([z.literal(''), z.string().regex(/^\d+$/u, 'phai la ma cua hang GHN so nguyen')])
       .default(''),
     GHN_SERVICE_TYPE_ID: z.coerce.number().int().positive().default(2),
+    /** Thoi gian cho toi da (ms) khi bao gia phi ship GHN truoc khi roi ve bieu phi du phong. */
+    GHN_QUOTE_TIMEOUT_MS: z.coerce.number().int().min(200).max(10_000).default(2_500),
+    /** Thoi gian giu cache bao gia phi ship GHN theo (xa, can nang), don vi ms. 0 = tat cache. */
+    GHN_QUOTE_CACHE_TTL_MS: z.coerce.number().int().min(0).max(3_600_000).default(300_000),
     GHN_REQUIRED_NOTE: z
       .enum(['KHONGCHOXEMHANG', 'CHOXEMHANGKHONGTHU', 'CHOTHUHANG'])
       .default('CHOXEMHANGKHONGTHU'),

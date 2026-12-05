@@ -392,4 +392,169 @@ describe('GhnCarrierGateway', () => {
       await expect(gateway.listPlaces(1000001)).rejects.toThrow('Danh mục GHN không hợp lệ');
     });
   });
+
+  describe('quoteFee (PH-02 Issue #194)', () => {
+    const sandbox = makeConfig({
+      NODE_ENV: 'test',
+      GHN_API_URL: 'https://dev-online-gateway.ghn.vn/shiip/public-api',
+      GHN_TOKEN: 'sandbox-tok',
+      GHN_SHOP_ID: '190001',
+      GHN_SERVICE_TYPE_ID: 2,
+      GHN_QUOTE_TIMEOUT_MS: 2000,
+    });
+
+    it('gọi POST /v2/shipping-order/fee với to_ward_id_v2 và /leadtime trả phí + ngày giao dự kiến', async () => {
+      const fetchMock = vi.fn().mockImplementation(async (url: string) => {
+        if (url.endsWith('/v2/shipping-order/fee')) {
+          return new Response(
+            JSON.stringify({ code: 200, data: { total: 34500, service_fee: 34500 } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            code: 200,
+            data: {
+              leadtime: 1796428799,
+              leadtime_order: { to_estimate_date: '2026-12-05T16:59:59Z' },
+            },
+          }),
+          { status: 200 },
+        );
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const prisma = {
+        ghnAreaMapping: {
+          findUnique: vi.fn().mockResolvedValue({
+            provinceName: 'Hồ Chí Minh',
+            wardId: 1003001,
+            wardName: 'Phường Bến Nghé',
+            districtId: null,
+            legacyWardCode: null,
+          }),
+        },
+      } as unknown as PrismaService;
+      const gateway = new GhnCarrierGateway(sandbox, prisma);
+
+      const quoted = await gateway.quoteFee({
+        administrativeAreaId: 'area-hcm',
+        weightGrams: 400,
+        insuranceValue: 350000,
+      });
+
+      expect(quoted).toEqual({
+        fee: 34500,
+        expectedDeliveryAt: '2026-12-05T16:59:59.000Z',
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      const feeCall = fetchMock.mock.calls.find(([u]) =>
+        String(u).endsWith('/v2/shipping-order/fee'),
+      );
+      expect(feeCall).toBeDefined();
+      const feeBody = JSON.parse(String(feeCall?.[1]?.body)) as Record<string, unknown>;
+      expect(feeBody).toMatchObject({
+        service_type_id: 2,
+        weight: 400,
+        insurance_value: 350000,
+        is_new_to_address: true,
+        to_ward_id_v2: 1003001,
+        to_address_v2: 'Phường Bến Nghé, Hồ Chí Minh',
+      });
+    });
+
+    it('vẫn giữ phí GHN hợp lệ khi /leadtime lỗi và quy đổi Unix seconds khi thiếu to_estimate_date', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockImplementationOnce(
+          async () =>
+            new Response(JSON.stringify({ code: 200, data: { total: 22000 } }), { status: 200 }),
+        )
+        .mockRejectedValueOnce(new Error('leadtime timeout'))
+        .mockImplementationOnce(
+          async () =>
+            new Response(JSON.stringify({ code: 200, data: { total: 28000 } }), { status: 200 }),
+        )
+        .mockImplementationOnce(
+          async () =>
+            new Response(JSON.stringify({ code: 200, data: { leadtime: 1796400000 } }), {
+              status: 200,
+            }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const prisma = {
+        ghnAreaMapping: {
+          findUnique: vi.fn().mockResolvedValue({
+            provinceName: 'Hà Nội',
+            wardId: 2001001,
+            wardName: 'Phường Hoàn Kiếm',
+            districtId: 1482,
+            legacyWardCode: '1A0101',
+          }),
+        },
+      } as unknown as PrismaService;
+      const gateway = new GhnCarrierGateway(sandbox, prisma);
+
+      const first = await gateway.quoteFee({
+        administrativeAreaId: 'area-hn',
+        weightGrams: 200,
+        insuranceValue: 200000,
+      });
+      expect(first).toEqual({ fee: 22000, expectedDeliveryAt: null });
+
+      const second = await gateway.quoteFee({
+        administrativeAreaId: 'area-hn',
+        weightGrams: 200,
+        insuranceValue: 200000,
+      });
+      expect(second).toEqual({
+        fee: 28000,
+        expectedDeliveryAt: new Date(1796400000 * 1000).toISOString(),
+      });
+      // Khi co districtId + legacyWardCode, gui cap ma cu de GHN tinh duoc ca fee lan leadtime.
+      const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body)) as Record<
+        string,
+        unknown
+      >;
+      expect(firstBody).toMatchObject({ to_district_id: 1482, to_ward_code: '1A0101' });
+    });
+
+    it('trả null khi xã chưa có ánh xạ GHN (không gọi HTTP) và ném lỗi khi GHN trả phí sai định dạng', async () => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(JSON.stringify({ code: 200, data: { total: -10 } }), { status: 200 }),
+        );
+      vi.stubGlobal('fetch', fetchMock);
+
+      const findUnique = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+        provinceName: 'Hồ Chí Minh',
+        wardId: 1003001,
+        wardName: 'Phường Bến Nghé',
+        districtId: null,
+        legacyWardCode: null,
+      });
+      const gateway = new GhnCarrierGateway(sandbox, {
+        ghnAreaMapping: { findUnique },
+      } as unknown as PrismaService);
+
+      expect(
+        await gateway.quoteFee({
+          administrativeAreaId: 'area-missing',
+          weightGrams: 200,
+          insuranceValue: 100000,
+        }),
+      ).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await expect(
+        gateway.quoteFee({
+          administrativeAreaId: 'area-hcm',
+          weightGrams: 200,
+          insuranceValue: 100000,
+        }),
+      ).rejects.toThrow(ServiceUnavailableException);
+    });
+  });
 });
