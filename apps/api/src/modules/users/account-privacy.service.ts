@@ -22,6 +22,7 @@ type DeleteOutcome =
   | { status: 'NOT_ACTIVE' }
   | { status: 'CANNOT_DELETE_ADMIN' }
   | { status: 'ACTIVE_ORDERS_EXIST' }
+  | { status: 'REFUND_OUTSTANDING' }
   | { status: 'ACTIVE_RETURNS_EXIST' };
 
 /**
@@ -246,6 +247,11 @@ export class AccountPrivacyService {
         return { status: 'ACTIVE_ORDERS_EXIST' };
       }
 
+      // Shop con no tien hoan: giu lien ket chu don de admin hoan tiep duoc (review #217).
+      if ((await this.orders.countOrdersOwingRefundForUser(userId, tx)) > 0) {
+        return { status: 'REFUND_OUTSTANDING' };
+      }
+
       const activeReturns = await tx.return.count({
         where: { userId, status: { in: [...ACTIVE_RETURN_STATUSES] } },
       });
@@ -334,6 +340,12 @@ export class AccountPrivacyService {
           error: 'ACTIVE_ORDERS_EXIST',
           message:
             'Bạn đang có đơn hàng chưa hoàn tất nên chưa thể xóa tài khoản. Vui lòng chờ đơn hoàn tất hoặc hủy đơn trước.',
+        });
+      case 'REFUND_OUTSTANDING':
+        throw new ConflictException({
+          error: 'REFUND_OUTSTANDING',
+          message:
+            'Shop chưa hoàn xong tiền cho đơn đã hủy của bạn nên chưa thể xóa tài khoản. Vui lòng chờ nhận tiền hoàn trước.',
         });
       case 'ACTIVE_RETURNS_EXIST':
         throw new ConflictException({

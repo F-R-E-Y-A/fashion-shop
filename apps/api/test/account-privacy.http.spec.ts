@@ -55,7 +55,7 @@ describe('HT-06 Quyen du lieu ca nhan: xuat JSON & tu xoa tai khoan an danh don 
   async function seedOrderForUser(
     userId: string,
     email: string,
-    status: 'CONFIRMED' | 'DELIVERED',
+    status: 'CONFIRMED' | 'DELIVERED' | 'CANCELLED' | 'REFUNDED',
     areaId: string,
   ) {
     return t.prisma.order.create({
@@ -152,6 +152,40 @@ describe('HT-06 Quyen du lieu ca nhan: xuat JSON & tu xoa tai khoan an danh don 
       .send({ password: PASSWORD })
       .expect(422);
     expect(adminRes.body).toMatchObject({ code: 'CANNOT_DELETE_ADMIN' });
+  });
+
+  it('review #217 don da huy shop chua hoan tien: 409 REFUND_OUTSTANDING, don van giu chu de hoan tiep', async () => {
+    const customer = await flows.activateAndLogin(CUSTOMER_EMAIL);
+    const { commune } = await seedArea();
+    const cancelled = await seedOrderForUser(customer.id, CUSTOMER_EMAIL, 'CANCELLED', commune.id);
+    await t.prisma.payment.create({
+      data: {
+        orderId: cancelled.id,
+        method: 'ONLINE',
+        gateway: 'VNPAY',
+        status: 'SUCCEEDED',
+        amount: '380000.00',
+        reference: `REF-${randomUUID()}`,
+      },
+    });
+
+    const res = await t.http
+      .post('/api/users/me/delete')
+      .set(bearer(customer.accessToken))
+      .send({ password: PASSWORD })
+      .expect(409);
+    expect(res.body).toMatchObject({ code: 'REFUND_OUTSTANDING' });
+    const kept = await t.prisma.order.findUniqueOrThrow({ where: { id: cancelled.id } });
+    expect(kept.userId).toBe(customer.id);
+    expect(kept.customerEmail).toBe(CUSTOMER_EMAIL);
+
+    // Hoan xong thi checkout chuyen don sang REFUNDED: luc do xoa duoc.
+    await t.prisma.order.update({ where: { id: cancelled.id }, data: { status: 'REFUNDED' } });
+    await t.http
+      .post('/api/users/me/delete')
+      .set(bearer(customer.accessToken))
+      .send({ password: PASSWORD })
+      .expect(200);
   });
 
   it('HT-06/AC4 tu xoa tai khoan: giu don da giao nhung an danh hoa, vo hieu token va cho phep dang ky lai email', async () => {

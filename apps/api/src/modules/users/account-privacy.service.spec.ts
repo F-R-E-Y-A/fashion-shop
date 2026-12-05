@@ -56,6 +56,7 @@ function createMocks() {
   const orders = {
     exportUserOrders: vi.fn().mockResolvedValue([]),
     countActiveOrdersForUser: vi.fn().mockResolvedValue(0),
+    countOrdersOwingRefundForUser: vi.fn().mockResolvedValue(0),
     anonymizeUserOrders: vi.fn().mockResolvedValue(2),
   };
 
@@ -195,6 +196,26 @@ describe('AccountPrivacyService (HT-06 viec 90)', () => {
     await expect(service.deleteMyAccount(USER_ID, 'Pass1234')).rejects.toBeInstanceOf(
       ConflictException,
     );
+    expect(orders.anonymizeUserOrders).not.toHaveBeenCalled();
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
+  it('review #217 chan xoa khi shop con no tien hoan (409 REFUND_OUTSTANDING), khong an danh don', async () => {
+    const { service, prisma, tx, orders } = createMocks();
+    const activeUser = {
+      id: USER_ID,
+      email: 'khach@example.test',
+      status: UserStatus.ACTIVE,
+      passwordHash: 'hash',
+      userRoles: [{ role: { code: 'CUSTOMER' } }],
+    };
+    prisma.user.findUnique.mockResolvedValue(activeUser);
+    tx.user.findUnique.mockResolvedValue(activeUser);
+    orders.countOrdersOwingRefundForUser.mockResolvedValue(1);
+
+    await expect(service.deleteMyAccount(USER_ID, 'Pass1234')).rejects.toMatchObject({
+      response: { error: 'REFUND_OUTSTANDING' },
+    });
     expect(orders.anonymizeUserOrders).not.toHaveBeenCalled();
     expect(tx.user.update).not.toHaveBeenCalled();
   });

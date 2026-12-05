@@ -524,6 +524,27 @@ export class OrdersService {
   }
 
   /**
+   * Dem don shop con giu tien phai tra khach (review #217): don da huy ma luot thanh toan van
+   * SUCCEEDED (hoan xong thi checkout chuyen don sang REFUNDED/PARTIALLY_REFUNDED), hoac don
+   * PARTIALLY_REFUNDED tung qua PAYMENT_REVIEW (thu thua) chua hoan het. Xoa tai khoan luc nay lam
+   * don mat chu, checkout khong hoan tiep duoc vi refundTarget va withOrder can order.userId.
+   */
+  countOrdersOwingRefundForUser(userId: string, tx: Prisma.TransactionClient): Promise<number> {
+    return tx.order.count({
+      where: {
+        userId,
+        OR: [
+          { status: 'CANCELLED', payments: { some: { status: 'SUCCEEDED' } } },
+          {
+            status: 'PARTIALLY_REFUNDED',
+            statusHistory: { some: { status: 'PAYMENT_REVIEW' } },
+          },
+        ],
+      },
+    });
+  }
+
+  /**
    * An danh hoa toan bo don cua khach khi tu xoa tai khoan (HT-06, ADR-206): giu nguyen ban ghi don,
    * dong hang va so tien de bao toan so lieu ke toan/bao cao, nhung go lien ket userId va xoa PII
    * (email, ten, so dien thoai, dia chi chi tiet).

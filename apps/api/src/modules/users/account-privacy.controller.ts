@@ -67,7 +67,8 @@ export class AccountPrivacyController {
   @ApiOkResponse({ type: DeleteAccountResponse })
   @ApiBadRequestResponse({ description: 'CURRENT_PASSWORD_INVALID: mat khau hien tai khong dung' })
   @ApiConflictResponse({
-    description: 'ACTIVE_ORDERS_EXIST hoac ACTIVE_RETURNS_EXIST: con don/tra hang chua hoan tat',
+    description:
+      'ACTIVE_ORDERS_EXIST, ACTIVE_RETURNS_EXIST hoac REFUND_OUTSTANDING: con don/tra hang/tien hoan chua xong',
   })
   @ApiUnprocessableEntityResponse({
     description: 'CANNOT_DELETE_ADMIN: khong the tu xoa tai khoan quan tri vien',

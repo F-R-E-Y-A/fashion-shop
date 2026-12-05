@@ -1,6 +1,6 @@
 ---
 title: Chính sách, cookie và quyền dữ liệu cá nhân
-updated: 2026-12-04
+updated: 2026-12-05
 status: đang dùng
 owner: Duy
 ---
@@ -44,7 +44,7 @@ Hình dạng đầy đủ sinh tự động tại Swagger `/api/docs` (thẻ `us
 | Endpoint | Hành vi | Mã lỗi chính |
 |---|---|---|
 | `GET /api/users/me/data-export` | Xuất JSON hồ sơ, sổ địa chỉ, đơn hàng, đánh giá, yêu cầu trả hàng (`hasRefundBankAccount` thay cho chuỗi mã hóa tài khoản ngân hàng), tùy chọn thông báo và số đo cơ thể. Không trả `passwordHash` hay token | `401 UNAUTHORIZED` |
-| `POST /api/users/me/delete` | Xác minh mật khẩu hiện tại, khóa dòng `users` (`FOR NO KEY UPDATE`), chặn nếu còn đơn hoặc trả hàng chưa hoàn tất, ẩn danh hóa đơn hàng qua `OrdersService.anonymizeUserOrders`, xóa PII và đặt `status = DISABLED`, thu hồi refresh token, xóa cookie phiên | `400 CURRENT_PASSWORD_INVALID`, `409 ACTIVE_ORDERS_EXIST`, `409 ACTIVE_RETURNS_EXIST`, `422 CANNOT_DELETE_ADMIN` |
+| `POST /api/users/me/delete` | Xác minh mật khẩu hiện tại, khóa dòng `users` (`FOR NO KEY UPDATE`), chặn nếu còn đơn hoặc trả hàng chưa hoàn tất, hoặc shop còn giữ tiền phải hoàn (đơn đã hủy mà lượt thanh toán vẫn `SUCCEEDED`, hay đơn `PARTIALLY_REFUNDED` từng qua `PAYMENT_REVIEW`), ẩn danh hóa đơn hàng qua `OrdersService.anonymizeUserOrders`, xóa PII và đặt `status = DISABLED`, thu hồi refresh token, xóa cookie phiên | `400 CURRENT_PASSWORD_INVALID`, `409 ACTIVE_ORDERS_EXIST`, `409 ACTIVE_RETURNS_EXIST`, `409 REFUND_OUTSTANDING`, `422 CANNOT_DELETE_ADMIN` |
 
 ## Kiểm thử
 
