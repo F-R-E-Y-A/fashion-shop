@@ -275,6 +275,21 @@ model ShippingRate {
   @@schema("public")
 }
 
+model ShopSetting {
+  id                String   @id @default("default") @db.VarChar(32)
+  shopName          String   @default("F.R.E.Y.A.") @map("shop_name") @db.VarChar(120)
+  taxCode           String   @default("") @map("tax_code") @db.VarChar(32)
+  hotline           String   @default("") @map("hotline") @db.VarChar(32)
+  freeShipThreshold Decimal  @default(500000) @map("free_ship_threshold") @db.Decimal(12, 2)
+  lowStockThreshold Int      @default(5) @map("low_stock_threshold")
+  homepageConfig    Json?    @map("homepage_config") @db.JsonB
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("shop_settings")
+  @@schema("public")
+}
+
 enum FitFeedback {
   TOO_SMALL
   TRUE_TO_SIZE

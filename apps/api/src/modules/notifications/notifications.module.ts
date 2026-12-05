@@ -7,6 +7,7 @@ import { CartModule } from '../cart/index.js';
 import { InventoryModule } from '../inventory/index.js';
 import { ProductsModule } from '../products/index.js';
 import { PromotionsModule } from '../promotions/index.js';
+import { SettingsModule } from '../settings/index.js';
 import { AdminNotificationsController } from './admin-notifications.controller.js';
 import { BackInStockController } from './back-in-stock.controller.js';
 import { BackInStockService } from './back-in-stock.service.js';
@@ -27,6 +28,7 @@ import { NotificationsService } from './notifications.service.js';
     PromotionsModule,
     ProductsModule,
     CartModule,
+    SettingsModule,
   ],
   controllers: [NotificationsController, AdminNotificationsController, BackInStockController],
   providers: [

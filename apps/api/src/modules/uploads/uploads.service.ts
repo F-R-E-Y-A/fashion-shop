@@ -31,10 +31,13 @@ export const REVIEW_MEDIA_ROOT = 'freya/reviews';
 export const RETURN_MEDIA_ROOT = 'freya/returns';
 /** Anh san pham quan tri (ADR-109): cap qua duong rieng co kiem vai ADMIN. */
 export const PRODUCT_MEDIA_ROOT = 'freya/products';
+/** Anh banner CMS trang chu (PH-03): cap qua duong rieng co kiem vai ADMIN. */
+export const HOMEPAGE_MEDIA_ROOT = 'freya/homepage';
 const MEDIA_ROOTS: Record<UploadPurpose, string> = {
   review: REVIEW_MEDIA_ROOT,
   return: RETURN_MEDIA_ROOT,
   product: PRODUCT_MEDIA_ROOT,
+  homepage: HOMEPAGE_MEDIA_ROOT,
 };
 /** Phieu upload het han sau 1 gio (Cloudinary `TICKET_TTL_SECONDS = 60 * 60`). */
 export const UPLOAD_TICKET_TTL_MS = 60 * 60 * 1000;

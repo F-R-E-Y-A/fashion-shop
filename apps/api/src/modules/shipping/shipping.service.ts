@@ -28,6 +28,7 @@ import {
 } from '../orders/index.js';
 import { PaymentsService } from '../payments/index.js';
 import { PromotionsService } from '../promotions/index.js';
+import { DEFAULT_FREE_SHIP_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import {
   canTransitionShipment,
   type CarrierConfigResponse,
@@ -281,6 +282,7 @@ export class ShippingService {
     @Optional() private readonly mockCarrier?: MockCarrierGateway,
     @Optional() private readonly promotions?: PromotionsService,
     @Optional() private readonly config?: ConfigService<Env, true>,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
   ) {}
 
   /** Viec 81: production khong tao, khong mo phong van don noi bo (ADR-200). */
@@ -431,9 +433,12 @@ export class ShippingService {
       orderBy: { id: 'asc' },
     });
     if (!row) throw new UnprocessableEntityException('Địa chỉ này chưa có biểu phí giao hàng.');
+    const freeShipThreshold = this.shopSettings
+      ? await this.shopSettings.getFreeShipThreshold(tx)
+      : new Decimal(DEFAULT_FREE_SHIP_THRESHOLD);
     return {
       rateId: row.id,
-      fee: new Decimal(subtotal).gte(500_000) ? '0.00' : row.fee.toFixed(2),
+      fee: new Decimal(subtotal).gte(freeShipThreshold) ? '0.00' : row.fee.toFixed(2),
     };
   }
 

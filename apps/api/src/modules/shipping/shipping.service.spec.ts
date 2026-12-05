@@ -4,6 +4,7 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { Decimal } from 'decimal.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -12,6 +13,7 @@ import type { InventoryService } from '../inventory/index.js';
 import type { NotificationsService } from '../notifications/index.js';
 import { type OrdersService, registerPostCommitHook } from '../orders/index.js';
 import type { PaymentsService } from '../payments/index.js';
+import type { ShopSettingsService } from '../settings/index.js';
 import { GhnApiRejectedError, type GhnCarrierGateway } from './ghn.carrier.js';
 import { ShippingService } from './shipping.service.js';
 
@@ -58,6 +60,40 @@ describe('ShippingService', () => {
       await expect(service.quote('area-unknown', '100000.00')).rejects.toThrow(
         UnprocessableEntityException,
       );
+    });
+
+    it('dùng ngưỡng freeship động từ ShopSettingsService khi admin đổi ngưỡng (PH-03)', async () => {
+      const mockPrisma = {
+        shippingRate: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'rate-1', fee: { toFixed: () => '30000.00' } }),
+        },
+      } as unknown as PrismaService;
+      const getFreeShipThreshold = vi
+        .fn()
+        .mockResolvedValueOnce(new Decimal('300000.00'))
+        .mockResolvedValueOnce(new Decimal('800000.00'));
+      const mockSettings = { getFreeShipThreshold } as unknown as ShopSettingsService;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockSettings,
+      );
+
+      const freeAtLowerThreshold = await service.quote('area-1', '350000.00');
+      expect(freeAtLowerThreshold).toEqual({ rateId: 'rate-1', fee: '0.00' });
+
+      const chargedAtHigherThreshold = await service.quote('area-1', '500000.00');
+      expect(chargedAtHigherThreshold).toEqual({ rateId: 'rate-1', fee: '30000.00' });
     });
   });
 
