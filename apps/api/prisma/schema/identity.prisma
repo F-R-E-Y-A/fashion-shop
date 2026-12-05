@@ -55,6 +55,7 @@ model User {
   passwordResetGrants PasswordResetGrant[]
   notifications      Notification[]
   notificationPreferences NotificationPreference[]
+  backInStockSubscriptions BackInStockSubscription[]
 
   @@map("users")
   @@schema("public")

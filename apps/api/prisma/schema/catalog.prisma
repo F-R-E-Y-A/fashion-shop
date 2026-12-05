@@ -8,6 +8,7 @@ model Category {
   slug               String   @unique @db.VarChar
   sortOrder          Int      @default(0) @map("sort_order")
   isActive           Boolean  @default(true) @map("is_active")
+  searchAliases      String[] @default([]) @map("search_aliases")
   adminManagedFields String[] @default([]) @map("admin_managed_fields")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -141,6 +142,7 @@ model ProductVariant {
   cartItems              CartItem[]
   orderItems             OrderItem[]
   replacementReturnItems ReturnItem[]           @relation("ReturnReplacementVariant")
+  backInStockSubscriptions BackInStockSubscription[]
 
   // Mot san pham khong co hai bien the cung mau cung co. Cot deu bat buoc nen dung rang buoc thuong.
   @@unique([productId, colorId, sizeId], map: "product_variants_product_color_size_uq")

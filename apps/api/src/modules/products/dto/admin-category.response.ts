@@ -106,6 +106,9 @@ export class AdminCategoryNode {
 }
 
 export class AdminCategoryDetail {
+  @ApiProperty({ type: [String] })
+  searchAliases!: string[];
+
   @ApiProperty({ format: 'uuid' })
   id!: string;
 

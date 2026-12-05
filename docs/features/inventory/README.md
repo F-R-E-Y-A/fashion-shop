@@ -1,7 +1,7 @@
 ---
 title: Tồn kho — bản đồ
-updated: 2026-11-13
-status: đã triển khai quản trị tồn kho, cảnh báo tồn thấp và nhập/điều chỉnh tồn
+updated: 2026-11-27
+status: đã triển khai quản trị tồn kho, cảnh báo tồn thấp và nhập/điều chỉnh tồn; báo khi có hàng chờ duyệt
 owner: Duy
 ---
 # Tồn kho và nhập hàng
@@ -51,6 +51,10 @@ Endpoint `POST /api/admin/inventory/:id/adjust` và hộp thoại **Nhập / Đi
 - Bắt buộc nhập lý do (`reason`, tối đa 255 ký tự), lưu kèm `actor_user_id` và khóa idempotency `request_key` (`@unique`) vào bảng `stock_movements`; gửi lại cùng `requestKey` do mất phản hồi sẽ trả về kết quả đã ghi thay vì cộng trùng tồn kho.
 - Khoá biến thể bằng `lockStock` trong giao dịch `ReadCommitted` (lấy `asOf` sau khi giữ khoá để thấy các lượt giữ hàng vừa commit); chặn điều chỉnh tồn vật lý thấp hơn lượng đang giữ (`reservedQuantity`) còn hiệu lực.
 - Trên giao diện, hộp thoại dùng `ConfirmDialog` chuẩn (giữ vòng Tab, phím Escape, trả focus về nút mở) và xử lý `403` bằng `markForbidden` (đóng hộp thoại, xóa cache quản trị theo phiên).
+
+## Báo khi có hàng — UC-13.4 (#77, đề xuất)
+
+Khách đã đăng nhập đăng ký trên trang sản phẩm khi biến thể hết hàng; worker trong phân hệ thông báo đọc revision tồn kho và tồn khả dụng qua `inventory/index.ts`, không ghi bảng tồn. Tiêu chí ở [use-cases.md](use-cases.md) mục UC-13.4, quyết định và chỗ lệch với đặc tả cũ ở [ADR-194](LOG.md#adr-194).
 
 ## Đối soát tồn kho (K3)
 

@@ -808,3 +808,197 @@ Chưa kiểm:
 - Bảo không duyệt giao diện;
 - thêm bảng cỡ hoặc dòng giao hàng làm nút mua rơi khỏi màn hình đầu ở 1280×585;
 - người dùng laptop cảm ứng thấy dải dọc khó kéo.
+
+---
+
+<a id="adr-117"></a>
+## 2026-11-21 · ADR-117 — "Đã xem gần đây" lưu ở máy chủ trong bảng `recently_viewed`, chỉ cho người đã đăng nhập
+
+**Loại:** quyết định · **Phạm vi:** trang chi tiết sản phẩm (web), module `products` (API), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `recently_viewed` có từ migration nền ([migration.sql:215](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/migrations/20260924184146_ht02_final_baseline/migration.sql#L215)), khoá duy nhất `(user_id, product_id)` ở dòng 789 cùng tệp, model ở [catalog.prisma:217](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/schema/catalog.prisma#L217). Tại `363148c` không có mã nào đọc hay ghi bảng này: `git grep -n -i "recentlyViewed\|recently_viewed" 363148c -- apps/api/src apps/web/src apps/api/test | grep -v src/generated | wc -l` → `0`.
+- Tài liệu trả lời khác: "lưu ở trình duyệt, không cần bảng" ([use-cases.md:239](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/use-cases.md#L239), [README.md:193](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/README.md#L193)). Câu trả lời đó chưa được cài (lệnh `git grep` trên cũng không thấy mã phía web).
+- `GET /api/products/:slug` là đường công khai, không có guard ([products.controller.ts:59](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/src/modules/products/products.controller.ts#L59)). Web coi mọi query là còn mới trong 30 giây ([queryClient.ts:21](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/web/src/core/queryClient.ts#L21)), nên mở lại một sản phẩm trong 30 giây không gọi lại đường này.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lưu ở trình duyệt (`localStorage`), câu trả lời cũ | Không thêm API; khách vãng lai cũng có | Không theo tài khoản qua thiết bị; máy dùng chung để lại lịch sử cho người sau; phải lưu bản chụp thẻ sản phẩm (giá và ảnh cũ, sản phẩm đã ẩn vẫn hiện) hoặc thêm một đường đọc theo danh sách slug; bảng có sẵn tiếp tục bỏ không | Có |
+| **B. Lưu ở máy chủ, chỉ người đã đăng nhập; ghi bằng một lời gọi riêng (chọn)** | Dùng bảng và khoá duy nhất có sẵn, không cần migration; theo tài khoản qua thiết bị; danh sách đi qua cùng bộ lọc hiển thị và tồn kho như mọi thẻ sản phẩm | Khách vãng lai không có mục này; mỗi lần mở trang chi tiết thêm hai lời gọi có đăng nhập | Có: gỡ controller và component, không phân hệ nào khác đọc bảng |
+| C. Ghi ngay trong `GET /api/products/:slug` khi có token | Không thêm lời gọi | Đường GET công khai có tác dụng phụ và phải đọc token tuỳ chọn; mở lại trong 30 giây không gọi GET nên sót lượt xem; bot và tải trước cũng thành lượt xem | Có |
+| Không làm gì | Không tốn công | Bảng bỏ không; phần "đã xem gần đây" của UC-03.4 tiếp tục treo | — |
+
+**Chọn B** vì bảng và khoá duy nhất đã có, danh sách luôn theo giá, tồn và trạng thái hiển thị hiện tại, và lượt xem chỉ được ghi khi giao diện thật sự mở trang. Trade-off chấp nhận: khách vãng lai không có mục này; chưa giới hạn tần suất ghi.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Ghi bằng một câu `INSERT … ON CONFLICT (user_id, product_id) DO UPDATE` ([recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts)): nhiều tab cùng mở một sản phẩm vẫn một dòng, không cần khoá hay đọc trước. Sản phẩm ẩn hoặc không có trả 404 qua `storefrontProductId`, không ghi.
+2. Danh sách lọc `storefrontProductWhere()` ngay trong `where`, nên giới hạn đếm trên sản phẩm còn hiện: sản phẩm đã ẩn không chiếm chỗ.
+3. Web ([RecentlyViewed.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.tsx)) ghi xong mới tải danh sách, xin dư một sản phẩm để bù cho sản phẩm đang mở, hiện tối đa 4. Ghi lỗi thì bỏ qua; đang tải, lỗi hoặc rỗng thì không hiện mục. Khoá cache nằm dưới `sessionQueryKeys` nên đổi phiên thì dữ liệu bị xoá cùng dữ liệu riêng khác.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Fable 5.2: đổi câu trả lời cũ sang lưu ở máy chủ; tách lời gọi ghi khỏi GET chi tiết | chờ Bảo |
+| AI sai | Claude Fable 5.2: bài kiểm web bản đầu vẫn xanh 6 trên 6 khi bỏ điều kiện "ghi xong mới tải" (`enabled: true`), vì react-query dùng lại lần tải đang chạy. Chưa có mã `H-NN` | Tự bắt bằng kiểm đỏ; bài AC7 đổi sang lời gọi ghi treo, kiểm đỏ lại ra 1 trượt, 5 đạt |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất lưu "đã xem gần đây" ở máy chủ cho người đã đăng nhập; chờ Bảo chốt vì đổi câu trả lời đã ghi trong đặc tả.
+**Bằng chứng:** [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [recently-viewed.service.spec.ts](../../../apps/api/src/modules/products/recently-viewed.service.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài kiểm UC-03.4/AC8–AC10 xanh và `npm run check` exit 0 trước khi mở pull request; trên staging, người đã đăng nhập mở hai sản phẩm liên tiếp thì thấy sản phẩm trước trong mục "Đã xem gần đây".
+Thực tế: 2026-11-21, chưa commit, đo trên `363148c` cộng thay đổi này. `npm exec -w apps/api -- vitest run --project unit src/modules/products/recently-viewed.service.spec.ts` → `Tests 3 passed (3)`. `npm exec -w apps/api -- vitest run --project http test/recently-viewed.http.spec.ts` trên database kiểm thử riêng → `Tests 7 passed (7)`. `npm exec -w apps/web -- vitest run` trên ba tệp `RecentlyViewed.test.tsx`, `ProductDetailPage.test.tsx`, `ProductDetailPage.recently-viewed.test.tsx` → `Tests 16 passed (16)`. Kiểm đỏ: bỏ bộ lọc hiển thị và đổi sang `DO NOTHING` thì 2 trên 7 bài HTTP trượt; bỏ `<RecentlyViewed>` khỏi trang thì bài của trang trượt (1 trượt, 6 đạt trên hai tệp). `npm run check` → `check exit 0` (API `Tests 760 passed (760)`, web `Tests 826 passed (826)`). `npm exec -w apps/api -- vitest run --project http` toàn bộ trên database kiểm thử riêng → `Test Files 46 passed (46)`, `Tests 720 passed (720)`. Chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+Thực tế: 2026-11-27, áp lên `76e7791` ở nhánh local `task/l4-return-visits`; số tiêu chí dời thành AC8–AC10 vì UC-03.4/AC7 đã có. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run` trên ba tệp kể trên → `Tests 20 passed (20)`.
+
+### Điều kiện xem lại
+- Cần mục này cho khách vãng lai: thêm lưu ở trình duyệt và hợp nhất khi đăng nhập.
+- Chưa giới hạn tần suất `POST /api/recently-viewed`. Mỗi dòng là một cặp người và sản phẩm, nên một tài khoản không tạo được nhiều dòng hơn số sản phẩm của Catalog; nếu log cho thấy bị gọi dồn thì thêm giới hạn như `search/suggest-rate-limit.service.ts`.
+- Không dọn dòng cũ và không có chỉ mục `(user_id, viewed_at)`: xem lại khi Catalog vượt vài nghìn sản phẩm hoặc truy vấn danh sách chậm.
+- Yêu thích (model `Wishlist`) không làm cùng mục này: kế hoạch production 26/11 bỏ trang yêu thích riêng, giỏ đóng vai danh sách lưu món. Làm lại yêu thích thì quyết định riêng.
+
+---
+
+<a id="adr-193"></a>
+## 2026-11-27 · ADR-193 — "Đã xem gần đây" giữ tối đa 50 lượt xem mỗi khách, cắt ngay khi ghi; khách tự xoá được cả lịch sử
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API), mục "Đã xem gần đây" trên trang chi tiết (web), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-117](#adr-117), không thay nó: lưu ở máy chủ, chỉ cho người đã đăng nhập vẫn theo ADR-117.
+
+### Hiện trạng
+- Mỗi khách có một dòng cho mỗi sản phẩm từng xem, không có trần và không có đường dọn. Tại `1a4b550`, `record()` chỉ có một câu `INSERT … ON CONFLICT`: `git show 1a4b550:apps/api/src/modules/products/recently-viewed.service.ts | grep -c executeRaw` → `1`. Số dòng của một khách chỉ bị chặn bởi số sản phẩm của Catalog; ADR-117 đã ghi điều này ở "Điều kiện xem lại".
+- Màn hình chỉ cần vài dòng mới nhất: `limit` của `GET /api/recently-viewed` tối đa 12 (`apps/api/src/modules/products/dto/recently-viewed.query.ts:10`), web xin 5 để hiện 4 (`apps/web/src/features/products/components/RecentlyViewed.tsx:75`).
+- Khách không xoá được lịch sử của mình: controller tại `1a4b550` chỉ có `@Get()` (dòng 41) và `@Post()` (dòng 52).
+- Kế hoạch production đợt 2 (Bảo duyệt 27/11) đặt đúng hai việc: giữ tối đa 50 mục mỗi khách, xoá bớt khi ghi; thêm xoá lịch sử xem cả ở API và trên web. Giới hạn tần suất để cho #128 ở đợt 3.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Job dọn định kỳ: xoá dòng ngoài 50 dòng mới nhất, hoặc cũ hơn N ngày | Lượt xem không tốn thêm câu lệnh nào | Thêm một job phải lên lịch và theo dõi; giữa hai lần dọn bảng vẫn phình; giữ theo ngày thì khách xem nhiều trong một ngày vẫn không bị chặn | Có |
+| **B. Cắt khi ghi: sau câu ghi, xoá các dòng của chính khách đó nằm ngoài 50 dòng mới nhất (chọn)** | Không cần job; sau mỗi lần ghi khách còn tối đa 50 dòng; câu xoá chỉ đọc dòng của một khách, đi theo phần đầu `user_id` của khoá duy nhất `(user_id, product_id)` | Mỗi lượt xem thêm một câu `DELETE`; hai lượt ghi cùng lúc của một khách có thể để dư một dòng tới lần ghi sau (suy luận, chưa đo) | Có: bỏ câu thứ hai |
+| Không làm gì | Không tốn công | Bảng tăng theo số khách nhân số sản phẩm đã xem; khách không xoá được lịch sử | — |
+
+**Chọn B** vì trần có hiệu lực ngay ở mỗi lần ghi và không thêm thành phần phải vận hành; 50 dòng hơn bốn lần `limit` lớn nhất API cho đọc (12), đủ chỗ cho dòng của sản phẩm đã ẩn. Trade-off chấp nhận: thêm một câu SQL mỗi lượt xem; không có trang xem toàn bộ lịch sử; chỉ xoá được toàn bộ, chưa xoá từng món.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Câu cắt là câu riêng chạy sau câu ghi, không gộp với câu ghi trong một `WITH`: các câu sửa dữ liệu trong một `WITH` của PostgreSQL dùng chung một snapshot, nên câu xoá sẽ không thấy dòng vừa ghi.
+2. Trần đếm trên bảng, gồm cả dòng của sản phẩm đang ẩn, nên không đổi khi sản phẩm bị ẩn hay mở bán lại. Danh sách vẫn lọc sản phẩm ẩn khi đọc như ADR-117. Hệ quả: khách xem nhiều sản phẩm về sau bị ẩn sẽ thấy ít thẻ hơn.
+3. Xoá lịch sử xoá mọi dòng của người gọi theo `user_id`, kể cả dòng của sản phẩm đang ẩn, để mở bán lại không làm nó hiện lại; lịch sử đã trống vẫn trả 204.
+4. Web: nút "XÓA LỊCH SỬ" nằm cạnh tiêu đề mục (`SectionHeader` thêm chỗ `action`) và mở `ConfirmDialog` trước khi gọi xoá, theo dòng 37 của [shared/design.md](../../shared/design.md): thao tác khó đảo ngược cần xác nhận. Xoá xong thì đặt danh sách rỗng ngay rồi tải lại; xoá lỗi thì giữ mục và báo lỗi tại chỗ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch, chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Opus 5.5: cắt khi ghi thay cho job dọn; trần đếm cả dòng của sản phẩm đang ẩn; chỉ xoá toàn bộ; hỏi xác nhận trước khi xoá | chờ Bảo |
+| AI sai | Claude Opus 5.5 đếm sản phẩm của fixture bằng `grep -c "slug:"` ra 25 (lệnh đếm cả khai báo kiểu và các dòng `connect: { slug }`; thật ra 20), nên bài HTTP AC11 bản đầu trượt `expected [...] to have a length of 50 but got 45`. Chưa có mã `H-NN` | Tự bắt bằng bài kiểm; số sản phẩm thêm vào nay tính từ `SLUGS.length` |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất giữ tối đa 50 lượt xem mỗi khách bằng cách cắt ngay khi ghi, và cho khách xoá toàn bộ lịch sử sau một bước xác nhận; chờ Bảo chốt.
+**Bằng chứng:** [recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts) · [recently-viewed.controller.ts](../../../apps/api/src/modules/products/recently-viewed.controller.ts) · [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới. Nhánh còn ở local, đẩy lên mới đổi sang link theo mã commit.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài UC-03.4/AC11–AC12 (unit, HTTP, web) xanh; `npm run check`, `npm run test:http` và E2E xanh trên `task/dot1-integration` sau khi gộp nhánh L4; trên staging, khách xem quá 50 sản phẩm chỉ còn 50 dòng, bấm "Xóa lịch sử" rồi xác nhận thì mục biến mất và tải lại trang không hiện lại.
+Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đổi này ở nhánh local `task/l4-return-visits`. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts` → `Tests 5 passed (5)`; `npx vitest run --project http test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run src/features/products src/app` → `Test Files 34 passed (34)`, `Tests 393 passed (393)`. Kiểm đỏ: bỏ câu cắt thì bài HTTP AC11 trượt (`expected 51 to be 50`; 1 trượt, 9 đạt); bỏ lần tải lại sau khi xoá thì bài web AC12 trượt (1 trượt, 8 đạt). `npm run typecheck -w apps/api` và `-w apps/web` exit 0; `npx eslint` và `npx prettier --check` trên các tệp đổi không báo gì. Chưa chạy `npm run check` toàn kho, chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+
+### Điều kiện xem lại
+- Cần trang xem toàn bộ lịch sử hoặc gợi ý dựa trên lịch sử dài: nâng con số 50 hoặc chuyển sang giữ theo thời gian.
+- Khách cần bỏ từng món: thêm đường xoá một sản phẩm khỏi lịch sử.
+- Log cho thấy `POST /api/recently-viewed` bị gọi dồn: thêm giới hạn tần suất theo #128 (đợt 3).
+- Danh sách hoặc câu cắt chậm khi đo trên dữ liệu thật: thêm chỉ mục `(user_id, viewed_at)` như ADR-117 đã nêu.
+
+<a id="adr-175"></a>
+## 2026-11-28 · ADR-175 — Từ điển tìm kiếm lấy danh mục từ bảng `categories` và alias admin nhập; màu lạ xếp họ theo mã hex
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, admin danh mục, migration `20261128120000_category_search_aliases`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-019](#adr-019): bộ máy luật và từ điển vẫn chạy trong RAM; chỉ đổi nguồn của hai chiều dữ liệu.
+
+### Hiện trạng
+- Danh mục viết tay trong `dictionary.ts` (10 dòng `add('category', …)`); thêm danh mục ở admin mà không sửa mã thì khách không tìm ra được bằng tên.
+- Màu chỉ xếp họ theo tên (`color-family.ts`): màu tên lạ như "Hoàng hôn" rơi vào `khac` dù biến thể có mã hex.
+
+### Quyết định
+1. Cột `categories.search_aliases TEXT[] NOT NULL DEFAULT '{}'`; migration backfill alias của cây danh mục seed để DB đã chạy không mất cách gọi cũ ("sơ mi", "áo phông", "nón"…). Admin sửa alias ở `PATCH /api/admin/categories/:id` (`searchAliases`, tối đa 32, tối đa 80 ký tự, không trùng không phân biệt hoa thường).
+2. `SearchDictionaryService` đọc danh mục đang hiện (`visibleCategory`) cùng cấu hình `synonyms.v1`; mỗi danh mục sinh cụm từ từ tên, slug và alias. Tên và alias có gạch ngang vào từ điển theo hai cách viết: liền gạch ("t-shirt", một từ như câu khách gõ) và tách rời ("t shirt"); slug chỉ lấy bản tách rời. Bản không dấu bị bỏ khi cùng danh mục đã có bản có dấu của nó, vì mục có dấu khớp cả khi khách gõ không dấu. `DEFAULT_CATEGORY_SEARCH` (`search/default-category-search.ts`) chỉ còn là dữ liệu seed, nguồn backfill và từ điển dự phòng khi DB lỗi.
+3. Nạp lại: controller admin danh mục gọi `invalidate()` sau khi tạo, sửa, ẩn hoặc hiện; thay đổi từ đường khác chờ TTL 60 giây.
+4. Họ màu: `colorFamily(tên, hex)`; tên đã biết thắng hex; tên lạ có hex hợp lệ thì lấy họ có hex đại diện gần nhất (khoảng cách RGB); không hex hợp lệ thì `khac`. Dùng ở lọc, đếm facet và chọn ảnh theo họ màu.
+5. Còn viết tay: kiểu dáng, dịp mặc (sửa qua màn admin của #108).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch | chờ |
+| AI gợi ý | Claude Sonnet 5.5 soát bản nháp Codex: giữ cột alias và hex; chuyển dữ liệu mặc định từ JSON ngoài `src` vào mã, thêm backfill migration, đặt cột NOT NULL, nạp lại từ điển ngay khi admin đổi | chờ Bảo |
+| AI sai | Bản nháp Codex nạp JSON từ `prisma/seed/` vào `dictionary.ts` (đường dẫn ngoài `src`, sẽ gãy khi build) và không backfill nên DB đã chạy mất alias cũ; đã sửa trước khi commit. Chưa có mã `H-NN` | Đã sửa |
+| Người phản biện | Tài (review PR #212, 03/12): alias có gạch ngang ("t-shirt") bị cắt thành hai từ trong khi câu khách gõ giữ gạch, nên gõ "t-shirt" không còn ra `ao-thun` như trên `develop`; alias có dấu bị loại khi bản không dấu đứng trước ("somi" trước "sơmi", hoặc admin nhập cả "ao gio" lẫn "áo gió") nên gõ có dấu không ra; ô alias ở màn sửa danh mục không đánh dấu bản nháp nên dữ liệu nền làm mới thì mất chữ đang gõ | nhận cả ba. [dictionary.ts:289](../../../apps/api/src/modules/products/search/dictionary.ts#L289): tên và alias vào từ điển theo cả hai cách viết; [dictionary.ts:298](../../../apps/api/src/modules/products/search/dictionary.ts#L298): chỉ bỏ bản không dấu khi có bản có dấu. [AdminCategoryDetailPage.tsx:677](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L677) đánh dấu bản nháp khi gõ alias; ô alias khoá khi lần lưu chưa rõ kết quả ([AdminCategoryDetailPage.tsx:674](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L674)), cùng điều kiện PR #214 đổi cho các ô còn lại. Trước khi sửa, các ca mới đều đỏ: `dictionary.spec.ts` (`expected [] to deeply equal [ 'ao-thun' ]`, `[ 'ao-so-mi' ]`, `[ 'ao-khoac' ]`), `catalog-search.http.spec.ts` (`wind-breaker: expected []`), `admin-categories.test.tsx` (ô alias bị ghi đè). Hai ghi chú nhỏ cũng đã làm: lỗi của `searchAliases` báo bằng tiếng Việt ([update-category.dto.ts:20](../../../apps/api/src/modules/products/dto/update-category.dto.ts#L20)); khoá thuộc tính trên URL dài quá 40 ký tự bị bỏ như API ([catalog-params.ts:42](../../../apps/web/src/features/products/lib/catalog-params.ts#L42)) |
+
+**Kết luận:** Đề xuất lấy danh mục và alias từ DB, xếp màu lạ theo hex, nạp lại từ điển khi admin đổi danh mục; chờ Bảo chốt.
+**Bằng chứng:** [dictionary.ts](../../../apps/api/src/modules/products/search/dictionary.ts) · [search-dictionary.service.ts](../../../apps/api/src/modules/products/search/search-dictionary.service.ts) · [color-family.ts](../../../apps/api/src/modules/products/search/color-family.ts) · [dictionary.spec.ts](../../../apps/api/src/modules/products/search/dictionary.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC11, AC12). Ngày 03/12, sau khi gộp nhánh của PR #211 (đã có `develop`) và sửa theo review (DB `fs_pr212_test`): `npm run test:http -w apps/api -- catalog-search admin-categories` → `Test Files 2 passed (2)`, `Tests 73 passed (73)` · `npm run check` → API `Tests 900 passed (900)`, web `Tests 982 passed (982)`; `npm run build` và `npm run db:drift -w apps/api` thoát 0.
+
+### Điều kiện xem lại
+- Alias cần phân loại theo ngữ cảnh hoặc đa ngôn ngữ: chuyển sang bảng alias riêng.
+- Tên danh mục đổi thường xuyên từ nhiều tiến trình API: thay TTL bằng sự kiện (Redis pub/sub).
+
+<a id="adr-176"></a>
+## 2026-11-28 · ADR-176 — Facet và văn bản nhúng thêm chất liệu, phom, dịp mặc, kiểu dáng từ dữ liệu có sẵn
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, bộ lọc web; không migration) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM, hàm thuần, không dùng LLM.
+
+### Hiện trạng
+`Product.attributes` (JSONB, #92) đã có `materials`, `fit`, `occasions`, `style` cho catalog curated nhưng tìm kiếm không đọc; cột `Product.material` do admin nhập cũng không vào facet hay văn bản nhúng (`semantic-index.service.ts`).
+
+### Quyết định
+1. `search/product-attributes.ts` gom bốn nhóm: chất liệu = tách `material` (theo `, ; / +`, bỏ phần trăm) hợp `attributes.materials`; phom = `fit`; dịp mặc = `occasions`; kiểu dáng = `style` (chưa lấy `styleDetails`). Khoá viết thường, không dấu, nối bằng gạch ngang; dữ liệu sai kiểu thì bỏ qua từng trường.
+2. Tham số mới `materials`, `fits`, `occasions`, `styles` (CSV, mỗi khoá `^[a-z0-9-]+$`, tối đa 15); facet trả mảng `{value, label, count}` cùng tên, rỗng khi không có dữ liệu.
+3. Văn bản nhúng thêm bốn dòng "Chất liệu / Phom / Dịp mặc / Kiểu dáng"; chất liệu và phom thêm vào văn bản của bộ luật. Vector cache theo hash nên chỉ sản phẩm có thuộc tính bị nhúng lại.
+4. Web thêm `AttributeFilterGroups` dưới các nhóm cũ, chip bộ lọc và URL mang bốn tham số mới; nhóm rỗng không vẽ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ dùng dữ liệu đã chuẩn hoá và cột admin nhập, không suy luận thêm | chờ Bảo |
+| AI sai | Chưa có. Lưu ý khi viết test: "denim" là từ khoá kiểu dáng trong từ điển nên "áo denim" hiểu thành danh mục jeans, không khớp theo chất liệu | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất đưa bốn thuộc tính có sẵn vào lọc, facet và nhúng; chờ Bảo chốt.
+**Bằng chứng:** [product-attributes.ts](../../../apps/api/src/modules/products/search/product-attributes.ts) · [product-attributes.spec.ts](../../../apps/api/src/modules/products/search/product-attributes.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC13).
+
+### Điều kiện xem lại
+- Admin cần nhập phom, dịp mặc, kiểu dáng riêng: thêm vào màn sửa sản phẩm (#108) và đọc ở `toAttrs`.
+- Cần lọc theo `styleDetails` (tay dài, họa tiết): thêm nhóm thứ năm.
+- Nhãn chất liệu trùng nghĩa khác chính tả ("Cotton", "Coton"): thêm bảng chuẩn hoá.
+
+<a id="adr-177"></a>
+## 2026-11-29 · ADR-177 — Đo chất lượng tìm kiếm bằng bộ 80 câu nhãn theo slug, tách dev/test; nhãn nháp tới khi Bảo duyệt
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/scripts/search-eval/` và `apps/api/src/modules/products/search/eval/` (công cụ đo, không đổi hành vi lúc chạy) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bộ cũ `apps/api/scripts/search-eval/cases.json` chỉ có hạng kỳ vọng thô, không tính được Recall, MRR, nDCG và không tách bộ hiệu chỉnh khỏi bộ báo cáo (suy luận từ `run.ts`).
+- Chế độ lai hiện là luật rồi xếp lại bằng ngữ nghĩa; `ranking` trả `hybrid` khi ngữ nghĩa thực sự gộp ([ADR-048](#adr-048)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Mở rộng `cases.json` | Một bộ | Trộn dev/test, nhãn không có mức 1/2 | Được |
+| **B. Bộ mới `bo-cau-v2.json` (50 dev, 30 test), nhãn 0–2 theo slug, lệnh `search:eval:v2`** | Ba chỉ số chuẩn, ba chế độ, p95; lệnh cũ giữ nguyên | Nhãn nháp cần người duyệt | Được |
+| Không làm gì | Không tốn công | Không có số để chỉnh ngưỡng | — |
+
+**Chọn B.** Nhãn sinh bằng luật từ dữ liệu có cấu trúc (danh mục, đối tượng, giá, màu biến thể), độc lập với engine tìm kiếm, mọi câu `status: "nhap"`. Trade-off chấp nhận: nhãn nháp có thể lệch ý Bảo; nhãn rộng (tới 63 sản phẩm một câu) nên Recall@10 chia cho min(liên quan, 10).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ chỉnh trên dev, test chỉ để báo | giữ |
+| AI sai | Chưa có | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất dùng bộ v2 làm thước đo; chờ Bảo duyệt `duyet-nhan.md`.
+**Bằng chứng:** `npm run search:eval:v2 -w apps/api` → số liệu trong thân commit của việc 100; [scoring.spec.ts](../../../apps/api/src/modules/products/search/eval/scoring.spec.ts) 9 test xanh.

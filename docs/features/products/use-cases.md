@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-11-12
+updated: 2026-12-03
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -113,6 +113,10 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC8** (âm) Câu mà luật trả rỗng (hàng cửa hàng không bán, như "váy dự tiệc") vẫn trả rỗng khi bật ngữ nghĩa
 - **AC9** (biên) Sắp theo giá hay mới nhất, hoặc câu chỉ có ràng buộc như "dưới 100k", thì không gộp hạng ngữ nghĩa; mỗi lần thêm tối đa 12 sản phẩm chỉ do ngữ nghĩa
 - **AC10** (thuận, tay) Bộ đánh giá `apps/api/scripts/search-eval/cases.json` chạy với mô hình thật: nhóm câu theo ý định có Recall@10 và MRR của cách lai không thấp hơn chỉ luật, nhóm câu luật không giảm; báo cáo kèm lệnh, commit, ngày
+- **AC11** (thuận) Tên, slug và alias của danh mục đang hiện (bảng `categories`, alias do admin sửa ở màn danh mục) tìm được sản phẩm, gõ có dấu hay không dấu đều ra; tên và alias có gạch ngang ("t-shirt") ra khi khách gõ liền gạch lẫn tách rời; admin tạo, sửa hay ẩn danh mục thì từ điển nạp lại ngay, nơi khác chậm nhất 60 giây
+- **AC12** (biên) Màu có tên lạ và mã hex hợp lệ được xếp vào họ màu gần nhất khi lọc, đếm và chọn ảnh.
+- **AC13** (thuận) Lọc theo chất liệu, phom, dịp mặc, kiểu dáng (`materials`, `fits`, `occasions`, `styles`, khoá lấy từ `facets`): một nhóm là HOẶC, các nhóm là VÀ; facet đếm bỏ qua chính nhóm đang chọn; sản phẩm chưa có dữ liệu bị loại khi nhóm đó đang lọc; nhóm không có dữ liệu thì không hiện ở web. Nguồn: cột `material` do admin nhập và `attributes` đã chuẩn hoá ([ADR-176](LOG.md#adr-176))
+- **AC14** (thuận) Văn bản nhúng của sản phẩm ghi thêm chất liệu, phom, dịp mặc, kiểu dáng; chất liệu và phom cũng khớp từ khoá luật ("áo lyocell", "slim")
 
 ---
 
@@ -159,7 +163,7 @@ Là một **khách vãng lai**, tôi muốn **xem đủ ảnh, mô tả, giá, m
 - Sản phẩm tồn tại và thoả UC-03.1/BR1.
 
 ### Điều kiện sau
-- Thông tin sản phẩm được hiện; không đổi dữ liệu.
+- Thông tin sản phẩm được hiện; Catalog không đổi. Người đã đăng nhập thì ghi thêm một lượt xem (AC8).
 
 ### Luồng chính
 | Bước | Tác nhân làm | Hệ thống đáp |
@@ -190,7 +194,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 | GET | `/api/products/:slug/related?limit=4` | Sản phẩm liên quan cùng danh mục, trừ chính nó | 404 |
 
 ### Dữ liệu
-Đọc `products`, `product_variants`, `product_images`, `colors`, `sizes`, `brands`, `categories`.
+Đọc `products`, `product_variants`, `product_images`, `colors`, `sizes`, `brands`, `categories`. Người đã đăng nhập: `GET`, `POST` và `DELETE /api/recently-viewed` đọc, ghi và xoá các dòng `recently_viewed` của chính mình (AC8–AC12, [ADR-117](LOG.md#adr-117), [ADR-193](LOG.md#adr-193); hình dạng ở Swagger).
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) `GET /api/products/:slug` trả tên, mô tả, chất liệu, thương hiệu, danh mục, ảnh (kèm màu), biến thể (màu, cỡ, mã hàng, giá)
@@ -199,6 +203,12 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 - **AC4** (thuận, chưa giao) Biến thể hết hàng vẫn có trong kết quả, đánh dấu hết — chưa thuộc PH-01
 - **AC5** (âm) Slug không tồn tại trả 404 `NOT_FOUND`
 - **AC6** (biên) Slug dài hơn giới hạn của DTO trả 400
+- **AC7** (thuận; thuộc PR catalog #185, chưa gộp) Chi tiết sản phẩm đã nạp giữ mô tả đã biên tập và ảnh đúng màu. Cỡ hợp lệ đi cùng biến thể, và nạp lại cùng SKU giữ danh tính sản phẩm và biến thể.
+- **AC8** (thuận) Người đã đăng nhập mở trang chi tiết: lượt xem được ghi; mục "Đã xem gần đây" hiện tối đa 4 sản phẩm còn bán đã xem trước đó, mới nhất trước, không gồm sản phẩm đang mở
+- **AC9** (âm) Khách vãng lai không gọi API và không thấy mục này; gọi khi chưa đăng nhập trả 401, sản phẩm ẩn hoặc không có trả 404 và không ghi, tham số sai trả 400; ghi hoặc tải lỗi thì trang chi tiết vẫn dùng được
+- **AC10** (biên) Xem lại một sản phẩm, kể cả nhiều yêu cầu cùng lúc, vẫn chỉ một dòng cho mỗi người và mỗi sản phẩm; sản phẩm đó lên đầu danh sách
+- **AC11** (biên) Mỗi khách giữ tối đa 50 lượt xem mới nhất, tính cả sản phẩm đang ẩn: xem lại một sản phẩm đã có không bỏ dòng nào; đã đủ 50 mà xem sản phẩm mới thì bỏ lượt xem cũ nhất; lịch sử của khách khác không đổi
+- **AC12** (thuận) Người đã đăng nhập bấm "Xóa lịch sử" ở mục "Đã xem gần đây" và xác nhận: mọi lượt xem của mình bị xoá, kể cả của sản phẩm đang ẩn, rồi mục ẩn đi. Bấm Hủy thì không xoá; xoá lỗi thì giữ mục và báo lỗi. `DELETE` khi chưa đăng nhập trả 401 và không xoá gì; gọi lại khi đã trống vẫn trả 204
 
 ---
 
@@ -215,7 +225,7 @@ Xem [luồng chọn cỡ và tiêu chí chấp nhận](../sizing/use-cases.md).
 | Tìm kiếm dùng `tsvector` hay `ILIKE`? | Đã trả lời bằng [ADR-019](LOG.md#adr-019) (đề xuất): không dùng cả hai, lọc và xếp hạng trong API bằng luật và từ điển tiếng Việt; chuyển sang `pg_trgm` khi Catalog vượt vài nghìn sản phẩm | Bảo |
 | "Phổ biến nhất" khi chưa có đơn thì xếp theo gì? | Mới nhất | Bảo |
 | Hồ sơ vóc dáng có gợi ý cỡ ở UC-03.4 tuần này? | Không; cần hàm công bố của Tài | Tài và Bảo |
-| Có lưu "đã xem gần đây"? | Có, lưu ở trình duyệt, không cần bảng; có thể trượt sang sprint sau | Bảo |
+| Có lưu "đã xem gần đây"? | Có. Đề xuất mới ở [ADR-117](LOG.md#adr-117): lưu ở máy chủ trong bảng `recently_viewed` có sẵn, chỉ cho người đã đăng nhập; thay câu trả lời cũ "lưu ở trình duyệt, không cần bảng" | Bảo |
 
 ## UC-04.2 · Quản lý thông tin sản phẩm — lát đọc, Issue #63
 

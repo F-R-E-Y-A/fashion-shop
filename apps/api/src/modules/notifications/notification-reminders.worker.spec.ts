@@ -6,6 +6,8 @@ import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import type { InventoryService } from '../inventory/index.js';
 import type { PromotionsService } from '../promotions/index.js';
 import type { ShopSettingsService } from '../settings/index.js';
+import type { BackInStockService } from './back-in-stock.service.js';
+import type { CartAlertsService } from './cart-alerts.service.js';
 import { NotificationReminders } from './notification-reminders.worker.js';
 import type { NotificationsService } from './notifications.service.js';
 
@@ -42,6 +44,8 @@ describe('NotificationReminders (PH-03 lowStockThreshold)', () => {
       inventory,
       promotions,
       config,
+      {} as BackInStockService,
+      {} as CartAlertsService,
       shopSettings,
     );
 
