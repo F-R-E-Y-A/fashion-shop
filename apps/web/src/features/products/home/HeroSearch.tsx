@@ -8,6 +8,7 @@ import {
   isSafeSettingUrl,
 } from '@/features/settings';
 
+import { useSearchHints } from '../search/useSearchHints.js';
 import styles from './HeroSearch.module.css';
 import { HERO, HERO_HINTS, searchLink } from './home-content.js';
 
@@ -20,6 +21,7 @@ export function HeroSearch({ hero }: { hero?: HomepageHeroConfig }) {
     cfg.imageUrl && isSafeSettingUrl(cfg.imageUrl) ? cfg.imageUrl : '/images/home/hero.webp';
   const isDefaultTitle = cfg.title === DEFAULT_HOMEPAGE_CMS.hero.title;
   const hasCta = Boolean(cfg.ctaLabel.trim() && cfg.ctaUrl.trim() && isSafeSettingUrl(cfg.ctaUrl));
+  const hints = useSearchHints(HERO_HINTS, HERO_HINTS.length);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -87,7 +89,7 @@ export function HeroSearch({ hero }: { hero?: HomepageHeroConfig }) {
           <button type="submit">Tìm</button>
         </form>
         <ul className={styles.hints}>
-          {HERO_HINTS.map((hint) => (
+          {hints.map((hint) => (
             <li key={hint}>
               <Link to={searchLink(hint)}>{hint}</Link>
             </li>

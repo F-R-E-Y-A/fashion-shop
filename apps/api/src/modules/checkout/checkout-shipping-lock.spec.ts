@@ -99,7 +99,7 @@ describe('CheckoutService & OrderAdminService — khóa hai chiều giữa hoàn
   it('refundPayment và recordManualRefund từ chối 409 dưới khóa đơn khi đang tạo hoặc đối soát vận đơn (creating / create_uncertain), không gọi cổng thanh toán', async () => {
     const adapterRefund = vi.fn();
     const currentOrder = makeOrder({
-      status: 'CONFIRMED',
+      status: 'PAYMENT_REVIEW',
       shipment: {
         id: 'ship-1',
         orderId: 'ord-1',
@@ -171,7 +171,7 @@ describe('CheckoutService & OrderAdminService — khóa hai chiều giữa hoàn
 
     await expect(
       checkout.refundPayment('pay-1', 'admin-1', { reason: 'Thử hoàn khi đang tạo GHN' }),
-    ).rejects.toThrow(ConflictException);
+    ).rejects.toThrow('khởi tạo hoặc đối soát vận đơn');
     expect(ordersMock.lock).toHaveBeenCalledWith('ord-1', txMock);
     expect(adapterRefund).not.toHaveBeenCalled();
     expect(txMock.paymentTransaction.create).not.toHaveBeenCalled();
@@ -183,7 +183,7 @@ describe('CheckoutService & OrderAdminService — khóa hai chiều giữa hoàn
         { amount: '230000.00', reference: 'FT26112001', reason: 'Hoàn tay' },
         txMock as never,
       ),
-    ).rejects.toThrow(ConflictException);
+    ).rejects.toThrow('khởi tạo hoặc đối soát vận đơn');
     expect(txMock.paymentTransaction.create).not.toHaveBeenCalled();
   });
 

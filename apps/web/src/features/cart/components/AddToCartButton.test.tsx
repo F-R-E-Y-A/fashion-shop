@@ -48,4 +48,14 @@ describe('AddToCartButton: báo lỗi khi thêm vào giỏ (ADR-115)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Sản phẩm đã hết hàng.');
   });
+
+  it('viec 70: khi chua co variantId thi nut hien nhan "Chon co" va bi khoa', () => {
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AddToCartButton />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Chọn cỡ' })).toBeDisabled();
+    expect(screen.getByText('Chọn cỡ để thêm vào giỏ.')).toBeInTheDocument();
+  });
 });

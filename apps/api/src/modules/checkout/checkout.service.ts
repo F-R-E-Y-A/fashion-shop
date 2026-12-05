@@ -53,7 +53,6 @@ const COD_HOLD_DAYS = 3;
  * (ADR-038); refundPayment van doi payment SUCCEEDED nen don huy chua thu tien khong lot vao.
  */
 export const REFUNDABLE: OrderStatus[] = [
-  'CONFIRMED',
   'PAYMENT_REVIEW',
   'DELIVERED',
   'PARTIALLY_REFUNDED',
@@ -211,6 +210,15 @@ const isSelectionRequired = (error: unknown) =>
 const intentKey = (gateway: string, externalTransactionId: string) => ({
   gateway_externalTransactionId: { gateway, externalTransactionId },
 });
+/** Dieu kien hoan tay doc duoc tu trang thai don va cong: dung cho kiem som va kiem duoi khoa. */
+function assertManualRefundState(status: string, gateway: string) {
+  // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
+  if (gateway === 'COD') throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+  if (status === 'CONFIRMED')
+    throw new ConflictException(
+      'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
+    );
+}
 const pendingRefund = () =>
   new ConflictException({
     error: 'REFUND_PENDING',
@@ -917,12 +925,12 @@ export class CheckoutService {
       include: { shipment: true },
     });
     if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    // Hoan thang don chua roi kho thi hang van ghi da ban, voucher khong tra lai (BUG-044).
+    if (order.status === 'CONFIRMED')
+      throw new ConflictException('Đơn chưa rời kho: dùng Hủy và hoàn tiền.');
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
@@ -1014,6 +1022,19 @@ export class CheckoutService {
   }
 
   /**
+   * Kiem som, ngoai khoa, cac dieu kien chac chan lam refundManually tu choi: lenh hoan tay se bi 409
+   * thi khong ton luot hoi kho anh cho bien lai. refundManually van kiem lai duoi khoa don.
+   */
+  async assertManualRefundable(paymentId: string) {
+    const { order, adapter } = await this.refundTarget(paymentId);
+    assertManualRefundState(order.status, adapter.code);
+    const payment = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const ledger = await this.refundLedger(paymentId, this.prisma);
+    if (payment.amount.minus(ledger.refunded).lte(0))
+      throw new ConflictException('Thanh toán đã được hoàn đủ.');
+  }
+
+  /**
    * Hoan tay don tra truoc (ADR-111): shop da chuyen khoan cho khach, ADMIN nhap ma giao dich. Ghi
    * REFUND:MANUAL:{ma} duoi khoa don nhu COD; con lenh qua cong dang cho thi 409, phai chot truoc.
    * Don CONFIRMED (hang chua roi kho) khong hoan tay o day, giong nut hoan qua cong.
@@ -1025,14 +1046,9 @@ export class CheckoutService {
     recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
     const { order, userId, adapter } = await this.refundTarget(paymentId);
-    // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
-    if (adapter.code === 'COD')
-      throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+    assertManualRefundState(order.status, adapter.code);
     await this.withOrder(order.id, userId, async (current, tx) => {
-      if (current.status === 'CONFIRMED')
-        throw new ConflictException(
-          'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
-        );
+      assertManualRefundState(current.status, adapter.code);
       for (const guard of this.refundGuards) await guard(order.id, tx);
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       const ledger = await this.refundLedger(paymentId, tx);
@@ -1291,10 +1307,7 @@ export class CheckoutService {
     });
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
