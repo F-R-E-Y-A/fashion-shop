@@ -737,9 +737,9 @@ Thực tế (28/11, đo trên cây chưa commit của nhánh local `task/l1-cust
 - Đổi `AUTH_LOCK_TIMEOUT_MS`, hay API không còn ngủ (đổi gói Render).
 
 
-<a id="adr-208"></a>
+<a id="adr-211"></a>
 
-## 2026-12-05 · ADR-208 — Xác thực 2 bước (2FA TOTP) cho tài khoản `ADMIN` và đăng nhập OAuth Google/Zalo
+## 2026-12-05 · ADR-211 — Xác thực 2 bước (2FA TOTP) cho tài khoản `ADMIN` và đăng nhập OAuth Google/Zalo
 
 **Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/auth`, `apps/api/src/infra/config/env.ts`, `apps/web/src/features/account`, `apps/web/src/app` · **Trạng thái:** đã áp dụng · **Người quyết:** Tài · **Issue:** #199
 

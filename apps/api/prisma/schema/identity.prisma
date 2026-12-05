@@ -40,7 +40,7 @@ model User {
   // Tang moi khi doi/dat lai mat khau; access JWT mang `ver` va AuthGuard so voi cot nay, nen moi
   // access token cu vo hieu ngay ma khong can danh sach den. Xem docs/features/auth/LOG.md (ADR-015).
   authVersion     Int        @default(0) @map("auth_version")
-  // 2FA TOTP cho tai khoan ADMIN (PH-03 #199, ADR-208). Secret duoc ma hoa AES-256-GCM truoc khi luu.
+  // 2FA TOTP cho tai khoan ADMIN (PH-03 #199, ADR-211). Secret duoc ma hoa AES-256-GCM truoc khi luu.
   totpEnabled         Boolean    @default(false) @map("totp_enabled")
   totpSecretEncrypted String?    @map("totp_secret_encrypted") @db.VarChar
   totpEnabledAt       DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
