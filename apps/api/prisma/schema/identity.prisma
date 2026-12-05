@@ -18,6 +18,14 @@ enum OtpPurpose {
   @@schema("public")
 }
 
+enum OAuthProvider {
+  GOOGLE
+  ZALO
+
+  @@map("oauth_provider")
+  @@schema("public")
+}
+
 model User {
   id              String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email           String     @unique @db.VarChar
@@ -32,12 +40,18 @@ model User {
   // Tang moi khi doi/dat lai mat khau; access JWT mang `ver` va AuthGuard so voi cot nay, nen moi
   // access token cu vo hieu ngay ma khong can danh sach den. Xem docs/features/auth/LOG.md (ADR-015).
   authVersion     Int        @default(0) @map("auth_version")
+  // 2FA TOTP cho tai khoan ADMIN (PH-03 #199, ADR-211). Secret duoc ma hoa AES-256-GCM truoc khi luu.
+  totpEnabled         Boolean    @default(false) @map("totp_enabled")
+  totpSecretEncrypted String?    @map("totp_secret_encrypted") @db.VarChar
+  totpEnabledAt       DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
   createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  userRoles          UserRole[]
-  otpCodes           OtpCode[]
-  refreshTokens      RefreshToken[]
+  userRoles               UserRole[]
+  otpCodes                OtpCode[]
+  refreshTokens           RefreshToken[]
+  totpRecoveryCodes       UserRecoveryCode[]
+  oauthAccounts           UserOAuthAccount[]
   auditLogs          AuditLog[]
   addresses          Address[]
   bodyProfile        UserBodyProfile?
@@ -141,6 +155,36 @@ model RefreshToken {
   @@index([familyId])
   @@index([expiresAt])
   @@map("refresh_tokens")
+  @@schema("public")
+}
+
+model UserRecoveryCode {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  codeHash  String    @map("code_hash") @db.VarChar
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([userId, usedAt])
+  @@map("user_recovery_codes")
+  @@schema("public")
+}
+
+model UserOAuthAccount {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String        @map("user_id") @db.Uuid
+  provider       OAuthProvider
+  providerUserId String        @map("provider_user_id") @db.VarChar
+  email          String?       @db.VarChar
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("user_oauth_accounts")
   @@schema("public")
 }
 

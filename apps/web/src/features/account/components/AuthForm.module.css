@@ -220,3 +220,26 @@
     padding-inline: 10px;
   }
 }
+
+.oauthDivider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 12px;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.oauthDivider::before,
+.oauthDivider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border, #e5e0d8);
+}
+
+.oauthStack {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
