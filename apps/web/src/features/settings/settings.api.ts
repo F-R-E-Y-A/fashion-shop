@@ -2,7 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import { apiGet, sessionQueryKeys } from '@/core';
 
-import { DEFAULT_PUBLIC_SHOP_SETTINGS, type PublicShopSettings } from './settings.types.js';
+import {
+  DEFAULT_PUBLIC_SHOP_SETTINGS,
+  type HomepageCmsConfig,
+  type PublicShopSettings,
+} from './settings.types.js';
 
 export const settingsKeys = {
   all: ['settings'] as const,
@@ -26,8 +30,36 @@ export interface UploadTicket {
   formats: string[];
 }
 
-export function getPublicShopSettings(): Promise<PublicShopSettings> {
-  return apiGet<PublicShopSettings>('/settings/public');
+type PartialPublicShopSettings = Partial<Omit<PublicShopSettings, 'homepage'>> & {
+  homepage?: Partial<HomepageCmsConfig>;
+};
+
+/**
+ * Tron phan hoi voi gia tri mac dinh: may chu cu hoac phan hoi thieu khoi CMS khong lam
+ * StoreLayout/HomePage doc `homepage.announcement` cua undefined.
+ */
+export function withPublicShopDefaults(
+  data: PartialPublicShopSettings | null | undefined,
+): PublicShopSettings {
+  const defaults = DEFAULT_PUBLIC_SHOP_SETTINGS;
+  const source = data && typeof data === 'object' ? data : {};
+  const homepage = source.homepage && typeof source.homepage === 'object' ? source.homepage : {};
+  return {
+    ...defaults,
+    ...source,
+    homepage: {
+      announcement: { ...defaults.homepage.announcement, ...homepage.announcement },
+      hero: { ...defaults.homepage.hero, ...homepage.hero },
+      productBlocks: Array.isArray(homepage.productBlocks)
+        ? homepage.productBlocks
+        : defaults.homepage.productBlocks,
+      visibility: { ...defaults.homepage.visibility, ...homepage.visibility },
+    },
+  };
+}
+
+export async function getPublicShopSettings(): Promise<PublicShopSettings> {
+  return withPublicShopDefaults(await apiGet<PartialPublicShopSettings>('/settings/public'));
 }
 
 export function getUploadConfig(): Promise<UploadConfig> {
