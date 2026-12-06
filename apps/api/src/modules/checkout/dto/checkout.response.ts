@@ -66,7 +66,8 @@ export class QuoteResponse {
   })
   estimatedDeliveryAt?: string | null;
   @ApiPropertyOptional({
-    description: 'Nguong tien hang sau giam de mien phi van chuyen (VND); 0 la tat freeship',
+    description:
+      'Nguong tien hang sau giam de mien phi van chuyen (VND) tu cai dat shop; 0 la mien phi moi don',
   })
   freeShippingThreshold?: number;
   @ApiProperty() totalAmount!: string;

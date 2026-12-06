@@ -1249,4 +1249,34 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
       await screen.findByText(/Biểu phí giao hàng tiêu chuẩn; miễn phí từ 500\.000 ₫/),
     ).toBeInTheDocument();
   });
+
+  it('PH-02 + PH-03: hiện ngưỡng miễn phí ship động từ cài đặt shop và câu miễn phí mọi đơn khi ngưỡng = 0', async () => {
+    request.mockResolvedValueOnce({
+      ...quote,
+      shippingFeeAmount: '24000.00',
+      shippingFeeSource: 'GHN',
+      estimatedDeliveryAt: null,
+      freeShippingThreshold: 300_000,
+      totalAmount: '224000.00',
+    });
+    show();
+    expect(
+      await screen.findByText(/Phí giao hàng tính theo GHN; miễn phí từ 300\.000 ₫/),
+    ).toBeInTheDocument();
+
+    request.mockResolvedValueOnce({
+      ...quote,
+      shippingFeeAmount: '0.00',
+      shippingFeeSource: 'GHN',
+      estimatedDeliveryAt: null,
+      freeShippingThreshold: 0,
+      totalAmount: '200000.00',
+    });
+    show();
+    expect(
+      await screen.findByText(
+        /Phí giao hàng tính theo GHN; miễn phí giao hàng nội địa cho mọi đơn hàng\./,
+      ),
+    ).toBeInTheDocument();
+  });
 });

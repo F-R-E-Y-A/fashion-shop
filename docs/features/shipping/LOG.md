@@ -197,6 +197,7 @@ Thực tế:
   - **Q.1 TP.HCM:** từ 200 g tới 3 kg đều **20.900đ**; giá trị hàng 3.000.000đ thì **35.900đ** (phí khai giá 15.000đ).
   - **Ngọc Hiển, Cà Mau:** từ 200 g tới 1,5 kg đều **57.200đ**; 2 kg là **64.900đ**; giá trị hàng 3.000.000đ là **72.200đ**.
 - Ngưỡng freeship tạm giữ `SHIPPING_FREE_THRESHOLD` trong lúc chờ PR `#215` (`#196`) gộp vào `develop`, sau đó sẽ gộp `develop` vào nhánh để đổi sang `ShopSettingsService.getFreeShipThreshold(tx)` và gỡ biến env.
+- Ngày 07/12 (sau khi PR `#215` và `#216` gộp vào `develop`, merge `664e798`): đã chuyển `ShippingService.quote` ([shipping.service.ts:612-654](../../../apps/api/src/modules/shipping/shipping.service.ts#L612-L654)) sang đọc `ShopSettingsService.getFreeShipThreshold(tx)` (đặt `0` là miễn phí mọi đơn, đồng nhất với `/admin/settings`), gỡ biến `SHIPPING_FREE_THRESHOLD` khỏi `env.ts`/`.env.example`, giữ `clampedDiscount` từ `#216` tại [checkout.service.ts:412-423](../../../apps/api/src/modules/checkout/checkout.service.ts#L412-L423) và cập nhật [CheckoutPage.tsx:46-57](../../../apps/web/src/features/checkout/CheckoutPage.tsx#L46-L57). Đã chạy `npm run check` xanh (API `95 files / 945 tests`, Web `88 files / 1039 tests`) và `npm run docs:lint` (`95 tệp đạt`).
 
 ### Điều kiện xem lại
 - Khi cài đặt shop (#196) hoàn tất: chuyển nguồn đọc ngưỡng miễn phí ship từ `SHIPPING_FREE_THRESHOLD` sang cài đặt shop.

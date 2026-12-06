@@ -1,6 +1,6 @@
 ---
 title: Shipping — chính sách phí, GHN Sandbox và dự phòng mô phỏng
-updated: 2026-12-02
+updated: 2026-12-07
 status: đã tích hợp tính phí GHN, tạo vận đơn và dự phòng mô phỏng
 owner: Duy
 ---
@@ -16,7 +16,7 @@ owner: Duy
    - Khi thiếu cấu hình GHN, xã chưa ánh xạ, timeout hoặc GHN lỗi: ghi log cảnh báo rõ `source=RATE_TABLE` cùng lý do và rơi về bảng `shipping_rates` hiện có (30.000đ), không chặn luồng đặt hàng.
 2. **Biểu phí dự phòng, miễn phí ship và đối chiếu cước**:
    - Seed tạo zone nội địa và rate 30.000đ cho xã/phường hoạt động; chạy lại không ghi đè rate đã chỉnh ([shipping.seed.ts](../../../apps/api/prisma/seed/shipping.seed.ts)). Địa chỉ thiếu rate vẫn bị chặn HTTP 422.
-   - Ngưỡng miễn phí ship đọc từ biến môi trường `SHIPPING_FREE_THRESHOLD` (mặc định 500.000đ tiền hàng sau giảm giá; `0` để tắt, dùng tạm tới khi cài đặt shop #196 hoàn tất). Khi đạt ngưỡng, khách trả `0.00` còn `orders.carrier_shipping_fee` vẫn lưu cước gốc (GHN hoặc biểu phí) kèm `shipping_fee_source` và `estimated_delivery_at` để shop đối chiếu trên trang chi tiết đơn quản trị.
+   - Ngưỡng miễn phí ship đọc động từ cài đặt shop qua `ShopSettingsService.getFreeShipThreshold(tx)` ([shop-settings.service.ts](../../../apps/api/src/modules/settings/shop-settings.service.ts), mặc định 500.000đ tiền hàng sau giảm giá; `0` để miễn phí mọi đơn). Khi đạt ngưỡng, khách trả `0.00` còn `orders.carrier_shipping_fee` vẫn lưu cước gốc (GHN hoặc biểu phí) kèm `shipping_fee_source` và `estimated_delivery_at` để shop đối chiếu trên trang chi tiết đơn quản trị.
    - `CheckoutService` giữ nguyên `{ rateId, fee }` trong `fingerprint` nên phí ship đổi giữa preview và đặt đơn vẫn trả `409 QUOTE_CHANGED`, còn sai khác nhỏ ở mốc `estimatedDeliveryAt` không làm vỡ đặt đơn.
 
 ## 2. Tạo vận đơn GHN Sandbox & Dự phòng mô phỏng (`AUTO` / `GHN` / `MOCK`)

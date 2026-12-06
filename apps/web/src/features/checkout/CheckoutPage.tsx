@@ -83,7 +83,7 @@ export function CheckoutPage() {
   const freeShipNote =
     Number.isFinite(freeShipNumber) && freeShipNumber <= 0
       ? 'Miễn phí giao hàng nội địa cho mọi đơn hàng.'
-      : `Phí giao hàng nội địa 30.000đ; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
+      : `Phí giao hàng tính theo địa chỉ giao hàng; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');

@@ -166,8 +166,6 @@ export const envSchema = z
     WEB_PUBLIC_URL: z.union([z.literal(''), z.url()]).default(''),
     /** Token bi mat xac thuc webhook hang van chuyen (header x-carrier-token hoac query token). */
     SHIPPING_WEBHOOK_SECRET: z.string().default(''),
-    /** Nguong tien hang sau giam gia de mien phi giao hang (VND). 0 = tat mien phi ship (tam dung den khi co cai dat shop #196). */
-    SHIPPING_FREE_THRESHOLD: z.coerce.number().min(0).default(500_000),
     /** Tich hop GHN o che do thu nghiem (ADR-070): bo trong Token/ShopId se tu dong dung che do mo phong du phong. */
     GHN_API_URL: z.url().default('https://dev-online-gateway.ghn.vn/shiip/public-api'),
     GHN_TOKEN: z.string().default(''),

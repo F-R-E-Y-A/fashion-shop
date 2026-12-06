@@ -2027,6 +2027,43 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
           carrierShippingFee: '38000.00',
           shippingFeeSource: 'GHN',
         });
+
+        // 5. Đổi ngưỡng freeship động qua cài đặt shop (#196): tăng lên 700k -> tính lại phí GHN; đặt 0 -> freeship mọi đơn
+        await t.http
+          .patch('/api/admin/settings')
+          .set(adminAuth())
+          .send({ freeShipThreshold: 700_000 })
+          .expect(200);
+        const raisedPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId: hanoiAddress.id })
+          .expect(201);
+        expect(raisedPreview.body).toMatchObject({
+          subtotalAmount: '600000.00',
+          shippingFeeAmount: '38000.00',
+          shippingFeeSource: 'GHN',
+          freeShippingThreshold: 700_000,
+          totalAmount: '638000.00',
+        });
+
+        await t.http
+          .patch('/api/admin/settings')
+          .set(adminAuth())
+          .send({ freeShipThreshold: 0 })
+          .expect(200);
+        const zeroThresholdPreview = await t.http
+          .post('/api/checkout/preview')
+          .set(customerAuth())
+          .send({ addressId: hanoiAddress.id })
+          .expect(201);
+        expect(zeroThresholdPreview.body).toMatchObject({
+          subtotalAmount: '600000.00',
+          shippingFeeAmount: '0.00',
+          shippingFeeSource: 'GHN',
+          freeShippingThreshold: 0,
+          totalAmount: '600000.00',
+        });
       } finally {
         shippingService.clearQuoteCache();
         configuredSpy.mockRestore();
