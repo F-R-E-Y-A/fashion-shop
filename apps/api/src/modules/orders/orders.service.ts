@@ -275,15 +275,31 @@ export class OrdersService {
     return { items, total };
   }
 
-  /** Xuat danh sach don khop bo loc de tao CSV (gioi han an toan toi da 5.000 dong). */
+  /** Xuat danh sach don khop bo loc de tao CSV (chi lay cot can thiet, phat hien cat dong > limit). */
   async adminExport(query: AdminOrderFilter, limit = 5_000) {
     const where = this.buildAdminWhere(query);
-    return this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       where,
-      include: details,
+      select: {
+        orderCode: true,
+        createdAt: true,
+        status: true,
+        customerEmail: true,
+        shippingAddressSnapshot: true,
+        subtotalAmount: true,
+        discountAmount: true,
+        shippingFeeAmount: true,
+        totalAmount: true,
+        internalNote: true,
+        items: { select: { quantity: true } },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
+      take: limit + 1,
     });
+    return {
+      orders: rows.slice(0, limit),
+      truncated: rows.length > limit,
+    };
   }
 
   /** Cap nhat ghi chu noi bo don hang (chi ADMIN) va ghi audit log duoi khoa don. */
@@ -295,6 +311,9 @@ export class OrdersService {
         select: { id: true, orderCode: true, internalNote: true },
       });
       if (!existing) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      if ((existing.internalNote ?? null) === note) {
+        return tx.order.findUniqueOrThrow({ where: { id }, include: details });
+      }
       const updated = await tx.order.update({
         where: { id },
         data: { internalNote: note },
@@ -304,7 +323,7 @@ export class OrdersService {
         data: {
           actorUserId,
           action: 'ORDER_INTERNAL_NOTE_UPDATED',
-          entityType: 'Order',
+          entityType: 'ORDER',
           entityId: id,
           metadata: {
             orderCode: existing.orderCode,

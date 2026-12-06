@@ -1,4 +1,4 @@
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 
 import { buildCsvDocument, numberCell, textCell } from '../../common/csv/csv.util.js';
@@ -242,12 +242,20 @@ export class ReportingService {
     });
 
     if (report.status === 'NOT_READY' && this.aggregator) {
-      await this.aggregator.refreshSnapshot();
-      report = await this.getSummaryReport({
-        from: query.from,
-        to: query.to,
-        top: 5,
-      });
+      const refresh = await this.aggregator.refreshSnapshot();
+      if (refresh.success) {
+        report = await this.getSummaryReport({
+          from: query.from,
+          to: query.to,
+          top: 5,
+        });
+      }
+    }
+
+    if (report.status !== 'READY') {
+      throw new ServiceUnavailableException(
+        'Dữ liệu báo cáo đang được tổng hợp hoặc chưa sẵn sàng. Vui lòng thử lại sau ít phút.',
+      );
     }
 
     const headers = [

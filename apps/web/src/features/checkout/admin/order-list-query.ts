@@ -25,6 +25,16 @@ export function isValidOrderDate(value: string): boolean {
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }
 
+export const ORDER_MAX_RANGE_DAYS = 366;
+
+export function orderDateRangeDays(from: string, to: string): number {
+  const [fy, fm, fd] = from.split('-').map(Number);
+  const [ty, tm, td] = to.split('-').map(Number);
+  const start = Date.UTC(fy, fm - 1, fd);
+  const end = Date.UTC(ty, tm - 1, td);
+  return Math.round((end - start) / 86_400_000) + 1;
+}
+
 /** Mot codec cho URL, dieu kien query/request va duong ve tu chi tiet; khong nhan return URL. */
 export function parseOrderListSearch(search: string): { query: OrderListQuery; canonical: string } {
   const params = new URLSearchParams(search);
@@ -39,7 +49,7 @@ export function parseOrderListSearch(search: string): { query: OrderListQuery; c
   const rawTo = (single('to') ?? '').trim();
   let from = isValidOrderDate(rawFrom) ? rawFrom : '';
   let to = isValidOrderDate(rawTo) ? rawTo : '';
-  if (from && to && from > to) {
+  if (from && to && (from > to || orderDateRangeDays(from, to) > ORDER_MAX_RANGE_DAYS)) {
     from = '';
     to = '';
   }

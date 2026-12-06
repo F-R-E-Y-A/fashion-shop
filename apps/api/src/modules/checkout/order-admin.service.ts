@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 
 import {
@@ -65,7 +65,12 @@ export class OrderAdminService {
   }
 
   async exportCsv(query: AdminOrderFilter): Promise<{ csv: string; filename: string }> {
-    const orders = await this.checkout.orders.adminExport(query);
+    const { orders, truncated } = await this.checkout.orders.adminExport(query);
+    if (truncated) {
+      throw new BadRequestException(
+        'Số đơn khớp bộ lọc vượt quá 5.000 dòng. Vui lòng thu hẹp khoảng ngày hoặc trạng thái trước khi xuất CSV.',
+      );
+    }
     const headers = [
       'Mã đơn',
       'Ngày đặt (VN)',

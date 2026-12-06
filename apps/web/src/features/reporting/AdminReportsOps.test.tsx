@@ -114,15 +114,20 @@ describe('PH-03 (#197 Việc 85) báo cáo doanh thu, tổng hợp lại và xu�
 
     fireEvent.click(screen.getByRole('button', { name: 'Tổng hợp lại' }));
     await waitFor(() =>
-      expect(mockAuthenticatedRequest).toHaveBeenCalledWith('/admin/reports/refresh', {
-        method: 'POST',
-      }),
+      expect(mockAuthenticatedRequest).toHaveBeenCalledWith(
+        '/admin/reports/refresh',
+        expect.objectContaining({
+          method: 'POST',
+          signal: expect.any(AbortSignal),
+        }),
+      ),
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Xuất CSV' }));
     await waitFor(() =>
       expect(mockAuthenticatedBlob).toHaveBeenCalledWith(
         '/admin/reports/export?from=2026-12-01&to=2026-12-04',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
     expect(mockDownloadBlob).toHaveBeenCalledWith(csvBlob, 'doanh-thu-2026-12-01_2026-12-04.csv');

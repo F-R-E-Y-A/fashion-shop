@@ -286,7 +286,17 @@ export function AdminInventoryDetailPage() {
               totalPages={data.movements.totalPages}
               total={data.movements.total}
               unit="biến động"
-              onChange={(next) => setParams({ page: String(next), returnPage: String(returnPage) })}
+              onChange={(next) => {
+                const updated = new URLSearchParams();
+                updated.set('page', String(next));
+                updated.set('returnPage', String(returnPage));
+                for (const [key, value] of params.entries()) {
+                  if (key !== 'page' && key !== 'returnPage') {
+                    updated.set(key, value);
+                  }
+                }
+                setParams(updated);
+              }}
             />
           </section>
 

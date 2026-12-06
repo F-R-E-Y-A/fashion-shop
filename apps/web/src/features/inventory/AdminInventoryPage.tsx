@@ -42,6 +42,9 @@ export function AdminInventoryPage() {
   }
 
   const listQuery: InventoryListQuery = { page, q, stockStatus, threshold, sort };
+  const thresholdOptions = (THRESHOLD_OPTIONS as readonly number[]).includes(threshold)
+    ? [...THRESHOLD_OPTIONS]
+    : [...THRESHOLD_OPTIONS, threshold].sort((a, b) => a - b);
   const apiPath = buildInventoryApiPath(listQuery);
 
   const { query, data, forbidden } = useInventory<InventoryPage>(
@@ -150,7 +153,7 @@ export function AdminInventoryPage() {
               value={threshold}
               onChange={(event) => updateFilter({ threshold: Number(event.target.value) })}
             >
-              {THRESHOLD_OPTIONS.map((opt) => (
+              {thresholdOptions.map((opt) => (
                 <option key={opt} value={opt}>
                   ≤ {opt} sản phẩm
                 </option>

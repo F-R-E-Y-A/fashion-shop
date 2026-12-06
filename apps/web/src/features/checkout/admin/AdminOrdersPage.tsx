@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import {
@@ -36,7 +36,9 @@ import styles from './AdminOrders.module.css';
 import {
   isValidOrderDate,
   normalizeOrderSearch,
+  ORDER_MAX_RANGE_DAYS,
   ORDER_QUERY_MAX,
+  orderDateRangeDays,
   orderListPath,
   parseOrderListSearch,
 } from './order-list-query.js';
@@ -63,6 +65,12 @@ function AdminOrders() {
   const [dateError, setDateError] = useState('');
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+  const exportAbortRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      exportAbortRef.current?.abort();
+    };
+  }, []);
   const [syncedNavigation, setSyncedNavigation] = useState(location.key);
   if (syncedNavigation !== location.key) {
     setSyncedNavigation(location.key);
@@ -118,6 +126,10 @@ function AdminOrders() {
       setDateError('Từ ngày không được lớn hơn đến ngày.');
       return;
     }
+    if (nextFrom && nextTo && orderDateRangeDays(nextFrom, nextTo) > ORDER_MAX_RANGE_DAYS) {
+      setDateError(`Khoảng ngày lọc tối đa là ${ORDER_MAX_RANGE_DAYS} ngày.`);
+      return;
+    }
     setDateError('');
     update({ from: nextFrom, to: nextTo });
   };
@@ -125,14 +137,25 @@ function AdminOrders() {
     if (exporting || forbidden || dateError) return;
     const epoch = getSessionEpoch();
     const access = adminAccessGeneration(client, actorId);
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setExportError('');
     try {
-      const { blob, filename } = await authenticatedBlob(exportOrdersPath(tab, q, from, to));
-      if (getSessionEpoch() !== epoch || adminAccessGeneration(client, actorId) !== access) return;
+      const { blob, filename } = await authenticatedBlob(exportOrdersPath(tab, q, from, to), {
+        signal: controller.signal,
+      });
+      if (
+        controller.signal.aborted ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(client, actorId) !== access
+      )
+        return;
       downloadBlob(blob, filename ?? 'don-hang.csv');
     } catch (error) {
       if (
+        controller.signal.aborted ||
         error instanceof SessionChangedError ||
         getSessionEpoch() !== epoch ||
         adminAccessGeneration(client, actorId) !== access
@@ -145,7 +168,12 @@ function AdminOrders() {
       }
       setExportError(`Không xuất được tệp CSV: ${adminOrderErrorText(error, 'list')}`);
     } finally {
-      setExporting(false);
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setExporting(false);
+      }
     }
   };
   const data = result.data;

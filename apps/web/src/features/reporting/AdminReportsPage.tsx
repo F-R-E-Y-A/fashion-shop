@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState, useTransition } from 'react';
+import { type FormEvent, useEffect, useRef, useState, useTransition } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { classifyRequestError, downloadBlob } from '@/core';
@@ -79,12 +79,22 @@ export function AdminReportsPage() {
   }
   const [validationError, setValidationError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [refreshingSnapshot, setRefreshingSnapshot] = useState(false);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const actionAbortRef = useRef<AbortController | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
   const { user, authenticatedRequest, authenticatedBlob, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
   const queryClient = useQueryClient();
+
+  useEffect(() => {
+    return () => {
+      actionAbortRef.current?.abort();
+      exportAbortRef.current?.abort();
+    };
+  }, []);
 
   // Cap nhat dong ho dinh ky de canh bao snapshot cu (isStale) kich hoat khi giu mo trang (BUG-061).
   useEffect(() => {
@@ -142,16 +152,33 @@ export function AdminReportsPage() {
     if (refreshingSnapshot || forbidden) return;
     const epoch = getSessionEpoch();
     const access = adminAccessGeneration(queryClient, actorId);
+    actionAbortRef.current?.abort();
+    const controller = new AbortController();
+    actionAbortRef.current = controller;
     setRefreshingSnapshot(true);
     setActionError(null);
+    setActionNotice(null);
     try {
-      await authenticatedRequest('/admin/reports/refresh', { method: 'POST' });
-      if (getSessionEpoch() !== epoch || adminAccessGeneration(queryClient, actorId) !== access)
+      const response = await authenticatedRequest<{ status?: string }>('/admin/reports/refresh', {
+        method: 'POST',
+        signal: controller.signal,
+      });
+      if (
+        controller.signal.aborted ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      )
         return;
+      if (response?.status === 'SKIPPED_LOCK') {
+        setActionNotice(
+          'Hệ thống đang có tiến trình tổng hợp báo cáo khác chạy. Vui lòng thử lại sau ít giây.',
+        );
+      }
       setCheckedAt(Date.now());
       await query.refetch();
     } catch (error) {
       if (
+        controller.signal.aborted ||
         error instanceof SessionChangedError ||
         getSessionEpoch() !== epoch ||
         adminAccessGeneration(queryClient, actorId) !== access
@@ -164,7 +191,12 @@ export function AdminReportsPage() {
       }
       setActionError('Không thể tổng hợp lại số liệu báo cáo lúc này. Vui lòng thử lại.');
     } finally {
-      setRefreshingSnapshot(false);
+      if (actionAbortRef.current === controller) {
+        actionAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setRefreshingSnapshot(false);
+      }
     }
   };
 
@@ -172,17 +204,27 @@ export function AdminReportsPage() {
     if (exporting || forbidden) return;
     const epoch = getSessionEpoch();
     const access = adminAccessGeneration(queryClient, actorId);
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
     setExporting(true);
     setActionError(null);
+    setActionNotice(null);
     try {
       const { blob, filename } = await authenticatedBlob(
         exportReportPath(queryParams.from, queryParams.to),
+        { signal: controller.signal },
       );
-      if (getSessionEpoch() !== epoch || adminAccessGeneration(queryClient, actorId) !== access)
+      if (
+        controller.signal.aborted ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      )
         return;
       downloadBlob(blob, filename ?? `doanh-thu-${queryParams.from}_${queryParams.to}.csv`);
     } catch (error) {
       if (
+        controller.signal.aborted ||
         error instanceof SessionChangedError ||
         getSessionEpoch() !== epoch ||
         adminAccessGeneration(queryClient, actorId) !== access
@@ -195,7 +237,12 @@ export function AdminReportsPage() {
       }
       setActionError('Không xuất được tệp CSV doanh thu. Kiểm tra kết nối rồi thử lại.');
     } finally {
-      setExporting(false);
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setExporting(false);
+      }
     }
   };
 
@@ -352,6 +399,12 @@ export function AdminReportsPage() {
       {actionError && (
         <div className={styles.errorBanner} role="alert">
           <span>{actionError}</span>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div className={styles.staleBanner} role="status">
+          <span>{actionNotice}</span>
         </div>
       )}
 

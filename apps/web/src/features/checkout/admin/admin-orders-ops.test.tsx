@@ -102,6 +102,7 @@ describe('PH-03 (#197 Việc 84) vận hành đơn hàng admin', () => {
     await waitFor(() =>
       expect(mockAuthenticatedBlob).toHaveBeenCalledWith(
         '/admin/orders/export?status=DELIVERED&from=2026-12-01&to=2026-12-04',
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
     expect(mockDownloadBlob).toHaveBeenCalledWith(csvBlob, 'don-hang-2026-12-01_2026-12-04.csv');

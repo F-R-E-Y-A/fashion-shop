@@ -1,4 +1,4 @@
-/** Kích hoạt tải tệp từ Blob trên trình duyệt và giải phóng Object URL ngay sau khi bấm. */
+/** Kích hoạt tải tệp từ Blob trên trình duyệt và giải phóng Object URL sau khi luồng tải mở xong. */
 export function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -10,6 +10,6 @@ export function downloadBlob(blob: Blob, filename: string): void {
     link.click();
   } finally {
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
   }
 }

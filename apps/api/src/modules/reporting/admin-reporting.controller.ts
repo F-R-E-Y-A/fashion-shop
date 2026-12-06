@@ -55,9 +55,7 @@ export class AdminReportingController {
   async refreshSnapshot(): Promise<AdminReportRefreshResponse> {
     const result = await this.aggregator.refreshSnapshot();
     if (!result.success && !result.skippedDueToLock) {
-      throw new InternalServerErrorException(
-        result.error ?? 'Không thể làm mới dữ liệu báo cáo lúc này.',
-      );
+      throw new InternalServerErrorException('Không thể làm mới dữ liệu báo cáo lúc này.');
     }
     return {
       status: result.skippedDueToLock ? 'SKIPPED_LOCK' : 'READY',

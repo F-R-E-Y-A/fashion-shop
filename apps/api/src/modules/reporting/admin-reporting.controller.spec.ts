@@ -75,6 +75,17 @@ describe('AdminReportingController (Issue #108 & #197)', () => {
     });
   });
 
+  it('khong lo thong bao loi Prisma/DB tho khi refreshSnapshot that bai', async () => {
+    mockAggregator.refreshSnapshot.mockResolvedValueOnce({
+      success: false,
+      error: 'PrismaClientKnownRequestError: relation "reporting.daily_revenue" does not exist',
+    });
+
+    await expect(controller.refreshSnapshot()).rejects.toThrow(
+      'Không thể làm mới dữ liệu báo cáo lúc này.',
+    );
+  });
+
   it('xuat CSV doanh thu dat header text/csv utf-8 va Content-Disposition', async () => {
     mockReportingService.exportRevenueCsv.mockResolvedValueOnce({
       csv: '\uFEFFNgày,Tiền đã thu\r\n',

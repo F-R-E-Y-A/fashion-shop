@@ -479,7 +479,11 @@ function AdminOrderDetail() {
               </section>
 
               {order.surplusAmount && (
-                <p className={styles.notice} data-tone="warning" role="status">
+                <p
+                  className={`${styles.notice} ${styles.noPrint}`}
+                  data-tone="warning"
+                  role="status"
+                >
                   Đơn đang giữ thừa {formatPrice(order.surplusAmount)} vì khách trả hai lượt. Hoàn
                   đúng số này thì đơn trở lại trạng thái trước khi đối soát và xử lý tiếp được.
                 </p>
@@ -488,7 +492,7 @@ function AdminOrderDetail() {
               {order.ledgers.map((ledger) => (
                 <section
                   key={ledger.paymentId}
-                  className={styles.panel}
+                  className={`${styles.panel} ${styles.noPrint}`}
                   aria-label={`Thanh toán ${gatewayLabel(ledger.gateway)}`}
                 >
                   <h2 className={styles.panelTitle}>Thanh toán {gatewayLabel(ledger.gateway)}</h2>
@@ -618,7 +622,7 @@ function AdminOrderDetail() {
                         </dd>
                       </div>
                       {order.shipment.carrierStatus && (
-                        <div>
+                        <div className={styles.noPrint}>
                           <dt>Mã trạng thái GHN</dt>
                           <dd>
                             <code>{formatCarrierStatusLabel(order.shipment.carrierStatus)}</code>
@@ -626,7 +630,7 @@ function AdminOrderDetail() {
                         </div>
                       )}
                       {order.shipment.statusNote && (
-                        <div>
+                        <div className={styles.noPrint}>
                           <dt>Ghi chú vận chuyển</dt>
                           <dd>{order.shipment.statusNote}</dd>
                         </div>
@@ -701,6 +705,12 @@ function AdminOrderDetail() {
                       className={styles.secondary}
                       disabled={noteMutation.isPending}
                       onClick={() => {
+                        if (!order.internalNote) {
+                          setNoteDraft(null);
+                          setNoteError('');
+                          setNoteStatus('');
+                          return;
+                        }
                         noteMutation.mutate({
                           internalNote: null,
                           epoch: getSessionEpoch(),
