@@ -4,6 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiError, formatPrice, pageTitle } from '@/core';
 import { AddToCartButton } from '@/features/cart';
+import { BackInStockButton } from '@/features/notifications';
 import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
 import { usePublicShopSettings } from '@/features/settings';
 import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
@@ -11,6 +12,7 @@ import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 import { getProductDetail, getRelatedProducts, productKeys } from '../api/index.js';
 import { Breadcrumb } from '../components/Breadcrumb.js';
 import { ProductGrid } from '../components/ProductGrid.js';
+import { RecentlyViewed } from '../components/RecentlyViewed.js';
 import { SectionHeader } from '../components/SectionHeader.js';
 import { ArcGallery } from '../detail/ArcGallery.js';
 import {
@@ -296,12 +298,21 @@ export function ProductDetailPage() {
                 +
               </button>
             </div>
-            <AddToCartButton
-              className={styles.cart}
-              variantId={variant?.id}
-              availableQuantity={stock}
-              quantity={quantity}
-            />
+            {/* Het hang thi doi nut mua sang dang ky bao co hang (UC-13.4). */}
+            {variant && stock === 0 ? (
+              <BackInStockButton
+                className={styles.cart}
+                variantId={variant.id}
+                onStale={() => void product.refetch()}
+              />
+            ) : (
+              <AddToCartButton
+                className={styles.cart}
+                variantId={variant?.id}
+                availableQuantity={stock}
+                quantity={quantity}
+              />
+            )}
           </div>
           {/* Giu cho san cho dong ton kho: chon bien the khong lam cot thong tin nhay. */}
           <div className={styles.stockSlot}>
@@ -335,6 +346,7 @@ export function ProductDetailPage() {
           <ProductGrid products={related.data} showBrand />
         </section>
       )}
+      <RecentlyViewed slug={slug} className={styles.related} />
       {isLightboxOpen && currentImage && !currentImageFailed && (
         <Lightbox
           images={gallery.map((image) => ({ url: image.url, alt: image.alt ?? data.name }))}

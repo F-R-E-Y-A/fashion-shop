@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-22
+updated: 2026-11-27
 status: đang làm
 owner: Bảo
 ---
@@ -43,7 +43,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 | Kiểm thử đơn vị cho service, kiểm thử HTTP cho đường dẫn mới | [testing.md](../../shared/testing.md) | Phải có |
 | `importProducts` cho Tài nạp dữ liệu thật cuối tuần | Issue #6 | Phải có |
 | Trang chi tiết đầy đủ: thư viện ảnh, chọn biến thể, giá đổi theo biến thể | UC-03.4/AC1, AC2, AC5 | Có thể trượt S3 |
-| Sản phẩm liên quan; đã xem gần đây (lưu ở trình duyệt) | UC-03.4 | Có thể trượt S3 |
+| Sản phẩm liên quan; đã xem gần đây (kế hoạch S2 ghi "lưu ở trình duyệt"; nay đề xuất lưu ở máy chủ, [ADR-117](LOG.md#adr-117)) | UC-03.4 | Có thể trượt S3 |
 | Tìm kiếm hiểu câu tiếng Việt, bộ lọc giá, màu, cỡ, đối tượng, danh mục, ô tìm kiếm toàn cục, trang chủ mới | UC-03.2, UC-03.3 | **Xong** ở đợt 2 (`feature/ph-01-search-discovery`) |
 | Bảng cỡ và gợi ý cỡ | UC-03.5 | [Đợt fs-dot1](../sizing/README.md) |
 | Hiện tồn kho còn, sắp hết, hết | UC-03.4/BR1–BR3, AC3, AC4 | Ngoài S2, chờ tồn kho của Duy |
@@ -169,6 +169,9 @@ Tên bài theo `UC-NN.m/ACk` ([testing.md](../../shared/testing.md)). Kiểm th�
 
 Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`.
 
+## Đã xem gần đây
+Trang chi tiết có thêm mục "Đã xem gần đây" cho người đã đăng nhập theo [ADR-117](LOG.md#adr-117) (đề xuất): lượt xem ghi vào bảng `recently_viewed` có sẵn, đọc, ghi và xoá qua `/api/recently-viewed` (hình dạng ở Swagger `/api/docs`). Mỗi khách giữ tối đa 50 lượt xem mới nhất, cắt ngay khi ghi, và tự xoá được lịch sử bằng nút "Xóa lịch sử" sau một bước xác nhận, theo [ADR-193](LOG.md#adr-193) (đề xuất). Mã ở [`recently-viewed.service.ts`](../../../apps/api/src/modules/products/recently-viewed.service.ts) và [`RecentlyViewed.tsx`](../../../apps/web/src/features/products/components/RecentlyViewed.tsx); kiểm thử HTTP ở `apps/api/test/recently-viewed.http.spec.ts`. Khách vãng lai không có mục này. Tiêu chí ở [UC-03.4/AC8–AC12](use-cases.md).
+
 ## Trạng thái hôm nay (04/10/2026)
 
 **Đợt 2 đã vào `develop`** qua PR #28 tại `ee46445` ngày 03/10; Issue #23 đã đóng. Đã có tìm kiếm hiểu câu tiếng Việt bằng luật/từ điển, facets, gợi ý, trang `/tim-kiem`, bộ lọc chung và trang chủ mới (`apps/api/src/modules/products/search/catalog-search.service.ts#L130`, `apps/web/src/app/routes.tsx#L43`). Đây là query understanding theo luật; tới 06/11 chưa cài embedding hoặc LLM runtime.
@@ -190,7 +193,7 @@ Kiểm tra: `npm run check` exit 0 (API unit 28/28, web 27/27, crawler 50 pass, 
 | Tìm kiếm dùng `ILIKE` hay `tsvector` (đặc tả, câu 1) | Đã trả lời bằng [ADR-019](LOG.md#adr-019) (đề xuất): luật và từ điển tiếng Việt, lọc trong API | Bảo chốt ADR |
 | "Phổ biến nhất" không có đơn thì lấy gì (câu 2) | Ngoài S2; khi làm thì lấy mới nhất | Bảo |
 | Đối chiếu bảng cỡ tham khảo với số đo thành phẩm | [Đợt fs-dot1](../sizing/README.md) | Tài và Bảo |
-| Có lưu "đã xem gần đây" không (câu 4) | Có, lưu ở trình duyệt, không cần bảng; có thể trượt S3 | Bảo |
+| Có lưu "đã xem gần đây" không (câu 4) | Có. Đề xuất ở [ADR-117](LOG.md#adr-117): lưu ở máy chủ, chỉ cho người đã đăng nhập; thay câu trả lời cũ "lưu ở trình duyệt, không cần bảng" | Bảo chốt ADR |
 | Hiện tồn kho trên trang chi tiết | Chờ Duy công bố hàm đọc tồn kho theo `variantId` | Duy |
 | Hệ màu và thang chữ | Đề xuất ở [ADR-020](LOG.md#adr-020) | Bảo |
 

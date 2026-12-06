@@ -15,6 +15,8 @@ import { CategoriesController } from './categories.controller.js';
 import { CategoriesService } from './categories.service.js';
 import { ProductsController } from './products.controller.js';
 import { ProductsService } from './products.service.js';
+import { RecentlyViewedController } from './recently-viewed.controller.js';
+import { RecentlyViewedService } from './recently-viewed.service.js';
 import { CatalogSearchService } from './search/catalog-search.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchDictionaryService } from './search/search-dictionary.service.js';
@@ -46,10 +48,12 @@ import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
     ProductsController,
     CategoriesController,
     SearchController,
+    RecentlyViewedController,
   ],
   providers: [
     AdminSizeChartsService,
     ProductsService,
+    RecentlyViewedService,
     AdminCategoriesService,
     AdminProductsService,
     CatalogEventsService,
