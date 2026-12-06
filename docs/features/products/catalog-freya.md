@@ -1,6 +1,6 @@
 ---
 title: Catalog FREYA 300 sản phẩm — cách nạp
-updated: 2026-12-05
+updated: 2026-12-06
 status: đang dùng
 owner: Bảo
 ---
@@ -12,9 +12,9 @@ owner: Bảo
 
 Hai tệp dữ liệu `catalog.jsonl` (300 sản phẩm, 3.515 biến thể) và `content.jsonl` (tên, mô tả đã viết lại) **không nằm trong Git**, vì repo công khai mà dữ liệu lấy từ YODY. Xin Bảo hai tệp rồi đặt vào `tools/crawler/curation/` (đã có trong `.gitignore`), hoặc trỏ lệnh nạp tới tệp bằng `--file`. Bản cào gốc `full-20261120` đã mất ngày 28/11/2026, nên hai tệp này là bản duy nhất. Lần cào sau dựng catalog mới bằng `node tools/crawler/src/curate-cli.ts <thư-mục-run> --build <đường-dẫn-output>`, theo [hạn mức và quy tắc](../../../tools/crawler/curation/rules.json); [ADR-155](LOG.md#adr-155) giữ quyết định chọn lọc.
 
-[Script nạp](../../../apps/api/scripts/import-curated-catalog.ts) gọi [ProductsService.importProducts](../../../apps/api/src/modules/products/products.service.ts#L73). Không có `--apply` thì chỉ đọc và in số dự kiến. Biến thể chưa có tồn được đặt 20 chiếc và ghi vào sổ kho; nạp lại không đổi số đang có. `fit`, `sizeSystem`, `weightGrams` nằm trong [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L74) cho bảng cỡ và phí giao hàng.
+[Script nạp](../../../apps/api/scripts/import-curated-catalog.ts) gọi [ProductsService.importProducts](../../../apps/api/src/modules/products/products.service.ts#L85). Không có `--apply` thì chỉ đọc và in số dự kiến. Biến thể chưa có tồn được đặt 20 chiếc và ghi vào sổ kho; nạp lại không đổi số đang có. `fit`, `sizeSystem`, `weightGrams` nằm trong [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L79) cho bảng cỡ và phí giao hàng. Mỗi lần ghi, lệnh đặt lại hệ cỡ theo mã cỡ (cỡ số như `27`, `33` là số eo) và gắn bảng cỡ tham khảo cho sản phẩm chưa có bảng, như `db:seed`. Chỉnh sửa của admin được giữ: sản phẩm admin ngừng bán, ảnh admin tự quản và biến thể admin tắt không làm lệch bước kiểm đếm; số này in ở `keptByAdmin`.
 
-- **Máy local** (DB `fashion_shop_*` đã migrate và seed): `npm run catalog:curated -w apps/api`, rồi thêm `-- --apply --confirm-db <tên DB>`.
+- **Máy local** (DB `fashion_shop` hoặc `fashion_shop_*` đã migrate và seed; DB kiểm thử `*_test` bị chặn): `npm run catalog:curated -w apps/api`, rồi thêm `-- --apply --confirm-db <tên DB>`.
 - **Staging**: chạy từ máy có hai tệp, sau khi sao lưu DB ([staging](../platform/staging.md)). URL nhập bằng `Read-Host -MaskInput`, không ghi vào tệp:
 
   ```powershell

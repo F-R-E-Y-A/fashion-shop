@@ -915,7 +915,7 @@ Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đ
 
 ### Hiện trạng
 
-Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Script chọn](../../../tools/crawler/src/curation/select.ts) đọc trạng thái biến thể, loại ma trận thiếu màu × cỡ và kiểm ít nhất hai URL ảnh riêng trên mỗi màu. [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L74) lưu được phom, hệ cỡ và cân nặng ước lượng.
+Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Script chọn](../../../tools/crawler/src/curation/select.ts) đọc trạng thái biến thể, loại ma trận thiếu màu × cỡ và kiểm ít nhất hai URL ảnh riêng trên mỗi màu. [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L79) lưu được phom, hệ cỡ và cân nặng ước lượng.
 
 ### Phương án
 

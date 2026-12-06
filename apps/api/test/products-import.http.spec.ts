@@ -1,9 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { seedSizing } from '../prisma/seed/sizing.seed.js';
 import {
   type CuratedRow,
   DEMO_STOCK,
   importCuratedCatalog,
+  targetOf,
 } from '../scripts/import-curated-catalog.js';
 import type { ImportProductRow } from '../src/modules/products/index.js';
 import { ProductsService } from '../src/modules/products/index.js';
@@ -30,20 +32,24 @@ function makeRow(tag: string, overrides: Partial<ImportProductRow> = {}): Import
 }
 
 /** Mot dong catalog FREYA thu nho: du lieu that khong nam trong Git, chi o may nap. */
-function curatedRow(id: string, skuPrefix = 'YODY-T' + id): CuratedRow {
+function curatedRow(
+  id: string,
+  skuPrefix = 'YODY-T' + id,
+  shape: { name?: string; categorySlug?: string; sizes?: CuratedRow['attributes']['sizes'] } = {},
+): CuratedRow {
   const colors = [
     { code: 'yody-t' + id + 'a', name: 'Xám chì', hex: '#55555' + id.slice(-1) },
     { code: 'yody-t' + id + 'b', name: 'Be', hex: '#F5F5D' + id.slice(-1) },
   ];
-  const sizes = [
+  const sizes = shape.sizes ?? [
     { code: 'M', system: 'ALPHA', sortOrder: 30 },
     { code: '2XL', system: 'ALPHA', sortOrder: 60 },
   ];
   return {
     sourceKey: 'YODY:' + id,
-    name: 'Polo thử ' + id,
+    name: shape.name ?? 'Polo thử ' + id,
     description: 'Mô tả đã biên tập ' + id,
-    categorySlug: 'ao-thun',
+    categorySlug: shape.categorySlug ?? 'ao-thun',
     material: 'Cotton',
     attributes: {
       source: { provider: 'YODY', productId: id, url: 'https://example.test/' + id, runId: 't' },
@@ -194,6 +200,110 @@ describe('ProductsService.importProducts — M2', () => {
     });
     // Hang cu chi ngung ban, admin bat lai duoc: khong xoa, don cu van tro toi.
     expect(await t.prisma.product.count({ where: { adminDisabled: true } })).toBe(others);
+  });
+
+  it('UC-03.5 nạp catalog đặt cỡ số là số eo (sửa cả cỡ đã tạo sai) và gắn bảng cỡ quần nữ', async () => {
+    await seedSizing(t.prisma);
+    // Lan nap truoc ban sua tao co 33 voi he mac dinh ALPHA.
+    await t.prisma.size.upsert({
+      where: { code: '33' },
+      create: { code: '33', sortOrder: 233, system: 'ALPHA' },
+      update: { system: 'ALPHA' },
+    });
+    const women = curatedRow('15', undefined, {
+      name: 'Quần dài nữ thử 15',
+      categorySlug: 'quan-dai',
+      sizes: [
+        { code: 'S', system: 'ALPHA', sortOrder: 20 },
+        { code: 'M', system: 'ALPHA', sortOrder: 30 },
+      ],
+    });
+    const jeans = curatedRow('16', undefined, {
+      name: 'Quần jeans nam thử 16',
+      categorySlug: 'quan-dai',
+      sizes: [
+        { code: '27', system: 'NUMERIC_WAIST', sortOrder: 227 },
+        { code: '33', system: 'NUMERIC_WAIST', sortOrder: 233 },
+      ],
+    });
+    await importCuratedCatalog(t.prisma, service, [women, jeans], true);
+
+    const sizes = await t.prisma.size.findMany({ where: { code: { in: ['27', '33', 'S'] } } });
+    expect(Object.fromEntries(sizes.map(({ code, system }) => [code, system]))).toEqual({
+      '27': 'NUMERIC_WAIST',
+      '33': 'NUMERIC_WAIST',
+      S: 'ALPHA',
+    });
+    const chart = await t.prisma.sizeChart.findFirstOrThrow({
+      where: { name: 'Quần dài nữ regular' },
+    });
+    const product = await t.prisma.productVariant.findUniqueOrThrow({
+      where: { sku: women.variants[0]!.sku },
+      select: { product: { select: { sizeChartId: true } } },
+    });
+    expect(product.product.sizeChartId).toBe(chart.id);
+  });
+
+  it('UC-03.1/AC7 nạp lại sau khi admin ngừng bán, tự quản ảnh, tắt biến thể: không báo lệch, vẫn ẩn hàng cũ', async () => {
+    const disabledRow = curatedRow('17');
+    const mediaRow = curatedRow('18');
+    await importCuratedCatalog(t.prisma, service, [disabledRow, mediaRow], true);
+    const productOf = async (row: CuratedRow) =>
+      (
+        await t.prisma.productVariant.findUniqueOrThrow({
+          where: { sku: row.variants[0]!.sku },
+          select: { productId: true },
+        })
+      ).productId;
+    const disabledId = await productOf(disabledRow);
+    const mediaId = await productOf(mediaRow);
+    await t.prisma.product.update({
+      where: { id: disabledId },
+      data: { adminDisabled: true, isActive: false },
+    });
+    await t.prisma.product.update({
+      where: { id: mediaId },
+      data: { imagesManagedByAdmin: true },
+    });
+    await t.prisma.productImage.deleteMany({ where: { productId: mediaId, sortOrder: 1 } });
+    const offSku = mediaRow.variants[1]!.sku;
+    await t.prisma.productVariant.update({
+      where: { sku: offSku },
+      data: { isActive: false, adminManagedFields: ['isActive'] },
+    });
+    const others = await t.prisma.product.count({
+      where: { isCustom: false, adminDisabled: false, id: { notIn: [disabledId, mediaId] } },
+    });
+
+    await expect(
+      importCuratedCatalog(t.prisma, service, [disabledRow, mediaRow], true, { hideOthers: true }),
+    ).resolves.toMatchObject({
+      updated: 2,
+      hidden: others,
+      keptByAdmin: { disabled: 1, images: 1, variantsOff: 1 },
+    });
+    expect(await t.prisma.product.findUniqueOrThrow({ where: { id: disabledId } })).toMatchObject({
+      adminDisabled: true,
+      isActive: false,
+    });
+    expect(await t.prisma.productImage.count({ where: { productId: mediaId } })).toBe(1);
+    expect(
+      await t.prisma.productVariant.findUniqueOrThrow({ where: { sku: offSku } }),
+    ).toMatchObject({ isActive: false });
+    expect(await t.prisma.product.count({ where: { isActive: true, isCustom: false } })).toBe(1);
+  });
+
+  it('lệnh nạp nhận DB dev fashion_shop, chặn DB kiểm thử và DB ở xa thiếu --remote', () => {
+    const url = (host: string, db: string) => `postgresql://u:p@${host}:5432/${db}?schema=public`;
+    expect(targetOf(url('localhost', 'fashion_shop'), false)).toMatchObject({
+      database: 'fashion_shop',
+      local: true,
+    });
+    expect(targetOf(url('127.0.0.1', 'fashion_shop_l9'), false).database).toBe('fashion_shop_l9');
+    expect(() => targetOf(url('localhost', 'fashion_shop_test'), false)).toThrow('*_test');
+    expect(() => targetOf(url('localhost', 'other'), false)).toThrow('localhost');
+    expect(() => targetOf(url('db.example.test', 'fashion_shop'), false)).toThrow('--remote');
+    expect(targetOf(url('db.example.test', 'fashion_shop'), true).url).toContain('sslmode=require');
   });
 
   it('chạy lại cùng SKU: created rồi updated, giữ id và slug', async () => {

@@ -8,7 +8,10 @@ import { parseArgs } from 'node:util';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { config as loadEnv } from 'dotenv';
 
+import { assignReferenceCharts } from '../prisma/seed/sizing.seed.js';
+import { sizeSystemOf } from '../prisma/seed/sizing-data.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
+import type { SizeSystem } from '../src/generated/prisma/enums.js';
 import { prismaConnection } from '../src/infra/prisma/connection.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { applyStockCounts, InventoryService } from '../src/modules/inventory/index.js';
@@ -27,7 +30,7 @@ export const DEMO_STOCK = 20;
 export interface CuratedRow extends ImportProductRow {
   attributes: {
     source: { provider: string; productId: string; url?: string; runId: string };
-    sizes: { code: string; sortOrder: number }[];
+    sizes: { code: string; system?: SizeSystem; sortOrder: number }[];
   } & Record<string, unknown>;
 }
 
@@ -71,15 +74,23 @@ export async function importCuratedCatalog(
   apply: boolean,
   options: { hideOthers?: boolean } = {},
 ) {
-  const sizes = new Map<string, number>();
+  const sizes = new Map<string, { sortOrder: number; system: SizeSystem }>();
   const colors = new Map<string, { name: string; hex: string }>();
   const sourcesBySku = new Map<string, string>();
   for (const row of rows) {
-    for (const { code, sortOrder } of row.attributes.sizes) {
-      if (!Number.isInteger(sortOrder) || (sizes.has(code) && sizes.get(code) !== sortOrder)) {
+    for (const { code, sortOrder, system } of row.attributes.sizes) {
+      // Goi y co so sanh `system` giua hai co: 28 va 33 phai cung he so eo voi 29..32 da seed.
+      const expectedSystem = sizeSystemOf(code);
+      if (system !== undefined && system !== expectedSystem) {
+        throw new Error('Hệ cỡ không khớp mã cỡ: ' + code);
+      }
+      if (
+        !Number.isInteger(sortOrder) ||
+        (sizes.has(code) && sizes.get(code)!.sortOrder !== sortOrder)
+      ) {
         throw new Error('Thứ tự cỡ không nhất quán: ' + code);
       }
-      sizes.set(code, sortOrder);
+      sizes.set(code, { sortOrder, system: expectedSystem });
     }
     const colorCodes = new Set<string>();
     for (const { sku, color } of row.variants) {
@@ -112,7 +123,7 @@ export async function importCuratedCatalog(
   const categorySlugs = [...new Set(rows.map((row) => row.categorySlug))];
   const [categories, existingVariants] = await Promise.all([
     prisma.category.findMany({
-      where: { slug: { in: categorySlugs }, isActive: true, children: { none: {} } },
+      where: { slug: { in: categorySlugs }, children: { none: {} }, ...visibleCategory },
       select: { slug: true },
     }),
     prisma.productVariant.findMany({
@@ -159,15 +170,20 @@ export async function importCuratedCatalog(
       where: {
         variants: {
           some: { sku: { in: [...sourcesBySku.keys()] } },
-          none: { inventory: { quantityOnHand: { gt: 0 } } },
+          none: { isActive: true, inventory: { quantityOnHand: { gt: 0 } } },
         },
       },
     });
     return { mode: 'dry-run', expected, existingSkus: existingVariants.length, toHide, soldOut };
   }
 
-  for (const [code, sortOrder] of sizes) {
-    await prisma.size.upsert({ where: { code }, create: { code, sortOrder }, update: {} });
+  for (const [code, { sortOrder, system }] of sizes) {
+    // Cap nhat `system` de lan chay lai sua co da tao sai he truoc ban nay.
+    await prisma.size.upsert({
+      where: { code },
+      create: { code, sortOrder, system },
+      update: { system },
+    });
   }
   // The ordinary catalog import preserves existing lookup labels. Refresh the curated palette in
   // place before calling it so product, variant, and image color foreign keys stay the same.
@@ -201,25 +217,64 @@ export async function importCuratedCatalog(
   const ids = [
     ...new Set(results.flatMap((row) => (row.status === 'failed' ? [] : row.productId))),
   ];
-  const [productCount, active, variants, images] = await Promise.all([
-    prisma.product.count({ where: { id: { in: ids } } }),
-    prisma.product.count({
-      where: { id: { in: ids }, isActive: true, category: { isActive: true } },
+  // Bang co tham khao cho ao thun nu, quan nu, polo gan theo tung san pham, khong theo danh muc.
+  await assignReferenceCharts(prisma);
+
+  // importOne giu chinh sua cua admin (ngung ban, anh, bat/tat bien the): kiem dem theo dung hop
+  // dong do, roi moi an hang cu. Lech o day la loi that, khong phai do admin.
+  const skus = [...sourcesBySku.keys()];
+  const owned = await prisma.product.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, adminDisabled: true, imagesManagedByAdmin: true },
+  });
+  const mediaByAdmin = new Set(owned.filter((p) => p.imagesManagedByAdmin).map((p) => p.id));
+  const sellable = {
+    id: { in: ids },
+    adminDisabled: false,
+    // Admin quan ly anh va da go het anh: san pham dung la phai an.
+    OR: [{ imagesManagedByAdmin: false }, { images: { some: {} } }],
+  };
+  const [eligible, active, variants, images, variantsOffByAdmin] = await Promise.all([
+    prisma.product.count({ where: sellable }),
+    prisma.product.count({ where: { ...sellable, isActive: true, category: visibleCategory } }),
+    prisma.productVariant.count({
+      where: {
+        sku: { in: skus },
+        OR: [{ isActive: true }, { adminManagedFields: { has: 'isActive' } }],
+      },
     }),
-    prisma.productVariant.count({ where: { productId: { in: ids }, isActive: true } }),
-    prisma.productImage.count({ where: { productId: { in: ids } } }),
+    prisma.productImage.count({
+      where: { productId: { in: ids }, product: { imagesManagedByAdmin: false } },
+    }),
+    prisma.productVariant.count({
+      where: { sku: { in: skus }, isActive: false, adminManagedFields: { has: 'isActive' } },
+    }),
   ]);
-  const persisted = { products: productCount, active, variants, images };
+  const checked = {
+    ...expected,
+    active: eligible,
+    images: rows.reduce(
+      (total, row, index) =>
+        total + (mediaByAdmin.has(productIdAt(results, index)) ? 0 : row.images.length),
+      0,
+    ),
+  };
+  const persisted = { products: owned.length, active, variants, images };
   const soldOut = await prisma.product.count({
-    where: { id: { in: ids }, variants: { none: { inventory: { quantityOnHand: { gt: 0 } } } } },
+    where: {
+      id: { in: ids },
+      variants: { none: { isActive: true, inventory: { quantityOnHand: { gt: 0 } } } },
+    },
   });
   if (
-    productCount !== expected.products ||
-    active !== expected.active ||
-    variants !== expected.variants ||
-    images !== expected.images
+    owned.length !== checked.products ||
+    active !== checked.active ||
+    variants !== checked.variants ||
+    images !== checked.images
   ) {
-    throw new Error('Kiểm tra sau import lệch: ' + JSON.stringify({ expected, persisted }));
+    throw new Error(
+      'Kiểm tra sau import lệch: ' + JSON.stringify({ expected: checked, persisted }),
+    );
   }
   const hidden = options.hideOthers ? await hideOtherImports(prisma, ids) : 0;
   const created = results.filter((row) => row.status === 'created').length;
@@ -231,7 +286,26 @@ export async function importCuratedCatalog(
     hidden,
     soldOut,
     persisted,
+    keptByAdmin: {
+      disabled: owned.filter((p) => p.adminDisabled).length,
+      images: mediaByAdmin.size,
+      variantsOff: variantsOffByAdmin,
+    },
   };
+}
+
+/** Danh muc hien tren cua hang: chinh no va cha (neu co) deu dang bat, nhu storefront.ts. */
+const visibleCategory = {
+  isActive: true,
+  OR: [{ parentId: null }, { parent: { isActive: true } }],
+};
+
+function productIdAt(
+  results: Awaited<ReturnType<ProductsService['importProducts']>>,
+  index: number,
+) {
+  const result = results[index];
+  return result && result.status !== 'failed' ? result.productId : '';
 }
 
 /**
@@ -263,16 +337,21 @@ function parseCli() {
 }
 
 /**
- * Mac dinh chi DB fashion_shop_* tren may. DB o xa (staging) can --remote, va ghi thi --confirm-db
- * trung ten DB. Render chi nhan ket noi ma hoa: URL khong ghi sslmode thi dung require kieu libpq.
+ * Mac dinh chi DB fashion_shop hoac fashion_shop_* tren may, tru DB kiem thu *_test (bai test tu
+ * reset no). DB o xa (staging) can --remote, va ghi thi --confirm-db trung ten DB. Render chi nhan
+ * ket noi ma hoa: URL khong ghi sslmode thi dung require kieu libpq.
  */
 export function targetOf(connectionString: string, remote: boolean) {
   const target = new URL(connectionString);
   const database = target.pathname.slice(1);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(target.hostname);
   if (!/^[a-z0-9_]+$/u.test(database)) throw new Error('Tên DB không hợp lệ.');
-  if (local ? !/^fashion_shop_[a-z0-9_]+$/u.test(database) : !remote) {
-    throw new Error('Mặc định chỉ dùng DB fashion_shop_* trên localhost; DB ở xa cần --remote.');
+  if (
+    local ? !/^fashion_shop(?:_[a-z0-9_]+)?$/u.test(database) || /_test$/u.test(database) : !remote
+  ) {
+    throw new Error(
+      'Mặc định chỉ dùng DB fashion_shop hoặc fashion_shop_* (trừ *_test) trên localhost; DB ở xa cần --remote.',
+    );
   }
   if (!local && !target.searchParams.has('sslmode')) {
     target.searchParams.set('sslmode', 'require');
@@ -292,7 +371,8 @@ async function main() {
     throw new Error('--apply yêu cầu --confirm-db trùng với tên DB đích.');
   }
   const rows = await readCuratedCatalog(
-    values.file ? resolve(process.cwd(), values.file) : undefined,
+    // npm -w chay lenh trong apps/api; duong dan tuong doi tinh tu thu muc nguoi go lenh.
+    values.file ? resolve(process.env.INIT_CWD ?? process.cwd(), values.file) : undefined,
   );
   if (rows.length !== 300) throw new Error('Catalog FREYA yêu cầu đủ 300 sản phẩm.');
   const prisma = new PrismaClient({
