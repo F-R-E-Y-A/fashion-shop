@@ -26,6 +26,9 @@ services:
       # Tim kiem ngu nghia can ~500 MB RAM, Render Free chi 512 MB: giu off (ADR-048, ND-17).
       - key: SEARCH_SEMANTIC
         value: 'off'
+      # Bat worker tong hop snapshot bao cao ngay khi khoi dong de /admin/reports san sang tren staging (BUG-088).
+      - key: REPORTING_WORKER_ENABLED
+        value: 'true'
       # sandbox.vnpayment.vn chi nhan ket noi tu IP Viet Nam (do 20/11, staging.md): tu Singapore moi
       # lan goi merchant_webapi treo du 8 s. VNPAY hoan tay bang ma chuyen khoan, MoMo van hoan qua
       # API (ADR-111, de xuat); worker va reconcile khong goi QueryDR, VNPAY chot bang return co chu

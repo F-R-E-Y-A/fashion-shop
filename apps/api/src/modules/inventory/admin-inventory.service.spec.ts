@@ -160,6 +160,20 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
       });
     });
 
+    it('đọc ngưỡng tồn thấp động từ ShopSettingsService khi không truyền threshold (PH-03)', async () => {
+      const { prisma, tx } = setup();
+      tx.$queryRaw.mockResolvedValueOnce([]).mockResolvedValueOnce([{ count: '0' }]);
+      const shopSettings = {
+        getLowStockThreshold: vi.fn().mockResolvedValue(12),
+      };
+      const serviceWithSettings = new AdminInventoryService(prisma as never, shopSettings as never);
+
+      const result = await serviceWithSettings.lowStock({} as LowStockQuery);
+
+      expect(shopSettings.getLowStockThreshold).toHaveBeenCalledTimes(1);
+      expect(result.threshold).toBe(12);
+    });
+
     it('tính khả dụng=0 khi reserved vượt quá quantityOnHand (không âm) và kiểm chứng công thức SQL', async () => {
       const { service, tx } = setup();
       const mockItem = {
@@ -224,12 +238,13 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
         update: { quantityOnHand: 25 },
       });
 
-      // Ghi bien dong kho kem actorUserId
+      // Ghi bien dong kho kem actorUserId va afterQuantity (BUG-031)
       expect(tx.stockMovement.create).toHaveBeenCalledWith({
         data: {
           productVariantId: 'v1',
           movementType: 'RECEIPT',
           quantityDelta: 15,
+          afterQuantity: 25,
           reason: 'Nhập lô hàng Yody tháng 11',
           actorUserId: 'admin-user-1',
         },
@@ -303,6 +318,7 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
           productVariantId: 'v1',
           movementType: 'ADJUSTMENT',
           quantityDelta: -4,
+          afterQuantity: 6,
           reason: 'Hàng rách 4 chiếc khi kiểm kho',
           actorUserId: null,
         },
@@ -516,6 +532,79 @@ describe('UC-13.1 quản trị tồn chỉ đọc', () => {
       });
       expect(tx.inventory.upsert).not.toHaveBeenCalled();
       expect(result.quantityOnHand).toBe(25);
+    });
+
+    it('BUG-031: idempotency ADJUSTMENT đối chiếu theo afterQuantity bất biến thay vì currentQty sau đơn bán xen giữa', async () => {
+      const { service, tx, variant } = setup();
+      const requestKey = '33333333-3333-4333-8333-333333333333';
+      // Trước đó kiểm kê về 10 (afterQuantity = 10), sau đó có đơn bán làm tồn hiện tại xuống 8.
+      tx.productVariant.findUnique.mockResolvedValue({
+        ...variant,
+        inventory: { quantityOnHand: 8 },
+      });
+      tx.stockMovement.findUnique.mockResolvedValue({
+        id: 'sm-adj',
+        productVariantId: 'v1',
+        movementType: 'ADJUSTMENT',
+        quantityDelta: -2,
+        afterQuantity: 10,
+        reason: 'Kiểm kê cuối ca',
+        requestKey,
+        createdAt: new Date('2026-12-03T08:00:00Z'),
+      });
+
+      // Retry đúng payload gốc (quantity=10) phải thành công idempotent (không 409 giả)
+      const replayed = await service.adjust('v1', {
+        type: 'ADJUSTMENT',
+        quantity: 10,
+        reason: 'Kiểm kê cuối ca',
+        requestKey,
+      });
+      expect(tx.inventory.upsert).not.toHaveBeenCalled();
+      expect(replayed.quantityOnHand).toBe(8);
+
+      // Ngược lại, dùng cùng requestKey nhưng quantity=8 (vô tình trùng tồn mới) phải bị 409
+      await expect(
+        service.adjust('v1', {
+          type: 'ADJUSTMENT',
+          quantity: 8,
+          reason: 'Kiểm kê cuối ca',
+          requestKey,
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('BUG-039: cho phép khởi tạo tồn 0 cho biến thể chưa theo dõi tồn (null) qua ADJUSTMENT và vẫn ghi StockMovement kèm requestKey', async () => {
+      const { service, tx, variant } = setup();
+      const requestKey = '44444444-4444-4444-8444-444444444444';
+      tx.productVariant.findUnique.mockResolvedValue({ ...variant, inventory: null });
+      tx.inventoryReservation.groupBy.mockResolvedValue([]);
+
+      const result = await service.adjust('v1', {
+        type: 'ADJUSTMENT',
+        quantity: 0,
+        reason: 'Khởi tạo tồn bằng 0 cho biến thể mới',
+        requestKey,
+      });
+
+      expect(tx.inventory.upsert).toHaveBeenCalledWith({
+        where: { productVariantId: 'v1' },
+        create: { productVariantId: 'v1', quantityOnHand: 0 },
+        update: { quantityOnHand: 0 },
+      });
+      expect(tx.stockMovement.create).toHaveBeenCalledWith({
+        data: {
+          productVariantId: 'v1',
+          movementType: 'ADJUSTMENT',
+          quantityDelta: 0,
+          afterQuantity: 0,
+          reason: 'Khởi tạo tồn bằng 0 cho biến thể mới',
+          actorUserId: null,
+          requestKey,
+        },
+      });
+      expect(result.quantityOnHand).toBe(0);
+      expect(result.availableQuantity).toBe(0);
     });
   });
 });

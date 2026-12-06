@@ -20,6 +20,38 @@ vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
   NotificationPage: () => null,
 }));
+vi.mock('@/features/settings', () => ({
+  AdminSettingsPage: () => null,
+  isExternalHttpUrl: (v: string) => /^https?:\/\//i.test(v.trim()),
+  isSafeSettingUrl: () => true,
+  usePublicShopSettings: () => ({
+    shopName: 'F.R.E.Y.A.',
+    taxCode: '',
+    hotline: '',
+    freeShipThreshold: '500000.00',
+    homepage: {
+      announcement: { enabled: false, text: '', linkUrl: '' },
+      hero: {
+        title: 'Kiêu hãnh qua sự hiện diện.',
+        subtitle: '',
+        imageUrl: '/images/home/hero.webp',
+        imageAlt: 'F.R.E.Y.A.',
+        searchPlaceholder: '',
+        ctaLabel: '',
+        ctaUrl: '',
+      },
+      productBlocks: [],
+      visibility: {
+        showCategoryMarquee: true,
+        showCategoryBento: true,
+        showOccasionTiles: true,
+        showAudienceDuo: true,
+        showMaterialStory: true,
+      },
+    },
+    updatedAt: null,
+  }),
+}));
 
 import { AuthProvider, useAuth } from './AuthProvider.js';
 import { ChangePasswordPage } from './pages/ChangePasswordPage.js';
@@ -28,6 +60,7 @@ import { LoginPage } from './pages/LoginPage.js';
 import { RegisterPage } from './pages/RegisterPage.js';
 import { ResetPasswordPage } from './pages/ResetPasswordPage.js';
 import { VerifyEmailPage } from './pages/VerifyEmailPage.js';
+import { RequireAuth } from './RequireAuth.js';
 
 const authenticated = {
   accessToken: 'access-token',
@@ -118,11 +151,13 @@ function renderChangePasswordPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <MemoryRouter initialEntries={['/doi-mat-khau']}>
+        <MemoryRouter initialEntries={['/tai-khoan/doi-mat-khau']}>
           <Routes>
             <Route element={<StoreLayout />}>
-              <Route path="/doi-mat-khau" element={<ChangePasswordPage />} />
-              <Route path="/login" element={<p>Trang đăng nhập</p>} />
+              <Route element={<RequireAuth />}>
+                <Route path="/tai-khoan/doi-mat-khau" element={<ChangePasswordPage />} />
+              </Route>
+              <Route path="/login" element={<LoginPage />} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -357,7 +392,9 @@ describe('Account authentication (PH3)', () => {
     await user.type(screen.getByLabelText('Mã xác thực'), '000000');
     await user.click(screen.getByRole('button', { name: 'Xác thực' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Mã xác thực không đúng.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
+    );
   });
 
   it('shows an expired-code error', async () => {
@@ -510,7 +547,7 @@ describe('Account authentication (PH3)', () => {
 
       renderChangePasswordPage();
 
-      expect(await screen.findByText('Trang đăng nhập')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
       expect(screen.queryByLabelText('Mật khẩu hiện tại')).not.toBeInTheDocument();
     });
 
@@ -619,7 +656,7 @@ describe('Account authentication (PH3)', () => {
       ).toBeInTheDocument();
     });
 
-    it('sends only the two passwords, clears the auth state on success, and offers a login CTA', async () => {
+    it('BUG-009 sends only the two passwords, clears auth state and navigates to /login with status notice under RequireAuth', async () => {
       mockFetch(mockResponse(authenticated), mockResponse(undefined, 204));
       const user = userEvent.setup();
 
@@ -631,6 +668,7 @@ describe('Account authentication (PH3)', () => {
         confirm: 'NewPassword123',
       });
 
+      expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
       expect(await screen.findByRole('status')).toHaveTextContent(
         'Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.',
       );
@@ -642,14 +680,8 @@ describe('Account authentication (PH3)', () => {
         newPassword: 'NewPassword123',
       });
 
-      // Auth state is gone: the navbar is back to the guest links and the success view stayed put
-      // (it was not bounced to /login by the "unauthenticated" redirect).
       expect(await screen.findByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument();
       expect(screen.queryByText('customer@example.com')).not.toBeInTheDocument();
-      expect(screen.getByRole('status')).toBeInTheDocument();
-
-      await user.click(screen.getByRole('button', { name: 'Đăng nhập ngay' }));
-      expect(await screen.findByText('Trang đăng nhập')).toBeInTheDocument();
     });
 
     it('sends the user to the login page when the session expired and cannot be refreshed', async () => {
@@ -667,7 +699,7 @@ describe('Account authentication (PH3)', () => {
         confirm: 'NewPassword123',
       });
 
-      expect(await screen.findByText('Trang đăng nhập')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
       expect(fetch).toHaveBeenCalledTimes(3);
     });
 
@@ -692,6 +724,75 @@ describe('Account authentication (PH3)', () => {
       expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Password123');
       expect(window.location.href).not.toContain('Password123');
       setItem.mockRestore();
+    });
+
+    it('BUG-024 LoginPage surfaces 429/5xx/network errors via authErrorMessage instead of wrong password', async () => {
+      mockFetch(
+        mockResponse(unauthorized, 401),
+        mockResponse(
+          {
+            statusCode: 429,
+            code: 'TOO_MANY_REQUESTS',
+            message: 'Too many requests',
+            path: '/api/auth/login',
+            timestamp: '2026-09-28T00:00:00.000Z',
+          },
+          429,
+        ),
+      );
+      const user = userEvent.setup();
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/login']}>
+              <Routes>
+                <Route path="/login" element={<LoginPage />} />
+              </Routes>
+            </MemoryRouter>
+          </AuthProvider>
+        </QueryClientProvider>,
+      );
+
+      await user.type(await screen.findByLabelText('Email'), 'customer@example.com');
+      await user.type(screen.getByLabelText('Mật khẩu'), 'Password123');
+      await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
+      );
+    });
+
+    it('BUG-008 & BUG-013 logout clears freya_applied_promotion and failed logout prevents silent session restore on reload', async () => {
+      sessionStorage.setItem(
+        'freya_applied_promotion',
+        JSON.stringify({ kind: 'VOUCHER', code: 'SALE10' }),
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValueOnce(mockResponse(authenticated)) // initial mount refresh
+          .mockRejectedValueOnce(new TypeError('Failed to fetch')) // logout network failure
+          .mockResolvedValueOnce(mockResponse(undefined, 204)), // reload retries logout instead of refresh
+      );
+      const user = userEvent.setup();
+
+      const firstView = renderChangePasswordPage();
+      await screen.findByRole('button', { name: 'Tài khoản: customer@example.com' });
+      await user.click(screen.getByRole('button', { name: 'Tài khoản: customer@example.com' }));
+      await user.click(screen.getByRole('button', { name: 'Đăng xuất' }));
+
+      await screen.findByRole('heading', { name: 'Đăng nhập' });
+      expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+      expect(localStorage.getItem('fashion-shop:auth-pending-logout')).toBe('1');
+      firstView.unmount();
+
+      // Reload (new AuthProvider mount): must call /auth/logout to finish revocation and stay logged out
+      renderChangePasswordPage();
+      await screen.findByRole('heading', { name: 'Đăng nhập' });
+      expect(vi.mocked(fetch).mock.calls[2]?.[0]).toContain('/auth/logout');
+      expect(localStorage.getItem('fashion-shop:auth-pending-logout')).toBeNull();
     });
   });
 });

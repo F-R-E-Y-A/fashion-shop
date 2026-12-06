@@ -177,7 +177,10 @@ export function usePromotionStatusAction(onSuccess?: () => void): PromotionStatu
           epoch: variables.epoch,
         });
         setNotice({
-          text: err instanceof Error ? err.message : 'Không thể chuyển đổi trạng thái chiến dịch.',
+          text:
+            err instanceof ApiError && err.message
+              ? err.message
+              : 'Chưa xác nhận được kết quả chuyển trạng thái do gián đoạn kết nối. Vui lòng kiểm tra lại trạng thái trước khi thao tác tiếp.',
           error: true,
         });
       }

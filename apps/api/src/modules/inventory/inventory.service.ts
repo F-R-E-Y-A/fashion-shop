@@ -149,6 +149,26 @@ export class InventoryService {
     return result;
   }
 
+  /**
+   * Bien the tung khach dang giu cho don chua xong (hold chua nha, chua het han; cung dieu kien voi
+   * getAvailableQuantities). Notifications dung de khong bao "sap het" cho mon chinh khach dang
+   * thanh toan: hold cua ho da tru vao kha dung (ADR-195).
+   */
+  async listHeldVariants(userIds: string[]): Promise<{ userId: string; variantId: string }[]> {
+    if (userIds.length === 0) return [];
+    const rows = await this.prisma.inventoryReservation.findMany({
+      where: {
+        releasedAt: null,
+        expiresAt: { gt: new Date() },
+        order: { userId: { in: userIds } },
+      },
+      select: { productVariantId: true, order: { select: { userId: true } } },
+    });
+    return rows.flatMap(({ productVariantId, order }) =>
+      order.userId ? [{ userId: order.userId, variantId: productVariantId }] : [],
+    );
+  }
+
   async getStockStatuses(
     groups: { id: string; variantIds: string[] }[],
   ): Promise<Map<string, StockStatus>> {
@@ -166,6 +186,29 @@ export class InventoryService {
         return [id, status];
       }),
     );
+  }
+
+  /**
+   * Tong so luong ban rong theo bien the (SALE am, RETURN duong -> -SUM(quantityDelta), san 0).
+   * Dung cho sap xep "ban chay nhat" cua Products ma khong can doc bang orders.
+   */
+  async getSoldQuantitiesByVariants(variantIds: string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(variantIds)];
+    const result = new Map<string, number>();
+    if (ids.length === 0) return result;
+    const rows = await this.prisma.stockMovement.groupBy({
+      by: ['productVariantId'],
+      where: {
+        productVariantId: { in: ids },
+        movementType: { in: ['SALE', 'RETURN'] },
+      },
+      _sum: { quantityDelta: true },
+    });
+    for (const row of rows) {
+      const netSold = Math.max(0, -(row._sum.quantityDelta ?? 0));
+      if (netSold > 0) result.set(row.productVariantId, netSold);
+    }
+    return result;
   }
 
   listLowStock(db: Prisma.TransactionClient, threshold: number, now: Date) {

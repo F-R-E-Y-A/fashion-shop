@@ -1,6 +1,6 @@
 ---
 title: UC-08 Thanh toán và UC-14.3 Hoàn tiền — đặc tả use case
-updated: 2026-11-29
+updated: 2026-12-05
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -135,7 +135,7 @@ Là một **quản trị viên**, tôi muốn **hoàn toàn bộ hoặc một ph
 |---|---|
 | BR1 | Còn lệnh `RECEIVED` thì lệnh mới trả 409 `REFUND_PENDING` (T-M3) |
 | BR2 | Tổng đã hoàn không vượt số đã thu; hoàn đủ thì lệnh tiếp trả 409 |
-| BR3 | Hoàn tiền không tự trả kho, trừ khi hủy đơn còn `CONFIRMED` (hàng chưa rời kho) |
+| BR3 | Hoàn tiền không tự trả kho. Đơn còn `CONFIRMED` (hàng chưa rời kho) chỉ hoàn bằng "Hủy và hoàn tiền", thao tác này trả kho và nhả voucher |
 | BR4 | VNPAY loại `02` chỉ khi hoàn trọn ngay lần đầu, còn lại `03`; MoMo hoàn theo `transId` lúc thu, mỗi lệnh một `orderId` mới |
 | BR5 | Đơn `PAYMENT_REVIEW` vì thu thêm tiền khi hàng đã chốt (`CONFIRMED`, `PROCESSING`, `SHIPPED`): còn giữ vượt tổng đơn thì ở lại; số còn giữ vừa bằng tổng đơn và không còn lệnh hoàn chờ đối soát thì đơn trở lại trạng thái trước đó, kho không đổi ([LOG#adr-165](LOG.md#adr-165)) |
 | BR6 | Đơn `REFUNDED` khi không lượt nào còn giữ tiền; còn lượt giữ tiền thì `PARTIALLY_REFUNDED` |

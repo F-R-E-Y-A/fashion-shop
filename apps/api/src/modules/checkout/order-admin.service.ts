@@ -196,13 +196,12 @@ export class OrderAdminService {
     const ledgers = order.payments.map((payment) => {
       const ledger = refundSummary(payment.transactions);
       const remaining = new Decimal(payment.amount).minus(ledger.refunded);
-      // CONFIRMED: hang chua roi kho, dung cancelRefund (tra kho + hoan toan bo) thay vi hoan tay.
+      // CONFIRMED khong nam trong REFUNDABLE: dung cancelRefund (tra kho + hoan toan bo).
       // Don tra truoc luon hoan duoc: qua cong neu cong bat hoan tu dong, khong thi hoan tay (ADR-111).
       const refundable =
         payment.status === 'SUCCEEDED' &&
         !!payment.gateway &&
         payment.gateway !== 'COD' &&
-        order.status !== 'CONFIRMED' &&
         !isShipmentCreatingOrReconciling(order.shipment) &&
         REFUNDABLE.includes(order.status) &&
         remaining.gt(0) &&

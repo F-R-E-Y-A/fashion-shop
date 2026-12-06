@@ -131,6 +131,8 @@ export const envSchema = z
     COD_MAX_FAILED_DELIVERIES: z.coerce.number().int().positive().default(2),
     // So don COD cung cho shop xac nhan toi da moi tai khoan (ADR-040).
     COD_MAX_PENDING_ORDERS: z.coerce.number().int().positive().default(3),
+    // Bao mon trong gio sap het (ADR-195): kha dung con tu 1 toi nguong nay thi bao khach.
+    CART_LOW_STOCK_THRESHOLD: z.coerce.number().int().positive().default(3),
     /**
      * Tim kiem ngu nghia (ADR-048): `local` nap mo hinh embedding da ngon ngu ngay trong API (~500 MB
      * RAM, ~7 s nap lan dau, tai mo hinh tu Hugging Face neu chua co trong SEARCH_MODEL_DIR); `off`
@@ -189,6 +191,16 @@ export const envSchema = z
     GHN_FROM_WARD_CODE: z.string().default(''),
     // Viec 81: chu ky poll trang thai van don GHN; 0 la tat.
     GHN_POLL_INTERVAL_MS: z.coerce.number().int().min(0).default(600_000),
+    /** Worker tong hop snapshot bao cao dinh ky (BUG-088): mac dinh tat o local/test, bat o staging/prod. */
+    REPORTING_WORKER_ENABLED: z
+      .enum(['true', 'false'])
+      .transform((value) => value === 'true')
+      .default(false),
+    REPORTING_WORKER_INTERVAL_MS: z.coerce
+      .number()
+      .int()
+      .positive()
+      .default(5 * 60 * 1000),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {

@@ -124,7 +124,10 @@ export function AdminReviewsPage() {
         }[done.kind],
         warning: false,
       });
-      await client.invalidateQueries({ queryKey: reviewKeys.admin(actorId) });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: reviewKeys.admin(actorId) }),
+        client.invalidateQueries({ queryKey: reviewKeys.product(done.review.product.slug) }),
+      ]);
     },
     onError: (error) => {
       if (classifyRequestError(error, 'mutation') === 'forbidden') markForbidden();

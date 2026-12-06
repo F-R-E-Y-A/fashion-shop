@@ -25,6 +25,8 @@ describe('usesSearchEngine', () => {
     ['maxPrice', { maxPrice: 100000 }],
     ['facets', { facets: true }],
     ['sort=relevance', { sort: 'relevance' as const }],
+    ['sort=bestselling', { sort: 'bestselling' as const }],
+    ['sort=rating', { sort: 'rating' as const }],
   ])('UC-03.2 co %s thi di duong tim kiem', (_name, overrides) => {
     expect(usesSearchEngine(query(overrides))).toBe(true);
   });

@@ -5,6 +5,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
+import { Decimal } from 'decimal.js';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -14,6 +15,7 @@ import type { InventoryService } from '../inventory/index.js';
 import type { NotificationsService } from '../notifications/index.js';
 import { type OrdersService, registerPostCommitHook } from '../orders/index.js';
 import type { PaymentsService } from '../payments/index.js';
+import type { ShopSettingsService } from '../settings/index.js';
 import { GhnApiRejectedError, type GhnCarrierGateway } from './ghn.carrier.js';
 import { ShippingService } from './shipping.service.js';
 
@@ -74,6 +76,82 @@ describe('ShippingService', () => {
       await expect(service.quote('area-unknown', '100000.00')).rejects.toThrow(
         UnprocessableEntityException,
       );
+    });
+
+    it('dùng ngưỡng freeship động từ ShopSettingsService (truyền tx), gồm trường hợp ngưỡng 0 miễn phí mọi đơn (PH-03, #194)', async () => {
+      const mockTx = {
+        shippingRate: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'rate-1', fee: { toFixed: () => '30000.00' } }),
+        },
+      } as unknown as Prisma.TransactionClient;
+      const mockPrisma = {} as unknown as PrismaService;
+      const getFreeShipThreshold = vi
+        .fn()
+        .mockResolvedValueOnce(new Decimal('300000.00'))
+        .mockResolvedValueOnce(new Decimal('800000.00'))
+        .mockResolvedValueOnce(new Decimal('0.00'));
+      const mockSettings = { getFreeShipThreshold } as unknown as ShopSettingsService;
+
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockSettings,
+      );
+
+      const freeAtLowerThreshold = await service.quote('area-1', '350000.00', mockTx, {
+        carrierQuote: {
+          source: 'GHN',
+          fee: 28000,
+          expectedDeliveryAt: '2026-12-06T10:00:00.000Z',
+        },
+      });
+      expect(getFreeShipThreshold).toHaveBeenNthCalledWith(1, mockTx);
+      expect(freeAtLowerThreshold).toEqual({
+        rateId: 'rate-1',
+        fee: '0.00',
+        carrierFee: '28000.00',
+        source: 'GHN',
+        expectedDeliveryAt: '2026-12-06T10:00:00.000Z',
+        freeShippingThreshold: 300_000,
+      });
+
+      const chargedAtHigherThreshold = await service.quote('area-1', '500000.00', mockTx);
+      expect(getFreeShipThreshold).toHaveBeenNthCalledWith(2, mockTx);
+      expect(chargedAtHigherThreshold).toEqual({
+        rateId: 'rate-1',
+        fee: '30000.00',
+        carrierFee: '30000.00',
+        source: 'RATE_TABLE',
+        expectedDeliveryAt: null,
+        freeShippingThreshold: 800_000,
+      });
+
+      // Nguong = 0 trong cai dat shop -> mien phi ship cho moi don, van giu cuoc GHN goc de doi chieu.
+      const freeForAllOrders = await service.quote('area-1', '100000.00', mockTx, {
+        carrierQuote: {
+          source: 'GHN',
+          fee: 41000,
+          expectedDeliveryAt: null,
+        },
+      });
+      expect(getFreeShipThreshold).toHaveBeenNthCalledWith(3, mockTx);
+      expect(freeForAllOrders).toEqual({
+        rateId: 'rate-1',
+        fee: '0.00',
+        carrierFee: '41000.00',
+        source: 'GHN',
+        expectedDeliveryAt: null,
+        freeShippingThreshold: 0,
+      });
     });
 
     it('resolveCarrierQuote cache theo cặp (xã, cân nặng), tính phí GHN và giữ cước GHN khi đạt ngưỡng freeship', async () => {
@@ -141,7 +219,7 @@ describe('ShippingService', () => {
       });
     });
 
-    it('rơi về biểu phí dự phòng và ghi log cảnh báo khi GHN lỗi/timeout hoặc xã chưa ánh xạ; tắt freeship khi SHIPPING_FREE_THRESHOLD=0', async () => {
+    it('rơi về biểu phí dự phòng và ghi log cảnh báo khi GHN lỗi/timeout hoặc xã chưa ánh xạ', async () => {
       const mockPrisma = {
         shippingRate: {
           findFirst: vi
@@ -161,13 +239,7 @@ describe('ShippingService', () => {
       } as unknown as GhnCarrierGateway;
       const mockConfig = {
         get: vi.fn((key: keyof Env) =>
-          key === 'SHIPPING_FREE_THRESHOLD'
-            ? 0
-            : key === 'GHN_QUOTE_CACHE_TTL_MS'
-              ? 0
-              : key === 'GHN_QUOTE_TIMEOUT_MS'
-                ? 1500
-                : undefined,
+          key === 'GHN_QUOTE_CACHE_TTL_MS' ? 0 : key === 'GHN_QUOTE_TIMEOUT_MS' ? 1500 : undefined,
         ),
       } as unknown as ConfigService<Env, true>;
 
@@ -185,17 +257,16 @@ describe('ShippingService', () => {
 
       const errFallback = await service.resolveCarrierQuote({ areaId: 'area-1', weightGrams: 200 });
       expect(errFallback).toMatchObject({ source: 'RATE_TABLE', fee: null });
-      const quotedOnErr = await service.quote('area-1', '600000.00', undefined, {
+      const quotedOnErr = await service.quote('area-1', '250000.00', undefined, {
         carrierQuote: errFallback,
       });
-      // SHIPPING_FREE_THRESHOLD=0 -> khong mien phi ship ngay ca don 600k.
       expect(quotedOnErr).toEqual({
         rateId: 'rate-1',
         fee: '30000.00',
         carrierFee: '30000.00',
         source: 'RATE_TABLE',
         expectedDeliveryAt: null,
-        freeShippingThreshold: 0,
+        freeShippingThreshold: 500_000,
       });
 
       const unmappedFallback = await service.resolveCarrierQuote({
@@ -209,11 +280,11 @@ describe('ShippingService', () => {
       });
 
       const ghnPaid = await service.resolveCarrierQuote({ areaId: 'area-1', weightGrams: 200 });
-      const quotedNoFree = await service.quote('area-1', '900000.00', undefined, {
+      const quotedUnderThreshold = await service.quote('area-1', '250000.00', undefined, {
         carrierQuote: ghnPaid,
       });
-      expect(quotedNoFree.fee).toBe('41000.00');
-      expect(quotedNoFree.source).toBe('GHN');
+      expect(quotedUnderThreshold.fee).toBe('41000.00');
+      expect(quotedUnderThreshold.source).toBe('GHN');
     });
 
     it('resolveCarrierQuote tách khóa cache theo insuranceValue và gộp yêu cầu đồng thời (single-flight)', async () => {
@@ -3145,5 +3216,63 @@ describe('ShippingService', () => {
         vi.useRealTimers();
       }
     });
+
+    it.each(['cancel', 'lost', 'damage', 'scrap'] as const)(
+      'BUG-054: vận đơn FAILED với mã kết thúc %s bị chặn chuyển ngược sang IN_TRANSIT hoặc DELIVERED',
+      async (terminalCode) => {
+        const now = new Date('2026-12-03T10:00:00.000Z');
+        const shipment = {
+          id: 'ship-terminal',
+          orderId: 'ord-term',
+          carrierName: 'GHN',
+          trackingNumber: 'L4TERM01',
+          status: 'FAILED',
+          isMock: false,
+          carrierStatus: terminalCode,
+          statusNote: 'Đã kết thúc trên GHN',
+          expectedDeliveryAt: null,
+          carrierUpdatedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const mockPrisma = {
+          $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+            fn({
+              order: {
+                findUnique: vi.fn().mockResolvedValue({
+                  id: 'ord-term',
+                  orderCode: 'FRTERM01',
+                  userId: 'u1',
+                  customerEmail: 'u@test.com',
+                  status: 'SHIPPED',
+                  shipment,
+                  items: [],
+                  payments: [],
+                }),
+              },
+              shipment: { update: vi.fn() },
+            }),
+          ),
+        } as unknown as PrismaService;
+        const mockOrders = {
+          lock: vi.fn().mockResolvedValue(undefined),
+        } as unknown as OrdersService;
+        const service = new ShippingService(mockPrisma, mockOrders);
+
+        await expect(
+          service.updateShipmentStatus('ord-term', 'IN_TRANSIT', undefined, 'Giao lại', {
+            carrierStatus: 'delivering',
+            occurredAt: '2026-12-03T11:00:00.000Z',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+
+        await expect(
+          service.updateShipmentStatus('ord-term', 'DELIVERED', undefined, 'Đã giao', {
+            carrierStatus: 'delivered',
+            occurredAt: '2026-12-03T11:00:00.000Z',
+          }),
+        ).rejects.toBeInstanceOf(ConflictException);
+      },
+    );
   });
 });

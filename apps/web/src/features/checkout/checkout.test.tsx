@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, formatDateTime } from '@/core';
+import { cartKeys } from '@/features/cart';
 
 import { CheckoutPage } from './CheckoutPage.js';
 import { OrderPage, OrdersPage } from './OrderPage.js';
@@ -18,7 +19,18 @@ const { request, addresses, createAddress, AddressFormStub } = vi.hoisted(() => 
     createElement('button', { type: 'button', onClick: () => void onSave({}) }, 'Lưu địa chỉ'),
 }));
 vi.mock('@/features/account', () => ({
-  useAuth: () => ({ user: { id: 'u1' }, authenticatedRequest: request }),
+  useAuth: () => ({
+    user: { id: 'u1' },
+    isLoading: false,
+    authenticatedRequest: request,
+    getSessionEpoch: () => 1,
+  }),
+  useOptionalAuth: () => ({
+    user: { id: 'u1' },
+    isLoading: false,
+    authenticatedRequest: request,
+    getSessionEpoch: () => 1,
+  }),
   listAddresses: addresses,
   addressKeys: { list: (id: string) => ['addresses', id] },
   createAddress,
@@ -79,10 +91,11 @@ function pageOf(items: OrderView[], page = 1, total = items.length) {
   return { items, total, page, pageSize: 10, totalPages: Math.max(1, Math.ceil(total / 10)) };
 }
 const gatewayNote = 'Trạng thái đơn được cập nhật tự động từ cổng thanh toán.';
-function show(path = '/thanh-toan') {
+function show(path = '/thanh-toan', seed?: (client: QueryClient) => void) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
+  seed?.(client);
   render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[path]}>
@@ -396,6 +409,93 @@ describe('PH-11 checkout UI', () => {
       method: 'POST',
       body: { addressId: 'a1' },
     });
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+
+  it('BUG-070: bỏ qua và xóa freya_applied_promotion nếu thuộc tài khoản khác hoặc giỏ khác', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({
+        kind: 'VOUCHER',
+        id: 'v-other',
+        code: 'OTHERUSER',
+        name: 'Mã ưu đãi OTHERUSER',
+        discountAmount: '30000',
+        discountType: 'FIXED_AMOUNT',
+        userId: 'someone-else',
+        cartId: 'cart-other',
+      }),
+    );
+    request.mockResolvedValue(quote);
+    show();
+    expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
+    expect(request).toHaveBeenCalledWith('/checkout/preview', {
+      method: 'POST',
+      body: { addressId: 'a1' },
+    });
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+
+  it('BUG-070: đọc cache giỏ theo cartScope (userId:epoch) để phát hiện lệch cartId dù cùng userId', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({
+        kind: 'VOUCHER',
+        id: 'v-same-user-old-cart',
+        code: 'STALECART',
+        name: 'Mã ưu đãi STALECART',
+        discountAmount: '30000',
+        discountType: 'FIXED_AMOUNT',
+        userId: 'u1',
+        cartId: 'cart-old',
+      }),
+    );
+    request.mockResolvedValue(quote);
+    show('/thanh-toan', (client) => {
+      client.setQueryData(cartKeys.current('u1:1'), {
+        cartId: 'cart-new',
+        items: [],
+        itemCount: 1,
+      });
+    });
+    expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
+    expect(request).toHaveBeenCalledWith('/checkout/preview', {
+      method: 'POST',
+      body: { addressId: 'a1' },
+    });
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
+
+  it('BUG-033: preview trả INVALID_ORDER_TOTAL khi đang áp ưu đãi thì hiện nút Bỏ ưu đãi và tính lại', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({
+        kind: 'VOUCHER',
+        id: 'v-zero',
+        code: 'FREEALL',
+        name: 'Mã ưu đãi FREEALL',
+        discountAmount: '250000',
+        discountType: 'FIXED_AMOUNT',
+        userId: 'u1',
+      }),
+    );
+    request.mockImplementation((_path: string, opts?: { body?: { voucherCode?: string } }) =>
+      opts?.body?.voucherCode === 'FREEALL'
+        ? Promise.reject(
+            new ApiError({
+              statusCode: 422,
+              code: 'INVALID_ORDER_TOTAL',
+              message: 'Tổng thanh toán phải lớn hơn 0 đồng.',
+              path: '/api/checkout/preview',
+              timestamp: '2026-12-04T00:00:00.000Z',
+            }),
+          )
+        : Promise.resolve(quote),
+    );
+    show();
+    expect(await screen.findByText(/Tổng thanh toán phải lớn hơn 0 đồng/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ ưu đãi và tính lại' }));
+    expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
     expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
   });
   it('UC-07.1/AC14 chưa có địa chỉ thì mở sẵn form thêm tại chỗ, không gọi preview hay tạo đơn', async () => {

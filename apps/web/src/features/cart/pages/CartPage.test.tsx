@@ -518,4 +518,41 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
     expect(await screen.findByText('Áo thử')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Áo thử' })).not.toBeInTheDocument();
   });
+
+  it('BUG-079: lỗi cũ của mutation tăng số lượng được xóa ngay khi thực hiện thao tác anh em thành công', async () => {
+    const base = fixture();
+    renderCart(async (url, options) => {
+      if (options.method === 'GET') return ok(base);
+      if (
+        url.includes('/cart/items/v1') &&
+        options.method === 'PATCH' &&
+        String(options.body ?? '').includes('"quantity"')
+      ) {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({
+            statusCode: 409,
+            code: 'CONFLICT',
+            message: 'Chỉ còn 2 sản phẩm.',
+            path: '/api/cart/items/v1',
+            timestamp: '2026-12-03T00:00:00Z',
+          }),
+        } as Response;
+      }
+      return ok({
+        ...base,
+        items: [{ ...base.items[0]!, isSelected: false }],
+        selectedItemCount: 0,
+        total: '0.00',
+      });
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tăng số lượng Áo thử' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chỉ còn 2 sản phẩm.');
+
+    // Bấm bỏ chọn sản phẩm (selectMut) thành công -> xóa sạch thông báo lỗi cũ của updateMut
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Áo thử' }));
+    await waitFor(() => expect(screen.queryByText('Chỉ còn 2 sản phẩm.')).not.toBeInTheDocument());
+  });
 });
