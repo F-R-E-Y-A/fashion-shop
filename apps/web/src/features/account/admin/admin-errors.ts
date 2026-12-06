@@ -34,6 +34,7 @@ export const ADMIN_MESSAGES = {
   notFound: 'Không tìm thấy tài khoản này.',
   conflict: 'Trạng thái tài khoản vừa thay đổi ở nơi khác. Thông tin đã được tải lại.',
   cannotLockSelf: 'Bạn không thể tự khóa tài khoản của mình.',
+  cannotLockAdmin: 'Không thể khóa tài khoản quản trị viên.',
   rejected: 'Máy chủ từ chối thao tác này.',
   unknown:
     'Chưa xác định được kết quả: thao tác có thể đã được thực hiện. Hãy kiểm tra lại trạng thái trước khi thử tiếp.',

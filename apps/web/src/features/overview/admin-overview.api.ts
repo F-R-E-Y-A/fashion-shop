@@ -32,7 +32,7 @@ export const overviewEndpoints = {
   products: '/admin/products?status=all&page=1&pageSize=1',
   orders: '/admin/orders?page=1&pageSize=1',
   attention: '/admin/orders?attention=true&page=1&pageSize=5',
-  lowStock: '/admin/inventory/low-stock?threshold=5&limit=5',
+  lowStock: '/admin/inventory/low-stock?limit=5',
 };
 
 export function classifyOverviewError(error: unknown): string {

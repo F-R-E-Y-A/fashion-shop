@@ -35,8 +35,8 @@ export function hasAdminPortalRole(
 }
 
 /**
- * Thao tac giao dien cho phep tren mot tai khoan. Chi la UX: may chu van tu kiem quyen, trang thai
- * va tu khoa. Giao dien KHONG khoa tai khoan ADMIN, nhung API hien chua chan viec do (README users).
+ * Thao tac giao dien cho phep tren mot tai khoan. Chi la UX: may chu van tu kiem quyen, trang thai,
+ * tu khoa va chan khoa tai khoan ADMIN (422 CANNOT_LOCK_ADMIN, xem docs/features/users/LOG.md#adr-205).
  */
 export type UserActionState =
   { kind: 'lock' } | { kind: 'unlock' } | { kind: 'none'; reason: 'self' | 'admin' | 'status' };

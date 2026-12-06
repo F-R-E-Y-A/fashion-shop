@@ -167,6 +167,10 @@ describe('Promotion Rules & Specification Pattern', () => {
       // baseContext has 'ao-thun'
       expect(rule.isSatisfiedBy(baseContext).passed).toBe(false);
 
+      // BUG-029: fail-closed khi khong co items (khong duoc tra passed: true)
+      expect(rule.isSatisfiedBy({ ...baseContext, items: [] }).passed).toBe(false);
+      expect(rule.isSatisfiedBy({ ...baseContext, items: undefined }).passed).toBe(false);
+
       const matchingContext: PromotionContext = {
         ...baseContext,
         items: [
@@ -181,8 +185,9 @@ describe('Promotion Rules & Specification Pattern', () => {
       expect(rule.isSatisfiedBy(matchingContext).passed).toBe(true);
     });
 
-    it('TimeWindowRule: kiểm tra khung giờ và ngày trong tuần', () => {
-      const fixedNow = new Date('2026-10-27T12:00:00');
+    it('TimeWindowRule: kiểm tra khung giờ và ngày trong tuần theo UTC+7 (Asia/Ho_Chi_Minh) và khung giờ qua đêm (BUG-038)', () => {
+      // 2026-10-27 la Thu Ba (day = 2), 12:00 gio Viet Nam (= 05:00 UTC)
+      const fixedNow = new Date('2026-10-27T12:00:00+07:00');
       const timeContext: PromotionContext = {
         ...baseContext,
         now: fixedNow,
@@ -191,12 +196,12 @@ describe('Promotion Rules & Specification Pattern', () => {
       const rule = new TimeWindowRule({
         startHour: 10,
         endHour: 15,
-        daysOfWeek: [fixedNow.getDay()],
+        daysOfWeek: [2],
       });
       expect(rule.isSatisfiedBy(timeContext).passed).toBe(true);
 
       const wrongDayRule = new TimeWindowRule({
-        daysOfWeek: [(fixedNow.getDay() + 1) % 7],
+        daysOfWeek: [3],
       });
       expect(wrongDayRule.isSatisfiedBy(timeContext).passed).toBe(false);
 
@@ -205,6 +210,36 @@ describe('Promotion Rules & Specification Pattern', () => {
         endHour: 21,
       });
       expect(wrongHourRule.isSatisfiedBy(timeContext).passed).toBe(false);
+
+      // BUG-038: khung gio qua dem 22:00 - 02:00 (gio VN): 23:30 VN (16:30 UTC) va 01:30 VN (18:30 UTC hom truoc) deu pass; 12:00 VN fail.
+      const overnightRule = new TimeWindowRule({ startHour: 22, endHour: 2 });
+      expect(
+        overnightRule.isSatisfiedBy({
+          ...baseContext,
+          now: new Date('2026-10-27T16:30:00Z'), // 23:30 UTC+7
+        }).passed,
+      ).toBe(true);
+      expect(
+        overnightRule.isSatisfiedBy({
+          ...baseContext,
+          now: new Date('2026-10-26T18:30:00Z'), // 01:30 UTC+7 (ngay 27/10)
+        }).passed,
+      ).toBe(true);
+      expect(
+        overnightRule.isSatisfiedBy({
+          ...baseContext,
+          now: new Date('2026-10-27T05:00:00Z'), // 12:00 UTC+7
+        }).passed,
+      ).toBe(false);
+
+      // BUG-038: 17:30 UTC ngay Thu Hai (26/10) da la 00:30 Thu Ba (day = 2) tai Viet Nam
+      const vnMidnightRule = new TimeWindowRule({ daysOfWeek: [2] });
+      expect(
+        vnMidnightRule.isSatisfiedBy({
+          ...baseContext,
+          now: new Date('2026-10-26T17:30:00Z'),
+        }).passed,
+      ).toBe(true);
     });
   });
 

@@ -210,8 +210,7 @@ describe('UC-11.1 viet va sua danh gia san pham (PostgreSQL)', () => {
 
   it('UC-11.1/AC5 kho anh loi khi kiem: 503 UPLOADS_UNAVAILABLE, khong tao danh gia', async () => {
     const { orderItemId } = await w.deliveredItem();
-    const key = `freya/reviews/${w.buyer.id}/photo`;
-    storage.put(key);
+    const key = await uploadPhoto(t, storage, w.buyer);
     storage.failInspect = true;
     const response = await post(w.buyer, { orderItemId, rating: 5, media: [{ key }] }).expect(503);
     expect(response.body.code).toBe('UPLOADS_UNAVAILABLE');

@@ -39,6 +39,9 @@ function makePrisma() {
       create: vi.fn(),
       deleteMany: vi.fn(),
     },
+    refund: {
+      count: vi.fn().mockResolvedValue(0),
+    },
     order: {
       count: vi.fn(),
       aggregate: vi.fn(),
@@ -458,15 +461,15 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
     });
   });
 
-  describe('deleteVoucher (Bảo toàn lịch sử dữ liệu)', () => {
-    it('chuyển trạng thái sang INACTIVE nếu voucher đã có đơn hàng sử dụng', async () => {
-      prisma.voucher.findUnique.mockResolvedValue({
-        id: 'v-used',
-        _count: { usages: 3 },
-      });
+  describe('deleteVoucher (Bảo toàn lịch sử dữ liệu & BUG-037)', () => {
+    it('BUG-037: khóa hàng voucher FOR UPDATE rồi chuyển sang INACTIVE nếu đã có đơn hàng sử dụng', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ id: 'v-used', code: 'USED10', status: 'ACTIVE' }]);
+      prisma.voucherUsage.count.mockResolvedValue(3);
 
       const res = await service.deleteVoucher('v-used');
       expect(res.ok).toBe(true);
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.$queryRaw).toHaveBeenCalled();
       expect(prisma.voucher.update).toHaveBeenCalledWith({
         where: { id: 'v-used' },
         data: { status: VoucherStatus.INACTIVE },
@@ -474,16 +477,29 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
       expect(prisma.voucher.delete).not.toHaveBeenCalled();
     });
 
-    it('xóa vĩnh viễn nếu voucher chưa từng có đơn hàng nào sử dụng', async () => {
-      prisma.voucher.findUnique.mockResolvedValue({
-        id: 'v-unused',
-        _count: { usages: 0 },
-      });
+    it('BUG-037: khóa hàng voucher và xóa vĩnh viễn nếu chưa từng có đơn hàng nào sử dụng', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ id: 'v-unused', code: 'FREE10', status: 'ACTIVE' }]);
+      prisma.voucherUsage.count.mockResolvedValue(0);
 
       const res = await service.deleteVoucher('v-unused');
       expect(res.ok).toBe(true);
       expect(prisma.voucher.delete).toHaveBeenCalledWith({
         where: { id: 'v-unused' },
+      });
+    });
+
+    it('BUG-037: bắt lỗi khóa ngoại P2003 khi xóa và chuyển sang INACTIVE thay vì trả 500', async () => {
+      prisma.$queryRaw.mockResolvedValue([{ id: 'v-race', code: 'RACE10', status: 'ACTIVE' }]);
+      prisma.voucherUsage.count.mockResolvedValue(0);
+      prisma.voucher.delete.mockRejectedValue(
+        Object.assign(new Error('Foreign key constraint failed'), { code: 'P2003' }),
+      );
+
+      const res = await service.deleteVoucher('v-race');
+      expect(res.ok).toBe(true);
+      expect(prisma.voucher.update).toHaveBeenCalledWith({
+        where: { id: 'v-race' },
+        data: { status: VoucherStatus.INACTIVE },
       });
     });
   });
@@ -902,43 +918,117 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
       );
     });
 
-    it('getAvailableVouchers đọc vượt 20 dòng để không bị voucher hết lượt đẩy mất voucher còn lượt', async () => {
-      const exhausted = Array.from({ length: 20 }, (_, i) => ({
-        id: `v-old-${i}`,
-        code: `EXH${i}`,
-        status: VoucherStatus.ACTIVE,
-        discountType: DiscountType.FIXED_AMOUNT,
-        discountValue: new Decimal(10000),
-        maxDiscountAmount: null,
-        minOrderAmount: null,
-        usageLimit: 5,
-        perUserLimit: 1,
-        startsAt: null,
-        endsAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        _count: { usages: 5 },
-      }));
-      const fresh = {
-        id: 'v-fresh',
-        code: 'FRESH20',
-        status: VoucherStatus.ACTIVE,
-        discountType: DiscountType.FIXED_AMOUNT,
-        discountValue: new Decimal(20000),
-        maxDiscountAmount: null,
-        minOrderAmount: null,
-        usageLimit: 100,
-        perUserLimit: 1,
-        startsAt: null,
-        endsAt: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        _count: { usages: 1 },
-      };
-      prisma.voucher.findMany.mockResolvedValue([...exhausted, fresh]);
+    it('BUG-034: getAvailableVouchers lọc hạn mức lượt dùng trực tiếp trong SQL trước LIMIT 20', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          id: 'v-fresh',
+          code: 'FRESH20',
+          status: VoucherStatus.ACTIVE,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '20000.00',
+          maxDiscountAmount: null,
+          minOrderAmount: null,
+          categorySlug: null,
+          usageLimit: 100,
+          perUserLimit: 1,
+          startsAt: null,
+          endsAt: null,
+          createdAt: new Date('2026-11-01T00:00:00Z'),
+          updatedAt: new Date('2026-11-01T00:00:00Z'),
+          usageCount: 1,
+        },
+      ]);
 
       const available = await service.getAvailableVouchers();
       expect(available.map((v) => v.code)).toEqual(['FRESH20']);
+      expect(available[0]?.usageCount).toBe(1);
+      const firstCall = prisma.$queryRaw.mock.calls[0] as unknown[] | undefined;
+      const rawSql = String((firstCall?.[0] as string[] | undefined)?.join('?') ?? '');
+      expect(rawSql).toContain('COALESCE(u.usage_count, 0) < v.usage_limit');
+      expect(rawSql).toContain('LIMIT 20');
+    });
+
+    it('BUG-028: createPromotion từ chối conditions JSONB sai cấu trúc và evaluateCart cô lập lỗi từng chương trình', async () => {
+      await expect(
+        service.createPromotion({
+          name: 'KM hỏng cấu trúc',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '20000',
+          conditions: { type: 123 as unknown as string },
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.createPromotion({
+          name: 'KM loại lạ',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '20000',
+          conditions: { type: 'UNKNOWN_RULE' },
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // Một dòng hỏng trong DB không làm sập evaluateCart cho chương trình hợp lệ khác
+      prisma.promotion.findMany.mockResolvedValue([
+        {
+          id: 'p-broken',
+          name: 'KM bẩn trong DB',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(10000),
+          maxDiscountAmount: null,
+          minOrderAmount: null,
+          conditions: { type: 'MIN_ORDER_AMOUNT', value: 'not-a-number' },
+          status: PromotionStatus.ACTIVE,
+          startsAt: null,
+          endsAt: null,
+        },
+        {
+          id: 'p-valid',
+          name: 'KM hợp lệ',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(30000),
+          maxDiscountAmount: null,
+          minOrderAmount: null,
+          conditions: null,
+          status: PromotionStatus.ACTIVE,
+          startsAt: null,
+          endsAt: null,
+        },
+      ]);
+
+      const evaluated = await service.evaluateCart({ subtotal: '200000' });
+      expect(evaluated.applicablePromotions.map((p) => p.promotionId)).toEqual(['p-valid']);
+      expect(evaluated.bestPromotion?.promotionId).toBe('p-valid');
+    });
+
+    it('BUG-040: createPromotion idempotency không báo 409 giả khi Postgres JSONB đổi thứ tự key trong conditions', async () => {
+      const promoId = 'a0000000-0000-4000-a000-000000000040';
+      const now = new Date('2026-12-03T00:00:00Z');
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: promoId,
+        name: 'KM Theo Danh Mục',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: new Decimal('25000'),
+        maxDiscountAmount: null,
+        minOrderAmount: null,
+        // Key order dao nguoc so voi DTO (nhu Postgres jsonb hay luu)
+        conditions: { categorySlugs: ['ao-thun'], type: 'CATEGORY' },
+        status: PromotionStatus.ACTIVE,
+        startsAt: null,
+        endsAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const res = await service.createPromotion({
+        id: promoId,
+        name: 'KM Theo Danh Mục',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: '25000',
+        conditions: { type: 'CATEGORY', categorySlugs: ['ao-thun'] },
+        status: PromotionStatus.ACTIVE,
+      });
+      expect(res.id).toBe(promoId);
+      expect(prisma.promotion.create).not.toHaveBeenCalled();
     });
 
     it('BUG-027: getCustomerMetrics tính isNewCustomer=false khi có đơn chờ (PENDING_CONFIRMATION) nhưng không cộng vào VIP orderCount', async () => {
@@ -951,6 +1041,65 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
       expect(metrics.isNewCustomer).toBe(false);
       expect(metrics.orderCount).toBe(0);
       expect(metrics.isVipCustomer).toBe(false);
+    });
+
+    it('BUG-037: deleteVoucher chuyển INACTIVE khi voucher đang gắn với Refund (0 lượt dùng) và chạy fallback P2003 ở transaction mới ngoài tx đã abort', async () => {
+      const voucherId = 'a0000000-0000-4000-a000-000000000037';
+      prisma.$queryRaw.mockResolvedValue([
+        { id: voucherId, code: 'REFUND50K', status: VoucherStatus.ACTIVE },
+      ]);
+      prisma.voucherUsage.count.mockResolvedValue(0);
+      prisma.refund.count.mockResolvedValueOnce(1);
+      prisma.voucher.update.mockResolvedValue({ id: voucherId, status: VoucherStatus.INACTIVE });
+
+      const res1 = await service.deleteVoucher(voucherId);
+      expect(res1.ok).toBe(true);
+      expect(prisma.voucher.delete).not.toHaveBeenCalled();
+      expect(prisma.voucher.update).toHaveBeenCalledWith({
+        where: { id: voucherId },
+        data: { status: VoucherStatus.INACTIVE },
+      });
+
+      // Fallback P2003 phai mo mot $transaction moi (lan thu 2), khong update tren cung tx da aborted.
+      prisma.$transaction.mockClear();
+      prisma.voucher.update.mockClear();
+      prisma.refund.count.mockResolvedValueOnce(0);
+      prisma.voucher.delete.mockRejectedValueOnce(
+        Object.assign(new Error('FK violation'), { code: 'P2003' }),
+      );
+
+      const res2 = await service.deleteVoucher(voucherId);
+      expect(res2.ok).toBe(true);
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+      expect(prisma.voucher.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('BUG-040: updatePromotion dùng areJsonEqual cho nhánh no-op của conditions', async () => {
+      const promoId = 'a0000000-0000-4000-a000-000000000041';
+      const now = new Date('2026-12-03T00:00:00.000Z');
+      prisma.$queryRaw.mockResolvedValue([{ id: promoId, updatedAt: now }]);
+      prisma.promotion.findUnique.mockResolvedValue({
+        id: promoId,
+        name: 'KM Don Gian',
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: new Decimal('20000'),
+        maxDiscountAmount: null,
+        minOrderAmount: null,
+        conditions: {},
+        status: PromotionStatus.ACTIVE,
+        startsAt: null,
+        endsAt: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+
+      const res = await service.updatePromotion(promoId, {
+        expectedUpdatedAt: now.toISOString(),
+        conditions: {},
+      });
+
+      expect(res.updatedAt).toBe(now.toISOString());
+      expect(prisma.promotion.update).not.toHaveBeenCalled();
     });
   });
 });

@@ -194,7 +194,9 @@ export function useUserStatusAction({
                 ? ADMIN_MESSAGES.unknown
                 : adminErrorCode(error) === 'CANNOT_LOCK_SELF'
                   ? ADMIN_MESSAGES.cannotLockSelf
-                  : ADMIN_MESSAGES.rejected;
+                  : adminErrorCode(error) === 'CANNOT_LOCK_ADMIN'
+                    ? ADMIN_MESSAGES.cannotLockAdmin
+                    : ADMIN_MESSAGES.rejected;
       finish({ tone: kind === 'unknown' ? 'warning' : 'error', text, recheck: kind === 'unknown' });
     },
     onSettled: () => {

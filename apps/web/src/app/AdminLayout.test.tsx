@@ -11,7 +11,8 @@ const mockUserState = {
   user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
 };
 
-vi.mock('@/features/account', () => ({
+vi.mock('@/features/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/account')>()),
   useAuth: () => ({ user: mockUserState.user }),
 }));
 beforeAll(() => {
@@ -74,6 +75,7 @@ function mount(path = '/admin/users') {
               <Route path="reviews" element={<h1>Kiểm duyệt đánh giá</h1>} />
               <Route path="returns" element={<h1>Duyệt trả hàng</h1>} />
               <Route path="notifications" element={<h1>Hộp thông báo</h1>} />
+              <Route path="settings" element={<h1>Cài đặt cửa hàng</h1>} />
             </Route>
             <Route path="/" element={<h1>Cửa hàng hiện có</h1>} />
           </Routes>
@@ -185,6 +187,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     ['/admin/size-charts', 'Bảng cỡ', 'Bảng cỡ'],
     ['/admin/reviews', 'Đánh giá', 'Kiểm duyệt đánh giá'],
     ['/admin/returns', 'Trả hàng', 'Duyệt trả hàng'],
+    ['/admin/settings', 'Cài đặt', 'Cài đặt cửa hàng'],
   ])('UC-02.1/AC9 tích hợp %s giữ route, menu active và breadcrumb', (path, label, heading) => {
     media();
     mount(path);
@@ -217,6 +220,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/returns',
       '/admin/refunds',
       '/admin/audit-logs',
+      '/admin/settings',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
@@ -234,6 +238,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     expect(hrefs).not.toContain('/admin/users');
     expect(hrefs).not.toContain('/admin/returns');
     expect(hrefs).not.toContain('/admin/refunds');
+    expect(hrefs).not.toContain('/admin/settings');
     expect(hrefs).not.toContain('/admin/audit-logs');
     expect(screen.getByText('Nhân viên')).toBeInTheDocument();
   });

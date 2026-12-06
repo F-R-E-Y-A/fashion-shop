@@ -1,4 +1,12 @@
+---
+title: Sơ đồ use case tổng quan
+updated: 2026-12-04
+status: tham khảo
+owner: Duy
+---
 # Sơ đồ use case tổng quan
+
+**Chức năng:** Sơ đồ use case tổng quan theo sáu tác nhân và quan hệ include/extend của hệ thống FREYA (bản lưu vết S1).
 
 > **Hệ thống:** Website Thương mại điện tử Thời trang (FREYA Fashion Shop)
 > **Phiên bản:** Sprint 1 – 14/09/2026
@@ -220,4 +228,4 @@ graph LR
 
 ## Danh sách đầy đủ use case
 
-Xem [`docs/ba/uc-index.md`](../uc-index.md) — 49 use case phân theo 16 phân hệ.
+Xem [`docs/shared/use-case-index.md`](../use-case-index.md) — danh mục use case theo phân hệ.

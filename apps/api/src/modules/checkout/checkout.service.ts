@@ -53,7 +53,6 @@ const COD_HOLD_DAYS = 3;
  * (ADR-038); refundPayment van doi payment SUCCEEDED nen don huy chua thu tien khong lot vao.
  */
 export const REFUNDABLE: OrderStatus[] = [
-  'CONFIRMED',
   'PAYMENT_REVIEW',
   'DELIVERED',
   'PARTIALLY_REFUNDED',
@@ -211,6 +210,15 @@ const isSelectionRequired = (error: unknown) =>
 const intentKey = (gateway: string, externalTransactionId: string) => ({
   gateway_externalTransactionId: { gateway, externalTransactionId },
 });
+/** Dieu kien hoan tay doc duoc tu trang thai don va cong: dung cho kiem som va kiem duoi khoa. */
+function assertManualRefundState(status: string, gateway: string) {
+  // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
+  if (gateway === 'COD') throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+  if (status === 'CONFIRMED')
+    throw new ConflictException(
+      'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
+    );
+}
 const pendingRefund = () =>
   new ConflictException({
     error: 'REFUND_PENDING',
@@ -345,12 +353,28 @@ export class CheckoutService {
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
-    const appliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
-    const discountAmount = appliedDiscount?.amount ?? '0.00';
+    const rawAppliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
+    // BUG-050: kep so tien giam trong [0, subtotal] va chan don tong <= 0 (422) truoc CHECK DB payments_amount_positive_ck.
+    const clampedDiscount = rawAppliedDiscount
+      ? Decimal.min(
+          Decimal.max(new Decimal(rawAppliedDiscount.amount), new Decimal(0)),
+          new Decimal(subtotalAmount),
+        )
+      : new Decimal(0);
+    const discountAmount = clampedDiscount.toFixed(2);
+    const appliedDiscount = rawAppliedDiscount
+      ? { ...rawAppliedDiscount, amount: discountAmount }
+      : null;
     // Mien phi ship tinh theo tien hang SAU giam (docs/features/shipping/README.md).
-    const afterDiscount = new Decimal(subtotalAmount).minus(discountAmount).toFixed(2);
+    const afterDiscount = new Decimal(subtotalAmount).minus(clampedDiscount).toFixed(2);
     const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx);
     const totalAmount = new Decimal(afterDiscount).plus(shipping.fee).toFixed(2);
+    if (new Decimal(totalAmount).lte(0)) {
+      throw new UnprocessableEntityException({
+        error: 'INVALID_ORDER_TOTAL',
+        message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
+      });
+    }
     const codBlocked = await this.codBlock(userId, totalAmount, tx);
     const fingerprint = createHash('sha256')
       .update(
@@ -409,8 +433,9 @@ export class CheckoutService {
           throw await this.ownHold(userId, pending, error, tx);
         // Don cho dang giu don vi cuoi nen gio thay het hang: chi ra don do, khong bao khach chon lai gio.
         if (!(error instanceof UnprocessableEntityException)) throw error;
-        // Loi uu dai khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
-        if ((error.getResponse() as { error?: string }).error === 'DISCOUNT_INVALID') throw error;
+        // Loi uu dai hoac tong don <= 0 khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
+        const errCode = (error.getResponse() as { error?: string }).error;
+        if (errCode === 'DISCOUNT_INVALID' || errCode === 'INVALID_ORDER_TOTAL') throw error;
         if (pending)
           throw new ConflictException({
             error: 'PENDING_ORDER_EXISTS',
@@ -917,12 +942,12 @@ export class CheckoutService {
       include: { shipment: true },
     });
     if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    // Hoan thang don chua roi kho thi hang van ghi da ban, voucher khong tra lai (BUG-044).
+    if (order.status === 'CONFIRMED')
+      throw new ConflictException('Đơn chưa rời kho: dùng Hủy và hoàn tiền.');
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
@@ -1014,6 +1039,19 @@ export class CheckoutService {
   }
 
   /**
+   * Kiem som, ngoai khoa, cac dieu kien chac chan lam refundManually tu choi: lenh hoan tay se bi 409
+   * thi khong ton luot hoi kho anh cho bien lai. refundManually van kiem lai duoi khoa don.
+   */
+  async assertManualRefundable(paymentId: string) {
+    const { order, adapter } = await this.refundTarget(paymentId);
+    assertManualRefundState(order.status, adapter.code);
+    const payment = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const ledger = await this.refundLedger(paymentId, this.prisma);
+    if (payment.amount.minus(ledger.refunded).lte(0))
+      throw new ConflictException('Thanh toán đã được hoàn đủ.');
+  }
+
+  /**
    * Hoan tay don tra truoc (ADR-111): shop da chuyen khoan cho khach, ADMIN nhap ma giao dich. Ghi
    * REFUND:MANUAL:{ma} duoi khoa don nhu COD; con lenh qua cong dang cho thi 409, phai chot truoc.
    * Don CONFIRMED (hang chua roi kho) khong hoan tay o day, giong nut hoan qua cong.
@@ -1025,14 +1063,9 @@ export class CheckoutService {
     recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
     const { order, userId, adapter } = await this.refundTarget(paymentId);
-    // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
-    if (adapter.code === 'COD')
-      throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+    assertManualRefundState(order.status, adapter.code);
     await this.withOrder(order.id, userId, async (current, tx) => {
-      if (current.status === 'CONFIRMED')
-        throw new ConflictException(
-          'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
-        );
+      assertManualRefundState(current.status, adapter.code);
       for (const guard of this.refundGuards) await guard(order.id, tx);
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       const ledger = await this.refundLedger(paymentId, tx);
@@ -1336,10 +1369,7 @@ export class CheckoutService {
     });
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
