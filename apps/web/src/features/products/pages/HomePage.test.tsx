@@ -3,6 +3,8 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { DEFAULT_PUBLIC_SHOP_SETTINGS } from '@/features/settings';
+
 import {
   categoryTree,
   errorBody,
@@ -42,6 +44,9 @@ function stubFetch(handler: Handler = () => undefined) {
       const url = new URL(String(input));
       const custom = handler(url);
       if (custom) return custom;
+      if (url.pathname.endsWith('/settings/public')) {
+        return jsonResponse(DEFAULT_PUBLIC_SHOP_SETTINGS);
+      }
       if (url.pathname.endsWith('/categories')) return jsonResponse(categoryTree);
       if (url.pathname.endsWith('/search/hints')) return jsonResponse({ hints: [] });
       const params = url.searchParams;
@@ -218,6 +223,81 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     stubFetch();
     renderHome();
     expect(document.title).toBe('F.R.E.Y.A.');
+  });
+
+  it('PH-03/AC2: trang chu doi banner, khoi san pham, lien ket featured va an/hien muc theo CMS admin nhap', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/settings/public')) {
+        return jsonResponse({
+          ...DEFAULT_PUBLIC_SHOP_SETTINGS,
+          shopName: 'FREYA Boutique',
+          homepage: {
+            announcement: {
+              enabled: true,
+              text: 'Freeship đơn từ 300.000đ toàn quốc',
+              linkUrl: '/tim-kiem',
+            },
+            hero: {
+              ...DEFAULT_PUBLIC_SHOP_SETTINGS.homepage.hero,
+              title: 'Bộ sưu tập Thu Đông 2026',
+              ctaLabel: 'Khám phá áo',
+              ctaUrl: 'HTTPS://freya.example/bst',
+            },
+            productBlocks: [
+              {
+                id: 'ao-mua-he',
+                eyebrow: 'Gợi ý admin',
+                title: 'Áo Polo chọn lọc',
+                source: 'category',
+                query: 'ao',
+                limit: 6,
+                linkLabel: 'Xem tất cả áo',
+                linkUrl: '/danh-muc/ao',
+                enabled: true,
+              },
+              {
+                id: 'featured',
+                eyebrow: 'Được chọn',
+                title: 'Nổi bật tuần này',
+                source: 'featured',
+                query: '',
+                limit: 8,
+                linkLabel: 'Khám phá nổi bật',
+                linkUrl: '/tim-kiem?featured=true',
+                enabled: true,
+              },
+            ],
+            visibility: {
+              showCategoryMarquee: false,
+              showCategoryBento: false,
+              showOccasionTiles: false,
+              showAudienceDuo: false,
+              showMaterialStory: false,
+            },
+          },
+        });
+      }
+      if (url.pathname.endsWith('/products') && url.searchParams.get('featured') === 'true') {
+        return jsonResponse(productPage([product({ id: 'feat-1', name: 'Sản phẩm nổi bật' })]));
+      }
+      return undefined;
+    });
+
+    renderHome();
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Bộ sưu tập Thu Đông 2026' }),
+    ).toBeInTheDocument();
+    const cta = screen.getByRole('link', { name: 'Khám phá áo' });
+    expect(cta).toHaveAttribute('href', 'HTTPS://freya.example/bst');
+    expect(cta).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('heading', { name: 'Áo Polo chọn lọc' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Khám phá nổi bật' })).toHaveAttribute(
+      'href',
+      '/tim-kiem?featured=true',
+    );
+    expect(screen.queryByText('Ba lối vào tủ đồ')).not.toBeInTheDocument();
+    expect(document.title).toBe('FREYA Boutique');
   });
 
   it('UC-03.1 viec 70 & 74: the san pham hien "Tu X d", srcSet 2 co cho anh Cloudinary va chip goi y tu du lieu that', async () => {

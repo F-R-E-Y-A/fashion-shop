@@ -8,6 +8,7 @@ import { cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
 import { CookieConsentBanner, openCookiePreferences, POLICY_LINKS } from '@/features/policy';
 import { CategoryMenu, SearchTrigger } from '@/features/products';
+import { isExternalHttpUrl, isSafeSettingUrl, usePublicShopSettings } from '@/features/settings';
 import { OfflineNotice } from '@/ui';
 
 import styles from './StoreLayout.module.css';
@@ -36,6 +37,7 @@ function CartLink() {
   const { data: cart } = useQuery({
     queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
+    enabled: !auth.isLoading,
   });
   const count = cart?.itemCount ?? 0;
 
@@ -169,9 +171,38 @@ export function StoreLayout() {
   const { isAuthenticated, isLoading, logout, user } = useAuth();
   const { headerRef, isHome, overHero } = useHeaderState();
   const isAdmin = hasAdminRole(user);
+  const settings = usePublicShopSettings();
+  const shopName = settings.shopName || STORE_NAME;
+  const announcement = settings.homepage.announcement;
+  const showAnnouncement = Boolean(isHome && announcement.enabled && announcement.text.trim());
+  const announcementHasLink = Boolean(
+    announcement.linkUrl.trim() && isSafeSettingUrl(announcement.linkUrl),
+  );
 
   return (
     <div className={styles.shell}>
+      {showAnnouncement && (
+        <div className={styles.announcement} role="region" aria-label="Thông báo cửa hàng">
+          {announcementHasLink ? (
+            isExternalHttpUrl(announcement.linkUrl) ? (
+              <a
+                className={styles.announcementLink}
+                href={announcement.linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {announcement.text}
+              </a>
+            ) : (
+              <Link className={styles.announcementLink} to={announcement.linkUrl}>
+                {announcement.text}
+              </Link>
+            )
+          ) : (
+            <span>{announcement.text}</span>
+          )}
+        </div>
+      )}
       <header
         ref={headerRef}
         className={styles.header}
@@ -238,11 +269,17 @@ export function StoreLayout() {
               className={styles.footerLogo}
               viewBox="152 103 1047 937"
               role="img"
-              aria-label={STORE_NAME}
+              aria-label={shopName}
             >
               <image href="/images/brand/freya/logo-stacked-ivory.png" width={1360} height={1157} />
             </svg>
             <p className={styles.slogan}>{STORE_TAGLINE}</p>
+            {(settings.hotline || settings.taxCode) && (
+              <div className={styles.footerMeta}>
+                {settings.hotline && <span>Hotline: {settings.hotline}</span>}
+                {settings.taxCode && <span>MST: {settings.taxCode}</span>}
+              </div>
+            )}
           </div>
         </div>
         <div>
@@ -269,7 +306,7 @@ export function StoreLayout() {
           </ul>
         </div>
         <small>
-          © {new Date().getFullYear()} {STORE_NAME}
+          © {new Date().getFullYear()} {shopName}
           {isAdmin && (
             <>
               {' · '}

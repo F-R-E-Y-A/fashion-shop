@@ -34,6 +34,13 @@ const emptyCart = (): CartResponse => ({
   itemCount: 0,
 });
 
+/** Gio cua mot tai khoan, du de Notifications xet bao mon giam gia / sap het (ADR-195). */
+export interface CustomerCart {
+  cartId: string;
+  userId: string;
+  items: { cartItemId: string; variantId: string; acknowledgedPrice: string | null }[];
+}
+
 @Injectable()
 export class CartService {
   constructor(
@@ -111,6 +118,59 @@ export class CartService {
       where: { cartId: cart.id, productVariantId: { in: variantIds } },
       data: { isSelected: true },
     });
+  }
+
+  /**
+   * Gio co it nhat mot dong cua tai khoan, phan trang theo id gio. Moi tai khoan mot gio nen mot
+   * khach khong bao gio nam o hai trang; dong theo thu tu them vao gio.
+   */
+  async listCustomerCarts(after: string | undefined, take: number): Promise<CustomerCart[]> {
+    const carts = await this.prisma.cart.findMany({
+      where: {
+        userId: { not: null },
+        items: { some: {} },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      take,
+      select: {
+        id: true,
+        userId: true,
+        items: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true, productVariantId: true, acknowledgedPrice: true },
+        },
+      },
+    });
+    return carts.flatMap(({ id, userId, items }) =>
+      userId
+        ? [
+            {
+              cartId: id,
+              userId,
+              items: items.map((item) => ({
+                cartItemId: item.id,
+                variantId: item.productVariantId,
+                acknowledgedPrice: item.acknowledgedPrice?.toString() ?? null,
+              })),
+            },
+          ]
+        : [],
+    );
+  }
+
+  /**
+   * Giu cac dong gio con ton tai toi het transaction cua caller (FOR KEY SHARE) de bang phu tro toi
+   * cart_items ghi khoa ngoai an toan. Dong dang bi xoa hay doi bien the thi bo qua chu khong cho:
+   * caller khong bao gio chan hay deadlock voi giao dich gio hang, dong bo qua xet lai luot sau.
+   */
+  async holdItems(itemIds: string[], tx: Prisma.TransactionClient): Promise<Set<string>> {
+    if (itemIds.length === 0) return new Set();
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM public.cart_items
+      WHERE id = ANY(${itemIds}::uuid[])
+      FOR KEY SHARE SKIP LOCKED`;
+    return new Set(rows.map(({ id }) => id));
   }
 
   /** Chi goi sau khi transaction da khoa chu so huu. Khong tao dong Cart rong. */

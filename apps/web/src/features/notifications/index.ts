@@ -5,6 +5,7 @@ export {
   notificationKeys,
   type NotificationListResponse,
 } from './api/notifications.api.js';
+export { BackInStockButton } from './components/BackInStockButton.js';
 export { NotificationBell } from './components/NotificationBell.js';
 
 export const NotificationPage = lazy(() =>

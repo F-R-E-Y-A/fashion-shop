@@ -28,6 +28,7 @@ import {
 } from '../orders/index.js';
 import { PaymentsService } from '../payments/index.js';
 import { PromotionsService } from '../promotions/index.js';
+import { DEFAULT_FREE_SHIP_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import {
   canTransitionShipment,
   type CarrierConfigResponse,
@@ -100,6 +101,8 @@ export const CARRIER_ACTION_RULES: Record<
 const INTENT_CREATING_PREFIX = 'creating';
 const INTENT_UNCERTAIN_PREFIX = 'create_uncertain';
 const IN_FLIGHT_CREATING_TTL_MS = 45_000;
+/** Ma FAILED ket thuc cua GHN khong the chuyen nguoc lai IN_TRANSIT / DELIVERED (BUG-054). */
+const TERMINAL_FAILED_CARRIER_STATUSES = new Set(['cancel', 'lost', 'damage', 'scrap']);
 
 function isCreatingIntent(carrierStatus?: string | null): boolean {
   return Boolean(
@@ -279,6 +282,7 @@ export class ShippingService {
     @Optional() private readonly mockCarrier?: MockCarrierGateway,
     @Optional() private readonly promotions?: PromotionsService,
     @Optional() private readonly config?: ConfigService<Env, true>,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
   ) {}
 
   /** Viec 81: production khong tao, khong mo phong van don noi bo (ADR-200). */
@@ -429,9 +433,12 @@ export class ShippingService {
       orderBy: { id: 'asc' },
     });
     if (!row) throw new UnprocessableEntityException('Địa chỉ này chưa có biểu phí giao hàng.');
+    const freeShipThreshold = this.shopSettings
+      ? await this.shopSettings.getFreeShipThreshold(tx)
+      : new Decimal(DEFAULT_FREE_SHIP_THRESHOLD);
     return {
       rateId: row.id,
-      fee: new Decimal(subtotal).gte(500_000) ? '0.00' : row.fee.toFixed(2),
+      fee: new Decimal(subtotal).gte(freeShipThreshold) ? '0.00' : row.fee.toFixed(2),
     };
   }
 
@@ -1137,6 +1144,16 @@ export class ShippingService {
     const storedCarrierAt = shipment.carrierUpdatedAt ?? null;
     const isRedeliveryFromFailed =
       currentStatus === 'FAILED' && (status === 'IN_TRANSIT' || status === 'DELIVERED');
+
+    if (
+      isRedeliveryFromFailed &&
+      shipment.carrierStatus &&
+      TERMINAL_FAILED_CARRIER_STATUSES.has(shipment.carrierStatus.toLowerCase())
+    ) {
+      throw new ConflictException(
+        `Vận đơn đã ở trạng thái kết thúc (${shipment.carrierStatus}), không thể chuyển sang ${status}.`,
+      );
+    }
 
     if (meta?.requireRealCarrier) {
       // Nếu bản ghi đã đổi trong lúc syncShipmentFromCarrier đang gọi GHN ngoài lock, luôn từ chối 409 để tránh ghi đè mù.
