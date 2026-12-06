@@ -4,12 +4,15 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiError, formatPrice, pageTitle } from '@/core';
 import { AddToCartButton } from '@/features/cart';
+import { BackInStockButton } from '@/features/notifications';
 import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
+import { usePublicShopSettings } from '@/features/settings';
 import { ErrorNote, Lightbox, SkeletonDetail } from '@/ui';
 
 import { getProductDetail, getRelatedProducts, productKeys } from '../api/index.js';
 import { Breadcrumb } from '../components/Breadcrumb.js';
 import { ProductGrid } from '../components/ProductGrid.js';
+import { RecentlyViewed } from '../components/RecentlyViewed.js';
 import { SectionHeader } from '../components/SectionHeader.js';
 import { ArcGallery } from '../detail/ArcGallery.js';
 import {
@@ -43,6 +46,12 @@ function measureCrumbs(node: HTMLDivElement | null) {
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
+  const settings = usePublicShopSettings();
+  const freeShipNumber = Number(settings.freeShipThreshold);
+  const freeShipCopy =
+    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
+      ? 'Miễn phí vận chuyển cho mọi đơn hàng.'
+      : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}.`;
   /** Bien the nam tren URL (?color=&size=): mo tu ket qua loc se chon san mau do, refresh khong mat. */
   const [searchParams, setSearchParams] = useSearchParams();
   const product = useQuery({
@@ -289,12 +298,21 @@ export function ProductDetailPage() {
                 +
               </button>
             </div>
-            <AddToCartButton
-              className={styles.cart}
-              variantId={variant?.id}
-              availableQuantity={stock}
-              quantity={quantity}
-            />
+            {/* Het hang thi doi nut mua sang dang ky bao co hang (UC-13.4). */}
+            {variant && stock === 0 ? (
+              <BackInStockButton
+                className={styles.cart}
+                variantId={variant.id}
+                onStale={() => void product.refetch()}
+              />
+            ) : (
+              <AddToCartButton
+                className={styles.cart}
+                variantId={variant?.id}
+                availableQuantity={stock}
+                quantity={quantity}
+              />
+            )}
           </div>
           {/* Giu cho san cho dong ton kho: chon bien the khong lam cot thong tin nhay. */}
           <div className={styles.stockSlot}>
@@ -307,8 +325,8 @@ export function ProductDetailPage() {
           <details className={styles.policyDetails}>
             <summary>Chính sách đổi trả 15 ngày</summary>
             <p>
-              Miễn phí vận chuyển cho đơn từ 500.000 ₫. Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ
-              khi nhận nếu sản phẩm còn nguyên tem mác.
+              {freeShipCopy} Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ khi nhận nếu sản phẩm còn
+              nguyên tem mác.
             </p>
           </details>
         </div>
@@ -328,6 +346,7 @@ export function ProductDetailPage() {
           <ProductGrid products={related.data} showBrand />
         </section>
       )}
+      <RecentlyViewed slug={slug} className={styles.related} />
       {isLightboxOpen && currentImage && !currentImageFailed && (
         <Lightbox
           images={gallery.map((image) => ({ url: image.url, alt: image.alt ?? data.name }))}

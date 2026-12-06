@@ -1,6 +1,7 @@
 import { Link, Outlet } from 'react-router-dom';
 
-import { STORE_NAME, STORE_TAGLINE } from '@/core';
+import { formatPrice, STORE_NAME, STORE_TAGLINE } from '@/core';
+import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './AuthLayout.module.css';
 
@@ -17,10 +18,18 @@ const SYMBOL_IVORY = { src: '/images/brand/freya/symbol-ivory.png', viewBox: '21
  * Ben trai la thuong hieu (art-direction "Gio Ho Phach"), ben phai la form; man hinh hep chi con form.
  */
 export function AuthLayout() {
+  const settings = usePublicShopSettings();
+  const shopName = settings.shopName || STORE_NAME;
+  const freeShipNumber = Number(settings.freeShipThreshold);
+  const freeShipPerk =
+    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
+      ? 'Miễn phí vận chuyển cho mọi đơn hàng'
+      : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}`;
+
   return (
     <div className={styles.shell}>
       <aside className={styles.panel}>
-        <Link className={styles.brandLink} to="/" aria-label={`${STORE_NAME} — Trang chủ`}>
+        <Link className={styles.brandLink} to="/" aria-label={`${shopName} — Trang chủ`}>
           <svg className={styles.brandSymbol} viewBox={SYMBOL_IVORY.viewBox} focusable="false">
             <image href={SYMBOL_IVORY.src} width={1254} height={1254} />
           </svg>
@@ -35,14 +44,14 @@ export function AuthLayout() {
           </p>
         </div>
         <ul className={styles.perks}>
-          <li>Miễn phí vận chuyển cho đơn từ 500.000₫</li>
+          <li>{freeShipPerk}</li>
           <li>Trả hàng trong 15 ngày kể từ khi nhận</li>
           <li>Thanh toán trực tuyến an toàn qua VNPAY</li>
         </ul>
       </aside>
       <main className={styles.formSide}>
-        <Link className={styles.mobileBrand} to="/" aria-label={`${STORE_NAME} — Trang chủ`}>
-          <img src={WORDMARK_IVORY.src} alt={STORE_NAME} />
+        <Link className={styles.mobileBrand} to="/" aria-label={`${shopName} — Trang chủ`}>
+          <img src={WORDMARK_IVORY.src} alt={shopName} />
         </Link>
         <Outlet />
       </main>

@@ -226,7 +226,9 @@ function AdminOverview() {
                 <span className={styles.badge}>{formatCount(lowStock.data.total)}</span>
               )}
             </div>
-            <p className={styles.panelSubtitle}>Khả dụng từ 0 đến 5, gồm biến thể ngừng bán</p>
+            <p className={styles.panelSubtitle}>
+              Khả dụng từ 0 đến {lowStock.data?.threshold ?? 5}, gồm biến thể ngừng bán
+            </p>
           </div>
         </div>
 

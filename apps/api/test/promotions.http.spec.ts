@@ -612,5 +612,162 @@ describe('UC-07.2 & UC-10.1 & UC-10.2 Promotions & Vouchers HTTP & Concurrency',
       });
       expect(keptPromo.status).toBe('INACTIVE');
     });
+
+    it('BUG-028, BUG-029, BUG-035, BUG-041: chặn conditions sai & vượt miền số (400), CategoryRule fail-closed, và endpoint công khai không 401 khi JWT hết hạn', async () => {
+      const admin = await adminSession();
+
+      // BUG-028: tao promotion voi conditions.type sai kieu -> 400
+      const badCondRes = await t.http
+        .post('/api/admin/promotions')
+        .set(bearer(admin.accessToken))
+        .send({
+          name: 'KM Loi Cau Truc',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '10000',
+          conditions: { type: 999 },
+        });
+      expect(badCondRes.status).toBe(400);
+
+      // BUG-035: vuot mien Decimal(12,2), quota Int32 va page -> 400 thay vi 500
+      const overflowMoney = await t.http
+        .post('/api/admin/vouchers')
+        .set(bearer(admin.accessToken))
+        .send({
+          code: 'OVERFLOW99',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '99999999999999',
+        });
+      expect(overflowMoney.status).toBe(400);
+
+      const overflowQuota = await t.http
+        .post('/api/admin/vouchers')
+        .set(bearer(admin.accessToken))
+        .send({
+          code: 'OVERQUOTA99',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: '10000',
+          usageLimit: 3_000_000_000,
+        });
+      expect(overflowQuota.status).toBe(400);
+
+      const overflowPage = await t.http
+        .get('/api/admin/vouchers?page=200000')
+        .set(bearer(admin.accessToken));
+      expect(overflowPage.status).toBe(400);
+
+      const overflowPromoPage = await t.http
+        .get('/api/admin/promotions?page=200000')
+        .set(bearer(admin.accessToken));
+      expect(overflowPromoPage.status).toBe(400);
+
+      // BUG-029: CATEGORY promotion phai fail-closed khi evaluate khong gui items
+      await t.prisma.promotion.create({
+        data: {
+          name: 'KM Chi Danh Muc Ao Khoac',
+          status: 'ACTIVE',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(50000),
+          conditions: { type: 'CATEGORY', categorySlugs: ['ao-khoac'] },
+        },
+      });
+      const evalEmptyItems = await t.http
+        .post('/api/promotions/evaluate')
+        .send({ subtotal: '500000' });
+      expect(evalEmptyItems.status).toBe(200);
+      expect(evalEmptyItems.body.applicablePromotions).toHaveLength(0);
+
+      // BUG-041: GET cong khai /vouchers/available va /active van tra 200 du gui Bearer het han/sai
+      const availRes = await t.http
+        .get('/api/promotions/vouchers/available')
+        .set('Authorization', 'Bearer expired.invalid.jwt');
+      expect(availRes.status).toBe(200);
+
+      const activeRes = await t.http
+        .get('/api/promotions/active')
+        .set('Authorization', 'Bearer expired.invalid.jwt');
+      expect(activeRes.status).toBe(200);
+    });
+
+    it('BUG-034: 55 voucher mới hơn đã hết lượt không đẩy voucher cũ còn lượt khỏi GET /api/promotions/vouchers/available', async () => {
+      const oldAvailable = await t.prisma.voucher.create({
+        data: {
+          code: 'OLDER_OK',
+          status: VoucherStatus.ACTIVE,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(20000),
+          usageLimit: 10,
+          createdAt: new Date('2026-01-01T00:00:00Z'),
+        },
+      });
+
+      const customer = await customerSession();
+      for (let i = 0; i < 55; i += 1) {
+        const exhausted = await t.prisma.voucher.create({
+          data: {
+            code: `EXHAUSTED_${String(i).padStart(2, '0')}`,
+            status: VoucherStatus.ACTIVE,
+            discountType: DiscountType.FIXED_AMOUNT,
+            discountValue: new Decimal(10000),
+            usageLimit: 1,
+            createdAt: new Date(Date.now() + i * 1000),
+          },
+        });
+        const order = await createDummyOrder(`EXH-${i}`, CUSTOMER_EMAIL, customer.id, 'DELIVERED');
+        await t.prisma.voucherUsage.create({
+          data: {
+            voucherId: exhausted.id,
+            orderId: order.id,
+            userId: customer.id,
+            discountAmount: new Decimal(10000),
+          },
+        });
+      }
+
+      const res = await t.http.get('/api/promotions/vouchers/available').expect(200);
+      const codes = (res.body as Array<{ code: string }>).map((v) => v.code);
+      expect(codes).toContain(oldAvailable.code);
+      expect(codes.some((c) => c.startsWith('EXHAUSTED_'))).toBe(false);
+    });
+
+    it('BUG-037: xóa voucher hoàn tiền đang gắn với Refund (0 lượt dùng) chuyển INACTIVE sạch trên Postgres thật, không lỗi 500 25P02', async () => {
+      const admin = await adminSession();
+      const customer = await customerSession();
+
+      const refundVoucher = await t.prisma.voucher.create({
+        data: {
+          code: 'REFUND_RESTRICT_50K',
+          status: VoucherStatus.ACTIVE,
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal(50000),
+        },
+      });
+      const order = await createDummyOrder('REF-DEL-1', CUSTOMER_EMAIL, customer.id, 'DELIVERED');
+      const payment = await t.prisma.payment.create({
+        data: {
+          orderId: order.id,
+          method: 'COD',
+          status: 'SUCCEEDED',
+          amount: new Decimal(100000),
+        },
+      });
+      await t.prisma.refund.create({
+        data: {
+          paymentId: payment.id,
+          amount: new Decimal(50000),
+          idempotencyKey: 'refund-del-voucher-bug037',
+          channel: 'VOUCHER',
+          voucherCode: refundVoucher.code,
+        },
+      });
+
+      const delRes = await t.http
+        .delete(`/api/admin/vouchers/${refundVoucher.id}`)
+        .set(bearer(admin.accessToken));
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.ok).toBe(true);
+
+      const stored = await t.prisma.voucher.findUnique({ where: { id: refundVoucher.id } });
+      expect(stored?.status).toBe(VoucherStatus.INACTIVE);
+    });
   });
 });

@@ -3,11 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { skipOf, toPage } from '../../common/pagination/page.response.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { DEFAULT_LOW_STOCK_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import {
   AdminAdjustStockDto,
   AdminInventoryDetail,
@@ -31,7 +33,10 @@ type Variant = Prisma.ProductVariantGetPayload<{ select: typeof selection }>;
 
 @Injectable()
 export class AdminInventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
+  ) {}
 
   private async rows(tx: Prisma.TransactionClient, variants: Variant[], asOf: Date) {
     const held = await tx.inventoryReservation.groupBy({
@@ -81,8 +86,12 @@ export class AdminInventoryService {
     );
   }
 
-  lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
-    const threshold = query.threshold ?? 5;
+  async lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
+    const threshold =
+      query.threshold ??
+      (this.shopSettings
+        ? await this.shopSettings.getLowStockThreshold()
+        : DEFAULT_LOW_STOCK_THRESHOLD);
     const limit = query.limit ?? 5;
     return this.prisma.$transaction(
       async (tx) => {
@@ -208,12 +217,17 @@ export class AdminInventoryService {
             where: { requestKey },
           });
           if (prior) {
+            // BUG-031: doi chieu theo afterQuantity bat bien (chi roi ve currentQty voi dong cu truoc migration).
+            const adjustmentMatches =
+              prior.afterQuantity !== null && prior.afterQuantity !== undefined
+                ? prior.afterQuantity === dto.quantity
+                : currentQty !== null && currentQty === dto.quantity;
             if (
               prior.productVariantId !== variantId ||
               prior.movementType !== dto.type ||
               prior.reason !== trimmedReason ||
               (dto.type === 'RECEIPT' && prior.quantityDelta !== dto.quantity) ||
-              (dto.type === 'ADJUSTMENT' && currentQty !== null && currentQty !== dto.quantity)
+              (dto.type === 'ADJUSTMENT' && !adjustmentMatches)
             ) {
               throw new ConflictException(
                 'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
@@ -283,10 +297,9 @@ export class AdminInventoryService {
             throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
           }
           afterQty = dto.quantity;
+          // BUG-039: cho phep khoi tao ton 0 cho bien the chua co ban ghi ton (currentQty === null),
+          // van ghi StockMovement ADJUSTMENT (delta=0, afterQuantity=0) de giu idempotency requestKey va dau vet kiem toan.
           delta = afterQty - (currentQty ?? 0);
-          if (delta === 0) {
-            throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
-          }
         } else {
           throw new BadRequestException('Loại thao tác không hợp lệ');
         }
@@ -325,6 +338,7 @@ export class AdminInventoryService {
               productVariantId: variantId,
               movementType: dto.type,
               quantityDelta: delta,
+              afterQuantity: afterQty,
               reason: trimmedReason,
               actorUserId: actorUserId ?? null,
               ...(requestKey ? { requestKey } : {}),
