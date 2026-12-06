@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 
 import { RETURN_WINDOW_DAYS } from './return-policy.js';
 
@@ -61,4 +66,12 @@ export const refundAwaitingGateway = (): ConflictException =>
     error: 'REFUND_PENDING',
     message:
       'Lệnh hoàn trước chưa rõ kết quả từ cổng. Đối soát và chốt lệnh đó ở trang đơn hàng, rồi bấm hoàn tiền lại.',
+  });
+
+/** Mon chon tra da duoc giam gia toan bo: khong con tien thuc tra de hoan (CHECK amount > 0 cua DB). */
+export const nothingToRefund = (): UnprocessableEntityException =>
+  new UnprocessableEntityException({
+    error: 'NOTHING_TO_REFUND',
+    message:
+      'Các món đã chọn được giảm giá toàn bộ nên không còn số tiền để hoàn. Liên hệ shop nếu cần hỗ trợ.',
   });

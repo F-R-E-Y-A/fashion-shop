@@ -1,0 +1,222 @@
+.page {
+  composes: page from '@/ui/AdminKit.module.css';
+  max-width: 960px;
+}
+
+.header {
+  composes: header from '@/ui/AdminKit.module.css';
+}
+
+.eyebrow {
+  composes: eyebrow from '@/ui/AdminKit.module.css';
+}
+
+.headingRow {
+  composes: headingRow from '@/ui/AdminKit.module.css';
+}
+
+.title {
+  composes: title from '@/ui/AdminKit.module.css';
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  align-items: center;
+}
+
+.primaryButton {
+  composes: primaryButton from '@/ui/AdminKit.module.css';
+}
+
+.secondary {
+  composes: secondary from '@/ui/AdminKit.module.css';
+}
+
+.dangerButton {
+  composes: dangerButton from '@/ui/AdminKit.module.css';
+}
+
+.panel {
+  composes: panel from '@/ui/AdminKit.module.css';
+  display: grid;
+  gap: 1.15rem;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.panelTitle {
+  composes: panelTitle from '@/ui/AdminKit.module.css';
+}
+
+.panelText {
+  composes: panelText from '@/ui/AdminKit.module.css';
+}
+
+.gridTwo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.field {
+  composes: field from '@/ui/AdminKit.module.css';
+}
+
+.fieldFull {
+  composes: field from '@/ui/AdminKit.module.css';
+  grid-column: 1 / -1;
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.9rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.checkboxRow input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--espresso);
+}
+
+.toggleGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.heroPreviewRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+}
+
+.heroThumb {
+  width: 148px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.uploadRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.fileInput {
+  display: none;
+}
+
+.blockList {
+  display: grid;
+  gap: 1rem;
+}
+
+.blockCard {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  background: var(--bg);
+  display: grid;
+  gap: 0.9rem;
+}
+
+.blockHeader {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.blockTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.blockBadge {
+  composes: badge from '@/ui/AdminKit.module.css';
+}
+
+.blockControls {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.smallButton {
+  composes: secondary from '@/ui/AdminKit.module.css';
+  min-height: 32px;
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8rem;
+}
+
+.stateBox {
+  padding: 1.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--muted);
+}
+
+.errorBox {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.footerBar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding-top: 0.5rem;
+}
+
+@media (max-width: 720px) {
+  .gridTwo {
+    grid-template-columns: 1fr;
+  }
+}

@@ -11,8 +11,9 @@ import {
   listAddresses,
   useAuth,
 } from '@/features/account';
-import { cartKeys } from '@/features/cart';
+import { type Cart, cartKeys } from '@/features/cart';
 import { useAppliedPromotion } from '@/features/promotions';
+import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './Checkout.module.css';
 import {
@@ -51,7 +52,13 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 }
 
 export function CheckoutPage() {
-  const { user, authenticatedRequest: request } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
+  const settings = usePublicShopSettings();
+  const freeShipNumber = Number(settings.freeShipThreshold);
+  const freeShipNote =
+    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
+      ? 'Miễn phí giao hàng nội địa cho mọi đơn hàng.'
+      : `Phí giao hàng nội địa 30.000đ; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
@@ -82,17 +89,33 @@ export function CheckoutPage() {
     },
   });
   // Uu dai khach chon o gio (sessionStorage). Chi gui ma/id; so tien do may chu tinh lai (UC-07.2).
+  // BUG-070: kiem tra khop userId va cartId (neu gio da co trong cache) de khong mang uu dai tu gio/tai khoan khac.
   const { applied, removePromotion } = useAppliedPromotion();
+  const cartScope =
+    typeof getSessionEpoch === 'function'
+      ? `${user?.id ?? 'guest'}:${getSessionEpoch()}`
+      : undefined;
+  const cachedCart = client.getQueryData<Cart>(cartKeys.current(cartScope));
+  const appliedMatchesSession =
+    Boolean(applied) &&
+    (!applied?.userId || applied.userId === user?.id) &&
+    (!applied?.cartId || !cachedCart?.cartId || applied.cartId === cachedCart.cartId);
+  const activeApplied = appliedMatchesSession ? applied : null;
+  useEffect(() => {
+    if (applied && !appliedMatchesSession) {
+      removePromotion();
+    }
+  }, [applied, appliedMatchesSession, removePromotion]);
   const discountBody =
-    applied?.kind === 'VOUCHER'
-      ? { voucherCode: applied.code }
-      : applied
-        ? { promotionId: applied.id }
+    activeApplied?.kind === 'VOUCHER'
+      ? { voucherCode: activeApplied.code }
+      : activeApplied
+        ? { promotionId: activeApplied.id }
         : {};
   const key = checkoutKeys.preview(
     user!.id,
     addressId,
-    applied ? `${applied.kind}:${applied.id}` : '',
+    activeApplied ? `${activeApplied.kind}:${activeApplied.id}` : '',
   );
   const preview = useQuery({
     queryKey: key,
@@ -151,10 +174,12 @@ export function CheckoutPage() {
   useEffect(() => {
     if (previewSoldOut) void client.invalidateQueries({ queryKey: cartKeys.all });
   }, [previewSoldOut, client]);
-  // Ma het luot/het han hoac gio khong con du dieu kien: cho khach bo uu dai va tinh lai.
-  const discountInvalid =
-    (preview.error instanceof ApiError && preview.error.body.code === 'DISCOUNT_INVALID') ||
-    (submit.error instanceof ApiError && submit.error.body.code === 'DISCOUNT_INVALID');
+  // Ma het luot/het han, gio khong con du dieu kien, hoac uu dai giam tong thanh toan ve <= 0: cho khach bo uu dai va tinh lai.
+  const isDiscountDropError = (error: unknown) =>
+    error instanceof ApiError &&
+    (error.body.code === 'DISCOUNT_INVALID' ||
+      (error.body.code === 'INVALID_ORDER_TOTAL' && Boolean(activeApplied)));
+  const discountInvalid = isDiscountDropError(preview.error) || isDiscountDropError(submit.error);
   const dropDiscount = () => {
     submit.reset();
     removePromotion();
@@ -407,9 +432,7 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>Tính sau khi thêm địa chỉ</span>
             </p>
-            <p className={styles.summaryNote}>
-              Phí giao hàng nội địa 30.000đ; miễn phí từ 500.000đ tiền hàng sau giảm giá.
-            </p>
+            <p className={styles.summaryNote}>{freeShipNote}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>Chờ địa chỉ</strong>
@@ -461,9 +484,7 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>{formatPrice(quote.shippingFeeAmount)}</span>
             </p>
-            <p className={styles.summaryNote}>
-              Phí giao hàng nội địa 30.000đ; miễn phí từ 500.000đ tiền hàng sau giảm giá.
-            </p>
+            <p className={styles.summaryNote}>{freeShipNote}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>{formatPrice(quote.totalAmount)}</strong>

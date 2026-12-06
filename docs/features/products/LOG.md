@@ -516,8 +516,8 @@ test riêng của Issue77; chưa rollout DB phát triển. Kế hoạch, log và
 
 **Đánh đổi:** Không thêm cột mới hay migration, giảm rủi ro thay đổi schema DB; yêu cầu client gửi đúng định dạng timestamp mili-giây và xử lý 409 bằng cách tải lại trạng thái mới nhất rồi xác nhận lại.
 
-<a id="adr-060"></a>
-## ADR-060 · Tạo, sửa, đổi cha danh mục hai cấp với khóa dùng chung và idempotency client UUID
+<a id="adr-207"></a>
+## ADR-207 · Tạo, sửa, đổi cha danh mục hai cấp với khóa dùng chung và idempotency client UUID
 
 **Trạng thái:** đề xuất · **Ngày:** 2026-11-14 · **Người đề xuất:** Tài (AI hỗ trợ).
 
@@ -809,6 +809,105 @@ Chưa kiểm:
 - thêm bảng cỡ hoặc dòng giao hàng làm nút mua rơi khỏi màn hình đầu ở 1280×585;
 - người dùng laptop cảm ứng thấy dải dọc khó kéo.
 
+---
+
+<a id="adr-117"></a>
+## 2026-11-21 · ADR-117 — "Đã xem gần đây" lưu ở máy chủ trong bảng `recently_viewed`, chỉ cho người đã đăng nhập
+
+**Loại:** quyết định · **Phạm vi:** trang chi tiết sản phẩm (web), module `products` (API), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `recently_viewed` có từ migration nền ([migration.sql:215](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/migrations/20260924184146_ht02_final_baseline/migration.sql#L215)), khoá duy nhất `(user_id, product_id)` ở dòng 789 cùng tệp, model ở [catalog.prisma:217](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/schema/catalog.prisma#L217). Tại `363148c` không có mã nào đọc hay ghi bảng này: `git grep -n -i "recentlyViewed\|recently_viewed" 363148c -- apps/api/src apps/web/src apps/api/test | grep -v src/generated | wc -l` → `0`.
+- Tài liệu trả lời khác: "lưu ở trình duyệt, không cần bảng" ([use-cases.md:239](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/use-cases.md#L239), [README.md:193](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/README.md#L193)). Câu trả lời đó chưa được cài (lệnh `git grep` trên cũng không thấy mã phía web).
+- `GET /api/products/:slug` là đường công khai, không có guard ([products.controller.ts:59](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/src/modules/products/products.controller.ts#L59)). Web coi mọi query là còn mới trong 30 giây ([queryClient.ts:21](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/web/src/core/queryClient.ts#L21)), nên mở lại một sản phẩm trong 30 giây không gọi lại đường này.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lưu ở trình duyệt (`localStorage`), câu trả lời cũ | Không thêm API; khách vãng lai cũng có | Không theo tài khoản qua thiết bị; máy dùng chung để lại lịch sử cho người sau; phải lưu bản chụp thẻ sản phẩm (giá và ảnh cũ, sản phẩm đã ẩn vẫn hiện) hoặc thêm một đường đọc theo danh sách slug; bảng có sẵn tiếp tục bỏ không | Có |
+| **B. Lưu ở máy chủ, chỉ người đã đăng nhập; ghi bằng một lời gọi riêng (chọn)** | Dùng bảng và khoá duy nhất có sẵn, không cần migration; theo tài khoản qua thiết bị; danh sách đi qua cùng bộ lọc hiển thị và tồn kho như mọi thẻ sản phẩm | Khách vãng lai không có mục này; mỗi lần mở trang chi tiết thêm hai lời gọi có đăng nhập | Có: gỡ controller và component, không phân hệ nào khác đọc bảng |
+| C. Ghi ngay trong `GET /api/products/:slug` khi có token | Không thêm lời gọi | Đường GET công khai có tác dụng phụ và phải đọc token tuỳ chọn; mở lại trong 30 giây không gọi GET nên sót lượt xem; bot và tải trước cũng thành lượt xem | Có |
+| Không làm gì | Không tốn công | Bảng bỏ không; phần "đã xem gần đây" của UC-03.4 tiếp tục treo | — |
+
+**Chọn B** vì bảng và khoá duy nhất đã có, danh sách luôn theo giá, tồn và trạng thái hiển thị hiện tại, và lượt xem chỉ được ghi khi giao diện thật sự mở trang. Trade-off chấp nhận: khách vãng lai không có mục này; chưa giới hạn tần suất ghi.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Ghi bằng một câu `INSERT … ON CONFLICT (user_id, product_id) DO UPDATE` ([recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts)): nhiều tab cùng mở một sản phẩm vẫn một dòng, không cần khoá hay đọc trước. Sản phẩm ẩn hoặc không có trả 404 qua `storefrontProductId`, không ghi.
+2. Danh sách lọc `storefrontProductWhere()` ngay trong `where`, nên giới hạn đếm trên sản phẩm còn hiện: sản phẩm đã ẩn không chiếm chỗ.
+3. Web ([RecentlyViewed.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.tsx)) ghi xong mới tải danh sách, xin dư một sản phẩm để bù cho sản phẩm đang mở, hiện tối đa 4. Ghi lỗi thì bỏ qua; đang tải, lỗi hoặc rỗng thì không hiện mục. Khoá cache nằm dưới `sessionQueryKeys` nên đổi phiên thì dữ liệu bị xoá cùng dữ liệu riêng khác.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Fable 5.2: đổi câu trả lời cũ sang lưu ở máy chủ; tách lời gọi ghi khỏi GET chi tiết | chờ Bảo |
+| AI sai | Claude Fable 5.2: bài kiểm web bản đầu vẫn xanh 6 trên 6 khi bỏ điều kiện "ghi xong mới tải" (`enabled: true`), vì react-query dùng lại lần tải đang chạy. Chưa có mã `H-NN` | Tự bắt bằng kiểm đỏ; bài AC7 đổi sang lời gọi ghi treo, kiểm đỏ lại ra 1 trượt, 5 đạt |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất lưu "đã xem gần đây" ở máy chủ cho người đã đăng nhập; chờ Bảo chốt vì đổi câu trả lời đã ghi trong đặc tả.
+**Bằng chứng:** [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [recently-viewed.service.spec.ts](../../../apps/api/src/modules/products/recently-viewed.service.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài kiểm UC-03.4/AC8–AC10 xanh và `npm run check` exit 0 trước khi mở pull request; trên staging, người đã đăng nhập mở hai sản phẩm liên tiếp thì thấy sản phẩm trước trong mục "Đã xem gần đây".
+Thực tế: 2026-11-21, chưa commit, đo trên `363148c` cộng thay đổi này. `npm exec -w apps/api -- vitest run --project unit src/modules/products/recently-viewed.service.spec.ts` → `Tests 3 passed (3)`. `npm exec -w apps/api -- vitest run --project http test/recently-viewed.http.spec.ts` trên database kiểm thử riêng → `Tests 7 passed (7)`. `npm exec -w apps/web -- vitest run` trên ba tệp `RecentlyViewed.test.tsx`, `ProductDetailPage.test.tsx`, `ProductDetailPage.recently-viewed.test.tsx` → `Tests 16 passed (16)`. Kiểm đỏ: bỏ bộ lọc hiển thị và đổi sang `DO NOTHING` thì 2 trên 7 bài HTTP trượt; bỏ `<RecentlyViewed>` khỏi trang thì bài của trang trượt (1 trượt, 6 đạt trên hai tệp). `npm run check` → `check exit 0` (API `Tests 760 passed (760)`, web `Tests 826 passed (826)`). `npm exec -w apps/api -- vitest run --project http` toàn bộ trên database kiểm thử riêng → `Test Files 46 passed (46)`, `Tests 720 passed (720)`. Chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+Thực tế: 2026-11-27, áp lên `76e7791` ở nhánh local `task/l4-return-visits`; số tiêu chí dời thành AC8–AC10 vì UC-03.4/AC7 đã có. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run` trên ba tệp kể trên → `Tests 20 passed (20)`.
+
+### Điều kiện xem lại
+- Cần mục này cho khách vãng lai: thêm lưu ở trình duyệt và hợp nhất khi đăng nhập.
+- Chưa giới hạn tần suất `POST /api/recently-viewed`. Mỗi dòng là một cặp người và sản phẩm, nên một tài khoản không tạo được nhiều dòng hơn số sản phẩm của Catalog; nếu log cho thấy bị gọi dồn thì thêm giới hạn như `search/suggest-rate-limit.service.ts`.
+- Không dọn dòng cũ và không có chỉ mục `(user_id, viewed_at)`: xem lại khi Catalog vượt vài nghìn sản phẩm hoặc truy vấn danh sách chậm.
+- Yêu thích (model `Wishlist`) không làm cùng mục này: kế hoạch production 26/11 bỏ trang yêu thích riêng, giỏ đóng vai danh sách lưu món. Làm lại yêu thích thì quyết định riêng.
+
+---
+
+<a id="adr-193"></a>
+## 2026-11-27 · ADR-193 — "Đã xem gần đây" giữ tối đa 50 lượt xem mỗi khách, cắt ngay khi ghi; khách tự xoá được cả lịch sử
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API), mục "Đã xem gần đây" trên trang chi tiết (web), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-117](#adr-117), không thay nó: lưu ở máy chủ, chỉ cho người đã đăng nhập vẫn theo ADR-117.
+
+### Hiện trạng
+- Mỗi khách có một dòng cho mỗi sản phẩm từng xem, không có trần và không có đường dọn. Tại `1a4b550`, `record()` chỉ có một câu `INSERT … ON CONFLICT`: `git show 1a4b550:apps/api/src/modules/products/recently-viewed.service.ts | grep -c executeRaw` → `1`. Số dòng của một khách chỉ bị chặn bởi số sản phẩm của Catalog; ADR-117 đã ghi điều này ở "Điều kiện xem lại".
+- Màn hình chỉ cần vài dòng mới nhất: `limit` của `GET /api/recently-viewed` tối đa 12 (`apps/api/src/modules/products/dto/recently-viewed.query.ts:10`), web xin 5 để hiện 4 (`apps/web/src/features/products/components/RecentlyViewed.tsx:75`).
+- Khách không xoá được lịch sử của mình: controller tại `1a4b550` chỉ có `@Get()` (dòng 41) và `@Post()` (dòng 52).
+- Kế hoạch production đợt 2 (Bảo duyệt 27/11) đặt đúng hai việc: giữ tối đa 50 mục mỗi khách, xoá bớt khi ghi; thêm xoá lịch sử xem cả ở API và trên web. Giới hạn tần suất để cho #128 ở đợt 3.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Job dọn định kỳ: xoá dòng ngoài 50 dòng mới nhất, hoặc cũ hơn N ngày | Lượt xem không tốn thêm câu lệnh nào | Thêm một job phải lên lịch và theo dõi; giữa hai lần dọn bảng vẫn phình; giữ theo ngày thì khách xem nhiều trong một ngày vẫn không bị chặn | Có |
+| **B. Cắt khi ghi: sau câu ghi, xoá các dòng của chính khách đó nằm ngoài 50 dòng mới nhất (chọn)** | Không cần job; sau mỗi lần ghi khách còn tối đa 50 dòng; câu xoá chỉ đọc dòng của một khách, đi theo phần đầu `user_id` của khoá duy nhất `(user_id, product_id)` | Mỗi lượt xem thêm một câu `DELETE`; hai lượt ghi cùng lúc của một khách có thể để dư một dòng tới lần ghi sau (suy luận, chưa đo) | Có: bỏ câu thứ hai |
+| Không làm gì | Không tốn công | Bảng tăng theo số khách nhân số sản phẩm đã xem; khách không xoá được lịch sử | — |
+
+**Chọn B** vì trần có hiệu lực ngay ở mỗi lần ghi và không thêm thành phần phải vận hành; 50 dòng hơn bốn lần `limit` lớn nhất API cho đọc (12), đủ chỗ cho dòng của sản phẩm đã ẩn. Trade-off chấp nhận: thêm một câu SQL mỗi lượt xem; không có trang xem toàn bộ lịch sử; chỉ xoá được toàn bộ, chưa xoá từng món.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Câu cắt là câu riêng chạy sau câu ghi, không gộp với câu ghi trong một `WITH`: các câu sửa dữ liệu trong một `WITH` của PostgreSQL dùng chung một snapshot, nên câu xoá sẽ không thấy dòng vừa ghi.
+2. Trần đếm trên bảng, gồm cả dòng của sản phẩm đang ẩn, nên không đổi khi sản phẩm bị ẩn hay mở bán lại. Danh sách vẫn lọc sản phẩm ẩn khi đọc như ADR-117. Hệ quả: khách xem nhiều sản phẩm về sau bị ẩn sẽ thấy ít thẻ hơn.
+3. Xoá lịch sử xoá mọi dòng của người gọi theo `user_id`, kể cả dòng của sản phẩm đang ẩn, để mở bán lại không làm nó hiện lại; lịch sử đã trống vẫn trả 204.
+4. Web: nút "XÓA LỊCH SỬ" nằm cạnh tiêu đề mục (`SectionHeader` thêm chỗ `action`) và mở `ConfirmDialog` trước khi gọi xoá, theo dòng 37 của [shared/design.md](../../shared/design.md): thao tác khó đảo ngược cần xác nhận. Xoá xong thì đặt danh sách rỗng ngay rồi tải lại; xoá lỗi thì giữ mục và báo lỗi tại chỗ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch, chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Opus 5.5: cắt khi ghi thay cho job dọn; trần đếm cả dòng của sản phẩm đang ẩn; chỉ xoá toàn bộ; hỏi xác nhận trước khi xoá | chờ Bảo |
+| AI sai | Claude Opus 5.5 đếm sản phẩm của fixture bằng `grep -c "slug:"` ra 25 (lệnh đếm cả khai báo kiểu và các dòng `connect: { slug }`; thật ra 20), nên bài HTTP AC11 bản đầu trượt `expected [...] to have a length of 50 but got 45`. Chưa có mã `H-NN` | Tự bắt bằng bài kiểm; số sản phẩm thêm vào nay tính từ `SLUGS.length` |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất giữ tối đa 50 lượt xem mỗi khách bằng cách cắt ngay khi ghi, và cho khách xoá toàn bộ lịch sử sau một bước xác nhận; chờ Bảo chốt.
+**Bằng chứng:** [recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts) · [recently-viewed.controller.ts](../../../apps/api/src/modules/products/recently-viewed.controller.ts) · [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới. Nhánh còn ở local, đẩy lên mới đổi sang link theo mã commit.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài UC-03.4/AC11–AC12 (unit, HTTP, web) xanh; `npm run check`, `npm run test:http` và E2E xanh trên `task/dot1-integration` sau khi gộp nhánh L4; trên staging, khách xem quá 50 sản phẩm chỉ còn 50 dòng, bấm "Xóa lịch sử" rồi xác nhận thì mục biến mất và tải lại trang không hiện lại.
+Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đổi này ở nhánh local `task/l4-return-visits`. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts` → `Tests 5 passed (5)`; `npx vitest run --project http test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run src/features/products src/app` → `Test Files 34 passed (34)`, `Tests 393 passed (393)`. Kiểm đỏ: bỏ câu cắt thì bài HTTP AC11 trượt (`expected 51 to be 50`; 1 trượt, 9 đạt); bỏ lần tải lại sau khi xoá thì bài web AC12 trượt (1 trượt, 8 đạt). `npm run typecheck -w apps/api` và `-w apps/web` exit 0; `npx eslint` và `npx prettier --check` trên các tệp đổi không báo gì. Chưa chạy `npm run check` toàn kho, chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+
+### Điều kiện xem lại
+- Cần trang xem toàn bộ lịch sử hoặc gợi ý dựa trên lịch sử dài: nâng con số 50 hoặc chuyển sang giữ theo thời gian.
+- Khách cần bỏ từng món: thêm đường xoá một sản phẩm khỏi lịch sử.
+- Log cho thấy `POST /api/recently-viewed` bị gọi dồn: thêm giới hạn tần suất theo #128 (đợt 3).
+- Danh sách hoặc câu cắt chậm khi đo trên dữ liệu thật: thêm chỉ mục `(user_id, viewed_at)` như ADR-117 đã nêu.
 <a id="adr-155"></a>
 ## 2026-11-25 · ADR-155 — Catalog FREYA chọn theo ma trận biến thể và hạn mức
 

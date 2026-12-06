@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module products
-updated: 2026-11-19
+updated: 2026-11-27
 status: đang dùng; trạng thái admin chờ review
 owner: Bảo
 ---
@@ -8,7 +8,7 @@ owner: Bảo
 
 **Chức năng:** Giữ cửa công bố và luật import/đọc Catalog cho các phân hệ gọi ProductsService.
 
-**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
+**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md); thêm `recently_viewed` (cùng tệp lược đồ, từ điển ở [data-model.md](../../../../../docs/shared/data-model.md)) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
 
 Đây là module MẪU. Làm phân hệ mới thì chép cả thư mục này, đổi tên, giữ đúng bốn tầng:
 
@@ -31,9 +31,10 @@ Phân hệ khác lấy dữ liệu sản phẩm bằng cách tiêm `ProductsServ
 | `related(slug, limit)` | Đường dẫn `GET /api/products/:slug/related` | **Đã cài** ở `bee54a0` |
 | `getVariantForCart(variantId)` | Duy, giỏ hàng (PH-02) | **Đã cài** ở `c7811ea`; `null` khi không có biến thể |
 | `getVariantsForCart(variantIds)` | Duy, trang giỏ hàng nhiều dòng | **Đã cài** ở `c7811ea`; một truy vấn, giữ thứ tự đầu vào và bỏ ID không có |
+| `getVariantsForAlert(variantIds)` | Notifications, báo khi có hàng (UC-13.4) | Cài trên nhánh `task/l4-return-visits`, chưa gộp ([ADR-194](../../../../../docs/features/inventory/LOG.md#adr-194)). Một truy vấn như `getVariantsForCart`, thêm mã màu và mã cỡ để dựng liên kết đúng biến thể; không giữ thứ tự đầu vào, bỏ ID không có |
 | `importProducts(rows)` | Tài, nạp dữ liệu thật (HT-03, PH-03) | **Đã cài** ở [b2c8de0](https://github.com/F-R-E-Y-A/fashion-shop/commit/b2c8de0), kiểm dữ liệu bổ sung ở [eb8cc61](https://github.com/F-R-E-Y-A/fashion-shop/commit/eb8cc61) |
 | `storefrontProductId(slug)` | Bảo, đánh giá (`reviews`) | Cài trên nhánh `feature/ph-01-reviews`, chưa commit. Sản phẩm ẩn hoặc không có thì 404 như trang chi tiết |
-| `updateRatingSummary(productId, tx, compute)` | Bảo, đánh giá (`reviews`) | Cài trên nhánh `feature/ph-01-reviews`, chưa commit. Khoá dòng sản phẩm rồi mới gọi `compute`, ghi `rating_average`, `rating_count` bằng SQL thô nên `updated_at` không đổi; trigger vẫn tăng `catalog_revision` ([products.service.ts:429](products.service.ts#L429), [ADR-054](../../../../../docs/features/reviews/LOG.md#adr-054)) |
+| `updateRatingSummary(productId, tx, compute)` | Bảo, đánh giá (`reviews`) | Cài trên nhánh `feature/ph-01-reviews`, chưa commit. Khoá dòng sản phẩm rồi mới gọi `compute`, ghi `rating_average`, `rating_count` bằng SQL thô nên `updated_at` không đổi; trigger vẫn tăng `catalog_revision` ([products.service.ts:690](products.service.ts#L690), [ADR-054](../../../../../docs/features/reviews/LOG.md#adr-054)) |
 | `visibleProductIds(ids)` | Bảo, đánh giá (`reviews`) | Đề xuất trên nhánh `task/ph-03-product-no-hard-delete` ([ADR-123](../../../../../docs/features/reviews/LOG.md#adr-123)). Một truy vấn; trả tập id đang mở trên cửa hàng theo `storefrontProductWhere`, id ẩn hay không có thì vắng |
 | `visibleProductSlugs(slugs)` | Bảo, trang đơn (`checkout`) | Đề xuất trên cùng nhánh. Như trên nhưng theo `slug` (không đổi sau khi tạo), vì dòng đơn chỉ giữ bản chụp |
 
@@ -55,6 +56,14 @@ export interface VariantForCart {
 
 getVariantForCart(variantId: string, transaction?: Prisma.TransactionClient): Promise<VariantForCart | null>;
 getVariantsForCart(variantIds: string[], transaction?: Prisma.TransactionClient): Promise<VariantForCart[]>;
+
+/** VariantForCart kem ma mau va ma co de dung lien ket mo dung bien the tren trang san pham. */
+export interface VariantForAlert extends VariantForCart {
+  colorCode: string; // "den"; mau "mac-dinh" khong len URL
+  sizeCode: string; // "M"; co "FREE" khong len URL
+}
+
+getVariantsForAlert(variantIds: string[]): Promise<VariantForAlert[]>;
 
 /** Mot san pham Tai nap tu staging (HT-03). Chay lai bao nhieu lan cung khong sinh ban trung. */
 export interface ImportProductRow {
@@ -146,6 +155,12 @@ Thêm dịp mặc mà không sửa mã: chèn một dòng vào `search_configura
 - `terms`: các từ cần thấy trong tên, danh mục, màu hoặc mô tả sản phẩm; một dịp là HOẶC giữa các `terms`.
 - Kiểm thử: [catalog-search.http.spec.ts](../../../test/catalog-search.http.spec.ts) bài "dip mac them trong search_configurations".
 
+
+## Đã xem gần đây — nội bộ module
+
+`RecentlyViewedService` và `recently-viewed.controller.ts` không xuất qua `index.ts`: phân hệ khác không đọc hay ghi `recently_viewed`. Service lấy `productId` bằng `storefrontProductId(slug)` nên sản phẩm ẩn trả 404 như trang chi tiết, lọc danh sách bằng `storefrontProductWhere()` và lấy tồn qua `InventoryService` như mọi thẻ sản phẩm. Lý do và giới hạn: [ADR-117](../../../../../docs/features/products/LOG.md#adr-117).
+
+Mỗi lần ghi chạy thêm một câu `DELETE` riêng, sau câu ghi, giữ `RECENTLY_VIEWED_KEEP` (50) dòng mới nhất của khách; câu này đếm trên bảng, không theo điều kiện hiển thị. `clear()` xoá mọi dòng của khách, kể cả của sản phẩm đang ẩn. Lý do: [ADR-193](../../../../../docs/features/products/LOG.md#adr-193).
 
 ## Đọc quản trị — Issue #63
 
