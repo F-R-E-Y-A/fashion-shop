@@ -51,8 +51,12 @@ export class CategoryRule implements PromotionRule {
   }
 
   isSatisfiedBy(context: PromotionContext): RuleEvaluationResult {
+    // BUG-029: fail-closed khi khong co items, tranh preview pass gia roi truot DISCOUNT_INVALID o checkout.
     if (!context.items || context.items.length === 0) {
-      return { passed: true };
+      return {
+        passed: false,
+        reason: 'Khuyến mãi chỉ áp dụng cho sản phẩm thuộc danh mục quy định',
+      };
     }
 
     const hasMatchingCategory = context.items.some(({ categorySlug, parentCategorySlug }) =>

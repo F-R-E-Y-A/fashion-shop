@@ -6,6 +6,7 @@ import { NotificationsModule } from '../notifications/index.js';
 import { OrdersModule } from '../orders/index.js';
 import { PaymentsModule } from '../payments/index.js';
 import { PromotionsModule } from '../promotions/index.js';
+import { SettingsModule } from '../settings/index.js';
 import { AdminShipmentController } from './admin-shipment.controller.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
@@ -21,6 +22,7 @@ import { ShippingService } from './shipping.service.js';
     OrdersModule,
     PaymentsModule,
     PromotionsModule,
+    SettingsModule,
   ],
   controllers: [AdminShipmentController, ShipmentWebhookController],
   providers: [ShippingService, GhnCarrierGateway, MockCarrierGateway, ShipmentPollWorker],

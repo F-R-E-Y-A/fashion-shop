@@ -92,11 +92,11 @@ describe('AdminInventoryController (UC-13.1 / Issue #92 / PH-13)', () => {
   });
 
   describe('LowStockQuery validation', () => {
-    it('nhận giá trị mặc định khi query rỗng', async () => {
+    it('để threshold undefined khi query rỗng để service đọc ngưỡng từ cài đặt shop', async () => {
       const dto = plainToInstance(LowStockQuery, {});
       const errors = await validate(dto);
       expect(errors).toHaveLength(0);
-      expect(dto.threshold).toBe(5);
+      expect(dto.threshold).toBeUndefined();
       expect(dto.limit).toBe(5);
     });
 

@@ -168,11 +168,7 @@ Admin.1 và Admin.2 đã gộp vào `develop` (pull request #24, `aee345e`). Adm
   tài khoản lớn và đo thấy chậm thì đề xuất `pg_trgm` kèm số đo. [TBD — đo khi có dữ liệu thật]
 - Tài khoản bị đặt `LOCKED` không qua API (sửa thẳng CSDL) thì không được tăng `authVersion` hay thu hồi phiên;
   mở khóa qua API khi đó không dọn các phiên cũ.
-- Quản trị viên khóa được quản trị viên khác. Không ai tự khóa được mình, nhưng hai quản trị viên khóa lẫn nhau
-  **cùng lúc** thì cả hai đều thành công (mỗi bên đã qua `AuthGuard` trước khi bên kia commit) và có thể không
-  còn quản trị viên nào hoạt động. Gỡ bằng `admin:grant` cho một tài khoản `ACTIVE` khác. Chưa có luật "quản
-  trị viên hoạt động cuối cùng". Admin.3 chỉ **ẩn** nút khóa tài khoản `ADMIN` ở giao diện; gọi thẳng API vẫn
-  khóa được. Đề xuất một Issue phía máy chủ riêng; chưa có quyết định chấp nhận hay hạn xử lý. [TBD — hỏi Tài]
+- Máy chủ đã chặn khóa mọi tài khoản có vai `ADMIN` (`422 CANNOT_LOCK_ADMIN`, xem [LOG#adr-205](LOG.md#adr-205)), nên hai quản trị viên không thể khóa lẫn nhau làm mất sạch quản trị viên. Khi một tài khoản quản trị viên bị lộ mật khẩu, cần xử lý trực tiếp ở CSDL/script vận hành (đặt `status = 'LOCKED'`, tăng `auth_version` và thu hồi `refresh_tokens`) hoặc buộc đặt lại mật khẩu.
 
 ## Khung admin đã gộp; phần hoàn thiện frontend đang chờ review
 

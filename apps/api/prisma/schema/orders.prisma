@@ -58,6 +58,7 @@ model StockMovement {
   orderId          String?           @map("order_id") @db.Uuid
   movementType     StockMovementType @map("movement_type")
   quantityDelta    Int               @map("quantity_delta")
+  afterQuantity    Int?              @map("after_quantity")
   reason           String?           @db.VarChar(255)
   actorUserId      String?           @map("actor_user_id") @db.Uuid
   requestKey       String?           @unique @map("request_key") @db.Uuid
@@ -121,6 +122,7 @@ model CartItem {
 
   cart           Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade, onUpdate: NoAction)
   productVariant ProductVariant @relation(fields: [productVariantId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  cartAlert      NotificationCartAlert?
 
   @@unique([cartId, productVariantId])
   @@map("cart_items")
@@ -234,6 +236,9 @@ enum NotificationType {
   RETURN_REQUESTED
   LOW_STOCK
   PAYMENT_REVIEW
+  BACK_IN_STOCK
+  CART_PRICE_DROP
+  CART_LOW_STOCK
 
   @@map("notification_type")
   @@schema("public")
@@ -280,6 +285,41 @@ model NotificationStockAlert {
   variantId String @id @map("variant_id") @db.Uuid
 
   @@map("notification_stock_alerts")
+  @@schema("public")
+}
+
+// Bao khi co hang (UC-13.4, ADR-194): moi khach mot dong cho moi bien the dang het hang. Worker xoa
+// dong khi bao co hang hoac khi bien the ngung ban; cau xoa la buoc nhan viec, nen moi dong chi
+// sinh mot thong bao va mot email.
+model BackInStockSubscription {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  variantId String   @map("variant_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([userId, variantId])
+  @@index([variantId, createdAt])
+  @@map("back_in_stock_subscriptions")
+  @@schema("public")
+}
+
+// Bao mon trong gio giam gia / sap het (ADR-195): moc da bao cua tung dong gio. Worker chi ghi bang
+// nay, khong ghi cart_items; dong gio bi xoa thi moc di theo. variant_id la bien the luc bao: khach
+// doi bien the ngay tren dong gio thi moc cu khong con tinh.
+model NotificationCartAlert {
+  cartItemId         String    @id @map("cart_item_id") @db.Uuid
+  variantId          String    @map("variant_id") @db.Uuid
+  baselinePrice      Decimal?  @map("baseline_price") @db.Decimal(12, 2)
+  notifiedPrice      Decimal?  @map("notified_price") @db.Decimal(12, 2)
+  lowStockNotifiedAt DateTime? @map("low_stock_notified_at") @db.Timestamptz(3)
+  updatedAt          DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  cartItem CartItem @relation(fields: [cartItemId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("notification_cart_alerts")
   @@schema("public")
 }
 

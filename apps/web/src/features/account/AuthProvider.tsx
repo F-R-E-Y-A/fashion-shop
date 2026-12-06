@@ -21,6 +21,11 @@ import {
   setAuthenticatedRequester,
 } from '@/core';
 import { cartKeys, mergeCart } from '@/features/cart';
+import {
+  clearAppliedPromotion,
+  clearAppliedPromotionForOtherUser,
+  promotionKeys,
+} from '@/features/promotions';
 
 import {
   login as loginRequest,
@@ -120,6 +125,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const purgeAccountData = useCallback(() => {
     void queryClient?.cancelQueries({ queryKey: cartKeys.all });
     queryClient?.removeQueries({ queryKey: cartKeys.all });
+    void queryClient?.cancelQueries({ queryKey: promotionKeys.all });
+    queryClient?.removeQueries({ queryKey: promotionKeys.all });
     void queryClient?.cancelQueries({ queryKey: sessionQueryKeys.all });
     queryClient?.removeQueries({ queryKey: sessionQueryKeys.all });
     void queryClient?.cancelQueries({ queryKey: ['uncertain'] });
@@ -129,7 +136,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   /** Mo mot epoch moi: huy moi request cua phien truoc va xoa cache tai khoan cua no. */
   const startEpoch = useCallback(
     (next: AuthResponse | null) => {
-      const prevUserId = userRef.current?.id ?? null;
+      const previousUserId = userRef.current?.id ?? null;
       const nextUserId = next?.user.id ?? null;
       epochRef.current += 1;
       sessionAbortRef.current.abort();
@@ -139,18 +146,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(next?.accessToken ?? null);
       setUser(next?.user ?? null);
       if (next !== null) setLoginNotice(null);
-      purgeAccountData();
-      if (prevUserId !== null && prevUserId !== nextUserId) {
-        try {
-          sessionStorage.removeItem('freya_applied_promotion');
-          window.dispatchEvent(new Event('freya:promotion-changed'));
-        } catch {
-          // Storage bi chan.
-        }
-        queryClient?.removeQueries({ queryKey: ['promotions'] });
+      // BUG-008 & BUG-070: doi/ket thuc phien thi xoa uu dai da luu; khoi phuc phien thi xoa neu thuoc tai khoan khac.
+      if (previousUserId !== null) {
+        clearAppliedPromotion();
+      } else {
+        clearAppliedPromotionForOtherUser(nextUserId);
       }
+      purgeAccountData();
     },
-    [purgeAccountData, queryClient],
+    [purgeAccountData],
   );
 
   /** Chi xoa trang thai trong tab nay; khong goi may chu, khong dang xuat phien cua tab khac. */
