@@ -247,7 +247,9 @@ describe('ProductsService.importProducts — M2', () => {
   it('UC-03.1/AC7 nạp lại sau khi admin ngừng bán, tự quản ảnh, tắt biến thể: không báo lệch, vẫn ẩn hàng cũ', async () => {
     const disabledRow = curatedRow('17');
     const mediaRow = curatedRow('18');
-    await importCuratedCatalog(t.prisma, service, [disabledRow, mediaRow], true);
+    const offRow = curatedRow('19');
+    const rows = [disabledRow, mediaRow, offRow];
+    await importCuratedCatalog(t.prisma, service, rows, true);
     const productOf = async (row: CuratedRow) =>
       (
         await t.prisma.productVariant.findUniqueOrThrow({
@@ -257,6 +259,7 @@ describe('ProductsService.importProducts — M2', () => {
       ).productId;
     const disabledId = await productOf(disabledRow);
     const mediaId = await productOf(mediaRow);
+    const offId = await productOf(offRow);
     await t.prisma.product.update({
       where: { id: disabledId },
       data: { adminDisabled: true, isActive: false },
@@ -271,16 +274,21 @@ describe('ProductsService.importProducts — M2', () => {
       where: { sku: offSku },
       data: { isActive: false, adminManagedFields: ['isActive'] },
     });
+    // Admin tat het bien the: san pham tu ngung hien, nhung khong phai loi nap.
+    await t.prisma.productVariant.updateMany({
+      where: { productId: offId },
+      data: { isActive: false, adminManagedFields: ['isActive'] },
+    });
     const others = await t.prisma.product.count({
-      where: { isCustom: false, adminDisabled: false, id: { notIn: [disabledId, mediaId] } },
+      where: { isCustom: false, adminDisabled: false, id: { notIn: [disabledId, mediaId, offId] } },
     });
 
     await expect(
-      importCuratedCatalog(t.prisma, service, [disabledRow, mediaRow], true, { hideOthers: true }),
+      importCuratedCatalog(t.prisma, service, rows, true, { hideOthers: true }),
     ).resolves.toMatchObject({
-      updated: 2,
+      updated: 3,
       hidden: others,
-      keptByAdmin: { disabled: 1, images: 1, variantsOff: 1 },
+      keptByAdmin: { disabled: 1, images: 1, variantsOff: 1 + offRow.variants.length },
     });
     expect(await t.prisma.product.findUniqueOrThrow({ where: { id: disabledId } })).toMatchObject({
       adminDisabled: true,
@@ -290,6 +298,9 @@ describe('ProductsService.importProducts — M2', () => {
     expect(
       await t.prisma.productVariant.findUniqueOrThrow({ where: { sku: offSku } }),
     ).toMatchObject({ isActive: false });
+    expect(await t.prisma.product.findUniqueOrThrow({ where: { id: offId } })).toMatchObject({
+      isActive: false,
+    });
     expect(await t.prisma.product.count({ where: { isActive: true, isCustom: false } })).toBe(1);
   });
 

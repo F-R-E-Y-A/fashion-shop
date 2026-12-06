@@ -233,6 +233,8 @@ export async function importCuratedCatalog(
     adminDisabled: false,
     // Admin quan ly anh va da go het anh: san pham dung la phai an.
     OR: [{ imagesManagedByAdmin: false }, { images: { some: {} } }],
+    // Admin tat het bien the cung vay. Bien the khong do admin tat da kiem rieng o `variants`.
+    variants: { some: { isActive: true } },
   };
   const [eligible, active, variants, images, variantsOffByAdmin] = await Promise.all([
     prisma.product.count({ where: sellable }),
