@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá
-updated: 2026-11-25
+updated: 2026-12-07
 status: đã hoàn thiện voucher, chiến dịch động và tự động đối soát lại trên giỏ hàng
 owner: Duy
 ---
@@ -25,7 +25,7 @@ Phân hệ sử dụng 3 bảng đã định nghĩa trong `apps/api/prisma/schem
 Ranh giới nghiệp vụ:
 - Khách hàng kiểm tra voucher qua `POST /api/promotions/vouchers/apply` (các mã gắn phân khúc khách hàng như `CHAOBANMOI` và `FREYAVIP` đều yêu cầu đăng nhập để kiểm tra lịch sử đơn hàng).
 - Khách hàng xem voucher khả dụng qua `GET /api/promotions/vouchers/available` (`Cache-Control: no-store`, đọc dư 50 dòng rồi lọc các mã đã hết `usageLimit` trước khi cắt 20 mã trả về).
-- Báo giá L11 đọc các món hợp lệ đang chọn từ Cart. Voucher dùng chung bộ kiểm với Checkout. Khuyến mãi tự động dùng chung bộ tính cho giỏ, preview và tạo đơn. [promotions.controller.ts:82](../../../apps/api/src/modules/promotions/promotions.controller.ts#L82), [promotions.service.ts:111](../../../apps/api/src/modules/promotions/promotions.service.ts#L111), [promotions.service.ts:319](../../../apps/api/src/modules/promotions/promotions.service.ts#L319)
+- Báo giá L11 đọc các món hợp lệ đang chọn từ Cart. Voucher dùng chung bộ kiểm với Checkout. Khuyến mãi tự động dùng chung bộ tính cho giỏ, preview và tạo đơn. [promotions.controller.ts:84](../../../apps/api/src/modules/promotions/promotions.controller.ts#L84), [promotions.service.ts:131](../../../apps/api/src/modules/promotions/promotions.service.ts#L131), [promotions.service.ts:315](../../../apps/api/src/modules/promotions/promotions.service.ts#L315)
 - Quản trị viên quản lý voucher qua `/admin/vouchers` (quyền `ADMIN`).
 - Checkout tính lại ưu đãi khi báo giá và đặt đơn, ghi lượt bằng `recordVoucherUsage` trong transaction tạo đơn (khóa `FOR UPDATE`), trả lượt khi đơn huỷ ([ADR-069](../checkout/LOG.md#adr-069)).
 
@@ -47,7 +47,7 @@ Giao diện và API quản trị voucher cho phép Admin cấu hình và kiểm 
 
 Danh sách, chi tiết, tạo/sửa và bật/ngừng tại `/admin/promotions`; form mới mặc định
 `INACTIVE`. Có kiểm soát phiên bản và đối chiếu kết quả chưa xác định. Chiến dịch có
-điều kiện phức tạp chỉ xem; không sửa động cơ khuyến mãi. Đặc tả đang chờ Duy review.
+điều kiện phức tạp chỉ xem; không sửa động cơ khuyến mãi. Đặc tả tại [use-cases.md](use-cases.md).
 
 Giao diện danh sách, chi tiết và tạo mới hiển thị trạng thái không đủ quyền khi nhận
 403; phản hồi muộn không phục hồi dữ liệu sau mất quyền hoặc đổi phiên. Danh sách

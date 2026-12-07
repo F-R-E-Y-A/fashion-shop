@@ -1,6 +1,6 @@
 ---
 title: Tồn kho — đặc tả UC-13.1 tới UC-13.4
-updated: 2026-11-27
+updated: 2026-12-07
 status: đang dùng
 owner: Tài, Duy
 ---
@@ -35,9 +35,9 @@ StockMovement ghi thay đổi tồn vật lý; giữ/nhả reservation không t�
   Đang giữ là tổng reservation releasedAt=null và expiresAt>asOf.
   Khả dụng=max(0,tồn vật lý-đang giữ), null nếu thiếu tồn. Các số trong cùng snapshot RepeatableRead;
   đọc không ghi DB hoặc nhả hold, không tự loại biến thể ẩn.
-- **AC3** (thuận/biên) Lịch sử chỉ của variant được chọn, phân trang ổn định kể cả cùng timestamp;
+- **AC3** (thuận, biên) Lịch sử chỉ của variant được chọn, phân trang ổn định kể cả cùng timestamp;
   tổng và dòng cùng snapshot. Không có biến động hiện rỗng, không tạo lịch sử giả.
-- **AC4** (thuận/âm) URL/back giữ trang, tải/lỗi/rỗng và cập nhật rõ ràng; tiếng Việt,
+- **AC4** (thuận, âm) URL/back giữ trang, tải/lỗi/rỗng và cập nhật rõ ràng; tiếng Việt,
   Espresso/Ivory/Copper, font/token hiện có, desktop bảng/mobile360 có nhãn và thao tác bàn phím.
   Trạng thái null ghi “Chưa có dữ liệu”; trang chi tiết có nút mở hộp thoại `ConfirmDialog` **Nhập / Điều chỉnh tồn** (hỗ trợ vòng Tab, Escape, trả focus và xử lý mất quyền 403 qua `markForbidden`, [ADR-060](LOG.md#adr-060)).
 - **AC5** (âm) Query thuộc actor và cache phiên, authenticatedRequest + AbortSignal + guardQuery;
@@ -80,7 +80,7 @@ Revision đổi khi có ghi vào tồn, vào giữ hàng, hoặc khi một lư�
   email qua outbox, có liên kết `/san-pham/<slug>?color=&size=`; đăng ký bị xoá sau khi gửi.
 - **AC5** (biên) Tắt loại "Báo có hàng" trong cài đặt chỉ tắt in-app, email vẫn gửi. Tài khoản không còn `ACTIVE` bị bỏ đăng ký, không nhận gì.
 - **AC6** (biên) Biến thể hay sản phẩm ngừng bán thì đăng ký bị hủy trong khoảng một phút, có thông báo in-app, không email.
-- **AC7** (đồng thời) Hai tiến trình quét song song vẫn gửi đúng một lần cho mỗi đăng ký.
+- **AC7** (biên, đồng thời) Hai tiến trình quét song song vẫn gửi đúng một lần cho mỗi đăng ký.
 
 Kiểm: [back-in-stock.http.spec.ts](../../../apps/api/test/back-in-stock.http.spec.ts) tám ca theo AC1–AC7;
 [BackInStockButton.test.tsx](../../../apps/web/src/features/notifications/components/BackInStockButton.test.tsx) và ca UC-13.4 trong

@@ -1,7 +1,7 @@
 ---
 title: Khuyến mãi và Mã giảm giá — đặc tả use case
-updated: 2026-11-29
-status: đề xuất cập nhật UC-10.1 và UC-10.2, chờ Duy review
+updated: 2026-12-07
+status: đang dùng
 owner: Duy
 ---
 # Khuyến mãi và Mã giảm giá — Đặc tả Use Case
@@ -20,11 +20,14 @@ owner: Duy
 
 ## UC-07.2 · Ưu đãi theo món đang chọn
 
-- **UC-07.2/AC4** Báo giá giỏ trả tiền giảm và lý do theo danh mục, hạn, hạn mức toàn hệ thống, từng khách và đơn tối thiểu. Khi thiếu đơn tối thiểu, hiển thị số tiền cần mua thêm.
-- **UC-07.2/AC5** Giỏ và checkout dùng cùng phép tính khuyến mãi tự động trên các món đang chọn. Checkout áp chương trình tốt nhất khi khách không gửi mã hay chương trình cụ thể.
-- **UC-07.2/AC6** Giỏ tự áp ưu đãi giảm nhiều tiền nhất. Khách có thể chọn mã khác và giữ mã đó khi còn đủ điều kiện. Checkout nhận mã đã áp và tính lại số tiền.
-- **UC-07.2/AC7** Sau khi đổi lựa chọn, biến thể hoặc số lượng, giỏ tính lại. Nếu mã đang dùng mất điều kiện, giỏ bỏ mã và báo lý do.
-- **UC-07.2/AC8** Tóm tắt giỏ gợi ý "mua thêm X để giảm Y" với mã gần nhất mà mua thêm thì dùng được và giảm nhiều hơn ưu đãi đang có ([ADR-199](LOG.md#adr-199)).
+- **AC1** (thuận) Xem trước đơn hàng (`POST /api/checkout/preview`) tính số tiền giảm trên máy chủ; ngưỡng miễn phí vận chuyển xét theo tiền hàng sau giảm và thay đổi `fingerprint`.
+- **AC2** (biên) Đặt đơn lưu `discountAmount` và ghi nhận đúng một lượt sử dụng mã (`voucher_usages`); hủy đơn hoặc đơn COD hoàn về kho (`RETURNED`) trả lại lượt dùng.
+- **AC3** (thuận) Giao diện thanh toán gửi mã voucher hoặc chương trình khuyến mãi tự động đã chọn ở giỏ lên `preview` và tạo đơn; số tiền giảm luôn lấy theo kết quả máy chủ.
+- **AC4** (âm) Báo giá giỏ trả tiền giảm và lý do từ chối theo danh mục (hỗ trợ danh mục con), hạn, hạn mức toàn hệ thống, từng khách và đơn tối thiểu. Khi thiếu đơn tối thiểu, hiển thị số tiền cần mua thêm.
+- **AC5** (thuận) Giỏ và checkout dùng cùng phép tính khuyến mãi tự động trên các món đang chọn. Checkout áp chương trình tốt nhất khi khách không gửi mã hay chương trình cụ thể.
+- **AC6** (thuận) Giỏ tự áp ưu đãi giảm nhiều tiền nhất. Khách có thể chọn mã khác và giữ mã đó khi còn đủ điều kiện. Checkout nhận mã đã áp và tính lại số tiền.
+- **AC7** (biên) Sau khi đổi lựa chọn, biến thể hoặc số lượng, giỏ tính lại. Nếu mã đang dùng mất điều kiện, giỏ bỏ mã và báo lý do.
+- **AC8** (biên) Tóm tắt giỏ gợi ý "mua thêm X để giảm Y" với mã gần nhất mà mua thêm thì dùng được và giảm nhiều hơn ưu đãi đang có ([ADR-199](LOG.md#adr-199)).
 
 ## UC-10.2 · Quản trị mã giảm giá (Admin Vouchers)
 
@@ -136,4 +139,8 @@ Sử dụng bảng `promotions` (`apps/api/prisma/schema/catalog.prisma:306-324`
 - **AC2** (âm) Hệ thống từ chối yêu cầu từ người dùng không có quyền ADMIN (403), dữ liệu phân trang sai định dạng (400), giá trị giảm vượt quá 100% hoặc số tiền âm (400).
 - **AC3** (biên) Khi có hai yêu cầu cập nhật đồng thời vào cùng một chiến dịch, yêu cầu đến sau với `expectedUpdatedAt` cũ bị từ chối 409 Conflict.
 - **AC4** (biên) Khi tạo mới lặp lại cùng UUID và payload giống hệt, hệ thống trả về bản ghi đã tạo mà không tạo thêm bản ghi mới.
-- **AC5** (biên) Chiến dịch có `conditions` phức tạp được bảo toàn nguyên vẹn khi truy vấn qua API, và ở trạng thái Chỉ xem (Read-Only) trên giao diện quản trị.
+- **AC5** (biên) Chiến dịch có `conditions` phức tạp được bảo toàn nguyên vẹn khi truy vấn qua API, chi tiết trả header `Cache-Control: no-store` và 404 khi không tồn tại, và ở trạng thái Chỉ xem (Read-Only) trên giao diện quản trị.
+- **AC6** (biên) Cập nhật trường cơ bản ở chế độ đơn giản vẫn bảo toàn nguyên vẹn điều kiện `conditions` phức tạp trong CSDL; điều hướng quản trị giữ đúng mục menu active và breadcrumb.
+- **AC7** (thuận) `DELETE /api/admin/promotions/:id` chuyển trạng thái chiến dịch sang `INACTIVE` an toàn thay vì xóa cứng.
+- **AC8** (biên) Hai yêu cầu HTTP tạo mới đồng thời cùng UUID và payload chỉ tạo đúng một bản ghi duy nhất.
+- **AC9** (âm) Từ chối (400) yêu cầu đổi trạng thái hoặc xóa `conditions` trên chiến dịch có `conditions` phức tạp qua chế độ đơn giản.

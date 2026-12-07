@@ -76,7 +76,7 @@ test('UC-03.2/AC1 UC-03.3/AC1 tìm kiếm sản phẩm theo từ khóa và mở 
   await expect(page).toHaveURL(new RegExp(`/san-pham/${fx.product.slug}`, 'u'));
 });
 
-test('UC-01.2/AC5 UC-05.1/AC5 UC-07.4/AC1 khách thêm giỏ vãng lai, đăng nhập gộp giỏ, đặt COD và hủy đơn', async ({
+test('UC-01.2/AC5 UC-05.5/AC2 UC-07.4/AC1 khách thêm giỏ vãng lai, đăng nhập gộp giỏ, đặt COD và hủy đơn', async ({
   browser,
 }) => {
   const fx = fixture();
