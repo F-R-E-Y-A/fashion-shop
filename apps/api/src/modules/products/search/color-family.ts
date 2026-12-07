@@ -31,17 +31,17 @@ export const isColorFamily = (value: string): value is ColorFamily =>
 
 // Thu tu quan trong: "xanh den" phai thanh navy truoc khi luat "xanh" bat no thanh xanh duong.
 const FAMILY_RULES: Array<[RegExp, ColorFamily]> = [
-  [/^(xanh den|xanh tim than|tim than|navy|xanh navy)\b/, 'navy'],
-  [/^(xanh ngoc|xanh mint|mint)\b/, 'xanh-ngoc'],
-  [/^(xanh la|xanh luc|xanh vo do|xanh reu|reu)\b/, 'xanh-la'],
-  [/^xanh\b/, 'xanh-duong'],
+  [/^(xanh den|xanh tim than|tim than|navy|xanh navy|xanh hai quan)\b/, 'navy'],
+  [/^(xanh ngoc|xanh mint|mint|xanh bac ha|xanh co vit|ngoc lam)\b/, 'xanh-ngoc'],
+  [/^(xanh la|xanh luc|xanh vo do|xanh reu|xanh o liu|xanh com|reu)\b/, 'xanh-la'],
+  [/^(xanh|cham)\b/, 'xanh-duong'],
   [/^den\b/, 'den'],
   [/^trang\b/, 'trang'],
   [/^hong\b/, 'hong'],
   [/^(nau|cafe|ca phe)\b/, 'nau'],
   [/^(be|kem)\b/, 'be'],
   [/^vang\b/, 'vang'],
-  [/^(xam|ghi)\b/, 'xam'],
+  [/^(xam|ghi|than chi|chi)\b/, 'xam'],
   [/^cam\b/, 'cam'],
   [/^do\b/, 'do'],
   [/^tim\b/, 'tim'],
@@ -51,7 +51,7 @@ export function colorFamily(colorName: string): ColorFamily {
   // "Kẻ xanh", "Kẻ đen" la vai ke soc: xep theo mau nen.
   const a = ascii(colorName)
     .trim()
-    .replace(/^ke\s+/, '');
+    .replace(/^(?:(?:ke|soc|hoa tiet|phoi mau)\s+)+/, '');
   for (const [re, family] of FAMILY_RULES) if (re.test(a)) return family;
   return 'khac';
 }

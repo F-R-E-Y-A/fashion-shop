@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-11-22
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
@@ -59,6 +59,8 @@ Làm vậy để lịch sử triển khai và thời gian từ commit tới khi 
 Địa chỉ hook là một **bí mật**: ai có nó thì kích hoạt được triển khai. Đừng dán vào chat nhóm, vào tài liệu hay vào khung chat với AI; tự dán vào ô secret của GitHub.
 
 ### 4. Nạp sản phẩm cho staging
+
+Staging đã có hàng và đơn, nên cách chép 8 bảng dưới đây sẽ tự dừng. Catalog FREYA 300 sản phẩm nạp thêm bằng `catalog:curated --remote`, xem [products](../products/catalog-freya.md).
 
 Blueprint chỉ seed danh mục, màu, cỡ, thương hiệu, nên staging lúc đầu có 0 sản phẩm; CD vẫn xanh vì bước kiểm chỉ xem `items` là mảng. `npm run catalog:refresh` **không** dùng được cho staging: script chỉ chạy trên CSDL `localhost` ([refresh-approved-catalog.ts:132-134](../../../apps/api/scripts/refresh-approved-catalog.ts)) và đọc bảng `staging.*` chỉ có ở máy đã crawl.
 
