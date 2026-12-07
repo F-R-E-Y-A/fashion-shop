@@ -323,10 +323,11 @@ export function ProductDetailPage() {
             )}
           </div>
           <details className={styles.policyDetails}>
-            <summary>Chính sách đổi trả 15 ngày</summary>
+            <summary>Chính sách trả hàng và hoàn tiền 15 ngày</summary>
             <p>
-              {freeShipCopy} Hỗ trợ đổi/trả hàng trong vòng 15 ngày kể từ khi nhận nếu sản phẩm còn
-              nguyên tem mác.
+              {freeShipCopy} Hỗ trợ trả hàng và hoàn tiền trong vòng 15 ngày kể từ khi nhận nếu sản
+              phẩm còn nguyên tem mác (không áp dụng hoán sản phẩm trực tiếp).{' '}
+              <Link to="/chinh-sach/tra-hang">Xem chi tiết</Link>.
             </p>
           </details>
         </div>
