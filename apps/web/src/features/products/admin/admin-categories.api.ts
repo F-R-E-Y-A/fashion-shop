@@ -37,6 +37,7 @@ export interface AdminCategoryChildSummary {
 }
 
 export interface AdminCategoryDetail {
+  searchAliases?: string[];
   id: string;
   name: string;
   slug: string;
@@ -71,6 +72,7 @@ export interface CreateAdminCategoryPayload {
 }
 
 export interface UpdateAdminCategoryPayload {
+  searchAliases?: string[];
   name?: string;
   parentId?: string | null;
   sortOrder?: number;

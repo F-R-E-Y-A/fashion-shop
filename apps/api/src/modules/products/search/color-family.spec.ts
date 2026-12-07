@@ -35,3 +35,9 @@ describe('colorFamily', () => {
     expect(isColorFamily('constructor')).toBe(false);
   });
 });
+
+it('UC-03.2/AC12 màu tên lạ dùng hex, tên đã biết ưu tiên hơn hex', () => {
+  expect(colorFamily('Hoàng hôn', '#da793e')).toBe('cam');
+  expect(colorFamily('Đen', '#ffffff')).toBe('den');
+  expect(colorFamily('Hoàng hôn', 'lỗi')).toBe('khac');
+});
