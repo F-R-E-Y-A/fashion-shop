@@ -32,7 +32,13 @@ import {
 } from '../payments/index.js';
 import { ProductsService } from '../products/index.js';
 import { type EvaluatePromotionsDto, PromotionsService } from '../promotions/index.js';
-import { mapGhnStatus, ShippingService } from '../shipping/index.js';
+import {
+  DEFAULT_ITEM_WEIGHT_GRAMS,
+  estimatePackageWeightGrams,
+  mapGhnStatus,
+  type ResolvedCarrierQuote,
+  ShippingService,
+} from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
 import {
   humanizeGatewayError,
@@ -317,11 +323,49 @@ export class CheckoutService {
       : null;
   }
 
+  /**
+   * Goi bao gia GHN ngoai transaction de khong giu khoa DB hay ket noi PostgreSQL khi mang cham.
+   * Chi doc nhe gio (khong sua isSelected) va dia chi; sai lech giua buoc nay va transaction se bi
+   * bo qua an toan de luong trong transaction quyet dinh.
+   */
+  private async prepareCarrierQuote(
+    userId: string,
+    addressId: string,
+  ): Promise<{ areaId: string; weightGrams: number; quote: ResolvedCarrierQuote } | undefined> {
+    if (
+      typeof this.shipping.resolveCarrierQuote !== 'function' ||
+      typeof this.cart.selectedPackageSnapshot !== 'function' ||
+      !this.shipping.getCarrierConfig?.().ghnConfigured
+    ) {
+      return undefined;
+    }
+    try {
+      const [snapshot, address] = await Promise.all([
+        this.cart.selectedPackageSnapshot(userId),
+        this.addresses.get(userId, addressId),
+      ]);
+      if (snapshot.totalQuantity <= 0) return undefined;
+      const weightGrams = Math.max(
+        DEFAULT_ITEM_WEIGHT_GRAMS,
+        snapshot.totalQuantity * DEFAULT_ITEM_WEIGHT_GRAMS,
+      );
+      const quote = await this.shipping.resolveCarrierQuote({
+        areaId: address.administrativeAreaId,
+        weightGrams,
+        insuranceValue: Number(snapshot.estimatedValue),
+      });
+      return { areaId: address.administrativeAreaId, weightGrams, quote };
+    } catch {
+      return undefined;
+    }
+  }
+
   async quote(
     userId: string,
     addressId: string,
     tx: Prisma.TransactionClient,
     discountInput: DiscountInput = {},
+    prefetchedCarrier?: { areaId: string; weightGrams: number; quote: ResolvedCarrierQuote },
   ) {
     const items = (await this.cart.checkoutSelection(userId, tx)).sort((a, b) =>
       a.variantId.localeCompare(b.variantId),
@@ -367,7 +411,16 @@ export class CheckoutService {
       : null;
     // Mien phi ship tinh theo tien hang SAU giam (docs/features/shipping/README.md).
     const afterDiscount = new Decimal(subtotalAmount).minus(clampedDiscount).toFixed(2);
-    const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx);
+    const weightGrams = estimatePackageWeightGrams(items);
+    const carrierQuote =
+      prefetchedCarrier &&
+      prefetchedCarrier.areaId === address.administrativeAreaId &&
+      prefetchedCarrier.weightGrams === weightGrams
+        ? prefetchedCarrier.quote
+        : undefined;
+    const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx, {
+      carrierQuote,
+    });
     const totalAmount = new Decimal(afterDiscount).plus(shipping.fee).toFixed(2);
     if (new Decimal(totalAmount).lte(0)) {
       throw new UnprocessableEntityException({
@@ -387,7 +440,9 @@ export class CheckoutService {
             quantity,
           })),
           subtotalAmount,
-          shipping,
+          // Giu nguyen cau truc { rateId, fee } trong fingerprint: phi doi tra QUOTE_CHANGED,
+          // con lech giay cua ngay giao du kien (ETA) khong lam vo dat hang.
+          shipping: { rateId: shipping.rateId, fee: shipping.fee },
           // Doi ma/uu dai hoac so tien giam la doi fingerprint: create tra QUOTE_CHANGED.
           discount: appliedDiscount
             ? { kind: appliedDiscount.kind, id: appliedDiscount.id, amount: discountAmount }
@@ -404,6 +459,10 @@ export class CheckoutService {
       appliedDiscount,
       shippingFeeAmount: shipping.fee,
       shippingRateId: shipping.rateId,
+      shippingFeeSource: shipping.source,
+      carrierShippingFee: shipping.carrierFee,
+      estimatedDeliveryAt: shipping.expectedDeliveryAt,
+      freeShippingThreshold: shipping.freeShippingThreshold,
       totalAmount,
       paymentConfigured: this.payments.gateways.list().some((gateway) => gateway.configured),
       gateways: this.payments.gateways
@@ -418,13 +477,16 @@ export class CheckoutService {
     };
   }
 
-  preview(userId: string, input: { addressId: string } & DiscountInput) {
+  async preview(userId: string, input: { addressId: string } & DiscountInput) {
+    const addressId = input.addressId.trim().toLowerCase();
+    const prefetchedCarrier = await this.prepareCarrierQuote(userId, addressId);
     return this.prisma.$transaction(async (tx) => {
       const pending = await this.orders.pending(userId, tx);
       try {
-        const quote = await this.quote(userId, input.addressId, tx, input);
+        const quote = await this.quote(userId, addressId, tx, input, prefetchedCarrier);
+        const { carrierShippingFee: _carrierShippingFee, ...customerQuote } = quote;
         return {
-          ...quote,
+          ...customerQuote,
           pendingOrder: pending ? { id: pending.id, orderCode: pending.orderCode } : null,
         };
       } catch (error) {
@@ -540,6 +602,7 @@ export class CheckoutService {
       promotionId,
       items: confirmedItems,
     };
+    const prefetchedCarrier = await this.prepareCarrierQuote(user.id, addressId);
     const postCommitHooks: PostCommitHook[] = [];
     let result: ReturnType<CheckoutService['view']>;
     try {
@@ -579,16 +642,20 @@ export class CheckoutService {
               message:
                 'Bạn còn một đơn đang chờ thanh toán. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.',
             });
-          const quote = await this.quote(user.id, addressId, tx, normalizedInput).catch(
-            async (error) => {
-              // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
-              if (isSelectionRequired(error))
-                throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
-              if (error instanceof OutOfStockConflict)
-                throw await this.ownHold(user.id, null, error, tx);
-              throw error;
-            },
-          );
+          const quote = await this.quote(
+            user.id,
+            addressId,
+            tx,
+            normalizedInput,
+            prefetchedCarrier,
+          ).catch(async (error) => {
+            // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
+            if (isSelectionRequired(error))
+              throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
+            if (error instanceof OutOfStockConflict)
+              throw await this.ownHold(user.id, null, error, tx);
+            throw error;
+          });
           if (quote.fingerprint !== input.fingerprint)
             throw (
               (await this.lostLines(user.id, confirmedItems, tx)) ??
@@ -620,6 +687,11 @@ export class CheckoutService {
               subtotal: quote.subtotalAmount,
               discount: quote.discountAmount,
               shipping: quote.shippingFeeAmount,
+              carrierShippingFee: quote.carrierShippingFee,
+              shippingFeeSource: quote.shippingFeeSource,
+              estimatedDeliveryAt: quote.estimatedDeliveryAt
+                ? new Date(quote.estimatedDeliveryAt)
+                : null,
               total: quote.totalAmount,
               items: quote.items.map((item) => ({
                 variantId: item.variantId,
@@ -761,6 +833,9 @@ export class CheckoutService {
       subtotalAmount: order.subtotalAmount.toFixed(2),
       discountAmount: order.discountAmount.toFixed(2),
       shippingFeeAmount: order.shippingFeeAmount.toFixed(2),
+      shippingFeeSource:
+        (order.shippingFeeSource as 'GHN' | 'RATE_TABLE' | null | undefined) ?? null,
+      estimatedDeliveryAt: order.estimatedDeliveryAt?.toISOString() ?? null,
       totalAmount: order.totalAmount.toFixed(2),
       items: order.items.map((item) => ({
         variantId: item.productVariantId,

@@ -145,6 +145,13 @@ export class AdminOrderActionsResponse {
   cancelWithCarrier!: boolean;
 }
 export class AdminOrderResponse extends OrderResponse {
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description:
+      'Cuoc van chuyen thuc te cua hang (hoac bieu phi du phong) luc dat don de shop doi chieu (ke ca khi khach duoc mien phi ship).',
+  })
+  carrierShippingFee?: string | null;
   @ApiProperty({ type: String, nullable: true }) userId!: string | null;
   @ApiProperty() customerEmail!: string;
   @ApiProperty({ type: [OrderHistoryResponse] }) override history: OrderHistoryResponse[] = [];

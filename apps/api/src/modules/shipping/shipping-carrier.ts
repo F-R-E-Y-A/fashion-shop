@@ -3,6 +3,19 @@ import type { ShipmentStatus } from './dto/shipment.dto.js';
 export const CARRIER_MODES = ['AUTO', 'GHN', 'MOCK'] as const;
 export type CarrierMode = (typeof CARRIER_MODES)[number];
 
+export type ShippingFeeSource = 'GHN' | 'RATE_TABLE';
+
+export interface CarrierFeeQuoteInput {
+  administrativeAreaId: string;
+  weightGrams: number;
+  insuranceValue: number;
+}
+
+export interface CarrierFeeQuoteResult {
+  fee: number;
+  expectedDeliveryAt: string | null;
+}
+
 export interface CarrierOrderItem {
   name: string;
   code: string;
@@ -50,6 +63,10 @@ export interface CarrierStatusEvent {
 export interface ShippingCarrierGateway {
   readonly code: string;
   configured(): boolean;
+  quoteFee?(
+    input: CarrierFeeQuoteInput,
+    options?: { timeoutMs?: number },
+  ): Promise<CarrierFeeQuoteResult | null>;
   createOrder(input: CreateCarrierShipmentInput): Promise<CreateCarrierShipmentResult>;
   queryOrder?(trackingNumber: string): Promise<CarrierStatusEvent | null>;
   queryOrderByClientCode?(clientOrderCode: string): Promise<CreateCarrierShipmentResult | null>;
