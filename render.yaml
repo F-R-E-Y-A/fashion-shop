@@ -65,6 +65,18 @@ services:
       # Kho anh danh gia (ADR-055): cloudinary://<key>:<secret>@<cloud>. De trong thi tat tai anh.
       - key: CLOUDINARY_URL
         sync: false
+      # Giao Hang Nhanh (GHN) Sandbox va webhook trang thai van don (Issue #195, ADR-070).
+      # Chi khai bao trong Blueprint; gia tri bi mat dien thu cong tren Render dashboard.
+      # Bo trong GHN_TOKEN/GHN_SHOP_ID thi API van khoi dong va dung che do mo phong; bo trong
+      # SHIPPING_WEBHOOK_SECRET thi webhook tra 401.
+      - key: GHN_API_URL
+        value: https://dev-online-gateway.ghn.vn/shiip/public-api
+      - key: GHN_TOKEN
+        sync: false
+      - key: GHN_SHOP_ID
+        sync: false
+      - key: SHIPPING_WEBHOOK_SECRET
+        sync: false
       # Diem lay hang GHN cho bao gia phi/thoi gian giao (ADR-203): thieu thi GHN tra 400 va roi ve 30k.
       # Dien gia tri tren dashboard Render sau khi chot kho lay hang.
       - key: GHN_FROM_DISTRICT_ID
