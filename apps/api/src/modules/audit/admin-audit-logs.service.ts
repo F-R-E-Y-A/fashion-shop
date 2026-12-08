@@ -27,18 +27,19 @@ export class AdminAuditLogsService {
         : undefined;
 
     const q = query.q?.trim();
+    const escapedQ = q ? q.replace(/[\\%_]/g, (char) => `\\${char}`) : undefined;
     const where: Prisma.AuditLogWhereInput = {
       ...(query.action ? { action: query.action } : {}),
       ...(query.entityType ? { entityType: query.entityType } : {}),
       ...(query.entityId ? { entityId: query.entityId } : {}),
       ...(query.actorId ? { actorUserId: query.actorId } : {}),
       ...(createdAt ? { createdAt } : {}),
-      ...(q
+      ...(escapedQ
         ? {
             OR: [
-              { action: { contains: q, mode: 'insensitive' } },
-              { entityType: { contains: q, mode: 'insensitive' } },
-              { actorUser: { email: { contains: q, mode: 'insensitive' } } },
+              { action: { contains: escapedQ, mode: 'insensitive' } },
+              { entityType: { contains: escapedQ, mode: 'insensitive' } },
+              { actorUser: { email: { contains: escapedQ, mode: 'insensitive' } } },
             ],
           }
         : {}),

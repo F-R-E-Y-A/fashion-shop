@@ -270,11 +270,21 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
 
       const createdProduct = await t.prisma.product.findUniqueOrThrow({
         where: { slug: 'ao-so-mi-csv-test' },
-        include: { variants: { include: { inventory: true } } },
+        include: { variants: { include: { inventory: true, stockMovements: true } } },
       });
-      expect(createdProduct.isActive).toBe(true);
+      expect(createdProduct.isActive).toBe(false);
+      expect(createdProduct.adminDisabled).toBe(true);
       expect(createdProduct.variants[0]?.sku).toBe('SKU-CSV-001');
       expect(createdProduct.variants[0]?.inventory?.quantityOnHand).toBe(25);
+      expect(createdProduct.variants[0]?.stockMovements).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            movementType: 'ADJUSTMENT',
+            quantityDelta: 25,
+            afterQuantity: 25,
+          }),
+        ]),
+      );
     });
   });
 });

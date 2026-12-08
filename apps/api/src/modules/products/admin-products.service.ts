@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
   Injectable,
   NotFoundException,
   Optional,
@@ -13,6 +14,7 @@ import {
 import { skipOf, toPage } from '../../common/pagination/page.response.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { InventoryService } from '../inventory/index.js';
 import { type ResolvedMedia, UploadsService, type UploadTicketResponse } from '../uploads/index.js';
 import {
   CategoryLockSetChangedError,
@@ -49,7 +51,7 @@ import type {
 } from './dto/change-product-status.dto.js';
 import { CATEGORY_SLUG_REGEX } from './dto/create-category.dto.js';
 import type { CreateProductDto } from './dto/create-product.dto.js';
-import type { CreateProductVariantDto } from './dto/create-product-variant.dto.js';
+import { type CreateProductVariantDto, SKU_REGEX } from './dto/create-product-variant.dto.js';
 import type { ListAdminProductsQuery } from './dto/list-admin-products.query.js';
 import {
   type AdminProductImagesResponse,
@@ -181,11 +183,37 @@ function parseMoney(val: unknown, fieldName: string): Prisma.Decimal {
   return new Prisma.Decimal(s);
 }
 
+const VALID_AUDIENCES = new Set(['nam', 'nu', 'unisex']);
+
+function mapCatalogWriteError(err: unknown, fallback: string): string {
+  if (err instanceof HttpException) {
+    const res = err.getResponse();
+    if (typeof res === 'string') return res;
+    if (res && typeof res === 'object' && 'message' in res) {
+      const msg = (res as { message?: unknown }).message;
+      if (typeof msg === 'string') return msg;
+      if (Array.isArray(msg) && typeof msg[0] === 'string') return msg[0];
+    }
+    return fallback;
+  }
+  if (err && typeof err === 'object' && 'code' in err) {
+    const code = (err as { code?: unknown }).code;
+    if (code === 'P2002') return 'Dữ liệu bị trùng lặp (slug, mã SKU hoặc cặp màu/cỡ đã tồn tại).';
+    if (code === 'P2003')
+      return 'Tham chiếu danh mục, thương hiệu, màu sắc hoặc kích cỡ không tồn tại.';
+    if (code === 'P2025') return 'Bản ghi cần cập nhật không còn tồn tại.';
+    if (code === '23514') return 'Dữ liệu vi phạm ràng buộc hợp lệ (giá hoặc thuộc tính sản phẩm).';
+    if (code === '22021') return 'Nội dung chứa ký tự không hợp lệ (UTF-8 / ký tự NUL).';
+  }
+  return fallback;
+}
+
 @Injectable()
 export class AdminProductsService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly uploads?: UploadsService,
+    @Optional() private readonly inventory?: InventoryService,
   ) {}
 
   async createUploadTicket(actorId: string): Promise<UploadTicketResponse> {
@@ -1397,10 +1425,85 @@ export class AdminProductsService {
 
     for (const productId of uniqueIds) {
       try {
-        const result = await this.prisma.$transaction(async (tx) => {
+        const result = await runCategoryTxWithRetry(this.prisma, async (tx) => {
+          const preview = await tx.product.findUnique({
+            where: { id: productId },
+            select: {
+              id: true,
+              categoryId: true,
+              category: { select: { parentId: true } },
+            },
+          });
+          if (!preview) {
+            return { skipped: true as const, reason: 'Không tìm thấy sản phẩm' };
+          }
+
+          const targetCatPreview = input.categoryId
+            ? await tx.category.findUnique({
+                where: { id: input.categoryId },
+                select: { id: true, parentId: true },
+              })
+            : null;
+          if (input.categoryId && !targetCatPreview) {
+            return { skipped: true as const, reason: 'Không tìm thấy danh mục đích' };
+          }
+
+          const categoryIdsToLock = [
+            preview.categoryId,
+            preview.category.parentId,
+            targetCatPreview?.id ?? null,
+            targetCatPreview?.parentId ?? null,
+          ].filter((id): id is string => Boolean(id));
+          await lockCategoriesOrdered(tx, categoryIdsToLock);
+
           const locked = await lockProductStatus(tx, productId);
           if (!locked) {
             return { skipped: true as const, reason: 'Không tìm thấy sản phẩm' };
+          }
+
+          const currentProduct = await tx.product.findUnique({
+            where: { id: productId },
+            select: {
+              categoryId: true,
+              adminContentFields: true,
+              category: { select: { id: true, isActive: true, parentId: true } },
+              _count: { select: { images: true } },
+            },
+          });
+          if (!currentProduct) {
+            return { skipped: true as const, reason: 'Không tìm thấy sản phẩm' };
+          }
+
+          const lockedSet = new Set(categoryIdsToLock);
+          if (
+            !lockedSet.has(currentProduct.categoryId) ||
+            (currentProduct.category.parentId && !lockedSet.has(currentProduct.category.parentId))
+          ) {
+            throw new CategoryLockSetChangedError();
+          }
+
+          const effectiveCategoryId = input.categoryId ?? currentProduct.categoryId;
+          const effectiveCategory = await tx.category.findUnique({
+            where: { id: effectiveCategoryId },
+            select: {
+              id: true,
+              isActive: true,
+              parentId: true,
+              parent: { select: { id: true, isActive: true } },
+              _count: { select: { children: true } },
+            },
+          });
+          if (!effectiveCategory) {
+            return { skipped: true as const, reason: 'Không tìm thấy danh mục đích' };
+          }
+          if (
+            !lockedSet.has(effectiveCategory.id) ||
+            (effectiveCategory.parentId && !lockedSet.has(effectiveCategory.parentId))
+          ) {
+            throw new CategoryLockSetChangedError();
+          }
+          if (input.categoryId !== undefined && effectiveCategory._count.children > 0) {
+            return { skipped: true as const, reason: 'Danh mục đích không phải danh mục lá' };
           }
 
           const variants = await tx.productVariant.findMany({
@@ -1421,6 +1524,21 @@ export class AdminProductsService {
               return {
                 skipped: true as const,
                 reason: 'Sản phẩm không có biến thể hoạt động để mở bán',
+              };
+            }
+            if (currentProduct._count.images === 0) {
+              return {
+                skipped: true as const,
+                reason: 'Sản phẩm chưa có ảnh để mở bán',
+              };
+            }
+            if (
+              !effectiveCategory.isActive ||
+              (effectiveCategory.parent && !effectiveCategory.parent.isActive)
+            ) {
+              return {
+                skipped: true as const,
+                reason: 'Danh mục của sản phẩm đang ẩn, không thể mở bán',
               };
             }
           }
@@ -1495,7 +1613,11 @@ export class AdminProductsService {
             updateData.statusVersion = { increment: 1 };
           }
           if (input.categoryId !== undefined) {
+            const nextContentFields = new Set(currentProduct.adminContentFields);
+            nextContentFields.add('categoryId');
             updateData.category = { connect: { id: input.categoryId } };
+            updateData.adminContentFields = [...nextContentFields];
+            updateData.contentVersion = { increment: 1 };
           }
           if (adj && variants.length > 0) {
             const effective = variants.map((v) => {
@@ -1543,7 +1665,7 @@ export class AdminProductsService {
         skippedIds.push(productId);
         errors.push({
           productId,
-          reason: err instanceof Error ? err.message : 'Lỗi không xác định khi cập nhật sản phẩm',
+          reason: mapCatalogWriteError(err, 'Không thể cập nhật sản phẩm do lỗi hệ thống.'),
         });
       }
     }
@@ -1720,16 +1842,49 @@ export class AdminProductsService {
         results.push({ rowNumber: row.rowNumber, slug, sku, status: 'error', message });
       };
 
-      if (!name || name.length > 255) {
-        fail('Tên sản phẩm không hợp lệ (1–255 ký tự).');
+      const rawTextFields = [
+        name,
+        slug,
+        sku,
+        categorySlug,
+        brandSlug,
+        v.description ?? '',
+        v.material ?? '',
+        v.care_instructions ?? '',
+        v.audience ?? '',
+      ];
+      if (rawTextFields.some((val) => val.includes('\0'))) {
+        fail('Nội dung chứa ký tự NUL (\\0) không hợp lệ.');
+        continue;
+      }
+
+      if (!name || name.length > 200) {
+        fail('Tên sản phẩm không hợp lệ (1–200 ký tự).');
         continue;
       }
       if (!slug || slug.length < 2 || slug.length > 120 || !CATEGORY_SLUG_REGEX.test(slug)) {
         fail('Slug sản phẩm không hợp lệ (chữ thường, số, gạch nối, 2–120 ký tự).');
         continue;
       }
-      if (!sku || sku.length > 100) {
-        fail('Mã SKU không hợp lệ (1–100 ký tự).');
+      if (!sku || sku.length > 60 || !SKU_REGEX.test(sku)) {
+        fail('Mã SKU không hợp lệ (1–60 ký tự, chỉ gồm chữ, số, gạch ngang và gạch dưới).');
+        continue;
+      }
+      if (v.description && v.description.length > 20_000) {
+        fail('Mô tả sản phẩm vượt quá 20.000 ký tự.');
+        continue;
+      }
+      if (v.material && v.material.length > 500) {
+        fail('Chất liệu sản phẩm vượt quá 500 ký tự.');
+        continue;
+      }
+      if (v.care_instructions && v.care_instructions.length > 5_000) {
+        fail('Hướng dẫn bảo quản vượt quá 5.000 ký tự.');
+        continue;
+      }
+      const normalizedAudience = (v.audience ?? '').trim().toLowerCase() || null;
+      if (normalizedAudience && !VALID_AUDIENCES.has(normalizedAudience)) {
+        fail('audience phải là nam, nu hoặc unisex.');
         continue;
       }
       if (seenSkus.has(sku)) {
@@ -1839,7 +1994,7 @@ export class AdminProductsService {
         description: v.description ? v.description : null,
         material: v.material ? v.material : null,
         careInstructions: v.care_instructions ? v.care_instructions : null,
-        audience: v.audience ? v.audience : null,
+        audience: normalizedAudience,
         isActive,
         sku,
         colorId,
@@ -1885,11 +2040,58 @@ export class AdminProductsService {
     for (const [slug, groupRows] of groupsBySlug.entries()) {
       const primary = groupRows[0]!;
       try {
-        await this.prisma.$transaction(async (tx) => {
+        const committed = await runCategoryTxWithRetry(this.prisma, async (tx) => {
+          const groupResults: ImportProductsCsvRowResult[] = [];
+          const pendingStocks: Array<{
+            rowNumber: number;
+            sku: string;
+            variantId: string;
+            stock: number;
+          }> = [];
+
+          const targetCat = await tx.category.findUnique({
+            where: { id: primary.categoryId },
+            select: { id: true, parentId: true },
+          });
+          if (!targetCat) {
+            throw new NotFoundException('Không tìm thấy danh mục đích.');
+          }
+
+          const existingPreview = await tx.product.findUnique({
+            where: { slug },
+            select: { id: true, categoryId: true, category: { select: { parentId: true } } },
+          });
+
+          const catIds = [
+            targetCat.id,
+            targetCat.parentId,
+            existingPreview?.categoryId ?? null,
+            existingPreview?.category.parentId ?? null,
+          ].filter((id): id is string => Boolean(id));
+          await lockCategoriesOrdered(tx, catIds);
+          const lockedCatSet = new Set(catIds);
+
+          const lockedTargetCat = await tx.category.findUnique({
+            where: { id: primary.categoryId },
+            select: { id: true, parentId: true, _count: { select: { children: true } } },
+          });
+          if (!lockedTargetCat || lockedTargetCat._count.children > 0) {
+            throw new UnprocessableEntityException('Danh mục đích không phải danh mục lá.');
+          }
+          if (lockedTargetCat.parentId && !lockedCatSet.has(lockedTargetCat.parentId)) {
+            throw new CategoryLockSetChangedError();
+          }
+
+          if (existingPreview) {
+            await lockProductStatus(tx, existingPreview.id);
+          }
+
           const existing = await tx.product.findUnique({
             where: { slug },
             select: {
               id: true,
+              categoryId: true,
+              adminContentFields: true,
               variants: {
                 select: {
                   id: true,
@@ -1911,6 +2113,8 @@ export class AdminProductsService {
             const priceFrom = Prisma.Decimal.min(
               ...groupRows.map((r) => r.salePrice ?? r.listPrice),
             );
+            // San pham tao moi qua CSV chua co anh nen bat buoc tao nhap (isActive=false, adminDisabled=true)
+            // giong createProduct de giu bat bien khong mo ban san pham khong anh.
             const createdProduct = await tx.product.create({
               data: {
                 categoryId: primary.categoryId,
@@ -1923,8 +2127,8 @@ export class AdminProductsService {
                 audience: primary.audience,
                 isFeatured: false,
                 priceFrom,
-                isActive: primary.isActive,
-                adminDisabled: !primary.isActive,
+                isActive: false,
+                adminDisabled: true,
                 statusVersion: 0,
                 contentVersion: 0,
                 adminContentFields: [...CONTENT_FIELDS],
@@ -1952,24 +2156,34 @@ export class AdminProductsService {
                 select: { id: true },
               });
               if (row.stock !== null) {
-                await tx.inventory.upsert({
-                  where: { productVariantId: createdVariant.id },
-                  create: { productVariantId: createdVariant.id, quantityOnHand: row.stock },
-                  update: { quantityOnHand: row.stock },
+                pendingStocks.push({
+                  rowNumber: row.rowNumber,
+                  sku: row.sku,
+                  variantId: createdVariant.id,
+                  stock: row.stock,
                 });
               }
               createdVariants++;
-              results.push({
+              groupResults.push({
                 rowNumber: row.rowNumber,
                 slug,
                 sku: row.sku,
                 status: 'created',
-                message: 'Đã tạo sản phẩm và biến thể mới',
+                message: 'Đã tạo sản phẩm nháp và biến thể mới (cần thêm ảnh trước khi mở bán)',
               });
             }
           } else {
             productId = existing.id;
             const existingBySku = new Map(existing.variants.map((v) => [v.sku, v]));
+
+            const nextContentFields = new Set(existing.adminContentFields);
+            nextContentFields.add('name');
+            nextContentFields.add('categoryId');
+            if (primary.brandId !== null) nextContentFields.add('brandId');
+            if (primary.description !== null) nextContentFields.add('description');
+            if (primary.material !== null) nextContentFields.add('material');
+            if (primary.careInstructions !== null) nextContentFields.add('careInstructions');
+            if (primary.audience !== null) nextContentFields.add('audience');
 
             await tx.product.update({
               where: { id: productId },
@@ -1983,6 +2197,7 @@ export class AdminProductsService {
                   ? { careInstructions: primary.careInstructions }
                   : {}),
                 ...(primary.audience !== null ? { audience: primary.audience } : {}),
+                adminContentFields: [...nextContentFields],
                 contentVersion: { increment: 1 },
               },
             });
@@ -2033,14 +2248,15 @@ export class AdminProductsService {
                   });
                 }
                 if (row.stock !== null) {
-                  await tx.inventory.upsert({
-                    where: { productVariantId: found.id },
-                    create: { productVariantId: found.id, quantityOnHand: row.stock },
-                    update: { quantityOnHand: row.stock },
+                  pendingStocks.push({
+                    rowNumber: row.rowNumber,
+                    sku: row.sku,
+                    variantId: found.id,
+                    stock: row.stock,
                   });
                 }
                 updatedVariants++;
-                results.push({
+                groupResults.push({
                   rowNumber: row.rowNumber,
                   slug,
                   sku: row.sku,
@@ -2063,14 +2279,15 @@ export class AdminProductsService {
                   select: { id: true },
                 });
                 if (row.stock !== null) {
-                  await tx.inventory.upsert({
-                    where: { productVariantId: createdVariant.id },
-                    create: { productVariantId: createdVariant.id, quantityOnHand: row.stock },
-                    update: { quantityOnHand: row.stock },
+                  pendingStocks.push({
+                    rowNumber: row.rowNumber,
+                    sku: row.sku,
+                    variantId: createdVariant.id,
+                    stock: row.stock,
                   });
                 }
                 createdVariants++;
-                results.push({
+                groupResults.push({
                   rowNumber: row.rowNumber,
                   slug,
                   sku: row.sku,
@@ -2112,9 +2329,43 @@ export class AdminProductsService {
               },
             },
           });
+
+          return { groupResults, pendingStocks };
         });
+
+        // Cap nhat ton kho trong transaction rieng qua InventoryService sau khi luu catalog xong
+        // (tach khoa catalog va khoa ton kho theo docs/shared/lock-order.md, ghi du StockMovement).
+        const stockErrors = new Map<number, string>();
+        for (const stockItem of committed.pendingStocks) {
+          if (!this.inventory) {
+            stockErrors.set(stockItem.rowNumber, 'Dịch vụ tồn kho chưa được cấu hình.');
+            continue;
+          }
+          try {
+            await this.inventory.setVariantStockFromImport(
+              stockItem.variantId,
+              stockItem.stock,
+              actorId,
+              'Nhập sản phẩm từ CSV',
+            );
+          } catch (stockErr) {
+            stockErrors.set(
+              stockItem.rowNumber,
+              mapCatalogWriteError(stockErr, 'Không thể cập nhật tồn kho từ CSV.'),
+            );
+          }
+        }
+
+        for (const item of committed.groupResults) {
+          const stockErr = stockErrors.get(item.rowNumber);
+          if (stockErr) {
+            results.push({ ...item, status: 'error', message: stockErr });
+          } else {
+            results.push(item);
+          }
+        }
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Lỗi khi lưu sản phẩm từ CSV.';
+        const message = mapCatalogWriteError(err, 'Không thể lưu sản phẩm từ CSV.');
         for (const row of groupRows) {
           results.push({ rowNumber: row.rowNumber, slug, sku: row.sku, status: 'error', message });
         }

@@ -64,7 +64,7 @@ function AdminOrderDetail() {
   const listReturn = orderListPath(parseOrderListSearch(useLocation().search).query);
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
-  const canRefund = !Array.isArray(user?.roles) || hasAdminRole(user);
+  const canRefund = hasAdminRole(user);
   const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
   const client = useQueryClient();
   const key = adminOrderKeys.detail(actorId, id);
@@ -353,15 +353,16 @@ function AdminOrderDetail() {
               {formatDateTime(order.createdAt)}
             </p>
           </header>
-          {(['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
-            Number(order.refundedAmount) > 0) && (
-            <RefundOptions
-              admin
-              key={order.id}
-              orderId={order.id}
-              onChange={() => void result.refetch()}
-            />
-          )}
+          {canRefund &&
+            (['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
+              Number(order.refundedAmount) > 0) && (
+              <RefundOptions
+                admin
+                key={order.id}
+                orderId={order.id}
+                onChange={() => void result.refetch()}
+              />
+            )}
           {notice && (
             <p className={styles.notice} role="status">
               {notice}

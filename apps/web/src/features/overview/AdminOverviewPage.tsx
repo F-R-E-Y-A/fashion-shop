@@ -20,7 +20,7 @@ export function AdminOverviewPage() {
 function AdminOverview() {
   const { user, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
-  const isAdmin = !Array.isArray(user?.roles) || hasAdminRole(user);
+  const isAdmin = hasAdminRole(user);
   const { forbidden, isRefreshing, refetchAll, users, products, orders, attention, lowStock } =
     useAdminOverview(actorId, getSessionEpoch, isAdmin);
 

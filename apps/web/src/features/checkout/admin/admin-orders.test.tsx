@@ -19,7 +19,7 @@ const { request, epoch } = vi.hoisted(() => ({ request: vi.fn(), epoch: { value:
 vi.mock('@/features/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/account')>()),
   useAuth: () => ({
-    user: { id: 'admin1' },
+    user: { id: 'admin1', roles: ['ADMIN'] },
     authenticatedRequest: request,
     getSessionEpoch: () => epoch.value,
   }),

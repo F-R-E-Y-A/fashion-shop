@@ -475,7 +475,7 @@ Mở lại quyết định khi hệ thống phân tầng vai `SUPER_ADMIN` / `ST
 
 ## 2026-12-04 · ADR-210 — Nhật ký thao tác đầy đủ, phân quyền vai `STAFF` và công cụ sản phẩm hàng loạt / nhập CSV
 
-**Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/audit`, `apps/api/src/modules/auth`, `apps/api/src/modules/users`, `apps/api/src/modules/products`, `apps/api/src/modules/orders`, `apps/api/src/modules/checkout`, `apps/api/src/modules/returns`, `apps/web/src/features/audit`, `apps/web/src/features/account`, `apps/web/src/features/products/admin`, `apps/web/src/app` · **Trạng thái:** đã áp dụng · **Người quyết:** Tài · **Issue:** #198
+**Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/audit`, `apps/api/src/modules/auth`, `apps/api/src/modules/users`, `apps/api/src/modules/products`, `apps/api/src/modules/orders`, `apps/api/src/modules/checkout`, `apps/api/src/modules/returns`, `apps/web/src/features/audit`, `apps/web/src/features/account`, `apps/web/src/features/products/admin`, `apps/web/src/app` · **Trạng thái:** đề xuất · **Người quyết:** Tài · **Issue:** #198
 
 ### Hiện trạng
 

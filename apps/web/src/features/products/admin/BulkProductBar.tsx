@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 
-import { ApiError } from '@/core';
-import { useAuth } from '@/features/account';
+import { ApiError, classifyRequestError } from '@/core';
+import { useAdminForbidden, useAuth } from '@/features/account';
 import { ConfirmDialog } from '@/ui';
 
 import {
@@ -19,8 +19,9 @@ export function BulkProductBar({
   selectedIds: string[];
   onClear: () => void;
 }) {
-  const { user, authenticatedRequest: request } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const queryClient = useQueryClient();
+  const { markForbidden } = useAdminForbidden(user?.id ?? '', getSessionEpoch);
 
   const [statusChoice, setStatusChoice] = useState<'none' | 'active' | 'inactive'>('none');
   const [priceMode, setPriceMode] = useState<'none' | 'PERCENT' | 'FIXED'>('none');
@@ -75,6 +76,10 @@ export function BulkProductBar({
     },
     onError: (err) => {
       setConfirmOpen(false);
+      if (classifyRequestError(err, 'mutation') === 'forbidden') {
+        markForbidden();
+        return;
+      }
       const message =
         err instanceof ApiError && err.message
           ? err.message

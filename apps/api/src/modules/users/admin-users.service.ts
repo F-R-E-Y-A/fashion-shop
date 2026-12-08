@@ -7,6 +7,7 @@ import {
 
 import { skipOf, toPage } from '../../common/pagination/page.response.js';
 import { type Prisma, UserStatus } from '../../generated/prisma/client.js';
+import { isUniqueViolation } from '../../infra/prisma/db-errors.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { RoleCode } from '../auth/index.js';
 import { AdminAuditAction, AUDIT_ENTITY_USER } from './admin-audit.js';
@@ -243,6 +244,10 @@ export class AdminUsersService {
   async grantStaffRole(actorId: string, targetId: string): Promise<AdminUserResponse> {
     const normalizedTarget = targetId.trim().toLowerCase();
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string; status: UserStatus }[]>`
+        SELECT id, status FROM public.users WHERE id = ${normalizedTarget}::uuid FOR UPDATE
+      `;
+      if (locked.length === 0) return { status: 'NOT_FOUND' as const };
       const target = await tx.user.findUnique({
         where: { id: normalizedTarget },
         select: {
@@ -253,13 +258,21 @@ export class AdminUsersService {
       });
       if (!target) return { status: 'NOT_FOUND' as const };
       if (target.status !== UserStatus.ACTIVE) return { status: 'USER_NOT_ACTIVE' as const };
+      if (target.userRoles.some(({ role }) => role.code === RoleCode.ADMIN)) {
+        return { status: 'CANNOT_ASSIGN_STAFF_TO_ADMIN' as const };
+      }
       if (target.userRoles.some(({ role }) => role.code === RoleCode.STAFF)) {
         return { status: 'ALREADY_STAFF' as const };
       }
       const staffRole = await tx.role.findUniqueOrThrow({ where: { code: RoleCode.STAFF } });
-      await tx.userRole.create({
-        data: { userId: normalizedTarget, roleId: staffRole.id },
-      });
+      try {
+        await tx.userRole.create({
+          data: { userId: normalizedTarget, roleId: staffRole.id },
+        });
+      } catch (err) {
+        if (isUniqueViolation(err)) return { status: 'ALREADY_STAFF' as const };
+        throw err;
+      }
       await tx.auditLog.create({
         data: {
           actorUserId: actorId,
@@ -288,6 +301,12 @@ export class AdminUsersService {
         message: 'Chỉ cấp vai nhân viên cho tài khoản đang hoạt động.',
       });
     }
+    if (outcome.status === 'CANNOT_ASSIGN_STAFF_TO_ADMIN') {
+      throw new UnprocessableEntityException({
+        error: 'CANNOT_ASSIGN_STAFF_TO_ADMIN',
+        message: 'Không thể cấp thêm vai nhân viên (STAFF) cho tài khoản quản trị viên (ADMIN).',
+      });
+    }
     if (outcome.status === 'ALREADY_STAFF') {
       throw new ConflictException({
         error: 'ROLE_ALREADY_ASSIGNED',
@@ -300,6 +319,10 @@ export class AdminUsersService {
   async revokeStaffRole(actorId: string, targetId: string): Promise<AdminUserResponse> {
     const normalizedTarget = targetId.trim().toLowerCase();
     const outcome = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM public.users WHERE id = ${normalizedTarget}::uuid FOR UPDATE
+      `;
+      if (locked.length === 0) return { status: 'NOT_FOUND' as const };
       const target = await tx.user.findUnique({
         where: { id: normalizedTarget },
         select: {
@@ -311,9 +334,10 @@ export class AdminUsersService {
       const staffBinding = target.userRoles.find(({ role }) => role.code === RoleCode.STAFF);
       if (!staffBinding) return { status: 'NOT_STAFF' as const };
 
-      await tx.userRole.delete({
-        where: { userId_roleId: { userId: normalizedTarget, roleId: staffBinding.roleId } },
+      const removed = await tx.userRole.deleteMany({
+        where: { userId: normalizedTarget, roleId: staffBinding.roleId },
       });
+      if (removed.count === 0) return { status: 'NOT_STAFF' as const };
       await tx.auditLog.create({
         data: {
           actorUserId: actorId,

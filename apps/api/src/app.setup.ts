@@ -1,6 +1,7 @@
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import express from 'express';
 
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { corsOrigins, type Env } from './infra/config/env.js';
@@ -14,6 +15,9 @@ export function configureApp(app: INestApplication, options: { swagger?: boolean
 
   // Moi duong dan bat dau bang /api de sau nay dat chung ten mien voi web ma khong dam nhau.
   app.setGlobalPrefix('api');
+
+  // Rieng route nhap CSV san pham ho tro tep toi 1MB (boc JSON ~1.5MB); cac route khac giu tran 100KB mac dinh.
+  app.use('/api/admin/products/import-csv', express.json({ limit: '1.5mb' }));
 
   // req.ip (dung cho gioi han theo IP) chi doc X-Forwarded-For khi khai bao ro so proxy tin cay
   // dung truoc API; mac dinh 0 = bo qua header do, ke tan cong khong gia mao duoc IP. Khong bao gio

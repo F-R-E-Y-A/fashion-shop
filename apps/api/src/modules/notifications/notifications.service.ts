@@ -82,6 +82,12 @@ const STATUS_NOTIFICATION_TYPE: Record<OrderStatus, NotificationType> = {
   REFUNDED: NotificationType.REFUND_PROCESSED,
 };
 
+const ADMIN_ONLY_NOTIFICATION_TYPES = new Set<NotificationType>([
+  NotificationType.RETURN_REQUESTED,
+  NotificationType.PAYMENT_REVIEW,
+  NotificationType.REFUND_PROCESSED,
+]);
+
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -116,15 +122,25 @@ export class NotificationsService {
       userId && !forAdmin ? [userId] : [],
     );
     const broadcasts = items.some(({ userId, forAdmin }) => forAdmin && !userId);
-    const admins = broadcasts
+    const adminCandidates = broadcasts
       ? await db.user.findMany({
           where: {
             status: 'ACTIVE',
             userRoles: { some: { role: { code: { in: [RoleCode.ADMIN, RoleCode.STAFF] } } } },
           },
-          select: { id: true },
+          select: {
+            id: true,
+            userRoles: { select: { role: { select: { code: true } } } },
+          },
         })
       : [];
+    const allAdminIds = adminCandidates.map(({ id }) => id);
+    const adminOnlyIds = adminCandidates
+      .filter(
+        ({ userRoles }) =>
+          !Array.isArray(userRoles) || userRoles.some(({ role }) => role.code === RoleCode.ADMIN),
+      )
+      .map(({ id }) => id);
     const preferences = customerIds.length
       ? await db.notificationPreference.findMany({ where: { userId: { in: customerIds } } })
       : [];
@@ -132,7 +148,13 @@ export class NotificationsService {
     const data = items.flatMap(
       ({ userId, forAdmin = false, type = NotificationType.ORDER_STATUS_CHANGED, ...fields }) => {
         if (userId && !forAdmin && muted.has(`${userId}:${type}`)) return [];
-        const userIds = userId ? [userId] : forAdmin ? admins.map(({ id }) => id) : [];
+        const userIds = userId
+          ? [userId]
+          : forAdmin
+            ? ADMIN_ONLY_NOTIFICATION_TYPES.has(type)
+              ? adminOnlyIds
+              : allAdminIds
+            : [];
         const link = fields.link ?? (forAdmin ? '/admin/notifications' : '/thong-bao');
         return userIds.map((id) => ({ ...fields, userId: id, forAdmin, type, link }));
       },

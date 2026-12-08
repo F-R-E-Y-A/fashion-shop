@@ -11,6 +11,7 @@ import { PromotionsModule } from '../promotions/index.js';
 import { ShippingModule } from '../shipping/index.js';
 import { UsersModule } from '../users/index.js';
 import {
+  AdminOrderCancelRefundController,
   AdminOrdersController,
   AdminPaymentsController,
   CheckoutController,
@@ -45,6 +46,7 @@ import { SettlementService } from './settlement.service.js';
     MomoController,
     AdminPaymentsController,
     AdminOrdersController,
+    AdminOrderCancelRefundController,
   ],
 })
 export class CheckoutModule {}

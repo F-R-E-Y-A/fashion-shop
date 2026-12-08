@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, useState } from 'react';
 
-import { ApiError } from '@/core';
-import { useAuth } from '@/features/account';
+import { ApiError, classifyRequestError } from '@/core';
+import { useAdminForbidden, useAuth } from '@/features/account';
 
 import { adminCatalogKeys, type ImportProductsCsvResult } from './admin-catalog.api.js';
 import styles from './AdminCatalog.module.css';
@@ -13,8 +13,9 @@ const CSV_TEMPLATE = [
 ].join('\n');
 
 export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user, authenticatedRequest: request } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const queryClient = useQueryClient();
+  const { markForbidden } = useAdminForbidden(user?.id ?? '', getSessionEpoch);
 
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -36,6 +37,11 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     },
     onError: (err) => {
       setResult(null);
+      if (classifyRequestError(err, 'mutation') === 'forbidden') {
+        markForbidden();
+        onClose();
+        return;
+      }
       setErrorText(
         err instanceof ApiError && err.message
           ? err.message
@@ -48,7 +54,14 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
 
   const onFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
+    if (file.size > 1_000_000) {
+      setFileName(file.name);
+      setResult(null);
+      setErrorText('Tệp CSV vượt quá giới hạn 1MB.');
+      return;
+    }
     setFileName(file.name);
     setErrorText(null);
     setResult(null);
@@ -63,7 +76,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     a.href = url;
     a.download = 'products-import-template.csv';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
 
   return (

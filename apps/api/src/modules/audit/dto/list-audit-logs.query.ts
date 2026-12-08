@@ -1,11 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsInt,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   Validate,
   type ValidationArguments,
   ValidatorConstraint,
@@ -63,6 +66,13 @@ class IsAuditDateRangeValidConstraint implements ValidatorConstraintInterface {
 }
 
 export class ListAuditLogsQuery extends PageQuery {
+  @ApiPropertyOptional({ description: 'Trang, bắt đầu từ 1 (tối đa 100.000)', default: 1 })
+  @Type(() => Number)
+  @IsInt({ message: 'page phải là số nguyên' })
+  @Min(1, { message: 'page nhỏ nhất là 1' })
+  @Max(100_000, { message: 'page lớn nhất là 100.000' })
+  @IsOptional()
+  override page: number = 1;
   @ApiPropertyOptional({ description: 'Lọc theo mã hành động (vd: VIEW_REFUND_ACCOUNT)' })
   @Transform(trimToUndefined)
   @IsOptional()
