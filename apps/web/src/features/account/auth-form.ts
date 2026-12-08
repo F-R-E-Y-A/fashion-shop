@@ -82,6 +82,7 @@ const authReturnRoutes = [
   '/dat-lai-mat-khau',
   '/tai-khoan/doi-mat-khau',
   '/doi-mat-khau',
+  '/auth/oauth/:provider/callback',
 ].map((path) => ({ path }));
 
 export function safeReturnLocation(value: unknown): string | undefined {

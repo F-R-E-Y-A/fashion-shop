@@ -3,12 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { ApiError } from '@/core';
 
-import { getOAuthUrl } from '../api/index.js';
+import { getOAuthProviders, getOAuthUrl } from '../api/index.js';
 import { authErrorMessage, readAuthNavigation } from '../auth-form.js';
 import { useAuth } from '../AuthProvider.js';
 import { AuthField, AuthNotice, AuthSubmitButton, PasswordField } from '../components/AuthForm.js';
 import styles from '../components/AuthForm.module.css';
-import type { OAuthProviderSlug } from '../types.js';
+import type { OAuthProviders, OAuthProviderSlug } from '../types.js';
 
 export function LoginPage() {
   const { login, verifyTwoFactor, clearLoginNotice } = useAuth();
@@ -23,10 +23,28 @@ export function LoginPage() {
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [oauthPending, setOauthPending] = useState<OAuthProviderSlug | null>(null);
+  const [oauthProviders, setOauthProviders] = useState<OAuthProviders>({
+    google: false,
+    zalo: false,
+  });
 
   useEffect(() => {
     clearLoginNotice();
   }, [clearLoginNotice]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void getOAuthProviders(controller.signal)
+      .then((providers) => {
+        if (!controller.signal.aborted) {
+          setOauthProviders(providers);
+        }
+      })
+      .catch(() => {
+        // Neu khong doc duoc cau hinh OAuth thi an nut OAuth, khong chan dang nhap thuong.
+      });
+    return () => controller.abort();
+  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -175,27 +193,35 @@ export function LoginPage() {
         </AuthSubmitButton>
       </form>
 
-      <div className={styles.oauthDivider} aria-hidden="true">
-        <span>Hoặc đăng nhập nhanh</span>
-      </div>
-      <div className={styles.oauthStack}>
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={isSubmitting || oauthPending !== null}
-          onClick={() => void onOAuthClick('google')}
-        >
-          {oauthPending === 'google' ? 'Đang chuyển tới Google…' : 'Tiếp tục với Google'}
-        </button>
-        <button
-          type="button"
-          className={styles.secondary}
-          disabled={isSubmitting || oauthPending !== null}
-          onClick={() => void onOAuthClick('zalo')}
-        >
-          {oauthPending === 'zalo' ? 'Đang chuyển tới Zalo…' : 'Tiếp tục với Zalo'}
-        </button>
-      </div>
+      {(oauthProviders.google || oauthProviders.zalo) && (
+        <>
+          <div className={styles.oauthDivider} aria-hidden="true">
+            <span>Hoặc đăng nhập nhanh</span>
+          </div>
+          <div className={styles.oauthStack}>
+            {oauthProviders.google && (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={isSubmitting || oauthPending !== null}
+                onClick={() => void onOAuthClick('google')}
+              >
+                {oauthPending === 'google' ? 'Đang chuyển tới Google…' : 'Tiếp tục với Google'}
+              </button>
+            )}
+            {oauthProviders.zalo && (
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={isSubmitting || oauthPending !== null}
+                onClick={() => void onOAuthClick('zalo')}
+              >
+                {oauthPending === 'zalo' ? 'Đang chuyển tới Zalo…' : 'Tiếp tục với Zalo'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
 
       <p className={styles.navigation}>
         <Link to="/quen-mat-khau">Quên mật khẩu?</Link>

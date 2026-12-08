@@ -84,14 +84,14 @@ export function generateTotpCode(
   return generateHotpCode(secretBase32, counter);
 }
 
-export function verifyTotpCode(
+export function verifyTotpCodeStep(
   secretBase32: string,
   candidate: string,
   timestampMs = Date.now(),
   window = 1,
-): boolean {
+): number | null {
   const normalized = candidate.replace(/\s+/g, '');
-  if (!/^\d{6}$/.test(normalized)) return false;
+  if (!/^\d{6}$/.test(normalized)) return null;
 
   const counter = Math.floor(timestampMs / 1_000 / TOTP_STEP_SECONDS);
   const candidateBuf = Buffer.from(normalized, 'utf8');
@@ -101,10 +101,19 @@ export function verifyTotpCode(
     if (step < 0) continue;
     const expected = Buffer.from(generateHotpCode(secretBase32, step), 'utf8');
     if (expected.length === candidateBuf.length && timingSafeEqual(expected, candidateBuf)) {
-      return true;
+      return step;
     }
   }
-  return false;
+  return null;
+}
+
+export function verifyTotpCode(
+  secretBase32: string,
+  candidate: string,
+  timestampMs = Date.now(),
+  window = 1,
+): boolean {
+  return verifyTotpCodeStep(secretBase32, candidate, timestampMs, window) !== null;
 }
 
 export function buildOtpAuthUri(params: {

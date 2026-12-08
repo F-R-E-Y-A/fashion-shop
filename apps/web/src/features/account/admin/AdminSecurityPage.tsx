@@ -24,6 +24,7 @@ export function AdminSecurityPage() {
   const [setupData, setSetupData] = useState<TwoFactorSetup | null>(null);
   const [enableCode, setEnableCode] = useState('');
   const [freshRecoveryCodes, setFreshRecoveryCodes] = useState<string[] | null>(null);
+  const [regenPassword, setRegenPassword] = useState('');
   const [regenCode, setRegenCode] = useState('');
   const [disablePassword, setDisablePassword] = useState('');
   const [disableCode, setDisableCode] = useState('');
@@ -80,9 +81,10 @@ export function AdminSecurityPage() {
     mutationFn: () =>
       request<{ recoveryCodes: string[] }>('/auth/2fa/recovery-codes/regenerate', {
         method: 'POST',
-        body: { code: regenCode.trim() },
+        body: { password: regenPassword, code: regenCode.trim() },
       }),
     onSuccess: (res) => {
+      setRegenPassword('');
       setRegenCode('');
       setFreshRecoveryCodes(res.recoveryCodes);
       setNotice({
@@ -142,7 +144,7 @@ export function AdminSecurityPage() {
     a.href = url;
     a.download = 'freya-admin-2fa-recovery-codes.txt';
     a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
 
   const onEnableSubmit = (e: FormEvent) => {
@@ -320,6 +322,15 @@ export function AdminSecurityPage() {
               Tạo 8 mã khôi phục mới và vô hiệu hóa toàn bộ mã cũ chưa dùng.
             </p>
             <form className={styles.form} onSubmit={onRegenSubmit}>
+              <label className={styles.field}>
+                <span>Mật khẩu hiện tại</span>
+                <input
+                  type="password"
+                  value={regenPassword}
+                  onChange={(e) => setRegenPassword(e.target.value)}
+                  required
+                />
+              </label>
               <label className={styles.field}>
                 <span>Mã TOTP 6 chữ số hiện tại</span>
                 <input

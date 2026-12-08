@@ -156,8 +156,14 @@ export class AuthService {
     if (user.status === UserStatus.PENDING_VERIFICATION) throw this.emailNotVerified();
     if (user.status !== UserStatus.ACTIVE) throw this.invalidCredentials();
 
-    // PH-03 #199: Neu tai khoan da bat 2FA TOTP, tra challenge ngan han thay vi cap phien ngay.
-    if (user.totpEnabled && this.totp) {
+    // PH-03 #199: Neu tai khoan da bat 2FA TOTP, fail-closed neu thieu dich vu 2FA, nguoc lai tra challenge.
+    if (user.totpEnabled) {
+      if (!this.totp) {
+        throw new InternalServerErrorException({
+          error: 'AUTH_CONFIGURATION_ERROR',
+          message: 'Dịch vụ xác thực 2 bước (2FA) chưa sẵn sàng.',
+        });
+      }
       const challengeToken = await this.totp.issueLoginChallenge(user.id, user.authVersion);
       return { requiresTwoFactor: true, challengeToken };
     }

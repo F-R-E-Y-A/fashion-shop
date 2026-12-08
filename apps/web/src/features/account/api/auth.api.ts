@@ -95,7 +95,7 @@ export const getOAuthUrl = (
   redirect?: string,
 ): Promise<OAuthUrlResponse> => {
   const query = redirect ? `?redirect=${encodeURIComponent(redirect)}` : '';
-  return apiRequest<OAuthUrlResponse>(`/auth/oauth/${provider}/url${query}`);
+  return apiRequest<OAuthUrlResponse>(`/auth/oauth/${provider}/url${query}`, cookieRequest);
 };
 
 export const completeOAuthCallback = (

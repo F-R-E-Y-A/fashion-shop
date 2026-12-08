@@ -73,10 +73,17 @@ export const RATE_LIMIT_POLICY = {
     onStoreError: 'ALLOW',
   },
   // PH-03 #199 (phu thuoc #190): gioi han thu ma TOTP / ma khoi phuc (5 lan sai / 15 phut).
+  // Fail-closed (DENY): 6 chu so TOTP co entropy thap (10^6), khong duoc mo cua brute-force khi Redis loi.
   VERIFY_2FA: {
     identity: { limit: 5, windowSeconds: FIFTEEN_MINUTES },
     ip: { limit: 30, windowSeconds: FIFTEEN_MINUTES },
-    onStoreError: 'ALLOW',
+    onStoreError: 'DENY',
+  },
+  // Gioi han cho cac thao tac quan tri 2FA (enable, disable, regenerate recovery codes).
+  MANAGE_2FA: {
+    identity: { limit: 5, windowSeconds: FIFTEEN_MINUTES },
+    ip: { limit: 30, windowSeconds: FIFTEEN_MINUTES },
+    onStoreError: 'DENY',
   },
   OAUTH_CALLBACK: {
     ip: { limit: 30, windowSeconds: FIFTEEN_MINUTES },

@@ -30,6 +30,9 @@ describe('PH-03 #199: 2FA TOTP & OAuth Google/Zalo UI', () => {
       if (url.endsWith('/api/auth/refresh')) {
         return Promise.resolve(jsonResponse({ message: 'No session' }, 401));
       }
+      if (url.endsWith('/api/auth/oauth/providers')) {
+        return Promise.resolve(jsonResponse({ google: true, zalo: false }));
+      }
       if (url.endsWith('/api/auth/login')) {
         return Promise.resolve(
           jsonResponse({ requiresTwoFactor: true, challengeToken: 'challenge-jwt-123' }),
@@ -67,6 +70,9 @@ describe('PH-03 #199: 2FA TOTP & OAuth Google/Zalo UI', () => {
     );
 
     const user = userEvent.setup();
+    expect(await screen.findByRole('button', { name: 'Tiếp tục với Google' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tiếp tục với Zalo' })).not.toBeInTheDocument();
+
     await user.type(screen.getByLabelText('Email'), 'admin@freya.test');
     await user.type(screen.getByLabelText('Mật khẩu'), 'Password123');
     await user.click(screen.getByRole('button', { name: 'Đăng nhập' }));
@@ -118,6 +124,43 @@ describe('PH-03 #199: 2FA TOTP & OAuth Google/Zalo UI', () => {
     );
 
     expect(await screen.findByRole('heading', { name: 'Giỏ hàng sau OAuth' })).toBeInTheDocument();
+  });
+
+  it('OAuthCallbackPage chặn open redirect và fallback về trang chủ', async () => {
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/refresh')) {
+        return Promise.resolve(jsonResponse({ message: 'No session' }, 401));
+      }
+      if (url.endsWith('/api/auth/oauth/google/callback')) {
+        return Promise.resolve(
+          jsonResponse({
+            accessToken: 'google-access-token',
+            user: { id: 'cust-1', email: 'google@freya.test', roles: ['CUSTOMER'] },
+            isNewUser: false,
+            redirect: '//evil.example/phish',
+          }),
+        );
+      }
+      return Promise.resolve(jsonResponse({}, 404));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/auth/oauth/google/callback?code=abc&state=xyz']}>
+            <Routes>
+              <Route path="/auth/oauth/:provider/callback" element={<OAuthCallbackPage />} />
+              <Route path="/" element={<h1>Trang chủ an toàn</h1>} />
+            </Routes>
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Trang chủ an toàn' })).toBeInTheDocument();
   });
 
   it('AdminSecurityPage cho phép thiết lập và kích hoạt 2FA rồi hiển thị 8 mã khôi phục', async () => {

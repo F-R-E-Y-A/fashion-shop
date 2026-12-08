@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { authErrorMessage } from '../auth-form.js';
+import { authErrorMessage, safeReturnLocation } from '../auth-form.js';
 import { useAuth } from '../AuthProvider.js';
 import { AuthField, AuthNotice, AuthSubmitButton } from '../components/AuthForm.js';
 import styles from '../components/AuthForm.module.css';
@@ -32,12 +32,16 @@ export function OAuthCallbackPage() {
       : null;
 
   useEffect(() => {
+    // Xoa ?code=...&state=... khoi thanh dia chi va lich su trinh duyet ngay sau khi doc tham so.
+    if (window.location.search) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     if (startedRef.current || paramError || !normalizedProvider || !authCode || !state) return;
     startedRef.current = true;
 
     void completeOAuthLogin(normalizedProvider, authCode, state)
       .then((outcome) => {
-        const dest = outcome.redirect && outcome.redirect.startsWith('/') ? outcome.redirect : '/';
+        const dest = safeReturnLocation(outcome.redirect) ?? '/';
         if (outcome.requiresTwoFactor) {
           setChallengeToken(outcome.challengeToken);
           setRedirectTo(dest);

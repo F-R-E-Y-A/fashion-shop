@@ -60,4 +60,32 @@ describe('TokenService', () => {
 
     expect(service.refreshTokenExpiresAt(now)).toEqual(new Date('2026-10-26T00:00:00.000Z'));
   });
+
+  it('isolates purpose tokens from access tokens and from other purposes', async () => {
+    const service = createService();
+
+    const challengeToken = await service.signPurposeToken(
+      '2fa_login',
+      { sub: 'admin-1', ver: 0, jti: 'jti-1' },
+      300,
+    );
+    const setupToken = await service.signPurposeToken(
+      '2fa_setup',
+      { sub: 'admin-1', secretEncrypted: 'v1:a:b:c' },
+      600,
+    );
+
+    await expect(service.verifyAccessToken(challengeToken)).rejects.toThrow();
+    await expect(service.verifyAccessToken(setupToken)).rejects.toThrow();
+    await expect(service.verifyPurposeToken('2fa_login', setupToken)).resolves.toBeNull();
+    await expect(service.verifyPurposeToken('2fa_login', challengeToken)).resolves.toMatchObject({
+      sub: 'admin-1',
+      purpose: '2fa_login',
+    });
+
+    // Defense in depth: even a token signed directly with JWT_ACCESS_SECRET carrying `purpose` is rejected.
+    const rawJwt = new JwtService({ secret: config.get('JWT_ACCESS_SECRET') });
+    const forgedWithPurpose = await rawJwt.signAsync({ sub: 'admin-1', purpose: '2fa_login' });
+    await expect(service.verifyAccessToken(forgedWithPurpose)).rejects.toThrow();
+  });
 });

@@ -73,6 +73,12 @@ import { VerifyEmailRequest } from './dto/verify-email.request.js';
 import { VerifyPasswordResetOtpRequest } from './dto/verify-password-reset-otp.request.js';
 import { OAuthService } from './oauth.service.js';
 import {
+  clearOAuthBindingCookieOptions,
+  OAUTH_BINDING_COOKIE_NAME,
+  oauthBindingCookieOptions,
+  oauthBindingFromCookieHeader,
+} from './oauth-cookie.js';
+import {
   clearRefreshCookieOptions,
   REFRESH_TOKEN_COOKIE_NAME,
   refreshCookieOptions,
@@ -368,8 +374,9 @@ export class AuthController {
   twoFactorEnable(
     @CurrentUser() user: CurrentUserType,
     @Body() dto: EnableTotpDto,
+    @Ip() ip: string | undefined,
   ): Promise<TwoFactorEnableResponse> {
-    return this.totp.enable(user.id, dto);
+    return this.totp.enable(user.id, dto, ip);
   }
 
   @Post('2fa/disable')
@@ -381,21 +388,25 @@ export class AuthController {
   twoFactorDisable(
     @CurrentUser() user: CurrentUserType,
     @Body() dto: DisableTotpDto,
+    @Ip() ip: string | undefined,
   ): Promise<TwoFactorDisableResponse> {
-    return this.totp.disable(user.id, dto);
+    return this.totp.disable(user.id, dto, ip);
   }
 
   @Post('2fa/recovery-codes/regenerate')
   @RequireRoles(RoleCode.ADMIN)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Tao bo 8 ma khoi phuc moi (huy bo cu) sau khi xac minh TOTP (ADMIN)' })
+  @ApiOperation({
+    summary: 'Tao bo 8 ma khoi phuc moi (huy bo cu) sau khi xac minh mat khau va TOTP (ADMIN)',
+  })
   @ApiOkResponse({ type: TwoFactorRecoveryCodesResponse })
   regenerateRecoveryCodes(
     @CurrentUser() user: CurrentUserType,
     @Body() dto: RegenerateRecoveryCodesDto,
+    @Ip() ip: string | undefined,
   ): Promise<TwoFactorRecoveryCodesResponse> {
-    return this.totp.regenerateRecoveryCodes(user.id, dto);
+    return this.totp.regenerateRecoveryCodes(user.id, dto, ip);
   }
 
   // --- Dang nhap OAuth Google / Zalo (PH-03 #199) ---
@@ -413,11 +424,18 @@ export class AuthController {
   @ApiOperation({ summary: 'Tao URL uy quyen OAuth2 kem state chong CSRF cho Google hoac Zalo' })
   @ApiOkResponse({ type: OAuthUrlResponse })
   @ApiServiceUnavailableResponse({ description: 'Nha cung cap OAuth chua duoc cau hinh' })
-  oauthAuthorizationUrl(
+  async oauthAuthorizationUrl(
     @Param() { provider }: OAuthProviderParam,
     @Query() query: OAuthUrlQuery,
+    @Res({ passthrough: true }) response: Response,
   ): Promise<OAuthUrlResponse> {
-    return this.oauth.createAuthorizationUrl(provider, query.redirect);
+    const result = await this.oauth.createAuthorizationUrl(provider, query.redirect);
+    response.cookie(
+      OAUTH_BINDING_COOKIE_NAME,
+      result.bindingSecret,
+      oauthBindingCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),
+    );
+    return { url: result.url, state: result.state };
   }
 
   @Post('oauth/:provider/callback')
@@ -430,10 +448,14 @@ export class AuthController {
   async oauthCallback(
     @Param() { provider }: OAuthProviderParam,
     @Body() dto: OAuthCallbackDto,
+    @Req() request: Request,
     @Ip() ip: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<OAuthLoginResponse> {
-    const result = await this.oauth.handleCallback(provider, dto, ip);
+    const isProduction = this.config.get('NODE_ENV', { infer: true }) === 'production';
+    const bindingSecret = oauthBindingFromCookieHeader(request.headers.cookie);
+    response.clearCookie(OAUTH_BINDING_COOKIE_NAME, clearOAuthBindingCookieOptions(isProduction));
+    const result = await this.oauth.handleCallback(provider, dto, bindingSecret, ip);
     if (result.refreshToken) {
       this.setRefreshCookie(response, result.refreshToken);
     }

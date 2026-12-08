@@ -52,6 +52,12 @@ export class DisableTotpDto {
 }
 
 export class RegenerateRecoveryCodesDto {
+  @ApiProperty({ description: 'Mật khẩu hiện tại của tài khoản quản trị' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  password!: string;
+
   @ApiProperty({ description: 'Mã TOTP 6 chữ số hiện tại để xác nhận tạo lại bộ mã khôi phục' })
   @IsString()
   @IsNotEmpty()

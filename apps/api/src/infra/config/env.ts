@@ -247,6 +247,20 @@ export const envSchema = z
           'phai khai bao ro o staging/production (0 neu khong co reverse proxy, 1 neu sau mot proxy tin cay)',
       });
     }
+    if (Boolean(env.GOOGLE_CLIENT_ID.trim()) !== Boolean(env.GOOGLE_CLIENT_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.GOOGLE_CLIENT_ID.trim() ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
+        message: 'phai khai bao du cap GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET',
+      });
+    }
+    if (Boolean(env.ZALO_APP_ID.trim()) !== Boolean(env.ZALO_APP_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.ZALO_APP_ID.trim() ? 'ZALO_APP_SECRET' : 'ZALO_APP_ID'],
+        message: 'phai khai bao du cap ZALO_APP_ID va ZALO_APP_SECRET',
+      });
+    }
   });
 
 export type Env = z.infer<typeof envSchema>;

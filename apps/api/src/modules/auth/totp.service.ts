@@ -1,11 +1,20 @@
 import { randomUUID } from 'node:crypto';
 
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { Redis } from 'ioredis';
 
 import { UserStatus } from '../../generated/prisma/client.js';
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { REDIS_CLIENT } from '../../infra/redis/redis.module.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import type { AuthenticatedUserResponse, AuthResponse } from './dto/auth.response.js';
 import type {
@@ -28,7 +37,7 @@ import {
   generateRecoveryCodes,
   generateTotpSecret,
   hashRecoveryCode,
-  verifyTotpCode,
+  verifyTotpCodeStep,
 } from './totp.util.js';
 import { lockUserForSession } from './user-session-lock.js';
 
@@ -36,12 +45,14 @@ const PURPOSE_2FA_LOGIN = '2fa_login';
 const PURPOSE_2FA_SETUP = '2fa_setup';
 const CHALLENGE_TTL_SECONDS = 300; // 5 phut
 const SETUP_TTL_SECONDS = 600; // 10 phut
+const TOTP_REPLAY_TTL_SECONDS = 90; // 3 buoc 30s (±1 window)
 const TOTP_ISSUER = 'F.R.E.Y.A.';
 const RECOVERY_CODE_COUNT = 8;
 
 interface TwoFactorLoginChallengePayload {
   sub: string;
   ver: number;
+  jti: string;
   [key: string]: unknown;
 }
 
@@ -63,16 +74,57 @@ export class TotpService {
     private readonly passwordHasher: PasswordHasherService,
     private readonly limits: AuthRateLimitService,
     private readonly config: ConfigService<Env, true>,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   private pepper(): string {
     return this.config.get('OTP_PEPPER', { infer: true });
   }
 
+  private envNamespace(): string {
+    return this.config.get('NODE_ENV', { infer: true });
+  }
+
+  private storeUnavailable(): ServiceUnavailableException {
+    return new ServiceUnavailableException({
+      error: 'TWO_FACTOR_STORE_UNAVAILABLE',
+      message: 'Dịch vụ xác thực 2 bước tạm thời không khả dụng. Vui lòng thử lại sau.',
+    });
+  }
+
+  private async claimTotpStep(userId: string, step: number): Promise<boolean> {
+    try {
+      const key = `auth:${this.envNamespace()}:totp:used:${userId}:${step}`;
+      const result = await this.redis.set(key, '1', 'EX', TOTP_REPLAY_TTL_SECONDS, 'NX');
+      return result === 'OK';
+    } catch {
+      throw this.storeUnavailable();
+    }
+  }
+
+  private async isChallengeConsumed(jti: string): Promise<boolean> {
+    try {
+      const key = `auth:${this.envNamespace()}:2fa:challenge:${jti}`;
+      return (await this.redis.exists(key)) === 1;
+    } catch {
+      throw this.storeUnavailable();
+    }
+  }
+
+  private async claimChallenge(jti: string): Promise<boolean> {
+    try {
+      const key = `auth:${this.envNamespace()}:2fa:challenge:${jti}`;
+      const result = await this.redis.set(key, '1', 'EX', CHALLENGE_TTL_SECONDS, 'NX');
+      return result === 'OK';
+    } catch {
+      throw this.storeUnavailable();
+    }
+  }
+
   async issueLoginChallenge(userId: string, authVersion: number): Promise<string> {
     return this.tokens.signPurposeToken<TwoFactorLoginChallengePayload>(
       PURPOSE_2FA_LOGIN,
-      { sub: userId, ver: authVersion },
+      { sub: userId, ver: authVersion, jti: randomUUID() },
       CHALLENGE_TTL_SECONDS,
     );
   }
@@ -98,8 +150,15 @@ export class TotpService {
   async beginSetup(userId: string): Promise<TwoFactorSetupResponse> {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { email: true },
+      select: { email: true, totpEnabled: true },
     });
+    if (user.totpEnabled) {
+      throw new ConflictException({
+        error: 'TWO_FACTOR_ALREADY_ENABLED',
+        message:
+          'Tài khoản đã bật xác thực 2 bước (2FA). Vui lòng tắt 2FA trước khi thiết lập lại.',
+      });
+    }
 
     const secret = generateTotpSecret();
     const secretEncrypted = encryptTotpSecret(secret, this.pepper());
@@ -120,7 +179,25 @@ export class TotpService {
     };
   }
 
-  async enable(userId: string, dto: EnableTotpDto): Promise<TwoFactorEnableResponse> {
+  async enable(
+    userId: string,
+    dto: EnableTotpDto,
+    ip: string | undefined,
+  ): Promise<TwoFactorEnableResponse> {
+    await this.limits.enforce('MANAGE_2FA', { ip, identity: userId });
+
+    const existing = await this.prisma.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { totpEnabled: true },
+    });
+    if (existing.totpEnabled) {
+      throw new ConflictException({
+        error: 'TWO_FACTOR_ALREADY_ENABLED',
+        message:
+          'Tài khoản đã bật xác thực 2 bước (2FA). Vui lòng tắt 2FA trước khi thiết lập lại.',
+      });
+    }
+
     const payload = await this.tokens.verifyPurposeToken<TwoFactorSetupPayload>(
       PURPOSE_2FA_SETUP,
       dto.setupToken,
@@ -142,25 +219,28 @@ export class TotpService {
       });
     }
 
-    if (!verifyTotpCode(secret, dto.code)) {
+    const matchedStep = verifyTotpCodeStep(secret, dto.code);
+    if (matchedStep === null || !(await this.claimTotpStep(userId, matchedStep))) {
       throw new BadRequestException({
         error: 'TWO_FACTOR_CODE_INVALID',
-        message: 'Mã xác thực 6 chữ số không đúng hoặc đã hết hạn.',
+        message: 'Mã xác thực 6 chữ số không đúng hoặc đã được sử dụng.',
       });
     }
 
     const recoveryCodes = generateRecoveryCodes(RECOVERY_CODE_COUNT);
     const pepper = this.pepper();
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.update({
-        where: { id: userId },
+    const enabled = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({
+        where: { id: userId, totpEnabled: false },
         data: {
           totpEnabled: true,
           totpSecretEncrypted: payload.secretEncrypted,
           totpEnabledAt: new Date(),
         },
       });
+      if (updated.count !== 1) return false;
+
       await tx.userRecoveryCode.deleteMany({ where: { userId } });
       await tx.userRecoveryCode.createMany({
         data: recoveryCodes.map((code) => ({
@@ -177,12 +257,28 @@ export class TotpService {
           metadata: { recoveryCodesIssued: recoveryCodes.length },
         },
       });
+      return true;
     });
 
+    if (!enabled) {
+      throw new ConflictException({
+        error: 'TWO_FACTOR_ALREADY_ENABLED',
+        message:
+          'Tài khoản đã bật xác thực 2 bước (2FA). Vui lòng tắt 2FA trước khi thiết lập lại.',
+      });
+    }
+
+    await this.limits.resetIdentity('MANAGE_2FA', userId);
     return { enabled: true, recoveryCodes };
   }
 
-  async disable(userId: string, dto: DisableTotpDto): Promise<TwoFactorDisableResponse> {
+  async disable(
+    userId: string,
+    dto: DisableTotpDto,
+    ip: string | undefined,
+  ): Promise<TwoFactorDisableResponse> {
+    await this.limits.enforce('MANAGE_2FA', { ip, identity: userId });
+
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -240,16 +336,20 @@ export class TotpService {
       });
     });
 
+    await this.limits.resetIdentity('MANAGE_2FA', userId);
     return { enabled: false };
   }
 
   async regenerateRecoveryCodes(
     userId: string,
     dto: RegenerateRecoveryCodesDto,
+    ip: string | undefined,
   ): Promise<TwoFactorRecoveryCodesResponse> {
+    await this.limits.enforce('MANAGE_2FA', { ip, identity: userId });
+
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
-      select: { totpEnabled: true, totpSecretEncrypted: true },
+      select: { passwordHash: true, totpEnabled: true, totpSecretEncrypted: true },
     });
     if (!user.totpEnabled || !user.totpSecretEncrypted) {
       throw new BadRequestException({
@@ -258,11 +358,20 @@ export class TotpService {
       });
     }
 
+    const passwordOk = await this.passwordHasher.verify(dto.password, user.passwordHash);
+    if (!passwordOk) {
+      throw new BadRequestException({
+        error: 'CURRENT_PASSWORD_INVALID',
+        message: 'Mật khẩu hiện tại không đúng.',
+      });
+    }
+
     const secret = decryptTotpSecret(user.totpSecretEncrypted, this.pepper());
-    if (!verifyTotpCode(secret, dto.code)) {
+    const matchedStep = verifyTotpCodeStep(secret, dto.code);
+    if (matchedStep === null || !(await this.claimTotpStep(userId, matchedStep))) {
       throw new BadRequestException({
         error: 'TWO_FACTOR_CODE_INVALID',
-        message: 'Mã TOTP 6 chữ số không đúng.',
+        message: 'Mã TOTP 6 chữ số không đúng hoặc đã được sử dụng.',
       });
     }
 
@@ -287,6 +396,7 @@ export class TotpService {
       });
     });
 
+    await this.limits.resetIdentity('MANAGE_2FA', userId);
     return { recoveryCodes };
   }
 
@@ -298,7 +408,13 @@ export class TotpService {
       PURPOSE_2FA_LOGIN,
       dto.challengeToken,
     );
-    if (!payload || typeof payload.sub !== 'string' || typeof payload.ver !== 'number') {
+    if (
+      !payload ||
+      typeof payload.sub !== 'string' ||
+      typeof payload.ver !== 'number' ||
+      typeof payload.jti !== 'string' ||
+      !payload.jti
+    ) {
       throw new UnauthorizedException({
         error: 'TWO_FACTOR_CHALLENGE_INVALID',
         message: 'Phiên xác thực 2FA đã hết hạn hoặc không hợp lệ. Vui lòng đăng nhập lại.',
@@ -307,6 +423,13 @@ export class TotpService {
 
     // Gioi han tan suat nhap ma 2FA (phu thuoc #190): dem truoc, thanh cong thi xoa.
     await this.limits.enforce('VERIFY_2FA', { ip, identity: payload.sub });
+
+    if (await this.isChallengeConsumed(payload.jti)) {
+      throw new UnauthorizedException({
+        error: 'TWO_FACTOR_CHALLENGE_INVALID',
+        message: 'Phiên xác thực 2FA đã được sử dụng. Vui lòng đăng nhập lại.',
+      });
+    }
 
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
@@ -334,6 +457,14 @@ export class TotpService {
       throw new UnauthorizedException({
         error: 'TWO_FACTOR_CODE_INVALID',
         message: 'Mã xác thực 2FA hoặc mã khôi phục không đúng.',
+      });
+    }
+
+    // Tieu thu challengeToken 1 lan nguyen tu de ngan phat lai song song hoac dung lai trong 5 phut.
+    if (!(await this.claimChallenge(payload.jti))) {
+      throw new UnauthorizedException({
+        error: 'TWO_FACTOR_CHALLENGE_INVALID',
+        message: 'Phiên xác thực 2FA đã được sử dụng. Vui lòng đăng nhập lại.',
       });
     }
 
@@ -400,7 +531,8 @@ export class TotpService {
     const digitsOnly = trimmed.replace(/\s+/g, '');
     if (/^\d{6}$/.test(digitsOnly)) {
       const secret = decryptTotpSecret(secretEncrypted, this.pepper());
-      if (verifyTotpCode(secret, digitsOnly)) {
+      const matchedStep = verifyTotpCodeStep(secret, digitsOnly);
+      if (matchedStep !== null && (await this.claimTotpStep(userId, matchedStep))) {
         return { valid: true, method: 'totp' };
       }
       return { valid: false };
