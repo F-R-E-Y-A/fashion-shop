@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module uploads
-updated: 2026-11-19
+updated: 2026-12-05
 status: đề xuất, đã commit, PR vào develop chờ review; chưa thử với Cloudinary thật
 owner: Bảo
 ---
@@ -18,7 +18,7 @@ owner: Bảo
 |---|---|---|
 | `ticket(userId, purpose)` | Đường dẫn `POST /api/uploads/tickets` (`review`, `return`) và `POST /api/admin/products/upload-tickets` (`product`, yêu cầu `ADMIN`) | Phiếu cho **một** ảnh: máy chủ đặt khoá `<thư mục>/<userId>/<24 hex>`, ký kèm `overwrite=false` và định dạng cho phép, ghi dòng `PENDING` vào sổ `media_uploads`. 30 phiếu mỗi giờ mỗi tài khoản |
 | `uploadConfig()` | Đường dẫn `GET /api/uploads/config` | Kho có bật không, giới hạn dung lượng và định dạng; giao diện ẩn ô chọn ảnh khi tắt |
-| `resolveMedia(userId, purpose, keys)`, `resolveReviewMedia(userId, keys)` | Reviews, returns, admin products, trước giao dịch | Mọi khoá phải nằm trong thư mục của người này (kiểm cả lô trước), rồi hỏi kho **song song**: đã có, đúng định dạng, không quá 5 MB. Sai thì 422 `INVALID_MEDIA` và ảnh sai vào hàng xoá; kho lỗi thì 503 `UPLOADS_UNAVAILABLE`. Trả `url` (1600 px) và `thumbnailUrl` (160 px) |
+| `resolveMedia(userId, purpose, keys)`, `resolveReviewMedia(userId, keys)` | Reviews, returns, admin products, trước giao dịch | Mọi khoá phải nằm trong thư mục của người này và còn phiếu `PENDING` (kiểm cả lô trước), rồi hỏi kho **song song**: đã có, đúng định dạng, không quá 5 MB. Sai thì 422 `INVALID_MEDIA` và ảnh sai vào hàng xoá; kho lỗi thì 503 `UPLOADS_UNAVAILABLE`. Trả `url` (1600 px) và `thumbnailUrl` (160 px) |
 | `attach(userId, keys, tx, options?)` | Reviews, returns, admin products, **trong** giao dịch tạo hay sửa | Lấy dòng `PENDING` của từng khoá bằng một câu `DELETE` có điều kiện (`product` siết thêm `created_at > now - 1h`; `review`/`return` giữ nguyên hợp đồng hiện hành); thiếu dòng (hết hạn, đang bị dọn, đã dọn, của người khác) thì 422 và giao dịch rollback |
 | `release(userId, keys, tx)` | Reviews, **trong** giao dịch sửa | Ảnh bị gỡ vào hàng xoá (`DISCARDED`); rollback thì không ảnh nào bị xoá nhầm. Ảnh sản phẩm đã từng gắn không gọi `release` trong MVP để giữ URL snapshot đơn hàng cũ |
 

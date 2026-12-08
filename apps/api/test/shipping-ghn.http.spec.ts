@@ -1238,15 +1238,16 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
         };
       };
 
-      // Giả lập cổng VNPAY timeout khi admin gọi hoàn tiền -> để lại REFUND-INTENT ở trạng thái RECEIVED (503)
-      vnpay.refund = async () => {
-        throw new Error('VNPAY refund timeout');
-      };
-      await t.http
-        .post(`/api/admin/payments/${payment5.id}/refund`)
-        .set(adminAuth())
-        .send({ reason: 'Hoàn tiền bị treo chờ đối soát' })
-        .expect(503);
+      // Lệnh hoàn còn chờ đối soát; đơn CONFIRMED không hoàn thẳng qua API được nữa (BUG-044) nên ghi thẳng vào sổ.
+      await t.prisma.paymentTransaction.create({
+        data: {
+          paymentId: payment5.id,
+          gateway: 'VNPAY',
+          externalTransactionId: `REFUND-INTENT:${randomUUID()}`,
+          status: 'RECEIVED',
+          payload: { amount: payment5.amount.toFixed(2), reason: 'Hoàn tiền bị treo chờ đối soát' },
+        },
+      });
 
       // Khi REFUND-INTENT đang RECEIVED, mọi yêu cầu tạo vận đơn (GHN, AUTO, MOCK) đều bị chặn 409 dưới khóa đơn
       await t.http

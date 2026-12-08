@@ -55,13 +55,17 @@ const lowercaseUuid = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class LowStockQuery {
-  @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 100,
+    description: 'Bỏ trống để dùng ngưỡng tồn thấp trong cài đặt shop',
+  })
   @Transform(optionalInteger)
   @IsInt({ message: 'threshold phai la so nguyen' })
   @Min(1, { message: 'threshold nho nhat la 1' })
   @Max(100, { message: 'threshold lon nhat la 100' })
   @IsOptional()
-  threshold = 5;
+  threshold?: number;
 
   @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 10 })
   @Transform(optionalInteger)
