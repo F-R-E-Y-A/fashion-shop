@@ -297,7 +297,9 @@ jobs:
             sleep 2
           done
           # In log truoc khi kiem: image chet luc seed thi log moi cho biet thieu tep nao.
-          docker logs api 2>&1 | tail -40
+          # Nest in hang chuc dong route sau seed, nen loc rieng dong entrypoint/seed de thay seed da chay.
+          docker logs api 2>&1 | grep -E '\[entrypoint\]|Da nap du lieu|Error' || true
+          docker logs api 2>&1 | tail -20
           cat health.json
           grep -q '"status":"ok"' health.json
           grep -q '${{ github.sha }}' health.json
