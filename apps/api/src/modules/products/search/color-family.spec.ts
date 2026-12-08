@@ -6,6 +6,8 @@ describe('colorFamily', () => {
   it.each([
     ['Tím than', 'navy'],
     ['Navy', 'navy'],
+    ['Xanh hải quân 2', 'navy'],
+    ['Xanh bạc hà', 'xanh-ngoc'],
     ['Xanh đen', 'navy'],
     ['Kẻ xanh lục.', 'xanh-la'],
     ['Xanh Ngọc.', 'xanh-ngoc'],
@@ -13,6 +15,8 @@ describe('colorFamily', () => {
     ['Cafe 2', 'nau'],
     ['Đen chì', 'den'],
     ['Kẻ đen', 'den'],
+    ['Kẻ sọc xanh', 'xanh-duong'],
+    ['Họa tiết hồng', 'hong'],
     ['Ghi Đậm', 'xam'],
     ['Trắng kem', 'trang'],
     ['Đỏ đô', 'do'],
@@ -30,4 +34,10 @@ describe('colorFamily', () => {
     }
     expect(isColorFamily('constructor')).toBe(false);
   });
+});
+
+it('UC-03.2/AC12 màu tên lạ dùng hex, tên đã biết ưu tiên hơn hex', () => {
+  expect(colorFamily('Hoàng hôn', '#da793e')).toBe('cam');
+  expect(colorFamily('Đen', '#ffffff')).toBe('den');
+  expect(colorFamily('Hoàng hôn', 'lỗi')).toBe('khac');
 });

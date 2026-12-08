@@ -1,4 +1,5 @@
-import { ascii, lower } from './normalize-vi.js';
+import { DEFAULT_CATEGORY_SEARCH } from './default-category-search.js';
+import { ascii, hasAccent, lower } from './normalize-vi.js';
 
 /**
  * Tu dien cua bo hieu truy van. Moi cum tu co ban viet CO DAU. Khach go co dau thi so khop ban
@@ -106,34 +107,7 @@ add('color', 'cam', 'Màu cam', ['cam', 'màu cam', 'orange']);
 add('color', 'do', 'Màu đỏ', ['đỏ', 'đỏ đô', 'màu đỏ', 'red'], { accentOnly: ['đỏ'] });
 add('color', 'tim', 'Màu tím', ['tím', 'màu tím', 'purple'], { accentOnly: ['tím'] });
 
-// Slug cua cay danh muc da seed (prisma/seed/catalog.seed.ts). Danh muc moi thi them dong o day.
-add('category', 'ao-so-mi', 'Áo sơ mi', ['áo sơ mi', 'sơ mi', 'somi', 'sơmi', 'shirt']);
-add('category', 'ao-thun', 'Áo thun', [
-  'áo thun',
-  'áo phông',
-  'thun',
-  'phông',
-  't-shirt',
-  'tshirt',
-  'áo tee',
-]);
-add('category', 'ao-khoac', 'Áo khoác', ['áo khoác', 'khoác', 'áo gió', 'jacket']);
-add('category', 'quan-short', 'Quần short', [
-  'quần short',
-  'quần đùi',
-  'quần sooc',
-  'quần shorts',
-  'short',
-  'shorts',
-  'quần ngắn',
-]);
-add('category', 'quan-dai', 'Quần dài', ['quần dài']);
-add('category', 'that-lung', 'Thắt lưng', ['thắt lưng', 'dây lưng', 'dây nịt', 'belt']);
-add('category', 'mu', 'Mũ', ['mũ', 'nón', 'mũ lưỡi trai']);
-add('category', 'ao', 'Áo', ['áo']);
-add('category', 'quan', 'Quần', ['quần']);
-add('category', 'phu-kien', 'Phụ kiện', ['phụ kiện']);
-
+// Danh muc khong viet tay o day: buildDictionary() sinh tu bang categories (ten, slug, alias).
 // Kieu dang khong phai danh muc trong DB (polo nam trong "Ao thun"), nen la mot nhom tu bat buoc.
 add('style', 'polo', 'Kiểu polo', ['áo polo', 'polo', 'pôlô'], { terms: ['polo'] });
 add('style', 'quan-tay', 'Quần tây', ['quần tây', 'quần âu', 'quần công sở', 'quần vải'], {
@@ -281,9 +255,52 @@ export function isExtraOccasion(value: unknown): value is ExtraOccasion {
   );
 }
 
+/** Phan cua mot dong categories ma tu dien can. */
+export interface CategoryDictSource {
+  name: string;
+  slug: string;
+  searchAliases: readonly string[];
+}
+
+/** Moi ky tu khong phai chu hay so thanh khoang trang: "ao-thun" va "t-shirt" thanh hai tu. */
+const spaced = (text: string): string =>
+  lower(text)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** Nhu spaced() nhung giu gach ngang o giua tu, vi tokenize() cung giu: "t-shirt" la mot tu. */
+const hyphenated = (text: string): string =>
+  lower(text)
+    .replace(/[^\p{L}\p{N}-]+/gu, ' ')
+    .split(' ')
+    .map((word) => word.replace(/^-+|-+$/g, ''))
+    .filter(Boolean)
+    .join(' ');
+
 /** Muc sai hinh dang bi bo qua; tu dien trong ma luon con nguyen. Cum dai duoc xet truoc cum ngan. */
-export function buildDictionary(extraOccasions: unknown[] = []): DictEntry[] {
+export function buildDictionary(
+  extraOccasions: unknown[] = [],
+  categories: readonly CategoryDictSource[] = DEFAULT_CATEGORY_SEARCH,
+): DictEntry[] {
   const list = [...BASE_DICT];
+  for (const category of categories) {
+    // Ten va alias co gach ngang vao tu dien theo ca hai cach khach go: lien gach ("t-shirt", mot
+    // tu) va tach roi ("t shirt"). Slug chi la ten bo dau noi bang gach nen chi lay ban tach roi.
+    const phrases = [
+      spaced(category.name),
+      spaced(category.slug),
+      ...category.searchAliases.map(spaced),
+      ...[category.name, ...category.searchAliases].map(hyphenated),
+    ].filter(Boolean);
+    // Ban khong dau la thua khi cung danh muc co ban co dau cua no (slug so voi ten, "somi" so voi
+    // "sơmi"): khach go khong dau thi matchAt() so ban khong dau cua chinh muc co dau, con muc
+    // khong dau thi khong bao gio khop khi khach go co dau. Vi vay giu ban co dau, bo ban khong dau.
+    const accented = new Set(phrases.filter(hasAccent).map(ascii));
+    const unique = [...new Set(phrases)].filter(
+      (phrase) => hasAccent(phrase) || !accented.has(phrase),
+    );
+    list.push(...entriesOf('category', category.slug, category.name, unique));
+  }
   for (const o of extraOccasions) {
     if (!isExtraOccasion(o)) continue;
     list.push(

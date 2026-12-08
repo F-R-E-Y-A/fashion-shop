@@ -9,6 +9,17 @@ import {
   type TermGroup,
 } from './parse-query.js';
 import { PRICE_BUCKETS } from './price-buckets.js';
+import {
+  type AttrCounts,
+  type AttrDim,
+  type AttrFilters,
+  copyAttrFilters,
+  countAttrFacets,
+  emptyAttrFilters,
+  hasAttrFilters,
+  passesAttrs,
+  type ProductAttrs,
+} from './product-attributes.js';
 
 /**
  * Bo may loc va xep hang tren danh sach san pham da nap vao bo nho. Ham thuan, khong doc DB:
@@ -38,6 +49,13 @@ export interface CatalogRow {
   audience: Audience | null;
   /** Ten mau nguon cua cac bien the dang ban. */
   colors: string[];
+  colorFamilies?: ColorFamily[];
+  /** Chat lieu, phom, dip mac, kieu dang (product-attributes.ts). */
+  attrs?: ProductAttrs;
+  /** Dong chu cho van ban nhung (product-attributes.ts); khong dung de loc. */
+  attrText?: string[];
+  /** Chat lieu va phom, dua vao van ban cho luat khop tu. */
+  attrWords?: string;
   /** Ma co cua cac bien the dang ban. */
   sizes: string[];
   /** Danh sach bien the theo tung to hop mau x co x ton kho (BUG-030 / ND-14). */
@@ -74,6 +92,7 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       row.rootName,
       audienceWord,
       row.colors.join(' '),
+      row.attrWords ?? '',
       row.description ?? '',
     ].join(' ');
     const textAsc = ascii(text).replace(/[^a-z0-9]+/g, ' ');
@@ -81,7 +100,7 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       ...row,
       i,
       name,
-      families: [...new Set(row.colors.map(colorFamily))],
+      families: [...new Set(row.colorFamilies ?? row.colors.map((name) => colorFamily(name)))],
       nameLow: pad(lower(name).replace(/[^\p{L}\p{N}]/gu, ' ')),
       nameAsc: pad(ascii(name).replace(/[^a-z0-9]/g, ' ')),
       textLow: pad(lower(text).replace(/[^\p{L}\p{N}]+/gu, ' ')),
@@ -131,6 +150,8 @@ export interface EngineFilters {
   minPrice: number | null;
   maxPrice: number | null;
   featured: boolean;
+  /** Chat lieu, phom, dip mac, kieu dang: HOAC trong nhom, VA giua cac nhom. */
+  attrs: AttrFilters;
 }
 
 export const emptyFilters = (): EngineFilters => ({
@@ -141,11 +162,12 @@ export const emptyFilters = (): EngineFilters => ({
   minPrice: null,
   maxPrice: null,
   featured: false,
+  attrs: emptyAttrFilters(),
 });
 
 const uniq = <T>(a: T[]): T[] => [...new Set(a)];
 
-type Skip = 'category' | 'audience' | 'color' | 'size' | 'price' | null;
+type Skip = 'category' | 'audience' | 'color' | 'size' | 'price' | AttrDim | null;
 
 function matchesColorAndSize(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
   const wantColor = skip !== 'color' && f.colors.length > 0;
@@ -184,6 +206,7 @@ function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
   }
   if (skip !== 'audience' && f.audience && p.audience !== f.audience) return false;
   if (!matchesColorAndSize(p, f, skip)) return false;
+  if (!passesAttrs(p.attrs, f.attrs, skip)) return false;
   if (skip !== 'price') {
     if (f.minPrice !== null && p.price < f.minPrice) return false;
     if (f.maxPrice !== null && p.price > f.maxPrice) return false;
@@ -218,6 +241,8 @@ export interface FacetCounts {
   size: Map<string, number>;
   /** Theo id cua PRICE_BUCKETS. */
   price: Map<string, number>;
+  /** Chat lieu, phom, dip mac, kieu dang. */
+  attrs: AttrCounts;
 }
 
 function countFacets(
@@ -268,6 +293,7 @@ function countFacets(
         (b) => (b.min === null || p.price >= b.min) && (b.max === null || p.price <= b.max),
       ).map((b) => b.id),
     ),
+    attrs: countAttrFacets(pick),
   };
 }
 
@@ -406,6 +432,7 @@ export function search(
     minPrice: given.minPrice ?? null,
     maxPrice: given.maxPrice ?? null,
     featured: given.featured ?? false,
+    attrs: given.attrs ?? emptyAttrFilters(),
   };
   const explicitPrice = ex.minPrice !== null || ex.maxPrice !== null;
   const asked: EngineFilters = {
@@ -416,12 +443,14 @@ export function search(
     minPrice: explicitPrice ? ex.minPrice : intent.minPrice,
     maxPrice: explicitPrice ? ex.maxPrice : intent.maxPrice,
     featured: Boolean(ex.featured),
+    attrs: ex.attrs,
   };
   const f: EngineFilters = {
     ...asked,
     categories: [...asked.categories],
     colors: [...asked.colors],
     sizes: [...asked.sizes],
+    attrs: copyAttrFilters(asked.attrs),
   };
   let groups = intent.groups;
   let scores = scoreAll(products, groups);
@@ -441,7 +470,8 @@ export function search(
     Boolean(f.audience) ||
     f.minPrice !== null ||
     f.maxPrice !== null ||
-    f.featured;
+    f.featured ||
+    hasAttrFilters(f.attrs);
 
   // Khong co ket qua thi noi dan va noi ro da noi gi. Chi noi khi co cau hoi, va chi bo phan
   // hieu tu cau hoi: mau, co, gia khach tu bam (ex) giu nguyen. Noi toi luc khong con rang buoc
@@ -510,6 +540,7 @@ export function search(
       categories: [...asked.categories],
       colors: [...asked.colors],
       sizes: [...asked.sizes],
+      attrs: copyAttrFilters(asked.attrs),
     });
     scores = scoreAll(products, groups);
   }

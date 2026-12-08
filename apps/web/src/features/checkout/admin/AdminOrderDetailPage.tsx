@@ -402,6 +402,15 @@ function AdminOrderDetail() {
                     <dt>Vận chuyển</dt>
                     <dd>{formatPrice(order.shippingFeeAmount)}</dd>
                   </div>
+                  {order.carrierShippingFee && (
+                    <div>
+                      <dt>
+                        Cước hãng ({order.shippingFeeSource === 'GHN' ? 'GHN' : 'Biểu phí dự phòng'}
+                        )
+                      </dt>
+                      <dd>{formatPrice(order.carrierShippingFee)}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Tổng</dt>
                     <dd>
@@ -519,6 +528,12 @@ function AdminOrderDetail() {
                       {order.address.province}
                     </dd>
                   </div>
+                  {!order.shipment?.expectedDeliveryAt && order.estimatedDeliveryAt && (
+                    <div>
+                      <dt>Dự kiến giao (lúc đặt)</dt>
+                      <dd>{formatDateTime(order.estimatedDeliveryAt)}</dd>
+                    </div>
+                  )}
                   {order.shipment && (
                     <>
                       <div>
@@ -1177,7 +1192,7 @@ function impacts(dialog: Dialog, order: AdminOrder): string[] {
         ];
       return [
         `Gọi cổng ${gatewayLabel(dialog.ledger.gateway)} hoàn tiền; không hoàn tác được.`,
-        'Không tự trả kho — hàng đã giao trả lại nhập kho qua luồng đổi trả.',
+        'Không tự trả kho — hàng đã giao trả lại nhập kho qua luồng trả hàng và hoàn tiền.',
       ];
     case 'resolve':
       return [

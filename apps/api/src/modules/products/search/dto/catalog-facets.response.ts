@@ -32,6 +32,13 @@ export class FacetPriceResponse {
   @ApiProperty() count!: number;
 }
 
+export class FacetAttributeResponse {
+  @ApiProperty({ description: 'Khoa, dung cho tham so materials, fits, occasions, styles' })
+  value!: string;
+  @ApiProperty() label!: string;
+  @ApiProperty() count!: number;
+}
+
 /**
  * So dem cho bo loc. Moi nhom dem tren cac san pham qua MOI bo loc tru chinh nhom do, nen so
  * cua mot lua chon la so san pham se con lai neu khach chon them lua chon do. Chi tra lua chon co
@@ -45,4 +52,21 @@ export class CatalogFacetsResponse {
   @ApiProperty({ type: [FacetSizeResponse], description: 'Theo thu tu co' })
   sizes!: FacetSizeResponse[];
   @ApiProperty({ type: [FacetPriceResponse] }) price!: FacetPriceResponse[];
+  @ApiProperty({
+    type: [FacetAttributeResponse],
+    description: 'Chat lieu; rong neu chua co du lieu',
+  })
+  materials!: FacetAttributeResponse[];
+  @ApiProperty({
+    type: [FacetAttributeResponse],
+    description: 'Phom dang; rong neu chua co du lieu',
+  })
+  fits!: FacetAttributeResponse[];
+  @ApiProperty({ type: [FacetAttributeResponse], description: 'Dip mac; rong neu chua co du lieu' })
+  occasions!: FacetAttributeResponse[];
+  @ApiProperty({
+    type: [FacetAttributeResponse],
+    description: 'Kieu dang; rong neu chua co du lieu',
+  })
+  styles!: FacetAttributeResponse[];
 }

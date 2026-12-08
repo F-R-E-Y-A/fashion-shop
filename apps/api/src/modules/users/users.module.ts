@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 
 import { AuthModule } from '../auth/index.js';
+import { OrdersModule } from '../orders/index.js';
+import { AccountPrivacyController } from './account-privacy.controller.js';
+import { AccountPrivacyService } from './account-privacy.service.js';
 import { AddressesController } from './addresses.controller.js';
 import { AddressesService } from './addresses.service.js';
 import { AdminUsersController } from './admin-users.controller.js';
@@ -13,22 +16,25 @@ import { ProfileService } from './profile.service.js';
 
 /**
  * Tai khoan (Tai): quan tri tai khoan (can ADMIN), ho so va so dia chi cua chinh minh (chi can dang
- * nhap), danh muc tinh/xa (cong khai). Import AuthModule de dung AuthGuard, RequireRoles va RolesGuard.
+ * nhap), quyen du lieu ca nhan (HT-06), danh muc tinh/xa (cong khai). Import AuthModule de dung
+ * AuthGuard, RequireRoles, RolesGuard, PasswordHasherService va OrdersModule de xuat/an danh don hang.
  * Xuat CheckoutAddressService de Checkout doc dia chi cua dung principal trong transaction.
  */
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, OrdersModule],
   controllers: [
     AdminUsersController,
     AdministrativeAreasController,
     AddressesController,
     ProfileController,
+    AccountPrivacyController,
   ],
   providers: [
     AdminUsersService,
     AdministrativeAreasService,
     AddressesService,
     ProfileService,
+    AccountPrivacyService,
     CheckoutAddressService,
   ],
   exports: [CheckoutAddressService],

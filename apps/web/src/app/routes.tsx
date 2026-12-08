@@ -11,6 +11,7 @@ import {
   ForgotPasswordPage,
   LoginPage,
   OAuthCallbackPage,
+  PrivacyPage,
   ProfilePage,
   RegisterPage,
   RequireAdmin,
@@ -28,6 +29,14 @@ import {
   RefundQueuePage,
 } from '@/features/checkout';
 import { NotificationPage } from '@/features/notifications';
+import {
+  ContactPage,
+  FaqPage,
+  PrivacyPolicyPage,
+  ReturnPolicyPage,
+  ShippingPolicyPage,
+  TermsPage,
+} from '@/features/policy';
 import {
   AdminCatalogDetailPage,
   AdminCatalogPage,
@@ -138,6 +147,13 @@ export function AppRoutes() {
 
             <Route path="gio-hang" element={<CartPage />} />
 
+            <Route path="chinh-sach/tra-hang" element={<ReturnPolicyPage />} />
+            <Route path="chinh-sach/giao-hang" element={<ShippingPolicyPage />} />
+            <Route path="chinh-sach/bao-mat" element={<PrivacyPolicyPage />} />
+            <Route path="chinh-sach/dieu-khoan" element={<TermsPage />} />
+            <Route path="lien-he" element={<ContactPage />} />
+            <Route path="hoi-dap" element={<FaqPage />} />
+
             <Route element={<RequireAuth />}>
               <Route path="thong-bao" element={<NotificationPage />} />
               <Route path="thanh-toan" element={<CheckoutPage />} />
@@ -153,6 +169,7 @@ export function AppRoutes() {
                 <Route path="tra-hang" element={<MyReturnsPage />} />
                 <Route path="tra-hang/:id" element={<ReturnDetailPage />} />
                 <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
+                <Route path="quyen-rieng-tu" element={<PrivacyPage />} />
               </Route>
             </Route>
 

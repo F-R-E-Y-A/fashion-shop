@@ -21,3 +21,6 @@ apps/web/playwright-report/
 
 # Mo hinh embedding tai ve luc chay (SEARCH_MODEL_DIR, ADR-048)
 .cache/
+
+# Du lieu catalog FREYA lay tu YODY: khong vao repo cong khai, nap thang vao DB (#185)
+tools/crawler/curation/*.jsonl

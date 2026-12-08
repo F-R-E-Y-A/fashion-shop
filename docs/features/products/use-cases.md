@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-11-27
+updated: 2026-12-06
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -69,6 +69,8 @@ Là một **khách vãng lai**, tôi muốn **duyệt sản phẩm theo nhóm (�
 - **AC3** (thuận) Mỗi phần tử có `id, name, slug, brandName, imageUrl, price, listPrice`; `listPrice` khác `null` chỉ khi đang giảm giá. Điểm đánh giá trung bình **chưa thuộc PH-01**, thêm khi có hàm công bố của feature đánh giá
 - **AC4** (biên) Hai trang liền nhau không trùng sản phẩm; `total` khớp số sản phẩm thoả BR1; `page=0`, `page` không phải số, `pageSize` vượt 60 hoặc tham số lạ trả 400
 - **AC5** (âm) `GET /api/categories/<slug không có>` trả 404 `NOT_FOUND`
+- **AC6** (thuận) Catalog FREYA lấy đúng 300 sản phẩm theo hạn mức danh mục và đối tượng. Các dòng có ma trận màu × cỡ đầy đủ, ảnh theo màu, giá VND hợp lệ và nội dung riêng. Sản phẩm nào cũng có biến thể còn hàng. Cùng snapshot và seed phải xuất lại cùng catalog.
+- **AC7** (thuận) Nạp catalog FREYA lên DB đã có hàng: món trùng SKU được cập nhật tại chỗ, hàng nạp từ nguồn khác chuyển sang ngừng bán (không xoá), hàng admin tạo tay giữ nguyên; lệnh in số sản phẩm không còn hàng.
 
 ---
 
@@ -113,6 +115,10 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC8** (âm) Câu mà luật trả rỗng (hàng cửa hàng không bán, như "váy dự tiệc") vẫn trả rỗng khi bật ngữ nghĩa
 - **AC9** (biên) Sắp theo giá hay mới nhất, hoặc câu chỉ có ràng buộc như "dưới 100k", thì không gộp hạng ngữ nghĩa; mỗi lần thêm tối đa 12 sản phẩm chỉ do ngữ nghĩa
 - **AC10** (thuận, tay) Bộ đánh giá `apps/api/scripts/search-eval/cases.json` chạy với mô hình thật: nhóm câu theo ý định có Recall@10 và MRR của cách lai không thấp hơn chỉ luật, nhóm câu luật không giảm; báo cáo kèm lệnh, commit, ngày
+- **AC11** (thuận) Tên, slug và alias của danh mục đang hiện (bảng `categories`, alias do admin sửa ở màn danh mục) tìm được sản phẩm, gõ có dấu hay không dấu đều ra; tên và alias có gạch ngang ("t-shirt") ra khi khách gõ liền gạch lẫn tách rời; admin tạo, sửa hay ẩn danh mục thì từ điển nạp lại ngay, nơi khác chậm nhất 60 giây
+- **AC12** (biên) Màu có tên lạ và mã hex hợp lệ được xếp vào họ màu gần nhất khi lọc, đếm và chọn ảnh.
+- **AC13** (thuận) Lọc theo chất liệu, phom, dịp mặc, kiểu dáng (`materials`, `fits`, `occasions`, `styles`, khoá lấy từ `facets`): một nhóm là HOẶC, các nhóm là VÀ; facet đếm bỏ qua chính nhóm đang chọn; sản phẩm chưa có dữ liệu bị loại khi nhóm đó đang lọc; nhóm không có dữ liệu thì không hiện ở web. Nguồn: cột `material` do admin nhập và `attributes` đã chuẩn hoá ([ADR-176](LOG.md#adr-176))
+- **AC14** (thuận) Văn bản nhúng của sản phẩm ghi thêm chất liệu, phom, dịp mặc, kiểu dáng; chất liệu và phom cũng khớp từ khoá luật ("áo lyocell", "slim")
 
 ---
 
@@ -199,7 +205,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 - **AC4** (thuận, chưa giao) Biến thể hết hàng vẫn có trong kết quả, đánh dấu hết — chưa thuộc PH-01
 - **AC5** (âm) Slug không tồn tại trả 404 `NOT_FOUND`
 - **AC6** (biên) Slug dài hơn giới hạn của DTO trả 400
-- **AC7** (thuận; thuộc PR catalog #185, chưa gộp) Chi tiết sản phẩm đã nạp giữ mô tả đã biên tập và ảnh đúng màu. Cỡ hợp lệ đi cùng biến thể, và nạp lại cùng SKU giữ danh tính sản phẩm và biến thể.
+- **AC7** (thuận) Chi tiết sản phẩm đã nạp giữ mô tả đã biên tập và ảnh đúng màu. Cỡ hợp lệ đi cùng biến thể, và nạp lại cùng SKU giữ danh tính sản phẩm và biến thể.
 - **AC8** (thuận) Người đã đăng nhập mở trang chi tiết: lượt xem được ghi; mục "Đã xem gần đây" hiện tối đa 4 sản phẩm còn bán đã xem trước đó, mới nhất trước, không gồm sản phẩm đang mở
 - **AC9** (âm) Khách vãng lai không gọi API và không thấy mục này; gọi khi chưa đăng nhập trả 401, sản phẩm ẩn hoặc không có trả 404 và không ghi, tham số sai trả 400; ghi hoặc tải lỗi thì trang chi tiết vẫn dùng được
 - **AC10** (biên) Xem lại một sản phẩm, kể cả nhiều yêu cầu cùng lúc, vẫn chỉ một dòng cho mỗi người và mỗi sản phẩm; sản phẩm đó lên đầu danh sách

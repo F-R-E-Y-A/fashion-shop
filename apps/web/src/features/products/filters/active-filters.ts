@@ -53,6 +53,22 @@ export function activeFilters(
       next: without({ sizes: params.sizes.filter((s) => s !== size) }),
     });
   }
+  const attributes = [
+    ['material', 'materials', 'Chất liệu'],
+    ['fit', 'fits', 'Phom'],
+    ['occasion', 'occasions', 'Dịp'],
+    ['style', 'styles', 'Kiểu'],
+  ] as const;
+  for (const [kind, key, title] of attributes) {
+    for (const value of params[key]) {
+      const label = facets?.[key]?.find((o) => o.value === value)?.label ?? value;
+      out.push({
+        key: `${kind}:${value}`,
+        label: `${title} ${label.toLowerCase()}`,
+        next: without({ [key]: params[key].filter((v) => v !== value) }),
+      });
+    }
+  }
   if (params.audience) {
     out.push({
       key: 'audience',

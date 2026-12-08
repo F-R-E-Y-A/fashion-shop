@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-27
+updated: 2026-12-06
 status: đang làm
 owner: Bảo
 ---
@@ -52,7 +52,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 
 Sơ đồ, từng cột, ràng buộc và chỉ mục ở [erd.md](erd.md); lý do ở [ADR-007](LOG.md#adr-007). Tóm tắt: **biến thể là đơn vị bán**, mỗi biến thể một màu, một cỡ, một mã hàng, một giá; màu, cỡ, thương hiệu là bảng tra cứu; ảnh gắn với sản phẩm, có thể gắn với một màu; `products.price_from` giữ giá thấp nhất để sắp xếp theo giá. Giỏ hàng và tồn kho của Duy trỏ khoá ngoại vào `product_variants.id`.
 
-`prisma/seed/catalog.seed.ts#L51` chỉ upsert danh mục, thương hiệu, màu và cỡ; sản phẩm giả dành cho kiểm thử nằm trong `apps/api/test/fixtures/catalog-products.ts` và `apps/web/src/features/products/test-support/catalog-fixtures.ts`. Dữ liệu thật đi qua staging và `importProducts`, theo mục bên dưới. Không coi `npm run setup` là bước nạp sản phẩm.
+[Catalog seed](../../../apps/api/prisma/seed/catalog.seed.ts#L210) nạp danh mục, thương hiệu, màu và cỡ. Sản phẩm giả dành cho fixture của API và web. Để nạp sản phẩm đã chọn cho đồ án, chạy lệnh riêng ở mục bên dưới.
 
 ## API
 
@@ -69,6 +69,12 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 - Kiểm thử HTTP: `apps/api/test/catalog-search.http.spec.ts`.
 
 ## Nạp dữ liệu thật trên máy mới
+
+### Catalog FREYA cho đồ án (#92)
+
+300 sản phẩm đã biên tập, nạp vào DB local hoặc staging bằng `catalog:curated`; dữ liệu không nằm trong Git. Cách nạp và giới hạn: [catalog-freya.md](catalog-freya.md).
+
+### Quy trình staging HT-03 trước đây
 
 `npm run setup` chỉ seed danh mục và các bảng tra cứu, nên bạn cùng nhóm clone về sẽ thấy cửa hàng **trống**. Muốn có 90 sản phẩm thật (87 hiển thị) như máy của Bảo, chạy từ thư mục gốc, theo thứ tự:
 
@@ -167,7 +173,7 @@ Tên bài theo `UC-NN.m/ACk` ([testing.md](../../shared/testing.md)). Kiểm th�
 
 ## Tìm kiếm ngữ nghĩa (06/11/2026)
 
-Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`.
+Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`. Bộ đo v2 (việc 100, [ADR-177](LOG.md#adr-177)): `npm run search:eval:v2 -w apps/api [-- --modes=rules,semantic,hybrid --set=dev|test]` in Recall@10, MRR, nDCG@10, p95; 80 câu nhãn nháp ở `apps/api/scripts/search-eval/bo-cau-v2.json`, bản duyệt `duyet-nhan.md` sinh bằng `npm run search:labels -w apps/api`; hiệu chỉnh chỉ trên dev. Chế độ ngữ nghĩa cần mô hình (`SEARCH_MODEL_DIR`).
 
 ## Đã xem gần đây
 Trang chi tiết có thêm mục "Đã xem gần đây" cho người đã đăng nhập theo [ADR-117](LOG.md#adr-117) (đề xuất): lượt xem ghi vào bảng `recently_viewed` có sẵn, đọc, ghi và xoá qua `/api/recently-viewed` (hình dạng ở Swagger `/api/docs`). Mỗi khách giữ tối đa 50 lượt xem mới nhất, cắt ngay khi ghi, và tự xoá được lịch sử bằng nút "Xóa lịch sử" sau một bước xác nhận, theo [ADR-193](LOG.md#adr-193) (đề xuất). Mã ở [`recently-viewed.service.ts`](../../../apps/api/src/modules/products/recently-viewed.service.ts) và [`RecentlyViewed.tsx`](../../../apps/web/src/features/products/components/RecentlyViewed.tsx); kiểm thử HTTP ở `apps/api/test/recently-viewed.http.spec.ts`. Khách vãng lai không có mục này. Tiêu chí ở [UC-03.4/AC8–AC12](use-cases.md).

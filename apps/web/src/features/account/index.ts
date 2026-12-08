@@ -57,6 +57,9 @@ export const AddressPage = lazy(() =>
 export const ChangePasswordPage = lazy(() =>
   import('./pages/ChangePasswordPage.js').then((m) => ({ default: m.ChangePasswordPage })),
 );
+export const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage.js').then((m) => ({ default: m.PrivacyPage })),
+);
 export const ProfilePage = lazy(() =>
   import('./pages/ProfilePage.js').then((m) => ({ default: m.ProfilePage })),
 );

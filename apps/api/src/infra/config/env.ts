@@ -173,6 +173,10 @@ export const envSchema = z
       .union([z.literal(''), z.string().regex(/^\d+$/u, 'phai la ma cua hang GHN so nguyen')])
       .default(''),
     GHN_SERVICE_TYPE_ID: z.coerce.number().int().positive().default(2),
+    /** Thoi gian cho toi da (ms) khi bao gia phi ship GHN truoc khi roi ve bieu phi du phong. */
+    GHN_QUOTE_TIMEOUT_MS: z.coerce.number().int().min(200).max(10_000).default(2_500),
+    /** Thoi gian giu cache bao gia phi ship GHN theo (xa, can nang), don vi ms. 0 = tat cache. */
+    GHN_QUOTE_CACHE_TTL_MS: z.coerce.number().int().min(0).max(3_600_000).default(300_000),
     GHN_REQUIRED_NOTE: z
       .enum(['KHONGCHOXEMHANG', 'CHOXEMHANGKHONGTHU', 'CHOTHUHANG'])
       .default('CHOXEMHANGKHONGTHU'),
