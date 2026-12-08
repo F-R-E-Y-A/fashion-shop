@@ -6,6 +6,7 @@ import { STORE_NAME, STORE_TAGLINE } from '@/core';
 import { hasAdminRole, useAuth } from '@/features/account';
 import { cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
+import { CookieConsentBanner, openCookiePreferences, POLICY_LINKS } from '@/features/policy';
 import { CategoryMenu, SearchTrigger } from '@/features/products';
 import { isExternalHttpUrl, isSafeSettingUrl, usePublicShopSettings } from '@/features/settings';
 import { OfflineNotice } from '@/ui';
@@ -285,6 +286,25 @@ export function StoreLayout() {
           <p>DANH MỤC</p>
           <CategoryMenu />
         </div>
+        <div>
+          <p>CHÍNH SÁCH &amp; HỖ TRỢ</p>
+          <ul className={styles.footerLinks}>
+            {POLICY_LINKS.map((item) => (
+              <li key={item.to}>
+                <Link to={item.to}>{item.label}</Link>
+              </li>
+            ))}
+            <li>
+              <button
+                type="button"
+                className={styles.footerCookieBtn}
+                onClick={openCookiePreferences}
+              >
+                Tùy chọn cookie
+              </button>
+            </li>
+          </ul>
+        </div>
         <small>
           © {new Date().getFullYear()} {shopName}
           {isAdmin && (
@@ -295,6 +315,7 @@ export function StoreLayout() {
           )}
         </small>
       </footer>
+      <CookieConsentBanner />
     </div>
   );
 }

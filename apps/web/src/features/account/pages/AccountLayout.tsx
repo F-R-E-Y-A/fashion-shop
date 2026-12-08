@@ -40,6 +40,9 @@ export function AccountLayout() {
         <NavLink to="doi-mat-khau" className={({ isActive }) => (isActive ? styles.active : '')}>
           Đổi mật khẩu
         </NavLink>
+        <NavLink to="quyen-rieng-tu" className={({ isActive }) => (isActive ? styles.active : '')}>
+          Quyền riêng tư
+        </NavLink>
       </nav>
       <Outlet />
     </section>

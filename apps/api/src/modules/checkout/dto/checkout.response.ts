@@ -54,6 +54,22 @@ export class QuoteResponse {
   @ApiProperty() discountAmount!: string;
   @ApiProperty() shippingFeeAmount!: string;
   @ApiProperty() shippingRateId!: string;
+  @ApiPropertyOptional({
+    enum: ['GHN', 'RATE_TABLE'],
+    description: 'Nguon tinh phi van chuyen: GHN hoac bieu phi du phong RATE_TABLE',
+  })
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE';
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Ngay giao hang du kien (ISO 8601) tu GHN; null khi dung bieu phi du phong',
+  })
+  estimatedDeliveryAt?: string | null;
+  @ApiPropertyOptional({
+    description:
+      'Nguong tien hang sau giam de mien phi van chuyen (VND) tu cai dat shop; 0 la mien phi moi don',
+  })
+  freeShippingThreshold?: number;
   @ApiProperty() totalAmount!: string;
   @ApiProperty() paymentConfigured!: boolean;
   @ApiProperty({ type: [GatewayResponse] }) gateways!: GatewayResponse[];
@@ -134,6 +150,18 @@ export class OrderResponse {
   @ApiProperty() subtotalAmount!: string;
   @ApiProperty() discountAmount!: string;
   @ApiProperty() shippingFeeAmount!: string;
+  @ApiPropertyOptional({
+    enum: ['GHN', 'RATE_TABLE'],
+    nullable: true,
+    description: 'Nguon tinh phi luc dat don: GHN hoac bieu phi du phong RATE_TABLE',
+  })
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE' | null;
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Ngay giao du kien (ISO 8601) luc dat don',
+  })
+  estimatedDeliveryAt?: string | null;
   @ApiProperty() totalAmount!: string;
   @ApiProperty({ type: [OrderItemResponse] }) items!: OrderItemResponse[];
   @ApiProperty({ type: [PaymentResponse] }) payments!: PaymentResponse[];

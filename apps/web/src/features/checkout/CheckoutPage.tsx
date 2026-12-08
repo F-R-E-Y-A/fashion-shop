@@ -31,6 +31,31 @@ const gatewayHints: Record<GatewayCode, string> = {
   COD: 'Nhân viên giao hàng thu tiền mặt khi bạn nhận hàng.',
 };
 
+const deliveryDateFormatter = new Intl.DateTimeFormat('vi-VN', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  timeZone: 'Asia/Ho_Chi_Minh',
+});
+
+function formatEstimatedDeliveryDate(iso: string): string {
+  const parsed = new Date(iso);
+  return Number.isNaN(parsed.getTime()) ? iso : deliveryDateFormatter.format(parsed);
+}
+
+function shippingSummaryNote(quote: Quote, fallbackThreshold?: string): string {
+  const parsedFallback = Number(fallbackThreshold);
+  const threshold =
+    quote.freeShippingThreshold ?? (Number.isFinite(parsedFallback) ? parsedFallback : 500_000);
+  const freeClause =
+    threshold <= 0
+      ? '; miễn phí giao hàng nội địa cho mọi đơn hàng.'
+      : `; miễn phí từ ${formatPrice(String(threshold))} tiền hàng sau giảm giá.`;
+  return quote.shippingFeeSource === 'GHN'
+    ? `Phí giao hàng tính theo GHN${freeClause}`
+    : `Biểu phí giao hàng tiêu chuẩn${freeClause}`;
+}
+
 export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
   const steps = ['Giỏ hàng', 'Xác nhận', 'Thanh toán'];
   return (
@@ -58,7 +83,7 @@ export function CheckoutPage() {
   const freeShipNote =
     Number.isFinite(freeShipNumber) && freeShipNumber <= 0
       ? 'Miễn phí giao hàng nội địa cho mọi đơn hàng.'
-      : `Phí giao hàng nội địa 30.000đ; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
+      : `Phí giao hàng tính theo địa chỉ giao hàng; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
@@ -484,7 +509,15 @@ export function CheckoutPage() {
               <span>Phí vận chuyển</span>
               <span>{formatPrice(quote.shippingFeeAmount)}</span>
             </p>
-            <p className={styles.summaryNote}>{freeShipNote}</p>
+            {quote.estimatedDeliveryAt && (
+              <p className={styles.row}>
+                <span>Dự kiến giao</span>
+                <span>{formatEstimatedDeliveryDate(quote.estimatedDeliveryAt)}</span>
+              </p>
+            )}
+            <p className={styles.summaryNote}>
+              {shippingSummaryNote(quote, settings.freeShipThreshold)}
+            </p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>{formatPrice(quote.totalAmount)}</strong>

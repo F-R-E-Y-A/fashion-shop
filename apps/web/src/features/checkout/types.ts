@@ -40,6 +40,9 @@ export interface Quote {
   /** Uu dai may chu da tinh lai (UC-07.2); null khi khong ap dung. */
   appliedDiscount: AppliedDiscount | null;
   shippingFeeAmount: string;
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE';
+  estimatedDeliveryAt?: string | null;
+  freeShippingThreshold?: number;
   totalAmount: string;
   paymentConfigured: boolean;
   gateways?: GatewayOption[];
@@ -92,6 +95,8 @@ export interface OrderView {
   subtotalAmount: string;
   discountAmount: string;
   shippingFeeAmount: string;
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE' | null;
+  estimatedDeliveryAt?: string | null;
   totalAmount: string;
   items: {
     variantId: string;

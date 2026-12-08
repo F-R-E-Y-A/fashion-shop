@@ -47,6 +47,7 @@ export interface PaymentLedger {
   } | null;
 }
 export interface AdminOrder extends OrderView {
+  carrierShippingFee?: string | null;
   userId: string | null;
   customerEmail: string;
   internalNote?: string | null;

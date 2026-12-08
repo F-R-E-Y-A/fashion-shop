@@ -53,6 +53,31 @@ export class CartService {
     return lockCartOwners(tx, [cartOwnerKey(userId)]);
   }
 
+  /** Doc nhe tong so luong va gia tri cac mon dang chon (khong khoa, khong sua gio, khong goi Products) de bao gia phi ship ngoai transaction. */
+  async selectedPackageSnapshot(
+    userId: string,
+  ): Promise<{ totalQuantity: number; estimatedValue: string }> {
+    const cart = await this.prisma.cart.findUnique({
+      where: { userId },
+      select: {
+        items: {
+          where: { isSelected: true },
+          select: { quantity: true, acknowledgedPrice: true },
+        },
+      },
+    });
+    if (!cart?.items.length) return { totalQuantity: 0, estimatedValue: '0.00' };
+    let totalQuantity = 0;
+    let value = new Decimal(0);
+    for (const item of cart.items) {
+      totalQuantity += item.quantity;
+      if (item.acknowledgedPrice) {
+        value = value.plus(new Decimal(item.acknowledgedPrice.toString()).times(item.quantity));
+      }
+    }
+    return { totalQuantity, estimatedValue: value.toFixed(2) };
+  }
+
   /** Moi mon trong gio, ke ca mon da bo chon, de Checkout giai thich vi sao bao gia doi (ADR-120). */
   async checkoutItems(userId: string, tx: Prisma.TransactionClient) {
     await this.lockForCheckout(userId, tx);

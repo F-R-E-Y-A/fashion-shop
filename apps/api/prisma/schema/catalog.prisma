@@ -8,6 +8,7 @@ model Category {
   slug               String   @unique @db.VarChar
   sortOrder          Int      @default(0) @map("sort_order")
   isActive           Boolean  @default(true) @map("is_active")
+  searchAliases      String[] @default([]) @map("search_aliases")
   adminManagedFields String[] @default([]) @map("admin_managed_fields")
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)

@@ -322,6 +322,8 @@ export class OrderAdminService {
             })),
           }
         : {}),
+      // Cuoc thuc te tu hang van chuyen luc dat don (chi admin thay de doi chieu, ke ca khi khach duoc freeship).
+      carrierShippingFee: order.carrierShippingFee ? order.carrierShippingFee.toFixed(2) : null,
       // Admin can ma GHN va ghi chu goc de doi soat; ban cho khach da loc o view() (ADR-122).
       shipment: shipmentView(order.shipment, 'admin'),
       userId: order.userId,
