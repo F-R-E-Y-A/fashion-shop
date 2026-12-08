@@ -43,6 +43,10 @@ COPY --from=build /app/apps/api/dist ./apps/api/dist
 # Khong chep thi SEED_ON_START se loi khong tim thay module.
 COPY --from=build /app/apps/api/src/generated ./apps/api/src/generated
 COPY --from=build /app/apps/api/src/infra/prisma/connection.ts ./apps/api/src/infra/prisma/connection.ts
+# Seed doc them hai tep hang so thuan (khong import gi). Seed import them tep nao tu src/ thi chep o day;
+# chang 6 cua CI chay image voi SEED_ON_START=true nen thieu tep se do ngay tren pull request.
+COPY --from=build /app/apps/api/src/modules/settings/settings.defaults.ts ./apps/api/src/modules/settings/settings.defaults.ts
+COPY --from=build /app/apps/api/src/modules/products/search/default-category-search.ts ./apps/api/src/modules/products/search/default-category-search.ts
 COPY apps/api/prisma ./apps/api/prisma
 COPY apps/api/prisma.config.ts apps/api/package.json ./apps/api/
 COPY package.json ./

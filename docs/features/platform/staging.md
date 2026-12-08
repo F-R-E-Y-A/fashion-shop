@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-05
+updated: 2026-12-08
 status: đang dùng
 owner: Bảo
 ---
@@ -147,7 +147,9 @@ Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `f
 | Log triển khai | GitHub → **Actions** → **CD staging** |
 | Quay về bản trước | Render → **Events** → lượt cũ → **Rollback**; Vercel → **Deployments** → lượt cũ → **Promote to Production** |
 
-## Tám cái bẫy đã biết
+## Chín cái bẫy đã biết
+
+**Seed import tệp trong `src/` mà image không chép thì API không lên.** Image runtime chỉ chép vài tệp nguồn cho seed ([Dockerfile](../../../apps/api/Dockerfile), tầng `runtime`). Từ 05/12 tới 07/12, 7 lượt CD đỏ, staging đứng ở `520238d`: `settings.seed.ts` import `src/modules/settings/index.js`, rồi `catalog.seed.ts` import `default-category-search.js`; log Render ghi `ERR_MODULE_NOT_FOUND` sau `SEED_ON_START=true`, container thoát, Render giữ bản cũ. Seed chỉ import tệp hằng số không import gì khác, và chép tệp đó trong Dockerfile. Chặng 6 của CI nay chạy image với `SEED_ON_START=true` nên thiếu tệp sẽ đỏ trên pull request.
 
 **Gọi lần đầu rất chậm.** Gói miễn phí của Render cho máy chủ ngủ sau một thời gian không ai dùng, đánh thức mất khoảng một phút. Lúc trình bày thì mở trang trước vài phút. Bước đợi trong `cd-staging.yml` đã cho tới 10 phút vì lý do này.
 

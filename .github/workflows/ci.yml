@@ -287,15 +287,20 @@ jobs:
             -e REDIS_URL=redis://redis:6379 \
             -e RATE_LIMIT_PEPPER=ci-only-rate-limit-pepper-not-for-production \
             -e TRUST_PROXY_HOPS=0 \
+            -e SEED_ON_START=true \
             fashion-shop-api:ci
-          for i in $(seq 1 30); do
+          # Staging bat SEED_ON_START (render.yaml): chay seed o day de seed thieu tep trong image do ngay
+          # tren PR, khong doi toi luc trien khai (05-07/12: 7 luot CD do vi seed import tep khong co trong image).
+          # Seed lam cham luc khoi dong nen cho toi 2 phut.
+          for i in $(seq 1 60); do
             if curl -fsS http://localhost:3001/api/healthz > health.json; then break; fi
             sleep 2
           done
+          # In log truoc khi kiem: image chet luc seed thi log moi cho biet thieu tep nao.
+          docker logs api 2>&1 | tail -40
           cat health.json
           grep -q '"status":"ok"' health.json
           grep -q '${{ github.sha }}' health.json
-          docker logs api | tail -20
 
       - name: Don dep
         if: always()
