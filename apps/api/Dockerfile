@@ -21,7 +21,9 @@ COPY tsconfig.base.json ./
 COPY apps/api ./apps/api
 # prisma generate doc prisma.config.ts, tep nay doi DATABASE_URL luc nap nhung KHONG ket noi: gia tri gia la du.
 ENV DATABASE_URL=postgresql://build:build@localhost:5432/build
-RUN npm run db:generate -w apps/api && npm run build -w apps/api
+# seed:bundle goi seed cung moi tep no import (Prisma Client, hang so trong src/) thanh mot tep JS;
+# goi trong node_modules de ngoai. Seed import them tep nao cung khong phai sua Dockerfile.
+RUN npm run db:generate -w apps/api && npm run build -w apps/api && npm run seed:bundle -w apps/api
 
 # ---- prod-deps: chi goi can luc chay (prisma CLI nam trong dependencies de chay migrate deploy) ----
 FROM base AS prod-deps
@@ -39,15 +41,11 @@ ENV NODE_ENV=production APP_VERSION=${APP_VERSION} GIT_SHA=${GIT_SHA} PORT=3001
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=prod-deps /app/apps/api/node_modules ./apps/api/node_modules
 COPY --from=build /app/apps/api/dist ./apps/api/dist
-# Prisma Client sinh ra o src/generated, va tep seed tro thang vao duong dan do.
-# Khong chep thi SEED_ON_START se loi khong tim thay module.
-COPY --from=build /app/apps/api/src/generated ./apps/api/src/generated
-COPY --from=build /app/apps/api/src/infra/prisma/connection.ts ./apps/api/src/infra/prisma/connection.ts
-# Seed doc them hai tep hang so thuan (khong import gi). Seed import them tep nao tu src/ thi chep o day;
-# chang 6 cua CI chay image voi SEED_ON_START=true nen thieu tep se do ngay tren pull request.
-COPY --from=build /app/apps/api/src/modules/settings/settings.defaults.ts ./apps/api/src/modules/settings/settings.defaults.ts
-COPY --from=build /app/apps/api/src/modules/products/search/default-category-search.ts ./apps/api/src/modules/products/search/default-category-search.ts
 COPY apps/api/prisma ./apps/api/prisma
+# Seed da dong goi (xem tang build), dat canh ma nguon seed de duong dan ../data/... van dung.
+# Khong chep tep nguon nao trong src/: truoc 08/12 phai chep tay tung tep, thieu mot tep la seed chet
+# va CD do (05-07/12). Chang 6 cua CI chay image voi SEED_ON_START=true de giu dieu nay.
+COPY --from=build /app/apps/api/prisma/seed/seed.bundle.mjs ./apps/api/prisma/seed/seed.bundle.mjs
 COPY apps/api/prisma.config.ts apps/api/package.json ./apps/api/
 COPY package.json ./
 COPY apps/api/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh

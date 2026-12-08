@@ -8,8 +8,8 @@ import {
   DEFAULT_TAX_CODE,
   SHOP_SETTINGS_ID,
 } from '../../src/modules/settings/settings.defaults.js';
-// Import thang tep hang so, khong qua index.js: index keo theo module NestJS, DTO va service,
-// ma image runtime chi chep vai tep nguon cho seed (apps/api/Dockerfile, tang runtime).
+// Import thang tep hang so, khong qua index.js: index keo theo module NestJS, DTO va service
+// vao ban seed dong goi (npm run seed:bundle) chi de lay vai hang so.
 
 /**
  * Nap ban ghi cai dat cua hang mac dinh (PH-03).

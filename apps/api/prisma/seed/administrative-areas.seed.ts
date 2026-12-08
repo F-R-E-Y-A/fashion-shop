@@ -15,8 +15,9 @@ import type { Prisma, PrismaClient } from '../../src/generated/prisma/client.js'
  *     moi dong da co khong doi nen khoa ngoai tu addresses van dung.
  * Chay lai bao nhieu lan cung ra cung mot ket qua.
  *
- * Chi import src/generated: tep chay ca trong image API (SEED_ON_START o staging), noi khong co
- * src/modules. Production khong chay seed, dung `npm run areas:import -w apps/api`.
+ * Tep chay ca trong image API (SEED_ON_START o staging) duoi dang seed da dong goi, dat canh tep nay
+ * (prisma/seed/seed.bundle.mjs) nen DATASET_URL tuong doi van tro dung prisma/data. Doi cho dat ban
+ * dong goi thi sua duong dan nay. Production khong chay seed, dung `npm run areas:import -w apps/api`.
  */
 
 const DATASET_URL = new URL('../data/vietnam-administrative-areas-2025.json', import.meta.url);
