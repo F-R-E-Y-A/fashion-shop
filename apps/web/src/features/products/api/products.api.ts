@@ -86,6 +86,11 @@ export type ListProductsParams = {
   audience?: Audience;
   colors?: string[];
   sizes?: string[];
+  /** Chat lieu, phom, dip mac, kieu dang: khoa lay tu facets (HOAC trong nhom, VA giua cac nhom). */
+  materials?: string[];
+  fits?: string[];
+  occasions?: string[];
+  styles?: string[];
   minPrice?: number;
   maxPrice?: number;
   sort?: ProductSort;
@@ -115,11 +120,24 @@ export const categoryKeys = {
   detail: (slug: string) => [...categoryKeys.all, 'detail', slug] as const,
 };
 /** May chu nhan mang duoi dang chuoi phay: colors=den,trang. */
-const toQuery = ({ categories, colors, sizes, ...rest }: ListProductsParams): QueryParams => ({
+const toQuery = ({
+  categories,
+  colors,
+  sizes,
+  materials,
+  fits,
+  occasions,
+  styles,
+  ...rest
+}: ListProductsParams): QueryParams => ({
   ...rest,
   categories: categories?.join(','),
   colors: colors?.join(','),
   sizes: sizes?.join(','),
+  materials: materials?.join(','),
+  fits: fits?.join(','),
+  occasions: occasions?.join(','),
+  styles: styles?.join(','),
 });
 export const listProducts = (params: ListProductsParams): Promise<ProductPage> =>
   apiGet<ProductPage>('/products', toQuery(params));

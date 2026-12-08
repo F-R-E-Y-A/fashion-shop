@@ -14,7 +14,7 @@ interface Stored {
   vec: Float32Array;
 }
 
-/** Van ban dai dien mot san pham khi nhung: ten, danh muc, doi tuong, mau, mo ta (da cat 600 ky tu). */
+/** Van ban dai dien mot san pham khi nhung: ten, danh muc, doi tuong, mau, chat lieu, phom, dip mac, kieu dang, mo ta (da cat 600 ky tu). */
 export function productText(row: CatalogRow): string {
   const audience = row.audience === 'nu' ? 'nữ' : row.audience === 'nam' ? 'nam' : '';
   return [
@@ -22,6 +22,7 @@ export function productText(row: CatalogRow): string {
     `Danh mục: ${row.catName}${row.rootName !== row.catName ? `, ${row.rootName}` : ''}`,
     audience && `Dành cho ${audience}`,
     row.colors.length ? `Màu: ${row.colors.join(', ')}` : '',
+    ...(row.attrText ?? []),
     (row.description ?? '').replace(/\s+/g, ' ').trim(),
   ]
     .filter(Boolean)

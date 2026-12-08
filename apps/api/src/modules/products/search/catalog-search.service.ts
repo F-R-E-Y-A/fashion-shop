@@ -32,6 +32,13 @@ import type { SuggestResponse } from './dto/suggest.response.js';
 import { ascii } from './normalize-vi.js';
 import { describeIntent } from './parse-query.js';
 import { PRICE_BUCKETS } from './price-buckets.js';
+import {
+  attrsText,
+  attrWords,
+  buildAttrFacets,
+  type ExtractedAttrs,
+  toAttrs,
+} from './product-attributes.js';
 import { SearchDictionaryService } from './search-dictionary.service.js';
 import { SemanticIndexService } from './semantic/semantic-index.service.js';
 
@@ -64,6 +71,8 @@ interface Catalog {
   products: PreparedProduct[];
   categories: Map<string, CategoryMeta>;
   sizeOrder: Map<string, number>;
+  /** Nhan hien thi cua chat lieu, phom, dip mac, kieu dang, theo `${nhom}:${khoa}`. */
+  attrLabels: Map<string, string>;
   cachedHints?: { dict: readonly DictEntry[]; hints: readonly string[] };
 }
 
@@ -100,7 +109,11 @@ const HINT_CANDIDATES = [
 ];
 const MAX_HINTS = 6;
 
-function toCatalogRow(p: CatalogProduct, soldByVariant: ReadonlyMap<string, number>): CatalogRow {
+function toCatalogRow(
+  p: CatalogProduct,
+  extracted: ExtractedAttrs,
+  soldByVariant: ReadonlyMap<string, number>,
+): CatalogRow {
   const parent = p.category.parent;
   const realVariants = p.variants.filter((v) => v.color.code !== DEFAULT_COLOR_CODE);
   const soldCount = p.variants.reduce(
@@ -118,10 +131,12 @@ function toCatalogRow(p: CatalogProduct, soldByVariant: ReadonlyMap<string, numb
     // Cot duoc bao ve boi CHECK trong migration ph01_search_audience.
     audience: p.audience as Audience | null,
     colors: [...new Set(realVariants.map((v) => v.color.name))],
+    colorFamilies: realVariants.map((v) => colorFamily(v.color.name, v.color.hex)),
     sizes: [...new Set(p.variants.map((v) => v.size.code))],
     variants: p.variants.map((v) => ({
       id: v.id ?? '',
-      colorFamily: v.color.code === DEFAULT_COLOR_CODE ? null : colorFamily(v.color.name),
+      colorFamily:
+        v.color.code === DEFAULT_COLOR_CODE ? null : colorFamily(v.color.name, v.color.hex),
       size: v.size.code,
       inStock: true,
     })),
@@ -130,6 +145,9 @@ function toCatalogRow(p: CatalogProduct, soldByVariant: ReadonlyMap<string, numb
     ratingCount: p.ratingCount ?? 0,
     featured: p.isFeatured,
     description: p.description ? p.description.slice(0, DESCRIPTION_LIMIT) : null,
+    attrs: extracted.attrs,
+    attrText: attrsText(extracted.attrs, extracted.labels),
+    attrWords: attrWords(extracted.attrs, extracted.labels),
   };
 }
 
@@ -147,6 +165,12 @@ function toSearchState(query: ListProductsQuery): SearchState {
       minPrice: query.minPrice ?? null,
       maxPrice: query.maxPrice ?? null,
       featured: query.featured === true,
+      attrs: {
+        materials: query.materials ?? [],
+        fits: query.fits ?? [],
+        occasions: query.occasions ?? [],
+        styles: query.styles ?? [],
+      },
     },
     sort: query.sort ?? null,
   };
@@ -414,11 +438,20 @@ export class CatalogSearchService implements OnApplicationBootstrap {
         ? await this.inventory.getSoldQuantitiesByVariants(allVariantIds)
         : new Map<string, number>();
 
+    const attrLabels = new Map<string, string>();
+    const catalogRows = rows.map((p) => {
+      const extracted = toAttrs(p.attributes, p.material);
+      for (const [key, label] of extracted.labels)
+        if (!attrLabels.has(key)) attrLabels.set(key, label);
+      return toCatalogRow(p, extracted, soldByVariant);
+    });
+
     return {
       byId: new Map(rows.map((r) => [r.id, r])),
-      products: prepareProducts(rows.map((r) => toCatalogRow(r, soldByVariant))),
+      products: prepareProducts(catalogRows),
       categories,
       sizeOrder,
+      attrLabels,
     };
   }
 
@@ -464,7 +497,14 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       count: counts.price.get(b.id) ?? 0,
     })).filter((b) => b.count > 0);
 
-    return { audience, categories, colors, sizes, price };
+    return {
+      audience,
+      categories,
+      colors,
+      sizes,
+      price,
+      ...buildAttrFacets(counts.attrs, asked.attrs, catalog.attrLabels),
+    };
   }
 
   private completions(

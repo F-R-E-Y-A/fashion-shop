@@ -1,7 +1,7 @@
 ---
 title: UC-05 Giỏ hàng — đặc tả use case
-updated: 2026-11-25
-status: đề xuất
+updated: 2026-12-07
+status: đang dùng
 owner: Duy
 ---
 # UC-05 · Giỏ hàng
@@ -43,9 +43,9 @@ Là một **khách hàng**, tôi muốn **xem danh sách các sản phẩm đã 
 | E2 | Giỏ hàng trống | Trả về danh sách rỗng `items: []`, `total: '0.00'`, `itemCount: 0` |
 
 ### Tiêu chí chấp nhận
-- [ ] **AC1** `GET /api/cart` kèm định danh hợp lệ trả 200 kèm danh sách sản phẩm và tổng tiền chính xác
-- [ ] **AC2** Không có header định danh trả 400
-- **UC-05.1/AC3** Món hết hàng hoặc có giá vừa đổi nằm trong nhóm chưa thể mua. Sau khi xác nhận giá mới, khách có thể chọn lại nếu đủ tồn.
+- [x] **AC1** (thuận) `GET /api/cart` kèm định danh hợp lệ trả 200 kèm danh sách sản phẩm và tổng tiền chính xác
+- [x] **AC2** (âm) Không có header định danh trả 400
+- [x] **AC3** (biên) Món hết hàng hoặc có giá vừa đổi nằm trong nhóm chưa thể mua. Sau khi xác nhận giá mới, khách có thể chọn lại nếu đủ tồn.
 
 ---
 
@@ -64,8 +64,9 @@ Là một **khách hàng**, tôi muốn **thêm một biến thể sản phẩm 
 | BR2 | Cặp `(cart_id, product_variant_id)` luôn là duy nhất trong CSDL; thêm trùng sẽ cộng dồn số lượng |
 
 ### Tiêu chí chấp nhận
-- [ ] **AC1** `POST /api/cart/items` với biến thể mới trả 201 và tạo dòng mới trong giỏ
-- [ ] **AC2** Thêm trùng biến thể đã có sẽ cộng dồn số lượng vào dòng hiện tại
+- [x] **AC1** (thuận) `POST /api/cart/items` với biến thể mới trả 201 và tạo dòng mới trong giỏ
+- [x] **AC2** (biên) Thêm trùng biến thể đã có sẽ cộng dồn số lượng vào dòng hiện tại
+- [x] **AC3** (âm) Từ chối thêm/tăng số lượng vượt tồn kho khả dụng hoặc thao tác guest CRUD với token legacy thuộc tài khoản khác (409)
 
 ---
 
@@ -75,10 +76,10 @@ Là một **khách hàng**, tôi muốn **thêm một biến thể sản phẩm 
 Là một **khách hàng**, tôi muốn **tăng, giảm số lượng hoặc xóa bỏ một sản phẩm trong giỏ**, để **điều chỉnh đơn hàng theo ý muốn**.
 
 ### Tiêu chí chấp nhận
-- [ ] **AC1** `PATCH /api/cart/items/:variantId` cập nhật số lượng mới và tính lại tổng tiền
-- [ ] **AC2** `DELETE /api/cart/items/:variantId` xóa hoàn toàn dòng sản phẩm đó khỏi giỏ
-- **UC-05.3/AC3** Chọn tất cả chỉ chọn món đủ điều kiện. Xóa nhiều món chỉ xóa các dòng được yêu cầu trong giỏ hiện tại.
-- **UC-05.3/AC4** Khi đổi phân loại, khách xem tồn của từng cỡ theo màu đang chọn. Cỡ hết hàng bị khóa. Máy chủ kiểm lại tồn sau khi gộp số lượng.
+- [x] **AC1** (thuận) `PATCH /api/cart/items/:variantId` cập nhật số lượng mới và tính lại tổng tiền
+- [x] **AC2** (thuận) `DELETE /api/cart/items/:variantId` xóa hoàn toàn dòng sản phẩm đó khỏi giỏ
+- [x] **AC3** (biên) Chọn tất cả chỉ chọn món đủ điều kiện. Xóa nhiều món chỉ xóa các dòng được yêu cầu trong giỏ hiện tại.
+- [x] **AC4** (âm) Khi đổi phân loại, khách xem tồn của từng cỡ theo màu đang chọn. Cỡ hết hàng bị khóa. Máy chủ kiểm lại tồn sau khi gộp số lượng và từ chối biến thể khác sản phẩm.
 
 ---
 
@@ -88,7 +89,9 @@ Là một **khách hàng**, tôi muốn **tăng, giảm số lượng hoặc xó
 Là một **khách hàng**, tôi muốn **xóa toàn bộ sản phẩm trong giỏ chỉ với một thao tác**, để **làm mới giỏ hàng**.
 
 ### Tiêu chí chấp nhận
-- [ ] **AC1** `DELETE /api/cart` xóa toàn bộ các dòng thuộc giỏ hàng và trả `{ ok: true }`
+- [x] **AC1** (thuận) `DELETE /api/cart` xóa toàn bộ các dòng thuộc giỏ hàng và trả `{ ok: true }`
+- [x] **AC2** (biên) `GET`/`DELETE` với `x-guest-token` mới chưa có giỏ không tạo dòng `Cart` rỗng trong CSDL
+- [x] **AC3** (âm) Guest CRUD với token legacy thuộc tài khoản khác bị từ chối 409 và giữ nguyên dữ liệu của chủ tài khoản
 
 ---
 
@@ -104,6 +107,6 @@ Là một **khách vãng lai vừa đăng nhập**, tôi muốn **giữ lại c�
 - Các sản phẩm từ giỏ khách được chuyển sang giỏ tài khoản; nếu trùng biến thể thì cộng dồn số lượng; giỏ khách cũ được dọn dẹp sạch trong CSDL.
 
 ### Tiêu chí chấp nhận
-- [ ] **AC1** `POST /api/cart/merge` chưa đăng nhập trả 401 Unauthorized
-- [ ] **AC2** Có token và `x-guest-token` hợp lệ sẽ gộp đầy đủ các món vào giỏ tài khoản và xóa giỏ khách
-- **UC-05.5/AC3** Khi giỏ khách có token, trình duyệt gửi token đó lúc gộp. Giỏ tài khoản không tạo token khách mới.
+- [x] **AC1** (âm) `POST /api/cart/merge` chưa đăng nhập trả 401 Unauthorized
+- [x] **AC2** (thuận) Có token và `x-guest-token` hợp lệ sẽ gộp đầy đủ các món vào giỏ tài khoản và xóa giỏ khách
+- [x] **AC3** (biên) Khi giỏ khách có token, trình duyệt gửi token đó lúc gộp. Giỏ tài khoản không tạo token khách mới.

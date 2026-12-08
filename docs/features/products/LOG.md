@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — nhật ký quyết định và thay đổi
-updated: 2026-11-22
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
@@ -908,3 +908,157 @@ Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đ
 - Khách cần bỏ từng món: thêm đường xoá một sản phẩm khỏi lịch sử.
 - Log cho thấy `POST /api/recently-viewed` bị gọi dồn: thêm giới hạn tần suất theo #128 (đợt 3).
 - Danh sách hoặc câu cắt chậm khi đo trên dữ liệu thật: thêm chỉ mục `(user_id, viewed_at)` như ADR-117 đã nêu.
+<a id="adr-155"></a>
+## 2026-11-25 · ADR-155 — Catalog FREYA chọn theo ma trận biến thể và hạn mức
+
+**Loại:** quyết định · **Phạm vi:** Catalog FREYA, dữ liệu cho bảng cỡ và vận chuyển · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền sau khi gộp)
+
+### Hiện trạng
+
+Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Script chọn](../../../tools/crawler/src/curation/select.ts) đọc trạng thái biến thể, loại ma trận thiếu màu × cỡ và kiểm ít nhất hai URL ảnh riêng trên mỗi màu. [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L79) lưu được phom, hệ cỡ và cân nặng ước lượng.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| Giữ toàn bộ biến thể nguồn | Nhiều nhóm hàng | Ma trận thiếu và giá demo khó kiểm | Có |
+| **Chọn theo hạn mức và xuất dữ liệu riêng** | Tái lập theo seed, kiểm từng màu và SKU | Số mẫu phụ kiện ít, lệ thuộc danh mục lá hiện có | Có |
+| Chỉ seed hàng giả | Tách hoàn toàn khỏi dữ liệu bên ngoài | Ít đặc trưng thực tế để kiểm tìm kiếm và cỡ | Có |
+
+**Chọn phương án theo hạn mức.** Giữ giá VND hợp lệ. Khi giá hiệu dụng thiếu hoặc dưới sàn, dùng giá demo của danh mục, đánh dấu SKU đã thay và bỏ giá so sánh. Cân nặng lấy theo danh mục. Không suy ra phom hoặc thành phần khi thiếu căn cứ.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: đủ 300 dòng, mỗi màu đủ cỡ và ảnh, lệnh nạp chạy lại giữ SKU. Kiểm bằng bài `UC-03.1/AC6`, `UC-03.4/AC7` và SHA-256 từ [lệnh dựng catalog](../../../tools/crawler/src/curate-cli.ts).
+
+Thực tế: lệnh dựng từ `full-20261120` xuất 300 sản phẩm, 3.515 biến thể và 5.313 URL ảnh. Lệnh `npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop_l9` kiểm lại đủ các bản ghi trên DB lane. Bài HTTP kiểm thêm việc nạp lại giữ ID SKU và ảnh đúng màu.
+
+04/12/2026: nguồn không có số tồn nên lần nạp đầu đặt 20 chiếc mỗi biến thể; không có bước này thì không mua được món nào. Nạp trên DB trống ra 300 sản phẩm, 3.515 biến thể, sản phẩm nào cũng còn hàng. Danh sách có bộ lọc trả lời trung vị 58 ms, p95 109 ms trên máy dev (20 lượt `curl`, `facets=true`), số đo `ND-28` đang chờ. Bản cào gốc `full-20261120` đã mất ngày 28/11, không dựng lại được cùng catalog.
+
+### Điều kiện xem lại
+
+Khi có giá bán đã duyệt, cân nặng đã đo hoặc danh mục FREYA mở rộng.
+
+<a id="adr-156"></a>
+## 2026-11-25 · ADR-156 — Catalog học thuật giữ liên kết ảnh nguồn trong thời gian chờ xác nhận quyền
+
+**Loại:** quyết định · **Phạm vi:** dữ liệu và ảnh Catalog FREYA (#91, #93) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền sau khi gộp)
+
+### Hiện trạng
+
+Tệp biên tập `content.jsonl` chứa tên và mô tả viết lại theo ID. [Lệnh dựng](../../../tools/crawler/src/curate-cli.ts) giữ URL sản phẩm và URL ảnh kèm mã màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **Hotlink trong demo học thuật** | Review được màu và ảnh nguồn, chưa cần kho ảnh | CDN có thể đổi hoặc gỡ ảnh, quyền vẫn cần xác nhận | Có |
+| Dùng ảnh do nhóm sở hữu hoặc được cấp phép ngay | Kiểm soát được nguồn và quyền | Cần chuẩn bị ảnh tương ứng từng màu | Có |
+
+**Chọn hotlink cho demo học thuật.** Khi có xác nhận quyền, dùng Cloudinary cho ảnh được phép. Thay các ảnh còn lại bằng ảnh nhóm sở hữu hoặc đã được cấp phép. [ND-29](../../TECH_DEBT.md)
+
+Bảo chốt ngày 03/12/2026: ảnh là link tới YODY kèm nguồn, không lưu ảnh vào repo. Ngày 04/12/2026 Bảo chốt thêm: dữ liệu sản phẩm (`catalog.jsonl`, `content.jsonl`) cũng không vào Git mà nạp thẳng vào DB staging; hàng cũ trên staging chuyển sang ngừng bán.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: mỗi ảnh giữ liên kết đến sản phẩm và màu để Tài đối chiếu. Bảo ghi lại xác nhận quyền hoặc duyệt bộ thay thế trước khi công bố rộng rãi hoặc thương mại hóa.
+
+Thực tế: catalog phát hành cho máy local giữ các URL và mã màu. [Bài kiểm bộ dữ liệu](../../../tools/crawler/test/curation.test.ts) kiểm cấu trúc và nguồn URL offline. Tình trạng cấp quyền còn chờ Bảo.
+
+### Điều kiện xem lại
+
+Khi YODY đổi URL, khi nhóm có quyết định về quyền sử dụng hoặc trước khi mở catalog ra ngoài phạm vi đồ án.
+
+<a id="adr-175"></a>
+## 2026-11-28 · ADR-175 — Từ điển tìm kiếm lấy danh mục từ bảng `categories` và alias admin nhập; màu lạ xếp họ theo mã hex
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, admin danh mục, migration `20261128120000_category_search_aliases`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-019](#adr-019): bộ máy luật và từ điển vẫn chạy trong RAM; chỉ đổi nguồn của hai chiều dữ liệu.
+
+### Hiện trạng
+- Danh mục viết tay trong `dictionary.ts` (10 dòng `add('category', …)`); thêm danh mục ở admin mà không sửa mã thì khách không tìm ra được bằng tên.
+- Màu chỉ xếp họ theo tên (`color-family.ts`): màu tên lạ như "Hoàng hôn" rơi vào `khac` dù biến thể có mã hex.
+
+### Quyết định
+1. Cột `categories.search_aliases TEXT[] NOT NULL DEFAULT '{}'`; migration backfill alias của cây danh mục seed để DB đã chạy không mất cách gọi cũ ("sơ mi", "áo phông", "nón"…). Admin sửa alias ở `PATCH /api/admin/categories/:id` (`searchAliases`, tối đa 32, tối đa 80 ký tự, không trùng không phân biệt hoa thường).
+2. `SearchDictionaryService` đọc danh mục đang hiện (`visibleCategory`) cùng cấu hình `synonyms.v1`; mỗi danh mục sinh cụm từ từ tên, slug và alias. Tên và alias có gạch ngang vào từ điển theo hai cách viết: liền gạch ("t-shirt", một từ như câu khách gõ) và tách rời ("t shirt"); slug chỉ lấy bản tách rời. Bản không dấu bị bỏ khi cùng danh mục đã có bản có dấu của nó, vì mục có dấu khớp cả khi khách gõ không dấu. `DEFAULT_CATEGORY_SEARCH` (`search/default-category-search.ts`) chỉ còn là dữ liệu seed, nguồn backfill và từ điển dự phòng khi DB lỗi.
+3. Nạp lại: controller admin danh mục gọi `invalidate()` sau khi tạo, sửa, ẩn hoặc hiện; thay đổi từ đường khác chờ TTL 60 giây.
+4. Họ màu: `colorFamily(tên, hex)`; tên đã biết thắng hex; tên lạ có hex hợp lệ thì lấy họ có hex đại diện gần nhất (khoảng cách RGB); không hex hợp lệ thì `khac`. Dùng ở lọc, đếm facet và chọn ảnh theo họ màu.
+5. Còn viết tay: kiểu dáng, dịp mặc (sửa qua màn admin của #108).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch | chờ |
+| AI gợi ý | Claude Sonnet 5.5 soát bản nháp Codex: giữ cột alias và hex; chuyển dữ liệu mặc định từ JSON ngoài `src` vào mã, thêm backfill migration, đặt cột NOT NULL, nạp lại từ điển ngay khi admin đổi | chờ Bảo |
+| AI sai | Bản nháp Codex nạp JSON từ `prisma/seed/` vào `dictionary.ts` (đường dẫn ngoài `src`, sẽ gãy khi build) và không backfill nên DB đã chạy mất alias cũ; đã sửa trước khi commit. Chưa có mã `H-NN` | Đã sửa |
+| Người phản biện | Tài (review PR #212, 03/12): alias có gạch ngang ("t-shirt") bị cắt thành hai từ trong khi câu khách gõ giữ gạch, nên gõ "t-shirt" không còn ra `ao-thun` như trên `develop`; alias có dấu bị loại khi bản không dấu đứng trước ("somi" trước "sơmi", hoặc admin nhập cả "ao gio" lẫn "áo gió") nên gõ có dấu không ra; ô alias ở màn sửa danh mục không đánh dấu bản nháp nên dữ liệu nền làm mới thì mất chữ đang gõ | nhận cả ba. [dictionary.ts:289](../../../apps/api/src/modules/products/search/dictionary.ts#L289): tên và alias vào từ điển theo cả hai cách viết; [dictionary.ts:298](../../../apps/api/src/modules/products/search/dictionary.ts#L298): chỉ bỏ bản không dấu khi có bản có dấu. [AdminCategoryDetailPage.tsx:677](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L677) đánh dấu bản nháp khi gõ alias; ô alias khoá khi lần lưu chưa rõ kết quả ([AdminCategoryDetailPage.tsx:674](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L674)), cùng điều kiện PR #214 đổi cho các ô còn lại. Trước khi sửa, các ca mới đều đỏ: `dictionary.spec.ts` (`expected [] to deeply equal [ 'ao-thun' ]`, `[ 'ao-so-mi' ]`, `[ 'ao-khoac' ]`), `catalog-search.http.spec.ts` (`wind-breaker: expected []`), `admin-categories.test.tsx` (ô alias bị ghi đè). Hai ghi chú nhỏ cũng đã làm: lỗi của `searchAliases` báo bằng tiếng Việt ([update-category.dto.ts:20](../../../apps/api/src/modules/products/dto/update-category.dto.ts#L20)); khoá thuộc tính trên URL dài quá 40 ký tự bị bỏ như API ([catalog-params.ts:42](../../../apps/web/src/features/products/lib/catalog-params.ts#L42)) |
+
+**Kết luận:** Đề xuất lấy danh mục và alias từ DB, xếp màu lạ theo hex, nạp lại từ điển khi admin đổi danh mục; chờ Bảo chốt.
+**Bằng chứng:** [dictionary.ts](../../../apps/api/src/modules/products/search/dictionary.ts) · [search-dictionary.service.ts](../../../apps/api/src/modules/products/search/search-dictionary.service.ts) · [color-family.ts](../../../apps/api/src/modules/products/search/color-family.ts) · [dictionary.spec.ts](../../../apps/api/src/modules/products/search/dictionary.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC11, AC12). Ngày 03/12, sau khi gộp nhánh của PR #211 (đã có `develop`) và sửa theo review (DB `fs_pr212_test`): `npm run test:http -w apps/api -- catalog-search admin-categories` → `Test Files 2 passed (2)`, `Tests 73 passed (73)` · `npm run check` → API `Tests 900 passed (900)`, web `Tests 982 passed (982)`; `npm run build` và `npm run db:drift -w apps/api` thoát 0.
+
+### Điều kiện xem lại
+- Alias cần phân loại theo ngữ cảnh hoặc đa ngôn ngữ: chuyển sang bảng alias riêng.
+- Tên danh mục đổi thường xuyên từ nhiều tiến trình API: thay TTL bằng sự kiện (Redis pub/sub).
+
+<a id="adr-176"></a>
+## 2026-11-28 · ADR-176 — Facet và văn bản nhúng thêm chất liệu, phom, dịp mặc, kiểu dáng từ dữ liệu có sẵn
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, bộ lọc web; không migration) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM, hàm thuần, không dùng LLM.
+
+### Hiện trạng
+`Product.attributes` (JSONB, #92) đã có `materials`, `fit`, `occasions`, `style` cho catalog curated nhưng tìm kiếm không đọc; cột `Product.material` do admin nhập cũng không vào facet hay văn bản nhúng (`semantic-index.service.ts`).
+
+### Quyết định
+1. `search/product-attributes.ts` gom bốn nhóm: chất liệu = tách `material` (theo `, ; / +`, bỏ phần trăm) hợp `attributes.materials`; phom = `fit`; dịp mặc = `occasions`; kiểu dáng = `style` (chưa lấy `styleDetails`). Khoá viết thường, không dấu, nối bằng gạch ngang; dữ liệu sai kiểu thì bỏ qua từng trường.
+2. Tham số mới `materials`, `fits`, `occasions`, `styles` (CSV, mỗi khoá `^[a-z0-9-]+$`, tối đa 15); facet trả mảng `{value, label, count}` cùng tên, rỗng khi không có dữ liệu.
+3. Văn bản nhúng thêm bốn dòng "Chất liệu / Phom / Dịp mặc / Kiểu dáng"; chất liệu và phom thêm vào văn bản của bộ luật. Vector cache theo hash nên chỉ sản phẩm có thuộc tính bị nhúng lại.
+4. Web thêm `AttributeFilterGroups` dưới các nhóm cũ, chip bộ lọc và URL mang bốn tham số mới; nhóm rỗng không vẽ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ dùng dữ liệu đã chuẩn hoá và cột admin nhập, không suy luận thêm | chờ Bảo |
+| AI sai | Chưa có. Lưu ý khi viết test: "denim" là từ khoá kiểu dáng trong từ điển nên "áo denim" hiểu thành danh mục jeans, không khớp theo chất liệu | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất đưa bốn thuộc tính có sẵn vào lọc, facet và nhúng; chờ Bảo chốt.
+**Bằng chứng:** [product-attributes.ts](../../../apps/api/src/modules/products/search/product-attributes.ts) · [product-attributes.spec.ts](../../../apps/api/src/modules/products/search/product-attributes.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC13).
+
+### Điều kiện xem lại
+- Admin cần nhập phom, dịp mặc, kiểu dáng riêng: thêm vào màn sửa sản phẩm (#108) và đọc ở `toAttrs`.
+- Cần lọc theo `styleDetails` (tay dài, họa tiết): thêm nhóm thứ năm.
+- Nhãn chất liệu trùng nghĩa khác chính tả ("Cotton", "Coton"): thêm bảng chuẩn hoá.
+
+<a id="adr-177"></a>
+## 2026-11-29 · ADR-177 — Đo chất lượng tìm kiếm bằng bộ 80 câu nhãn theo slug, tách dev/test; nhãn nháp tới khi Bảo duyệt
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/scripts/search-eval/` và `apps/api/src/modules/products/search/eval/` (công cụ đo, không đổi hành vi lúc chạy) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bộ cũ `apps/api/scripts/search-eval/cases.json` chỉ có hạng kỳ vọng thô, không tính được Recall, MRR, nDCG và không tách bộ hiệu chỉnh khỏi bộ báo cáo (suy luận từ `run.ts`).
+- Chế độ lai hiện là luật rồi xếp lại bằng ngữ nghĩa; `ranking` trả `hybrid` khi ngữ nghĩa thực sự gộp ([ADR-048](#adr-048)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Mở rộng `cases.json` | Một bộ | Trộn dev/test, nhãn không có mức 1/2 | Được |
+| **B. Bộ mới `bo-cau-v2.json` (50 dev, 30 test), nhãn 0–2 theo slug, lệnh `search:eval:v2`** | Ba chỉ số chuẩn, ba chế độ, p95; lệnh cũ giữ nguyên | Nhãn nháp cần người duyệt | Được |
+| Không làm gì | Không tốn công | Không có số để chỉnh ngưỡng | — |
+
+**Chọn B.** Nhãn sinh bằng luật từ dữ liệu có cấu trúc (danh mục, đối tượng, giá, màu biến thể), độc lập với engine tìm kiếm, mọi câu `status: "nhap"`. Trade-off chấp nhận: nhãn nháp có thể lệch ý Bảo; nhãn rộng (tới 63 sản phẩm một câu) nên Recall@10 chia cho min(liên quan, 10).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ chỉnh trên dev, test chỉ để báo | giữ |
+| AI sai | Chưa có | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất dùng bộ v2 làm thước đo; chờ Bảo duyệt `duyet-nhan.md`.
+**Bằng chứng:** `npm run search:eval:v2 -w apps/api` → số liệu trong thân commit của việc 100; [scoring.spec.ts](../../../apps/api/src/modules/products/search/eval/scoring.spec.ts) 9 test xanh.

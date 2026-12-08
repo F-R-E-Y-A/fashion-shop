@@ -12,6 +12,8 @@ import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { mapGhnStatus } from './ghn-status.map.js';
 import type {
+  CarrierFeeQuoteInput,
+  CarrierFeeQuoteResult,
   CarrierStatusEvent,
   CreateCarrierShipmentInput,
   CreateCarrierShipmentResult,
@@ -212,6 +214,104 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       throw new ServiceUnavailableException('URL cổng vận chuyển GHN không hợp lệ.');
     }
     return parsed.toString();
+  }
+
+  async quoteFee(
+    input: CarrierFeeQuoteInput,
+    options?: { timeoutMs?: number },
+  ): Promise<CarrierFeeQuoteResult | null> {
+    const { apiUrl, token, shopId } = this.credentials();
+    if (!this.prisma) {
+      throw new ServiceUnavailableException('Chưa nối được bảng ánh xạ địa giới GHN.');
+    }
+    const mapping = await this.prisma.ghnAreaMapping.findUnique({
+      where: {
+        areaId_source: { areaId: input.administrativeAreaId, source: this.mappingSource() },
+      },
+      select: {
+        provinceName: true,
+        wardId: true,
+        wardName: true,
+        districtId: true,
+        legacyWardCode: true,
+      },
+    });
+    if (!mapping) return null;
+
+    const timeoutMs = options?.timeoutMs ?? Number(this.getConfig('GHN_QUOTE_TIMEOUT_MS') || 2_500);
+    const serviceTypeId = Number(this.getConfig('GHN_SERVICE_TYPE_ID') || 2);
+    const fromDistrictId = this.getConfig('GHN_FROM_DISTRICT_ID');
+    const fromWardCode = String(this.getConfig('GHN_FROM_WARD_CODE') || '').trim();
+    const weight = Math.max(200, Math.round(input.weightGrams));
+    const insuranceValue = Math.min(5_000_000, Math.max(0, Math.round(input.insuranceValue)));
+
+    const destination =
+      mapping.districtId && mapping.legacyWardCode
+        ? {
+            to_district_id: mapping.districtId,
+            to_ward_code: mapping.legacyWardCode,
+          }
+        : {
+            is_new_to_address: true,
+            to_ward_id_v2: mapping.wardId,
+            to_address_v2: `${mapping.wardName}, ${mapping.provinceName}`,
+          };
+
+    const feePayload: Record<string, unknown> = {
+      service_type_id: serviceTypeId,
+      insurance_value: insuranceValue,
+      coupon: null,
+      weight,
+      length: 30,
+      width: 25,
+      height: 10,
+      ...(fromDistrictId ? { from_district_id: Number(fromDistrictId) } : {}),
+      ...(fromWardCode ? { from_ward_code: fromWardCode } : {}),
+      ...destination,
+    };
+
+    const leadtimePayload: Record<string, unknown> = {
+      service_type_id: serviceTypeId,
+      ...(fromDistrictId ? { from_district_id: Number(fromDistrictId) } : {}),
+      ...(fromWardCode ? { from_ward_code: fromWardCode } : {}),
+      ...destination,
+    };
+
+    const feePromise = this.requestJson<{ total?: number }>(`${apiUrl}/v2/shipping-order/fee`, {
+      method: 'POST',
+      token,
+      shopId,
+      body: feePayload,
+      timeoutMs,
+    });
+
+    // Thoi gian giao du kien la thong tin bo tro: loi leadtime khong lam mat phi GHN hop le.
+    const leadtimePromise = this.requestJson<{
+      leadtime?: number | string;
+      leadtime_order?: { to_estimate_date?: string };
+    }>(`${apiUrl}/v2/shipping-order/leadtime`, {
+      method: 'POST',
+      token,
+      shopId,
+      body: leadtimePayload,
+      timeoutMs,
+    }).catch((err: unknown) => {
+      this.logger.warn(
+        `Không lấy được ngày giao dự kiến GHN cho xã ${input.administrativeAreaId}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return null;
+    });
+
+    const [feeRes, leadtimeRes] = await Promise.all([feePromise, leadtimePromise]);
+    const rawTotal = feeRes.data?.total;
+    if (typeof rawTotal !== 'number' || !Number.isFinite(rawTotal) || rawTotal < 0) {
+      throw new ServiceUnavailableException('GHN trả về mức phí vận chuyển không hợp lệ.');
+    }
+
+    return {
+      fee: Math.round(rawTotal),
+      expectedDeliveryAt: parseGhnLeadtime(leadtimeRes?.data),
+    };
   }
 
   async createOrder(input: CreateCarrierShipmentInput): Promise<CreateCarrierShipmentResult> {
@@ -493,6 +593,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       token: string;
       shopId: string;
       body?: Record<string, unknown>;
+      timeoutMs?: number;
     },
   ): Promise<GhnEnvelope<T>> {
     let response: Response;
@@ -505,7 +606,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
           ShopId: options.shopId,
         },
         body: options.body ? JSON.stringify(options.body) : undefined,
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
       });
     } catch (error) {
       throw new ServiceUnavailableException(
@@ -541,4 +642,32 @@ function readStringField(source: Record<string, unknown>, keys: string[]): strin
     if (typeof val === 'string' && val.trim()) return val.trim();
   }
   return undefined;
+}
+
+function parseGhnLeadtime(
+  data?: { leadtime?: number | string; leadtime_order?: { to_estimate_date?: string } } | null,
+): string | null {
+  if (!data) return null;
+  const estimateRaw = data.leadtime_order?.to_estimate_date;
+  if (typeof estimateRaw === 'string' && estimateRaw.trim()) {
+    const parsed = new Date(estimateRaw.trim());
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  const raw = data.leadtime;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    const ms = raw < 1_000_000_000_000 ? raw * 1000 : raw;
+    const parsed = new Date(ms);
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const asNumber = Number(raw.trim());
+    if (Number.isFinite(asNumber) && asNumber > 0) {
+      const ms = asNumber < 1_000_000_000_000 ? asNumber * 1000 : asNumber;
+      const parsed = new Date(ms);
+      if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+    }
+    const parsed = new Date(raw.trim());
+    if (!Number.isNaN(parsed.getTime())) return parsed.toISOString();
+  }
+  return null;
 }
