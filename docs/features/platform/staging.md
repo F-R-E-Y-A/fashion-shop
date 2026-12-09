@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-08
+updated: 2026-12-09
 status: đang dùng
 owner: Bảo
 ---
@@ -32,11 +32,11 @@ Làm vậy để lịch sử triển khai và thời gian từ commit tới khi 
 ### 1. Render, cho máy chủ
 
 1. Đăng nhập Render bằng tài khoản GitHub, cho phép đọc tổ chức `F-R-E-Y-A`.
-2. **New → Blueprint**, chọn kho `fashion-shop`, nhánh `develop`. Render đọc `render.yaml` ở gốc và tạo API, PostgreSQL và Key Value dùng cho Redis. Blueprint phải được tạo từ commit đã có đầy đủ biến môi trường; chưa được đẩy lên GitHub thì dashboard vẫn đọc bản cũ.
+2. **New → Blueprint**, chọn kho `fashion-shop`, nhánh `develop`. Render đọc `render.yaml` ở gốc và tạo API và Key Value dùng cho Redis. PostgreSQL tạo riêng ở Neon (mục [Dữ liệu và backup](#dữ-liệu-và-backup)), rồi điền `DATABASE_URL` như các biến `sync: false` ở bước 3. Blueprint phải được tạo từ commit đã có đầy đủ biến môi trường; chưa được đẩy lên GitHub thì dashboard vẫn đọc bản cũ.
 3. Render hỏi `CORS_ORIGINS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` vì được đánh dấu `sync: false`. Điền CORS tạm `http://localhost:5174` nếu chưa có Vercel URL. SMTP phải là dịch vụ thực sự dùng được trên cổng ngoài `25`, `465`, `587` (Render Free chặn ba cổng này). Nếu SMTP cần xác thực, thêm `SMTP_USER` và `SMTP_PASS` trong Environment của Render; tuyệt đối không ghi mật khẩu vào repo. Với Blueprint đã tạo từ trước, các biến `sync: false` mới phải thêm thủ công trong dashboard.
 4. Vào **Settings → Deploy Hook**, sao chép địa chỉ.
 
-`DATABASE_URL` và `REDIS_URL` do Blueprint tự nối; ba secret `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `RATE_LIMIT_PEPPER` được Render tạo. `TRUST_PROXY_HOPS=1` theo cấu hình một reverse proxy. Kiểm tra tất cả trong Environment trước khi deploy, không sao chép giá trị bí mật ra tài liệu.
+`REDIS_URL` do Blueprint tự nối, `DATABASE_URL` điền tay bằng URL Neon; ba secret `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `RATE_LIMIT_PEPPER` được Render tạo. `TRUST_PROXY_HOPS=1` theo cấu hình một reverse proxy. Kiểm tra tất cả trong Environment trước khi deploy, không sao chép giá trị bí mật ra tài liệu.
 
 ### 2. Vercel, cho giao diện
 
@@ -83,7 +83,7 @@ Cách dùng: chép **8 bảng catalog** từ CSDL local đã nạp sản phẩm 
    ```
 
    `pg_dump` cảnh báo khoá ngoại vòng ở `categories` (cột cha trỏ cùng bảng). Không sao nếu hàng cha nằm trước hàng con; kiểm bằng truy vấn so `ctid` của con với cha phải trả 0.
-2. **Nạp lên staging** (PowerShell). Lấy **External Database URL** ở Render → `fashion-shop-db` → **Connect**, nhập bằng `Read-Host -MaskInput` để không lưu vào lịch sử lệnh. `-e DBURL` không kèm giá trị: docker lấy giá trị từ biến môi trường của phiên, nên URL không nằm trong dòng lệnh `docker` trên máy. Trong container, URL vẫn là tham số của `psql` tới khi lệnh xong; script ở mục "Sao lưu và khôi phục bằng script" tách URL thành biến `PG*` nên không còn chỗ hở này.
+2. **Nạp lên staging** (PowerShell). Lấy URL kết nối trực tiếp của DB Neon (Neon → dự án → **Connect**, tắt Connection pooling), nhập bằng `Read-Host -MaskInput` để không lưu vào lịch sử lệnh. `-e DBURL` không kèm giá trị: docker lấy giá trị từ biến môi trường của phiên, nên URL không nằm trong dòng lệnh `docker` trên máy. Trong container, URL vẫn là tham số của `psql` tới khi lệnh xong; script ở mục "Sao lưu và khôi phục bằng script" tách URL thành biến `PG*` nên không còn chỗ hở này.
 
    ```powershell
    $env:DBURL = Read-Host -MaskInput 'External Database URL'
@@ -104,7 +104,9 @@ Render triển khai nhánh `develop`, nên CD chỉ kiểm được đầu cuố
 
 Prisma migration trong `apps/api/docker-entrypoint.sh` chỉ tạo và cập nhật cấu trúc DB. `SEED_ON_START=true` chỉ upsert danh mục và bảng tra cứu, **không nạp sản phẩm đã crawl trên máy local**. Muốn staging hiển thị sản phẩm, phải nhập dữ liệu riêng sau khi có DB và kiểm tra quyền sử dụng ảnh; không trỏ staging vào DB local.
 
-Blueprint hiện khai báo PostgreSQL 17 gói **Free** ([render.yaml:65-68](../../../render.yaml)). Render Free không có backup/PITR và DB hết hạn sau 30 ngày; vì vậy không dùng nó để giữ dữ liệu quan trọng hoặc coi là môi trường liên tục dài hạn. Quyết định gói DB và nơi lưu bản sao ngoài Render phải chốt trước khi nạp dữ liệu không thể tạo lại.
+**DB staging ở Neon Free từ 09/12** ([ADR-209](LOG.md#adr-209), đề xuất): PostgreSQL 17, vùng `aws-ap-southeast-1` (Singapore, cùng vùng API). `DATABASE_URL` là biến `sync: false` trong [render.yaml](../../../render.yaml), điền tay trên dashboard Render bằng URL kết nối **trực tiếp** của Neon (host không có `-pooler`). Neon Free không hết hạn, không cần thẻ; giới hạn 1 GB mỗi dự án và 100 CU-giờ mỗi tháng, máy tính DB ngủ sau 5 phút không dùng và thức lại trong vài trăm ms (trang giá Neon, đọc 09/12). Hết CU-giờ thì kết nối lỗi tới đầu kỳ sau: lúc đó API trả 500 như khi DB hỏng.
+
+Trước 09/12, Blueprint tạo PostgreSQL gói **Free của Render**. DB này hết hạn sau 30 ngày và bị khoá ngày 09/12 (`/api/products` trả 500); khi bị khoá, Render không cấp URL kết nối nên **không sao lưu được**, dữ liệu staging cũ mất. Bài học: sao lưu trước ngày hết hạn, không đợi tới khi bị khoá.
 
 | Phương án | Cách bảo vệ và khôi phục | Điểm cần lưu ý |
 |---|---|---|
@@ -123,7 +125,7 @@ Không đưa database URL hoặc file dump vào Git. Trước migration có rủ
    ./tools/db/backup-db.ps1          # đổi chỗ lưu: -OutDir <thư mục ngoài kho>
    ```
 
-   Dán **External Database URL** (Render → `fashion-shop-db` → **Connect**; URL Internal chỉ dùng được bên trong Render). File `staging-db-<yyyyMMdd-HHmmss>.dump` (định dạng custom) nằm ở `../work/backups/staging-db/` cạnh thư mục kho chính, kể cả khi chạy từ worktree; thư mục nằm trong kho bị từ chối. Script ghi ra `.partial`, đọc lại bằng `pg_restore --list`, đọc được mới đổi tên thành `.dump`. Sau đó in kích thước, SHA-256, số mục TOC, số bảng và `SourceRows`, tức số dòng `products`, `product_variants`, `users`, `orders` đếm ngay sau khi dump. Ghi lại tên file, SHA-256 và `SourceRows`.
+   Dán URL kết nối trực tiếp của DB Neon (Neon → dự án → **Connect**, tắt Connection pooling). File `staging-db-<yyyyMMdd-HHmmss>.dump` (định dạng custom) nằm ở `../work/backups/staging-db/` cạnh thư mục kho chính, kể cả khi chạy từ worktree; thư mục nằm trong kho bị từ chối. Script ghi ra `.partial`, đọc lại bằng `pg_restore --list`, đọc được mới đổi tên thành `.dump`. Sau đó in kích thước, SHA-256, số mục TOC, số bảng và `SourceRows`, tức số dòng `products`, `product_variants`, `users`, `orders` đếm ngay sau khi dump. Ghi lại tên file, SHA-256 và `SourceRows`.
 2. **Giữ bản sao mã hoá ngoài máy.** File chứa email và mật khẩu đã băm của người dùng: chỉ mang ra khỏi máy ở dạng mã hoá, không gửi qua chat. Nơi lưu, cách mã hoá, thời gian giữ: [TBD — hỏi Bảo].
 3. **Khôi phục vào DB mới trước ngày hết hạn** [TBD — Bảo xem ngày hết hạn trên Render]. DB đích phải trống và chạy PostgreSQL 17 trở lên. Đặt DB đích ở đâu: [TBD — hỏi Bảo: Render trả phí, Render Free mới hay nhà cung cấp khác].
 
@@ -134,7 +136,7 @@ Không đưa database URL hoặc file dump vào Git. Trước migration có rủ
    Dán URL của DB **đích**. Script đọc lại file, dừng nếu đích dưới PostgreSQL 17 hoặc đã có bảng trong `public`, `staging`, `reporting`, rồi chạy `pg_restore --no-owner --no-acl --single-transaction --exit-on-error` ([pg-backup.psm1:295-304](../../../tools/db/pg-backup.psm1#L295)). User của DB đích thành chủ mọi đối tượng; lỗi ở đâu thì rollback cả lượt, DB đích giữ nguyên.
 4. **Kiểm.** So `TargetRows` script in ra với `SourceRows` ở bước 1. Sau khi API trỏ sang DB mới: `/api/healthz` trả lời, `GET /api/products` có sản phẩm, đăng nhập được bằng một tài khoản cũ.
 
-**Thứ tự khi chuyển hẳn sang DB mới.** Tạm dừng API (Render → dịch vụ → **Suspend**) rồi mới sao lưu lần cuối, để không có ghi mới sau lúc dump. Khôi phục **trước khi** API trỏ vào DB mới: API khởi động là chạy `prisma migrate deploy` rồi seed ([docker-entrypoint.sh:6-13](../../../apps/api/docker-entrypoint.sh)), DB đích có bảng thì script dừng. Khôi phục và kiểm xong mới đổi `DATABASE_URL` của API (Blueprint đang lấy từ `fashion-shop-db`, [render.yaml:35-38](../../../render.yaml)) rồi **Resume**. Đã lỡ thì chạy lại với `-Force`: script bắt gõ lại `<nhãn đầu của host>/<tên DB>` của DB đích, vì DB cũ và mới tạo từ cùng Blueprint đều tên `fashion_shop` ([render.yaml:66](../../../render.yaml)), rồi thêm `--clean --if-exists` để xoá và tạo lại mọi đối tượng có trong file dump trong cùng transaction; đối tượng không có trong dump giữ nguyên. Bảng `_prisma_migrations` đi theo dump, nên `migrate deploy` lần sau không còn migration nào để chạy (suy luận, chưa chạy Prisma trên DB khôi phục).
+**Thứ tự khi chuyển hẳn sang DB mới.** Tạm dừng API (Render → dịch vụ → **Suspend**) rồi mới sao lưu lần cuối, để không có ghi mới sau lúc dump. Khôi phục **trước khi** API trỏ vào DB mới: API khởi động là chạy `prisma migrate deploy` rồi seed ([docker-entrypoint.sh:6-13](../../../apps/api/docker-entrypoint.sh)), DB đích có bảng thì script dừng. Khôi phục và kiểm xong mới đổi `DATABASE_URL` của API (biến `sync: false` trên dashboard Render, [render.yaml](../../../render.yaml)) rồi **Resume**. Đã lỡ thì chạy lại với `-Force`: script bắt gõ lại `<nhãn đầu của host>/<tên DB>` của DB đích, vì DB cũ và mới tạo từ cùng Blueprint đều tên `fashion_shop` ([render.yaml:66](../../../render.yaml)), rồi thêm `--clean --if-exists` để xoá và tạo lại mọi đối tượng có trong file dump trong cùng transaction; đối tượng không có trong dump giữ nguyên. Bảng `_prisma_migrations` đi theo dump, nên `migrate deploy` lần sau không còn migration nào để chạy (suy luận, chưa chạy Prisma trên DB khôi phục).
 
 Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `fashion_shop` (chỉ đọc); đích là DB tạm `fs_backup_restore_check` thuộc một role **không** phải superuser, mô phỏng user Render sở hữu DB (suy luận). Dump 1,37 MB, 362 mục TOC, 56 bảng. Khôi phục vào DB trống cho `products=90, product_variants=339, users=4, orders=22` và 15 dòng `_prisma_migrations`, khớp nguồn; 200 quan hệ đều thuộc role đích. Lần hai không `-Force` bị chặn; `-Force` khôi phục lại vẫn khớp; sai mật khẩu thì dừng, không để `.partial`, không in mật khẩu. Hai wrapper chạy đầu-cuối với `Read-Host` giả lập; ô che ký tự thật chưa gõ tay. DB và role tạm đã xoá.
 

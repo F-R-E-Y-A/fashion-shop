@@ -1,6 +1,6 @@
 ---
 title: Nền tảng — nhật ký quyết định và thay đổi
-updated: 2026-11-17
+updated: 2026-12-09
 status: đang dùng
 owner: Bảo
 ---
@@ -234,3 +234,42 @@ Thực tế: (điền sau lượt CI thật).
 
 ### Điều kiện xem lại
 Một shard chậm gấp rưỡi shard khác qua ba lượt, hoặc commit → staging vẫn > 15 phút ở p75: chia theo thời lượng hoặc thêm máy sau khi đo giới hạn job cùng lúc.
+
+<a id="adr-209"></a>
+## 2026-12-09 · ADR-209 — DB staging chuyển từ Render Postgres Free sang Neon Free vùng Singapore
+
+**Loại:** quyết định · **Phạm vi:** staging (`render.yaml`, dashboard Render, `staging.md`), cả nhóm · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi gộp PR #227)
+
+### Hiện trạng
+- `fashion-shop-db` là Postgres gói Free do Blueprint tạo. Dashboard Render ngày 08/12: "Your database has expired… will be deleted in 14 days"; ngày 09/12: trạng thái **Suspended**, Storage và Credentials "Unavailable until database is ready".
+- 09/12 15:53 UTC: `/api/healthz` 200 nhưng `GET /api/products?pageSize=1` trả 500; ngày 08/12 cùng endpoint trả 200.
+- Khi DB bị khoá, Render không cấp URL kết nối nên không chạy được `tools/db/backup-db.ps1`; dữ liệu staging cũ (sản phẩm đã nạp, tài khoản, đơn thử) coi như mất, trừ khi nâng gói trả phí.
+- Bản API mới khởi động bằng `prisma migrate deploy` (`apps/api/docker-entrypoint.sh`, có `set -e`): DB không kết nối được thì container thoát, CD đỏ, dù lỗi seed đã sửa ở PR #227 (suy luận từ entrypoint).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Nâng `fashion-shop-db` lên gói trả phí của Render | Giữ dữ liệu cũ, không sửa cấu hình | Tốn tiền hằng tháng, cần thẻ | Được, hạ gói sau khi sao lưu |
+| **B. Neon Free, `aws-ap-southeast-1` (chọn)** | Không tốn tiền, không cần thẻ, không hết hạn, cùng vùng Singapore với API | Mất dữ liệu staging cũ; giới hạn 1 GB và 100 CU-giờ/tháng; thêm một nhà cung cấp | Được: `DATABASE_URL` là biến `sync: false`, đổi URL là chuyển |
+| C. Heroku Postgres bằng credit sinh viên | Có credit $13/tháng trong 24 tháng | DB ở Mỹ, API ở Singapore: mỗi truy vấn thêm khoảng 200 ms (suy luận); thẻ bị trừ khi vượt credit | Được |
+| D. Tạo lại DB Free trên Render | Không sửa cấu hình | Lại hết hạn sau 30 ngày | — |
+
+**Chọn B** vì là cách duy nhất vừa miễn phí, vừa không hết hạn, vừa cùng vùng với API. Trade-off chấp nhận: bỏ dữ liệu staging cũ; sản phẩm nạp lại từ catalog của PR #224, tài khoản mẫu tạo lại.
+
+Cài đặt: `render.yaml` đổi `DATABASE_URL` từ `fromDatabase` sang `sync: false` và bỏ khối `databases`; URL điền tay trên dashboard. Dùng URL kết nối **trực tiếp** (host không có `-pooler`): `prisma migrate deploy` cần kết nối trực tiếp, và `prismaConnection` gắn `options=-c timezone=UTC` (`apps/api/src/infra/prisma/connection.ts`), tham số mà kết nối qua bộ gom có thể từ chối (suy luận).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi gộp PR #227 thì CD có chạy được không khi DB Render đã hết hạn, muốn sửa gốc trước | Kiểm lại thấy DB đã Suspended; đổi DB đi cùng PR #227 |
+| AI gợi ý | Claude Code (Opus 5.5, 09/12): Neon Free Singapore; đọc trang giá và vùng của Neon ngày 09/12 (Free vĩnh viễn, không cần thẻ, không tạm dừng dự án vì không dùng, có `aws-ap-southeast-1`) | giữ |
+
+**Kết luận:** DB staging dùng Neon Free vùng Singapore, URL kết nối trực tiếp điền tay trên Render.
+**Bằng chứng:** dashboard Render `fashion-shop-db` ngày 09/12 (Suspended) · `curl …/api/products?pageSize=1` → 500 · trang neon.com/pricing (cập nhật 08/12/2026) và neon.com/docs/introduction/regions.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp PR #227 và điền URL Neon, CD xanh, `/api/healthz` trả commit gộp, `GET /api/products` 200 (mảng rỗng tới khi nạp lại catalog).
+Thực tế: (điền sau lượt CD thật).
+
+### Điều kiện xem lại
+Hết 100 CU-giờ trong tháng, hoặc dữ liệu vượt 1 GB, hoặc chuyển máy chủ khỏi Singapore.
