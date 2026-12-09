@@ -266,6 +266,7 @@ Cài đặt: `render.yaml` đổi `DATABASE_URL` từ `fromDatabase` sang `sync:
 
 **Kết luận:** DB staging dùng Neon Free vùng Singapore, URL kết nối trực tiếp điền tay trên Render.
 **Bằng chứng:** dashboard Render `fashion-shop-db` ngày 09/12 (Suspended) · `curl …/api/products?pageSize=1` → 500 · trang neon.com/pricing (cập nhật 08/12/2026) và neon.com/docs/introduction/regions.
+Chạy thử 09/12 trên máy với dự án Neon PostgreSQL 17.12, vùng `aws-ap-southeast-1`, URL trực tiếp: image API dựng từ nhánh PR #227, DB trống → `prisma migrate deploy` áp 39 migration, seed nạp 10 danh mục, healthz 200 sau khoảng 50 s, `GET /api/products` 200; phiên kết nối nhận `options=-c timezone=UTC` (`current_setting('TimeZone')` = `UTC`); `pg_dump` 17.11 từ `postgres:17-alpine` dump được (khoảng 438 KB). Dự án Neon đầu tiên tạo nhầm PostgreSQL 18.7 (mặc định của form), bỏ để khớp local, CI và script sao lưu dùng bản 17.
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: sau khi gộp PR #227 và điền URL Neon, CD xanh, `/api/healthz` trả commit gộp, `GET /api/products` 200 (mảng rỗng tới khi nạp lại catalog).
