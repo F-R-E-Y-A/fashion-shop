@@ -21,6 +21,7 @@ export { AuthProvider, useAuth, useOptionalAuth } from './AuthProvider.js';
 export { AddressForm } from './components/AddressForm.js';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage.js';
 export { LoginPage } from './pages/LoginPage.js';
+export { OAuthCallbackPage } from './pages/OAuthCallbackPage.js';
 export { RegisterPage } from './pages/RegisterPage.js';
 export { ResetPasswordPage } from './pages/ResetPasswordPage.js';
 export { VerifyEmailPage } from './pages/VerifyEmailPage.js';
@@ -38,6 +39,9 @@ export type {
   VerifyEmailResponse,
 } from './types.js';
 
+export const AdminSecurityPage = lazy(() =>
+  import('./admin/AdminSecurityPage.js').then((m) => ({ default: m.AdminSecurityPage })),
+);
 export const AdminUserDetailPage = lazy(() =>
   import('./admin/AdminUserDetailPage.js').then((m) => ({ default: m.AdminUserDetailPage })),
 );

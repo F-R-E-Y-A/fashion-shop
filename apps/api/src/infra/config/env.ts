@@ -199,6 +199,13 @@ export const envSchema = z
       .int()
       .positive()
       .default(5 * 60 * 1000),
+    /** Dang nhap OAuth Google / Zalo (PH-03 #199, ADR-211). Bo trong thi tat nut dang nhap tuong ung. */
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    GOOGLE_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
+    ZALO_APP_ID: z.string().default(''),
+    ZALO_APP_SECRET: z.string().default(''),
+    ZALO_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {
@@ -238,6 +245,20 @@ export const envSchema = z
         path: ['TRUST_PROXY_HOPS'],
         message:
           'phai khai bao ro o staging/production (0 neu khong co reverse proxy, 1 neu sau mot proxy tin cay)',
+      });
+    }
+    if (Boolean(env.GOOGLE_CLIENT_ID.trim()) !== Boolean(env.GOOGLE_CLIENT_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.GOOGLE_CLIENT_ID.trim() ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
+        message: 'phai khai bao du cap GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET',
+      });
+    }
+    if (Boolean(env.ZALO_APP_ID.trim()) !== Boolean(env.ZALO_APP_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.ZALO_APP_ID.trim() ? 'ZALO_APP_SECRET' : 'ZALO_APP_ID'],
+        message: 'phai khai bao du cap ZALO_APP_ID va ZALO_APP_SECRET',
       });
     }
   });

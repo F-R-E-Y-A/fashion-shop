@@ -6,6 +6,7 @@ import {
   Injectable,
   InternalServerErrorException,
   Logger,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
 
@@ -37,6 +38,7 @@ import { PasswordHasherService } from './password-hasher.service.js';
 import { buildPasswordChangedEmail, buildPasswordResetEmail } from './password-reset-email.js';
 import { RoleCode } from './role-code.js';
 import { TokenService } from './token.service.js';
+import { TotpService } from './totp.service.js';
 import {
   type LockedUserState,
   lockRefreshFamily,
@@ -49,7 +51,15 @@ const UNKNOWN_PASSWORD_HASH = '$2b$12$kzzzR78c851Kd4LxTJycQe/toZ7t7DbCWRLKxCDY8F
 
 interface AuthenticationResult extends AuthResponse {
   refreshToken: string;
+  requiresTwoFactor?: false;
 }
+
+export type LoginResult =
+  | AuthenticationResult
+  | {
+      requiresTwoFactor: true;
+      challengeToken: string;
+    };
 
 /** Owns credential validation, Identity writes, and issuance of new authentication sessions. */
 @Injectable()
@@ -69,6 +79,7 @@ export class AuthService {
     private readonly otp: OtpService,
     private readonly mail: MailService,
     private readonly limits: AuthRateLimitService,
+    @Optional() private readonly totp?: TotpService,
   ) {}
 
   /**
@@ -128,7 +139,7 @@ export class AuthService {
    * unknown email hits the same limit and gets the same 429 as a real one. A successful login clears
    * the identity counter, which makes the effective rule "5 failed attempts per 15 minutes".
    */
-  async login(request: LoginRequest, ip: string | undefined): Promise<AuthenticationResult> {
+  async login(request: LoginRequest, ip: string | undefined): Promise<LoginResult> {
     const email = normalizeEmail(request.email);
     await this.limits.enforce('LOGIN', { ip, identity: email });
 
@@ -144,6 +155,18 @@ export class AuthService {
     if (!user || !passwordMatches) throw this.invalidCredentials();
     if (user.status === UserStatus.PENDING_VERIFICATION) throw this.emailNotVerified();
     if (user.status !== UserStatus.ACTIVE) throw this.invalidCredentials();
+
+    // PH-03 #199: Neu tai khoan da bat 2FA TOTP, fail-closed neu thieu dich vu 2FA, nguoc lai tra challenge.
+    if (user.totpEnabled) {
+      if (!this.totp) {
+        throw new InternalServerErrorException({
+          error: 'AUTH_CONFIGURATION_ERROR',
+          message: 'Dịch vụ xác thực 2 bước (2FA) chưa sẵn sàng.',
+        });
+      }
+      const challengeToken = await this.totp.issueLoginChallenge(user.id, user.authVersion);
+      return { requiresTwoFactor: true, challengeToken };
+    }
 
     const authenticatedUser = this.toAuthenticatedUser(user);
     const refreshToken = this.tokens.generateRefreshToken();

@@ -4,11 +4,13 @@ import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   AccountLayout,
   AddressPage,
+  AdminSecurityPage,
   AdminUserDetailPage,
   AdminUsersPage,
   ChangePasswordPage,
   ForgotPasswordPage,
   LoginPage,
+  OAuthCallbackPage,
   PrivacyPage,
   ProfilePage,
   RegisterPage,
@@ -185,6 +187,7 @@ export function AppRoutes() {
           <Route element={<AuthLayout />}>
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route path="auth/oauth/:provider/callback" element={<OAuthCallbackPage />} />
             <Route path="xac-thuc-email" element={<VerifyEmailPage />} />
             <Route path="quen-mat-khau" element={<ForgotPasswordPage />} />
             <Route path="dat-lai-mat-khau" element={<ResetPasswordPage />} />
@@ -222,6 +225,7 @@ export function AppRoutes() {
               <Route path="reviews" element={<AdminReviewsPage />} />
               <Route path="returns" element={<AdminReturnsPage />} />
               <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+              <Route path="security" element={<AdminSecurityPage />} />
               <Route path="settings" element={<AdminSettingsPage />} />
             </Route>
           </Route>

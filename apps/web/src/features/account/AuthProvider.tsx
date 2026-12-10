@@ -26,10 +26,12 @@ import {
 } from '@/features/promotions';
 
 import {
+  completeOAuthCallback,
   login as loginRequest,
   logout as logoutRequest,
   refresh,
   register as registerRequest,
+  verifyTwoFactorLogin as verifyTwoFactorRequest,
 } from './api/index.js';
 import {
   clearPendingLogout,
@@ -46,14 +48,28 @@ import {
   sessionMarkerChanged,
   writeSessionMarker,
 } from './session-sync.js';
-import type { AuthenticatedUser, AuthResponse, Credentials, RegisterResponse } from './types.js';
+import type {
+  AuthenticatedUser,
+  AuthResponse,
+  Credentials,
+  LoginOutcome,
+  OAuthLoginOutcome,
+  OAuthProviderSlug,
+  RegisterResponse,
+} from './types.js';
 
 interface AuthContextValue {
   user: AuthenticatedUser | null;
   accessToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login(credentials: Credentials): Promise<void>;
+  login(credentials: Credentials): Promise<LoginOutcome>;
+  verifyTwoFactor(challengeToken: string, code: string): Promise<void>;
+  completeOAuthLogin(
+    provider: OAuthProviderSlug,
+    code: string,
+    state: string,
+  ): Promise<OAuthLoginOutcome>;
   /** Chi tao tai khoan PENDING_VERIFICATION va gui OTP; KHONG dang nhap. */
   register(credentials: Credentials): Promise<RegisterResponse>;
   logout(): Promise<void>;
@@ -283,11 +299,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user?.id, queryClient]);
 
   const login = useCallback(
-    async (credentials: Credentials) => {
+    async (credentials: Credentials): Promise<LoginOutcome> => {
       const intent = (intentRef.current += 1);
       const response = await authLock(async (signal) => {
         if (intentRef.current !== intent) return null;
         const result = await loginRequest(credentials, signal);
+        if ('requiresTwoFactor' in result && result.requiresTwoFactor) {
+          return result;
+        }
         // Cookie da la cua phien moi ngay khi phan hoi ve, du ket qua co con duoc dung hay khong.
         clearPendingLogout();
         knownMarkerRef.current = writeSessionMarker();
@@ -295,8 +314,66 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       // Nguoi dung da dang xuat (hay dang nhap lai) sau khi bam: thao tac moi hon se thu hoi phien nay.
       if (!response || intentRef.current !== intent) throw new SessionChangedError();
+      if ('requiresTwoFactor' in response) {
+        return { requiresTwoFactor: true, challengeToken: response.challengeToken };
+      }
       startEpoch(response);
       channelRef.current?.notify();
+      return { requiresTwoFactor: false };
+    },
+    [authLock, startEpoch],
+  );
+
+  const verifyTwoFactor = useCallback(
+    async (challengeToken: string, code: string): Promise<void> => {
+      const intent = (intentRef.current += 1);
+      const response = await authLock(async (signal) => {
+        if (intentRef.current !== intent) return null;
+        const result = await verifyTwoFactorRequest(challengeToken, code, signal);
+        clearPendingLogout();
+        knownMarkerRef.current = writeSessionMarker();
+        return result;
+      });
+      if (!response || intentRef.current !== intent) throw new SessionChangedError();
+      startEpoch(response);
+      channelRef.current?.notify();
+    },
+    [authLock, startEpoch],
+  );
+
+  const completeOAuthLogin = useCallback(
+    async (
+      provider: OAuthProviderSlug,
+      code: string,
+      state: string,
+    ): Promise<OAuthLoginOutcome> => {
+      const intent = (intentRef.current += 1);
+      const response = await authLock(async (signal) => {
+        if (intentRef.current !== intent) return null;
+        const result = await completeOAuthCallback(provider, code, state, signal);
+        if (result.requiresTwoFactor && result.challengeToken) {
+          return result;
+        }
+        if (result.accessToken && result.user) {
+          clearPendingLogout();
+          knownMarkerRef.current = writeSessionMarker();
+        }
+        return result;
+      });
+      if (!response || intentRef.current !== intent) throw new SessionChangedError();
+      if (response.requiresTwoFactor && response.challengeToken) {
+        return {
+          requiresTwoFactor: true,
+          challengeToken: response.challengeToken,
+          redirect: response.redirect ?? null,
+        };
+      }
+      if (!response.accessToken || !response.user) {
+        throw new Error('Phản hồi đăng nhập OAuth không hợp lệ.');
+      }
+      startEpoch({ accessToken: response.accessToken, user: response.user });
+      channelRef.current?.notify();
+      return { requiresTwoFactor: false, redirect: response.redirect ?? null };
     },
     [authLock, startEpoch],
   );
@@ -472,6 +549,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: user !== null,
     isLoading,
     login,
+    verifyTwoFactor,
+    completeOAuthLogin,
     register,
     logout,
     changePassword,

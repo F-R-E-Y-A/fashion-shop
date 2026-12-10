@@ -130,6 +130,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Đánh giá',
       'Trả hàng',
       'Hoàn tiền',
+      'Bảo mật 2FA',
       'Cài đặt',
     ]);
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page');
