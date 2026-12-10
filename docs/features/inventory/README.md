@@ -1,6 +1,6 @@
 ---
 title: Tồn kho — bản đồ
-updated: 2026-12-07
+updated: 2026-12-08
 status: đang dùng
 owner: Duy
 ---
@@ -52,6 +52,12 @@ Endpoint `POST /api/admin/inventory/:id/adjust` và hộp thoại **Nhập / Đi
 ## Báo khi có hàng — UC-13.4 (#77)
 
 Khách đã đăng nhập đăng ký trên trang sản phẩm khi biến thể hết hàng; worker trong phân hệ thông báo đọc revision tồn kho và tồn khả dụng qua `inventory/index.ts`, không ghi bảng tồn. Tiêu chí ở [use-cases.md](use-cases.md) mục UC-13.4, quyết định và chỗ lệch với đặc tả cũ ở [ADR-194](LOG.md#adr-194).
+
+## Tìm/lọc SKU và danh sách sắp hết đầy đủ — PH-03 (Issue #197)
+
+- Mở rộng `GET /api/admin/inventory` hỗ trợ tìm theo mã SKU/tên sản phẩm/màu/cỡ (`q`), lọc trạng thái tồn (`stockStatus`: `all`, `low_or_out`, `low_stock`, `out_of_stock`, `in_stock`, `untracked`), ngưỡng (`threshold`, 1..100, mặc định 5) và sắp xếp (`sort`: `sku_asc`, `available_asc`, `available_desc`) với phân trang đầy đủ trong giao dịch `RepeatableRead`.
+- Màn `/admin/inventory` bổ sung thanh tìm kiếm, tab lọc trạng thái, chọn ngưỡng sắp hết, chọn sắp xếp và giữ nguyên bộ lọc khi mở chi tiết biến thể; khối Tồn thấp trên `/admin` gắn thêm liên kết **Xem tất cả sắp hết** dẫn thẳng tới `/admin/inventory?stockStatus=low_or_out&sort=available_asc`.
+- Giữ nguyên hợp đồng `GET /api/admin/inventory/low-stock` (`limit <= 10`) cho màn Tổng quan.
 
 ## Đối soát tồn kho (K3)
 

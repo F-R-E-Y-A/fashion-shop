@@ -112,7 +112,50 @@ function AdminOrderDetail() {
   const [outcome, setOutcome] = useState<'SUCCEEDED' | 'FAILED'>('FAILED');
   const [notice, setNotice] = useState('');
   const [needsRecheck, setNeedsRecheck] = useState(false);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [noteStatus, setNoteStatus] = useState('');
+  const [noteError, setNoteError] = useState('');
   const submitting = useRef(false);
+  const noteMutation = useMutation({
+    mutationFn: async (vars: { internalNote: string | null; epoch: number; access: number }) => {
+      if (
+        getSessionEpoch() !== vars.epoch ||
+        adminAccessGeneration(client, actorId) !== vars.access
+      )
+        throw new SessionChangedError();
+      return request<AdminOrder>(`/admin/orders/${id}/internal-note`, {
+        method: 'PATCH',
+        body: { internalNote: vars.internalNote },
+      });
+    },
+    retry: 0,
+    onSuccess: (updated, vars) => {
+      if (
+        getSessionEpoch() !== vars.epoch ||
+        adminAccessGeneration(client, actorId) !== vars.access
+      )
+        return;
+      client.setQueryData<AdminOrder>(key, updated);
+      setNoteDraft(null);
+      setNoteError('');
+      setNoteStatus(updated.internalNote ? 'Đã lưu ghi chú nội bộ.' : 'Đã xóa ghi chú nội bộ.');
+    },
+    onError: (error, vars) => {
+      if (
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== vars.epoch ||
+        adminAccessGeneration(client, actorId) !== vars.access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'mutation') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setNoteStatus('');
+      setNoteError(adminOrderErrorText(error, 'mutation'));
+    },
+  });
   type Variables = { current: Dialog; epoch: number; access: number };
   const stillCurrent = (variables: Variables) =>
     getSessionEpoch() === variables.epoch &&
@@ -337,28 +380,45 @@ function AdminOrderDetail() {
       )}
       {order && (
         <>
-          <header className={styles.header}>
-            <p className={styles.eyebrow}>Đơn hàng</p>
-            <div className={styles.headingRow}>
-              <h1 className={styles.title}>{order.orderCode}</h1>
-              <span className={styles.badge} data-tone={orderTones[order.status]}>
-                <span className={styles.badgeDot} aria-hidden="true" />
-                {orderBadges[order.status] ?? order.status}
-              </span>
+          <div className={styles.printOnly}>
+            <strong>F.R.E.Y.A. — PHIẾU GIAO HÀNG</strong>
+            <div>
+              Mã đơn: {order.orderCode} · Ngày đặt: {formatDateTime(order.createdAt)}
             </div>
-            <p className={styles.muted}>
-              {orderStatuses[order.status] ?? order.status} · đặt lúc{' '}
-              {formatDateTime(order.createdAt)}
-            </p>
+          </div>
+          <header className={styles.header}>
+            <div className={styles.headerRow}>
+              <div>
+                <p className={styles.eyebrow}>Đơn hàng</p>
+                <div className={styles.headingRow}>
+                  <h1 className={styles.title}>{order.orderCode}</h1>
+                  <span className={styles.badge} data-tone={orderTones[order.status]}>
+                    <span className={styles.badgeDot} aria-hidden="true" />
+                    {orderBadges[order.status] ?? order.status}
+                  </span>
+                </div>
+                <p className={styles.muted}>
+                  {orderStatuses[order.status] ?? order.status} · đặt lúc{' '}
+                  {formatDateTime(order.createdAt)}
+                </p>
+              </div>
+              <div className={`${styles.headerActions} ${styles.noPrint}`}>
+                <button type="button" className={styles.secondary} onClick={() => window.print()}>
+                  In phiếu giao hàng
+                </button>
+              </div>
+            </div>
           </header>
           {(['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
             Number(order.refundedAmount) > 0) && (
-            <RefundOptions
-              admin
-              key={order.id}
-              orderId={order.id}
-              onChange={() => void result.refetch()}
-            />
+            <div className={styles.noPrint}>
+              <RefundOptions
+                admin
+                key={order.id}
+                orderId={order.id}
+                onChange={() => void result.refetch()}
+              />
+            </div>
           )}
           {notice && (
             <p className={styles.notice} role="status">
@@ -384,6 +444,7 @@ function AdminOrderDetail() {
                       <span>
                         {item.snapshot.name}
                         <span className={styles.sub}>
+                          {item.sku ? `SKU: ${item.sku} · ` : ''}
                           {item.snapshot.variantLabel} · {formatPrice(item.price)} × {item.quantity}
                         </span>
                       </span>
@@ -398,6 +459,12 @@ function AdminOrderDetail() {
                     <dt>Tiền hàng</dt>
                     <dd>{formatPrice(order.subtotalAmount)}</dd>
                   </div>
+                  {Number(order.discountAmount) > 0 && (
+                    <div>
+                      <dt>Giảm giá</dt>
+                      <dd>-{formatPrice(order.discountAmount)}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>Vận chuyển</dt>
                     <dd>{formatPrice(order.shippingFeeAmount)}</dd>
@@ -421,7 +488,11 @@ function AdminOrderDetail() {
               </section>
 
               {order.surplusAmount && (
-                <p className={styles.notice} data-tone="warning" role="status">
+                <p
+                  className={`${styles.notice} ${styles.noPrint}`}
+                  data-tone="warning"
+                  role="status"
+                >
                   Đơn đang giữ thừa {formatPrice(order.surplusAmount)} vì khách trả hai lượt. Hoàn
                   đúng số này thì đơn trở lại trạng thái trước khi đối soát và xử lý tiếp được.
                 </p>
@@ -430,7 +501,7 @@ function AdminOrderDetail() {
               {order.ledgers.map((ledger) => (
                 <section
                   key={ledger.paymentId}
-                  className={styles.panel}
+                  className={`${styles.panel} ${styles.noPrint}`}
                   aria-label={`Thanh toán ${gatewayLabel(ledger.gateway)}`}
                 >
                   <h2 className={styles.panelTitle}>Thanh toán {gatewayLabel(ledger.gateway)}</h2>
@@ -483,7 +554,7 @@ function AdminOrderDetail() {
                 </section>
               ))}
 
-              <section className={styles.panel} aria-labelledby="history">
+              <section className={`${styles.panel} ${styles.noPrint}`} aria-labelledby="history">
                 <h2 id="history" className={styles.panelTitle}>
                   Lịch sử trạng thái
                 </h2>
@@ -566,7 +637,7 @@ function AdminOrderDetail() {
                         </dd>
                       </div>
                       {order.shipment.carrierStatus && (
-                        <div>
+                        <div className={styles.noPrint}>
                           <dt>Mã trạng thái GHN</dt>
                           <dd>
                             <code>{formatCarrierStatusLabel(order.shipment.carrierStatus)}</code>
@@ -574,7 +645,7 @@ function AdminOrderDetail() {
                         </div>
                       )}
                       {order.shipment.statusNote && (
-                        <div>
+                        <div className={styles.noPrint}>
                           <dt>Ghi chú vận chuyển</dt>
                           <dd>{order.shipment.statusNote}</dd>
                         </div>
@@ -590,7 +661,88 @@ function AdminOrderDetail() {
                 </dl>
               </section>
 
-              <section className={styles.panel} aria-labelledby="ops">
+              <section
+                className={`${styles.panel} ${styles.noPrint}`}
+                aria-labelledby="internal-note-heading"
+              >
+                <h2 id="internal-note-heading" className={styles.panelTitle}>
+                  Ghi chú nội bộ
+                </h2>
+                <label className={styles.searchLabel} htmlFor="order-internal-note">
+                  Chỉ hiển thị với quản trị viên (không in trên phiếu giao và không lộ cho khách)
+                </label>
+                <textarea
+                  id="order-internal-note"
+                  className={styles.noteTextarea}
+                  maxLength={2000}
+                  value={noteDraft ?? order.internalNote ?? ''}
+                  onChange={(event) => {
+                    setNoteDraft(event.target.value);
+                    setNoteStatus('');
+                    setNoteError('');
+                  }}
+                  placeholder="Ví dụ: Khách hẹn giao sau 18h, cần gọi trước khi gửi hàng…"
+                  disabled={noteMutation.isPending}
+                />
+                {noteStatus && (
+                  <p className={styles.notice} role="status">
+                    {noteStatus}
+                  </p>
+                )}
+                {noteError && (
+                  <p className={styles.notice} data-tone="error" role="alert">
+                    {noteError}
+                  </p>
+                )}
+                <div className={styles.noteActions}>
+                  <button
+                    type="button"
+                    className={styles.primaryButton}
+                    disabled={
+                      noteMutation.isPending ||
+                      (noteDraft ?? order.internalNote ?? '').trim() ===
+                        (order.internalNote ?? '').trim()
+                    }
+                    onClick={() => {
+                      const trimmed = (noteDraft ?? order.internalNote ?? '').trim();
+                      noteMutation.mutate({
+                        internalNote: trimmed === '' ? null : trimmed,
+                        epoch: getSessionEpoch(),
+                        access: adminAccessGeneration(client, actorId),
+                      });
+                    }}
+                  >
+                    {noteMutation.isPending ? 'Đang lưu…' : 'Lưu ghi chú'}
+                  </button>
+                  {(order.internalNote || (noteDraft && noteDraft.trim())) && (
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={noteMutation.isPending}
+                      onClick={() => {
+                        if (!order.internalNote) {
+                          setNoteDraft(null);
+                          setNoteError('');
+                          setNoteStatus('');
+                          return;
+                        }
+                        noteMutation.mutate({
+                          internalNote: null,
+                          epoch: getSessionEpoch(),
+                          access: adminAccessGeneration(client, actorId),
+                        });
+                      }}
+                    >
+                      Xóa ghi chú
+                    </button>
+                  )}
+                  <span className={styles.noteCounter}>
+                    {(noteDraft ?? order.internalNote ?? '').length}/2000
+                  </span>
+                </div>
+              </section>
+
+              <section className={`${styles.panel} ${styles.noPrint}`} aria-labelledby="ops">
                 <h2 id="ops" className={styles.panelTitle}>
                   Thao tác
                 </h2>

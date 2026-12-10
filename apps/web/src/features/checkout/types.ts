@@ -100,6 +100,7 @@ export interface OrderView {
   totalAmount: string;
   items: {
     variantId: string;
+    sku?: string | null;
     quantity: number;
     price: string;
     snapshot: { name: string; variantLabel: string; imageUrl: string | null; productSlug: string };

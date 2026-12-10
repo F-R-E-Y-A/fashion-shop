@@ -1,6 +1,6 @@
 ---
 title: Báo cáo bán hàng quản trị (Reporting Read Model) — bản đồ
-updated: 2026-11-13
+updated: 2026-12-04
 status: đã triển khai và kiểm thử Issue108, chờ review
 owner: Tài
 ---
@@ -35,3 +35,9 @@ Trang quản trị `/admin/reports` được tích hợp vào thanh điều hư�
 - **3 thẻ KPI**: Tiền đã thu, Tiền đã hoàn, Thu ròng.
 - **3 bảng dữ liệu**: Doanh thu theo ngày, Đơn theo trạng thái hiện tại, Top sản phẩm đã giao.
 - **Thiết kế thích ứng (Responsive)**: Chuẩn F.R.E.Y.A, hỗ trợ máy tính 1280px và di động 360px (dạng bảng thẻ, không tràn cuộn ngang).
+
+## 3. Bổ sung vận hành doanh thu — PH-03 (Issue #197)
+
+- `GET /api/admin/reports/summary` bổ sung `paidOrderCount` (tổng số đơn đã thanh toán ghi nhận trong kỳ) và `averageOrderValue` (giá trị thu trung bình/đơn) trong `summary`.
+- `POST /api/admin/reports/refresh` cho phép quản trị viên chủ động tổng hợp lại snapshot báo cáo từ các đơn đã thanh toán ngay trên giao diện (`/admin/reports` — nút **Tổng hợp lại**).
+- `GET /api/admin/reports/export?from=YYYY-MM-DD&to=YYYY-MM-DD` xuất CSV doanh thu theo ngày + dòng tổng cộng (UTF-8 BOM, CRLF, chống công thức Excel), tự động tổng hợp snapshot một lần nếu dữ liệu đang ở trạng thái `NOT_READY`. Xem thêm [ADR-209](../orders/LOG.md#adr-209).

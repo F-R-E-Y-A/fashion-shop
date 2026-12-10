@@ -1,11 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 
+import {
+  buildCsvDocument,
+  formatVietnamDateTime,
+  numberCell,
+  textCell,
+} from '../../common/csv/csv.util.js';
+import { getTodayInVietnam } from '../../common/dates/calendar-date.util.js';
 import { toPage } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
-import type { AdminOrderQuery, OrderDetails } from '../orders/index.js';
+import type { AdminOrderFilter, AdminOrderQuery, OrderDetails } from '../orders/index.js';
 import { CARRIER_ACTION_RULES } from '../shipping/index.js';
 import {
   CheckoutService,
@@ -16,6 +23,19 @@ import {
 import { refundSummary, reviewSurplus } from './refund-ledger.js';
 
 const IN_DELIVERY: OrderStatus[] = ['PROCESSING', 'SHIPPED'];
+
+const ORDER_STATUS_CSV_LABELS: Record<OrderStatus, string> = {
+  PENDING_PAYMENT: 'Chờ thanh toán',
+  PAYMENT_REVIEW: 'Chờ đối soát thanh toán',
+  PENDING_CONFIRMATION: 'Chờ xác nhận COD',
+  CONFIRMED: 'Đã xác nhận',
+  PROCESSING: 'Đang xử lý',
+  SHIPPED: 'Đang giao hàng',
+  DELIVERED: 'Đã giao hàng',
+  CANCELLED: 'Đã hủy',
+  PARTIALLY_REFUNDED: 'Hoàn tiền một phần',
+  REFUNDED: 'Đã hoàn tiền',
+};
 
 /**
  * Van hanh don cho ADMIN (ADR-038): danh sach/chi tiet moi khach, va cac buoc shop bam tay khi chua
@@ -37,6 +57,71 @@ export class OrderAdminService {
 
   async detail(id: string) {
     return this.present(await this.checkout.orders.get(id));
+  }
+
+  async updateInternalNote(id: string, actorUserId: string, internalNote: string | null) {
+    const updated = await this.checkout.orders.updateInternalNote(id, actorUserId, internalNote);
+    return this.present(updated);
+  }
+
+  async exportCsv(query: AdminOrderFilter): Promise<{ csv: string; filename: string }> {
+    const { orders, truncated } = await this.checkout.orders.adminExport(query);
+    if (truncated) {
+      throw new BadRequestException(
+        'Số đơn khớp bộ lọc vượt quá 5.000 dòng. Vui lòng thu hẹp khoảng ngày hoặc trạng thái trước khi xuất CSV.',
+      );
+    }
+    const headers = [
+      'Mã đơn',
+      'Ngày đặt (VN)',
+      'Trạng thái',
+      'Email khách',
+      'Người nhận',
+      'Số điện thoại',
+      'Địa chỉ giao',
+      'Số sản phẩm',
+      'Tạm tính (VND)',
+      'Giảm giá (VND)',
+      'Phí vận chuyển (VND)',
+      'Tổng thanh toán (VND)',
+      'Ghi chú nội bộ',
+    ];
+    const rows = orders.map((order) => {
+      const address = (order.shippingAddressSnapshot ?? {}) as Record<string, unknown>;
+      const recipient = typeof address.recipientName === 'string' ? address.recipientName : '';
+      const phone = typeof address.phone === 'string' ? address.phone : '';
+      const fullAddress = [address.detailAddress, address.commune, address.province]
+        .filter((part): part is string => typeof part === 'string' && part.trim() !== '')
+        .join(', ');
+      const itemCount = order.items.reduce((sum, item) => sum + item.quantity, 0);
+      return [
+        textCell(order.orderCode),
+        textCell(formatVietnamDateTime(order.createdAt)),
+        textCell(ORDER_STATUS_CSV_LABELS[order.status] ?? order.status),
+        textCell(order.customerEmail),
+        textCell(recipient),
+        textCell(phone),
+        textCell(fullAddress),
+        numberCell(itemCount),
+        numberCell(order.subtotalAmount.toFixed(2)),
+        numberCell(order.discountAmount.toFixed(2)),
+        numberCell(order.shippingFeeAmount.toFixed(2)),
+        numberCell(order.totalAmount.toFixed(2)),
+        textCell(order.internalNote ?? ''),
+      ];
+    });
+    const suffix =
+      query.from && query.to
+        ? `${query.from}_${query.to}`
+        : query.from
+          ? `tu-${query.from}`
+          : query.to
+            ? `den-${query.to}`
+            : getTodayInVietnam();
+    return {
+      csv: buildCsvDocument(headers, rows),
+      filename: `don-hang-${suffix}.csv`,
+    };
   }
 
   /** Shop da goi khach xac nhan don COD: chot kho (SALE), tru gio, giao hang; tien thu khi giao. */
@@ -226,14 +311,24 @@ export class OrderAdminService {
     const realCarrier = hasRealCarrierShipment(order);
     const cancelledBeforePickup = isCancelledRealCarrierBeforePickup(order);
     const review = reviewSurplus(order);
+    const baseView = this.checkout.view(order);
     return {
-      ...this.checkout.view(order),
+      ...baseView,
+      ...(Array.isArray(baseView.items)
+        ? {
+            items: baseView.items.map((item, idx) => ({
+              ...item,
+              sku: order.items?.[idx]?.productVariant?.sku ?? null,
+            })),
+          }
+        : {}),
       // Cuoc thuc te tu hang van chuyen luc dat don (chi admin thay de doi chieu, ke ca khi khach duoc freeship).
       carrierShippingFee: order.carrierShippingFee ? order.carrierShippingFee.toFixed(2) : null,
       // Admin can ma GHN va ghi chu goc de doi soat; ban cho khach da loc o view() (ADR-122).
       shipment: shipmentView(order.shipment, 'admin'),
       userId: order.userId,
       customerEmail: order.customerEmail,
+      internalNote: order.internalNote ?? null,
       history: order.statusHistory.map((row) => ({
         status: row.status,
         at: row.createdAt.toISOString(),

@@ -19,6 +19,66 @@ export interface Page<T> {
 }
 export interface InventoryPage extends Page<InventoryRow> {
   asOf: string;
+  threshold?: number;
+}
+
+export const INVENTORY_STOCK_FILTERS = [
+  { key: 'all', label: 'Tất cả' },
+  { key: 'low_or_out', label: 'Sắp hết & hết hàng' },
+  { key: 'low_stock', label: 'Sắp hết' },
+  { key: 'out_of_stock', label: 'Hết hàng (0)' },
+  { key: 'in_stock', label: 'Còn hàng' },
+  { key: 'untracked', label: 'Chưa nhập tồn' },
+] as const;
+export type InventoryStockFilter = (typeof INVENTORY_STOCK_FILTERS)[number]['key'];
+
+export const INVENTORY_SORT_OPTIONS = [
+  { key: 'sku_asc', label: 'SKU (A → Z)' },
+  { key: 'available_asc', label: 'Khả dụng thấp → cao' },
+  { key: 'available_desc', label: 'Khả dụng cao → thấp' },
+] as const;
+export type InventorySortOption = (typeof INVENTORY_SORT_OPTIONS)[number]['key'];
+
+export interface InventoryListQuery {
+  page: number;
+  q: string;
+  stockStatus: InventoryStockFilter;
+  threshold: number;
+  sort: InventorySortOption;
+}
+
+export function readStockFilter(value: string | null): InventoryStockFilter {
+  return INVENTORY_STOCK_FILTERS.find((item) => item.key === value)?.key ?? 'all';
+}
+
+export function readInventorySort(value: string | null): InventorySortOption {
+  return INVENTORY_SORT_OPTIONS.find((item) => item.key === value)?.key ?? 'sku_asc';
+}
+
+export function readThreshold(value: string | null): number {
+  if (!value || !/^[1-9]\d*$/.test(value)) return 5;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 1 && n <= 100 ? n : 5;
+}
+
+export function buildInventoryApiPath(query: InventoryListQuery): string {
+  const params = new URLSearchParams();
+  params.set('page', String(query.page));
+  if (query.q.trim()) params.set('q', query.q.trim());
+  if (query.stockStatus !== 'all') params.set('stockStatus', query.stockStatus);
+  if (query.threshold !== 5) params.set('threshold', String(query.threshold));
+  if (query.sort !== 'sku_asc') params.set('sort', query.sort);
+  return `/admin/inventory?${params.toString()}`;
+}
+
+export function buildInventoryUrlParams(query: InventoryListQuery): URLSearchParams {
+  const params = new URLSearchParams();
+  params.set('page', String(query.page));
+  if (query.q.trim()) params.set('q', query.q.trim());
+  if (query.stockStatus !== 'all') params.set('stockStatus', query.stockStatus);
+  if (query.threshold !== 5) params.set('threshold', String(query.threshold));
+  if (query.sort !== 'sku_asc') params.set('sort', query.sort);
+  return params;
 }
 export interface Movement {
   id: string;
@@ -55,7 +115,14 @@ export interface AdminLowStockResponse {
 }
 export const inventoryKeys = {
   all: (actor: string) => [...sessionQueryKeys.adminResource('inventory'), actor] as const,
-  list: (actor: string, page: number) => [...inventoryKeys.all(actor), 'list', page] as const,
+  list: (
+    actor: string,
+    page: number,
+    q = '',
+    stockStatus: InventoryStockFilter = 'all',
+    threshold = 5,
+    sort: InventorySortOption = 'sku_asc',
+  ) => [...inventoryKeys.all(actor), 'list', q, stockStatus, threshold, sort, page] as const,
   detail: (actor: string, id: string, page: number) =>
     [...inventoryKeys.all(actor), 'detail', id, page] as const,
 };

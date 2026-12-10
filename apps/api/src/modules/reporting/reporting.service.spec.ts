@@ -1,3 +1,4 @@
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -131,5 +132,18 @@ describe('ReportingService (Issue #108)', () => {
     expect(res.summary?.totalRefundedAmount).toBe('350000.00');
     expect(res.summary?.netRevenueAmount).toBe('-350000.00');
     expect(res.dailyMoney[0]?.netAmount).toBe('-350000.00');
+  });
+
+  it('nem 503 ServiceUnavailableException khi xuat CSV ma snapshot NOT_READY va refresh that bai hoac skip lock', async () => {
+    const aggregator = {
+      refreshSnapshot: vi.fn().mockResolvedValueOnce({ success: false, skippedDueToLock: true }),
+    };
+    const svc = new ReportingService(mockPrisma as never, aggregator as never);
+    mockPrisma.reportSnapshotMetadata.findUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      svc.exportRevenueCsv({ from: '2026-11-11', to: '2026-11-11' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(aggregator.refreshSnapshot).toHaveBeenCalledTimes(1);
   });
 });

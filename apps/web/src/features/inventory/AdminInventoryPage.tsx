@@ -1,38 +1,213 @@
+import { type FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { formatDateTime } from '@/core';
 import { AdminForbidden, useAuth } from '@/features/account';
 import { ErrorNote, Loading, Pager } from '@/ui';
 
-import { inventoryKeys, type InventoryPage, quantity, readPage } from './inventory.api.js';
+import {
+  buildInventoryApiPath,
+  buildInventoryUrlParams,
+  INVENTORY_SORT_OPTIONS,
+  INVENTORY_STOCK_FILTERS,
+  inventoryKeys,
+  type InventoryListQuery,
+  type InventoryPage,
+  type InventorySortOption,
+  quantity,
+  readInventorySort,
+  readPage,
+  readStockFilter,
+  readThreshold,
+} from './inventory.api.js';
 import styles from './Inventory.module.css';
 import { inventoryError, useInventory } from './use-inventory.js';
+
+const THRESHOLD_OPTIONS = [5, 10, 20, 50] as const;
 
 export function AdminInventoryPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
   const page = readPage(params.get('page'));
+  const q = (params.get('q') ?? '').trim().slice(0, 100);
+  const stockStatus = readStockFilter(params.get('stockStatus'));
+  const threshold = readThreshold(params.get('threshold'));
+  const sort = readInventorySort(params.get('sort'));
+
+  const [draftQ, setDraftQ] = useState(q);
+  const [syncedQ, setSyncedQ] = useState(q);
+  if (syncedQ !== q) {
+    setSyncedQ(q);
+    setDraftQ(q);
+  }
+
+  const listQuery: InventoryListQuery = { page, q, stockStatus, threshold, sort };
+  const thresholdOptions = (THRESHOLD_OPTIONS as readonly number[]).includes(threshold)
+    ? [...THRESHOLD_OPTIONS]
+    : [...THRESHOLD_OPTIONS, threshold].sort((a, b) => a - b);
+  const apiPath = buildInventoryApiPath(listQuery);
+
   const { query, data, forbidden } = useInventory<InventoryPage>(
-    inventoryKeys.list(user?.id ?? '', page),
-    `/admin/inventory?page=${page}`,
+    inventoryKeys.list(user?.id ?? '', page, q, stockStatus, threshold, sort),
+    apiPath,
   );
+
+  const updateFilter = (patch: Partial<InventoryListQuery>) => {
+    const next: InventoryListQuery = {
+      ...listQuery,
+      ...patch,
+      page: patch.page ?? 1,
+    };
+    setParams(buildInventoryUrlParams(next));
+  };
+
+  const handleSearch = (event: FormEvent) => {
+    event.preventDefault();
+    updateFilter({ q: draftQ.trim() });
+  };
+
+  const detailSearch = (rowPage: number) => {
+    const detailParams = new URLSearchParams();
+    detailParams.set('returnPage', String(rowPage));
+    if (q) detailParams.set('q', q);
+    if (stockStatus !== 'all') detailParams.set('stockStatus', stockStatus);
+    if (threshold !== 5) detailParams.set('threshold', String(threshold));
+    if (sort !== 'sku_asc') detailParams.set('sort', sort);
+    return detailParams.toString();
+  };
+
   if (forbidden) return <AdminForbidden />;
+  const hasActiveFilters = Boolean(
+    q || stockStatus !== 'all' || threshold !== 5 || sort !== 'sku_asc',
+  );
+  const effectiveThreshold = data?.threshold ?? threshold;
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
         <h1 className={styles.title}>Quản lý tồn kho</h1>
         <p>
-          Tồn theo biến thể, bao gồm sản phẩm ngừng bán. Chưa nhập tồn không đồng nghĩa hết hàng.
+          Tồn theo biến thể, bao gồm sản phẩm ngừng bán. Tìm nhanh theo SKU, lọc danh sách sắp hết
+          đầy đủ và theo dõi tồn khả dụng.
         </p>
       </header>
-      <button
-        type="button"
-        className={styles.refresh}
-        disabled={query.isFetching}
-        onClick={() => void query.refetch()}
-      >
-        {query.isFetching ? 'Đang cập nhật…' : 'Cập nhật dữ liệu'}
-      </button>
+
+      <nav className={styles.tabs} aria-label="Lọc trạng thái tồn kho">
+        {INVENTORY_STOCK_FILTERS.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={styles.tab}
+            aria-pressed={stockStatus === item.key}
+            onClick={() =>
+              updateFilter({
+                stockStatus: item.key,
+                sort:
+                  item.key === 'low_or_out' || item.key === 'low_stock' ? 'available_asc' : sort,
+              })
+            }
+          >
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <div className={styles.filterBar}>
+        <form className={styles.searchForm} role="search" onSubmit={handleSearch}>
+          <label className={styles.filterLabel} htmlFor="admin-inventory-q">
+            Tìm SKU hoặc sản phẩm
+          </label>
+          <div className={styles.searchRow}>
+            <input
+              id="admin-inventory-q"
+              className={styles.searchInput}
+              value={draftQ}
+              maxLength={100}
+              onChange={(event) => setDraftQ(event.target.value)}
+              placeholder="Nhập mã SKU, tên sản phẩm, màu, cỡ…"
+            />
+            <button type="submit" className={styles.refresh}>
+              Tìm
+            </button>
+            {q && (
+              <button
+                type="button"
+                className={styles.refresh}
+                onClick={() => {
+                  setDraftQ('');
+                  updateFilter({ q: '' });
+                }}
+              >
+                Xóa tìm
+              </button>
+            )}
+          </div>
+        </form>
+
+        <div className={styles.selectGroup}>
+          <label className={styles.filterLabel} htmlFor="admin-inventory-threshold">
+            Ngưỡng sắp hết
+            <select
+              id="admin-inventory-threshold"
+              className={styles.select}
+              value={threshold}
+              onChange={(event) => updateFilter({ threshold: Number(event.target.value) })}
+            >
+              {thresholdOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  ≤ {opt} sản phẩm
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className={styles.filterLabel} htmlFor="admin-inventory-sort">
+            Sắp xếp
+            <select
+              id="admin-inventory-sort"
+              className={styles.select}
+              value={sort}
+              onChange={(event) =>
+                updateFilter({ sort: event.target.value as InventorySortOption })
+              }
+            >
+              {INVENTORY_SORT_OPTIONS.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className={styles.refresh}
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? 'Đang cập nhật…' : 'Cập nhật dữ liệu'}
+          </button>
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className={styles.refresh}
+              onClick={() => {
+                setDraftQ('');
+                updateFilter({
+                  q: '',
+                  stockStatus: 'all',
+                  threshold: 5,
+                  sort: 'sku_asc',
+                });
+              }}
+            >
+              Đặt lại bộ lọc
+            </button>
+          )}
+        </div>
+      </div>
+
       {query.isPending && <Loading label="Đang tải tồn kho…" />}
       {query.isError && (
         <ErrorNote label={inventoryError(query.error)} onRetry={() => void query.refetch()} />
@@ -40,8 +215,11 @@ export function AdminInventoryPage() {
       {data && (
         <>
           <p className={styles.note}>
-            Dữ liệu lúc {formatDateTime(data.asOf)} · {data.total.toLocaleString('vi-VN')} biến thể.
-            Tự cập nhật mỗi 30 giây.
+            Dữ liệu lúc {formatDateTime(data.asOf)} · {data.total.toLocaleString('vi-VN')} biến thể
+            {stockStatus !== 'all'
+              ? ` (${INVENTORY_STOCK_FILTERS.find((f) => f.key === stockStatus)?.label}, ngưỡng ≤ ${effectiveThreshold})`
+              : ''}
+            . Tự cập nhật mỗi 30 giây.
           </p>
           {data.items.length ? (
             <div className={styles.tableWrap} aria-busy={query.isFetching}>
@@ -59,22 +237,43 @@ export function AdminInventoryPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((row) => (
-                    <tr key={row.id}>
-                      <td data-label="Biến thể">
-                        <Link
-                          className={styles.link}
-                          to={`/admin/inventory/${row.id}?returnPage=${page}`}
-                        >
-                          {row.productName} · {row.colorName} / {row.sizeCode}
-                        </Link>
-                      </td>
-                      <td data-label="SKU">{row.sku}</td>
-                      <td data-label="Tồn vật lý">{quantity(row.quantityOnHand)}</td>
-                      <td data-label="Đang giữ">{quantity(row.reservedQuantity)}</td>
-                      <td data-label="Khả dụng">{quantity(row.availableQuantity)}</td>
-                    </tr>
-                  ))}
+                  {data.items.map((row) => {
+                    const isOut = row.availableQuantity === 0;
+                    const isLow =
+                      row.availableQuantity !== null &&
+                      row.availableQuantity > 0 &&
+                      row.availableQuantity <= effectiveThreshold;
+                    return (
+                      <tr key={row.id}>
+                        <td data-label="Biến thể">
+                          <Link
+                            className={styles.link}
+                            to={`/admin/inventory/${row.id}?${detailSearch(page)}`}
+                          >
+                            {row.productName} · {row.colorName} / {row.sizeCode}
+                          </Link>
+                        </td>
+                        <td data-label="SKU">
+                          <code>{row.sku}</code>
+                        </td>
+                        <td data-label="Tồn vật lý">{quantity(row.quantityOnHand)}</td>
+                        <td data-label="Đang giữ">{quantity(row.reservedQuantity)}</td>
+                        <td data-label="Khả dụng">
+                          <span>{quantity(row.availableQuantity)}</span>
+                          {isOut && (
+                            <span className={styles.stockBadge} data-tone="danger">
+                              Hết hàng
+                            </span>
+                          )}
+                          {isLow && (
+                            <span className={styles.stockBadge} data-tone="warning">
+                              Sắp hết
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -82,7 +281,9 @@ export function AdminInventoryPage() {
             <p role="status">
               {data.total
                 ? 'Trang này không có biến thể. Chọn trang trước để tiếp tục.'
-                : 'Chưa có biến thể sản phẩm.'}
+                : hasActiveFilters
+                  ? 'Không có biến thể nào khớp bộ lọc hiện tại.'
+                  : 'Chưa có biến thể sản phẩm.'}
             </p>
           )}
           <Pager
@@ -90,7 +291,7 @@ export function AdminInventoryPage() {
             totalPages={data.totalPages}
             total={data.total}
             unit="biến thể"
-            onChange={(next) => setParams({ page: String(next) })}
+            onChange={(next) => updateFilter({ page: next })}
           />
         </>
       )}

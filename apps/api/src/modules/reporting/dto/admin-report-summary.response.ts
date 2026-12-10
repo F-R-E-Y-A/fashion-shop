@@ -43,6 +43,29 @@ export class ReportMoneySummaryResponse {
 
   @ApiProperty({ example: 50 })
   totalOrdersInCohort!: number;
+
+  @ApiProperty({
+    example: 38,
+    description: 'Tổng số đơn đã thanh toán được ghi nhận tiền trong khoảng ngày đã chọn',
+  })
+  paidOrderCount!: number;
+
+  @ApiProperty({
+    example: '394736.84',
+    description: 'Giá trị thu trung bình trên mỗi đơn đã thanh toán trong kỳ',
+  })
+  averageOrderValue!: string;
+}
+
+export class AdminReportRefreshResponse {
+  @ApiProperty({ enum: ['READY', 'SKIPPED_LOCK'], example: 'READY' })
+  status!: 'READY' | 'SKIPPED_LOCK';
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '12' })
+  snapshotVersion!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2026-12-04T09:30:00.000Z' })
+  asOf!: string | null;
 }
 
 export class DailyMoneyItemResponse {

@@ -7,8 +7,10 @@ import {
   Ip,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,6 +20,7 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 
 import { PageQuery } from '../../common/pagination/page.query.js';
 import { toPage } from '../../common/pagination/page.response.js';
@@ -36,7 +39,9 @@ import {
   AdminOrderResponse,
   CancelRefundDto,
   DeliveryFailedDto,
+  ExportAdminOrdersQuery,
   ListAdminOrdersQuery,
+  UpdateOrderInternalNoteDto,
 } from './dto/admin-orders.dto.js';
 import {
   CreateCheckoutDto,
@@ -223,15 +228,44 @@ export class AdminOrdersController {
       statuses: query.status,
       attention: query.attention,
       q: query.q,
+      from: query.from,
+      to: query.to,
       page: query.page,
       pageSize: query.pageSize,
     });
+  }
+  @Get('export')
+  @Header('Cache-Control', 'no-store')
+  async exportCsv(
+    @Query() query: ExportAdminOrdersQuery,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { csv, filename } = await this.admin.exportCsv({
+      statuses: query.status,
+      attention: query.attention,
+      q: query.q,
+      from: query.from,
+      to: query.to,
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return csv;
   }
   @ApiOkResponse({ type: AdminOrderResponse })
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.admin.detail(id);
+  }
+  @ApiOkResponse({ type: AdminOrderResponse })
+  @Patch(':id/internal-note')
+  @Header('Cache-Control', 'no-store')
+  updateInternalNote(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateOrderInternalNoteDto,
+  ) {
+    return this.admin.updateInternalNote(id, user.id, input.internalNote);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/confirm-cod')

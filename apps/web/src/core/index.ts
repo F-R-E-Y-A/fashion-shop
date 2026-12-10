@@ -1,7 +1,10 @@
 /** CUA DUY NHAT cua core. Tang dung chung: khong biet nghiep vu, khong biet feature nao. */
 export { pageTitle, STORE_NAME, STORE_TAGLINE } from './brand.js';
+export { downloadBlob } from './download.js';
 export { formatDateTime, formatPrice } from './format.js';
 export {
+  apiBlob,
+  type ApiBlobResult,
   apiDel,
   ApiError,
   type ApiErrorBody,

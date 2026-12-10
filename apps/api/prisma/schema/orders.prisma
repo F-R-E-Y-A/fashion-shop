@@ -148,6 +148,7 @@ model Order {
   shippingFeeSource       String?     @map("shipping_fee_source") @db.VarChar(16)
   estimatedDeliveryAt     DateTime?   @map("estimated_delivery_at") @db.Timestamptz(3)
   totalAmount             Decimal     @map("total_amount") @db.Decimal(12, 2)
+  internalNote            String?     @map("internal_note") @db.VarChar(2000)
   createdAt               DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -164,6 +165,7 @@ model Order {
   notifications         Notification[]
 
   @@index([status, paymentDueAt])
+  @@index([createdAt])
   @@map("orders")
   @@schema("public")
 }

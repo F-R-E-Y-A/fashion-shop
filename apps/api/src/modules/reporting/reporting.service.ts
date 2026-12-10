@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 
+import { buildCsvDocument, numberCell, textCell } from '../../common/csv/csv.util.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import {
   addDaysToDateString,
+  AdminReportExportQueryDto,
   AdminReportQueryDto,
   diffCalendarDays,
   getTodayInVietnam,
@@ -14,6 +16,7 @@ import {
   DailyMoneyItemResponse,
   OrderStatusCountItemResponse,
 } from './dto/admin-report-summary.response.js';
+import { ReportingAggregatorService } from './reporting-aggregator.service.js';
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
   PENDING_PAYMENT: 'Chờ thanh toán',
@@ -32,7 +35,10 @@ export { addDaysToDateString, diffCalendarDays as diffDays, getTodayInVietnam };
 
 @Injectable()
 export class ReportingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly aggregator?: ReportingAggregatorService,
+  ) {}
 
   /**
    * Truy van bao cao tong hop cho quan tri vien theo khoang thoi gian.
@@ -197,6 +203,9 @@ export class ReportingService {
           .slice(0, top);
 
         const netRevenue = totalCollected.minus(totalRefunded);
+        const paidOrderCount = dailyMoney.reduce((sum, item) => sum + item.orderCount, 0);
+        const averageOrderValue =
+          paidOrderCount > 0 ? totalCollected.div(paidOrderCount).toFixed(2) : '0.00';
 
         return {
           status: 'READY',
@@ -207,6 +216,8 @@ export class ReportingService {
             totalRefundedAmount: totalRefunded.toFixed(2),
             netRevenueAmount: netRevenue.toFixed(2),
             totalOrdersInCohort,
+            paidOrderCount,
+            averageOrderValue,
           },
           dailyMoney,
           ordersByStatus,
@@ -215,5 +226,67 @@ export class ReportingService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
+  }
+
+  /**
+   * Xuất CSV doanh thu theo ngày khớp chính xác báo cáo tổng hợp trong khoảng `[from, to]` (giờ VN).
+   * Nếu snapshot chưa sẵn sàng, tự tổng hợp một lần để tệp CSV phản ánh số liệu thực tế.
+   */
+  async exportRevenueCsv(
+    query: AdminReportExportQueryDto,
+  ): Promise<{ csv: string; filename: string }> {
+    let report = await this.getSummaryReport({
+      from: query.from,
+      to: query.to,
+      top: 5,
+    });
+
+    if (report.status === 'NOT_READY' && this.aggregator) {
+      const refresh = await this.aggregator.refreshSnapshot();
+      if (refresh.success) {
+        report = await this.getSummaryReport({
+          from: query.from,
+          to: query.to,
+          top: 5,
+        });
+      }
+    }
+
+    if (report.status !== 'READY') {
+      throw new ServiceUnavailableException(
+        'Dữ liệu báo cáo đang được tổng hợp hoặc chưa sẵn sàng. Vui lòng thử lại sau ít phút.',
+      );
+    }
+
+    const headers = [
+      'Ngày',
+      'Số đơn đã thanh toán',
+      'Tiền đã thu (VND)',
+      'Tiền đã hoàn (VND)',
+      'Doanh thu ròng (VND)',
+    ];
+
+    const rows = report.dailyMoney.map((item) => [
+      textCell(item.date),
+      numberCell(item.orderCount),
+      numberCell(item.collectedAmount),
+      numberCell(item.refundedAmount),
+      numberCell(item.netAmount),
+    ]);
+
+    if (report.summary) {
+      rows.push([
+        textCell(`Tổng cộng (${report.range.from} -> ${report.range.to})`),
+        numberCell(report.summary.paidOrderCount),
+        numberCell(report.summary.totalCollectedAmount),
+        numberCell(report.summary.totalRefundedAmount),
+        numberCell(report.summary.netRevenueAmount),
+      ]);
+    }
+
+    return {
+      csv: buildCsvDocument(headers, rows),
+      filename: `doanh-thu-${report.range.from}_${report.range.to}.csv`,
+    };
   }
 }

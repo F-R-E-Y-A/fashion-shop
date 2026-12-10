@@ -27,8 +27,8 @@ export function configureApp(app: INestApplication, options: { swagger?: boolean
   app.enableCors({
     origin: corsOrigins(config.get('CORS_ORIGINS', { infer: true })),
     credentials: true,
-    // Web doc Retry-After cua 429 de bao khach cho bao lau; khac nguon thi phai khai moi doc duoc.
-    exposedHeaders: ['Retry-After'],
+    // Web doc Retry-After cua 429 va Content-Disposition khi tai CSV; khac nguon thi phai khai moi doc duoc.
+    exposedHeaders: ['Retry-After', 'Content-Disposition'],
   });
 
   app.useGlobalPipes(

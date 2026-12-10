@@ -50,6 +50,7 @@ export interface AdminOrder extends OrderView {
   carrierShippingFee?: string | null;
   userId: string | null;
   customerEmail: string;
+  internalNote?: string | null;
   history: { status: string; at: string; actorUserId: string | null }[];
   ledgers: PaymentLedger[];
   /** Don dang doi soat vi thu thua tren hang da chot: hoan dung so nay thi don di tiep (ADR-165). */
@@ -91,17 +92,28 @@ export const adminShippingConfigKey = (actorId: string) =>
 
 export const adminOrderKeys = {
   all: (actorId: string) => [...sessionQueryKeys.adminResource('orders'), actorId] as const,
-  list: (actorId: string, tab: string, q: string, page: number) =>
-    [...adminOrderKeys.all(actorId), 'list', tab, q, page] as const,
+  list: (actorId: string, tab: string, q: string, page: number, from = '', to = '') =>
+    [...adminOrderKeys.all(actorId), 'list', tab, q, from, to, page] as const,
   detail: (actorId: string, id: string) => [...adminOrderKeys.all(actorId), 'detail', id] as const,
 };
 
-export function listPath(tab: OrderTab, q: string, page: number) {
+export function listPath(tab: OrderTab, q: string, page: number, from = '', to = '') {
   const params = new URLSearchParams(ORDER_TABS.find((item) => item.key === tab)?.query ?? '');
   if (q.trim()) params.set('q', q.trim());
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
   params.set('page', String(page));
   params.set('pageSize', '20');
   return `/admin/orders?${params.toString()}`;
+}
+
+export function exportOrdersPath(tab: OrderTab, q: string, from = '', to = '') {
+  const params = new URLSearchParams(ORDER_TABS.find((item) => item.key === tab)?.query ?? '');
+  if (q.trim()) params.set('q', q.trim());
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
+  const qs = params.toString();
+  return qs ? `/admin/orders/export?${qs}` : '/admin/orders/export';
 }
 
 export const gatewayLabel = (code?: string | null) =>
