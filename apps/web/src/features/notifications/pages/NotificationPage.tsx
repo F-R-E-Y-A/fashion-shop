@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { formatDateTime } from '@/core';
-import { useAuth } from '@/features/account';
+import { hasAdminRole, useAuth } from '@/features/account';
 import { Empty, ErrorNote, Loading, Pager } from '@/ui';
 
 import {
@@ -58,13 +58,20 @@ const ADMIN_TYPES = [
   'REFUND_PROCESSED',
   'SYSTEM',
 ];
+const STAFF_TYPES = [
+  'ORDER_CREATED',
+  'LOW_STOCK',
+  'PAYMENT_RECEIVED',
+  'ORDER_STATUS_CHANGED',
+  'SYSTEM',
+];
 const PAGE_SIZE = 20;
 
 export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const { user, authenticatedRequest } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
-  const types = isAdmin ? ADMIN_TYPES : CUSTOMER_TYPES;
+  const types = isAdmin ? (hasAdminRole(user) ? ADMIN_TYPES : STAFF_TYPES) : CUSTOMER_TYPES;
   const selected = search.get('loai');
   const type = selected && types.includes(selected) ? selected : undefined;
   const requestedPage = Number(search.get('trang'));

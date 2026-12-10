@@ -21,9 +21,9 @@ function roleCodesInMigrations(): string[] {
 }
 
 describe('RoleCode', () => {
-  it('chi co CUSTOMER va ADMIN o Admin.1 (STAFF chua lam)', () => {
-    expect(RoleCode).toEqual({ CUSTOMER: 'CUSTOMER', ADMIN: 'ADMIN' });
-    expect([...ROLE_CODES].sort()).toEqual(['ADMIN', 'CUSTOMER']);
+  it('gom CUSTOMER, ADMIN va STAFF (PH-03 #198)', () => {
+    expect(RoleCode).toEqual({ CUSTOMER: 'CUSTOMER', ADMIN: 'ADMIN', STAFF: 'STAFF' });
+    expect([...ROLE_CODES].sort()).toEqual(['ADMIN', 'CUSTOMER', 'STAFF']);
   });
 
   it('khop dung danh muc vai ma migration nap, khong thieu khong thua', () => {

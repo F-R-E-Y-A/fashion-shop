@@ -39,6 +39,12 @@ import {
   AdminProductVariant,
 } from './dto/admin-product.response.js';
 import { AdminVariantOptionsResponse } from './dto/admin-variant-options.response.js';
+import {
+  BulkUpdateProductsDto,
+  BulkUpdateProductsResponse,
+  ImportProductsCsvDto,
+  ImportProductsCsvResponse,
+} from './dto/bulk-products.dto.js';
 import { AdminProductContent, ChangeProductContentDto } from './dto/change-product-content.dto.js';
 import { AdminProductStatus, ChangeProductStatusDto } from './dto/change-product-status.dto.js';
 import { CreateProductDto } from './dto/create-product.dto.js';
@@ -58,9 +64,9 @@ export class AdminVariantIdParam extends AdminProductIdParam {
 
 @ApiTags('admin-products')
 @Controller('admin/products')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chua dang nhap' })
-@ApiForbiddenResponse({ description: 'Can vai ADMIN' })
+@ApiForbiddenResponse({ description: 'Can vai ADMIN hoac STAFF' })
 @ApiBadRequestResponse({ description: 'Query/body/UUID khong hop le; tham so lap/la bi tu choi' })
 export class AdminProductsController {
   constructor(private readonly products: AdminProductsService) {}
@@ -121,6 +127,35 @@ export class AdminProductsController {
     return this.products.createProduct(user.id, input);
   }
 
+  @Patch('bulk')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Cập nhật hàng loạt sản phẩm (trạng thái, danh mục lá, điều chỉnh giá biến thể)',
+  })
+  @ApiOkResponse({ type: BulkUpdateProductsResponse })
+  @ApiNotFoundResponse({ description: 'Không tìm thấy danh mục đích' })
+  @ApiUnprocessableEntityResponse({ description: 'Danh mục đích không phải danh mục lá' })
+  bulkUpdate(
+    @CurrentUser() user: CurrentUserType,
+    @Body() input: BulkUpdateProductsDto,
+  ): Promise<BulkUpdateProductsResponse> {
+    return this.products.bulkUpdateProducts(user.id, input);
+  }
+
+  @Post('import-csv')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Nhập sản phẩm và biến thể từ tệp CSV (hỗ trợ dryRun xem trước không ghi DB)',
+  })
+  @ApiOkResponse({ type: ImportProductsCsvResponse })
+  importCsv(
+    @CurrentUser() user: CurrentUserType,
+    @Body() input: ImportProductsCsvDto,
+  ): Promise<ImportProductsCsvResponse> {
+    return this.products.importProductsCsv(user.id, input);
+  }
+
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
@@ -157,10 +192,11 @@ export class AdminProductsController {
     description: 'Khong the tat bien the cuoi cung cua san pham dang mo ban',
   })
   updateVariant(
+    @CurrentUser() user: CurrentUserType,
     @Param() { id, variantId }: AdminVariantIdParam,
     @Body() input: UpdateProductVariantDto,
   ): Promise<AdminProductVariant> {
-    return this.products.updateVariant(id, variantId, input);
+    return this.products.updateVariant(id, variantId, input, user.id);
   }
 
   @Patch(':id/content')

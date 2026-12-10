@@ -285,7 +285,7 @@ describe('UC-02.1 Quan tri tai khoan, Issue #48: tim, loc, sap xep GET /api/admi
         '?status=active',
         '?status=STAFF',
         '?status=ACTIVE&status=LOCKED',
-        '?role=STAFF',
+        '?role=MANAGER',
         '?role=admin',
         '?verified=yes',
         '?verified=1',

@@ -207,11 +207,10 @@ export class AdminPaymentsController {
   }
 }
 
-/** Man quan tri don hang (ADR-038): danh sach moi khach va cac buoc shop bam tay. */
+/** Man quan tri don hang (ADR-038, #198): STAFF van hanh don, rieng cancel-refund tach rieng chi ADMIN. */
 @ApiTags('admin-orders')
 @ApiBearerAuth()
-@UseGuards(AuthGuard)
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @Controller('admin/orders')
 export class AdminOrdersController {
   constructor(private readonly admin: OrderAdminService) {}
@@ -246,16 +245,6 @@ export class AdminOrdersController {
     return this.admin.startProcessing(id, user.id);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
-  @Post(':id/cancel-refund')
-  @Header('Cache-Control', 'no-store')
-  cancelRefund(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: CancelRefundDto,
-  ) {
-    return this.admin.cancelRefund(id, user.id, input.reason);
-  }
-  @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/cancel-with-carrier')
   @Header('Cache-Control', 'no-store')
   cancelWithCarrier(
@@ -280,5 +269,24 @@ export class AdminOrdersController {
     @Body() input: DeliveryFailedDto,
   ) {
     return this.admin.deliveryFailed(id, user.id, input.reason);
+  }
+}
+
+/** Huy va hoan tien don hang (chi ADMIN, tach controller rieng de tranh fail-open tren AdminOrdersController). */
+@ApiTags('admin-orders')
+@ApiBearerAuth()
+@RequireRoles(RoleCode.ADMIN)
+@Controller('admin/orders')
+export class AdminOrderCancelRefundController {
+  constructor(private readonly admin: OrderAdminService) {}
+  @ApiCreatedResponse({ type: AdminOrderResponse })
+  @Post(':id/cancel-refund')
+  @Header('Cache-Control', 'no-store')
+  cancelRefund(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CancelRefundDto,
+  ) {
+    return this.admin.cancelRefund(id, user.id, input.reason);
   }
 }

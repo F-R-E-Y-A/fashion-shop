@@ -1,6 +1,6 @@
 ---
 title: Tài khoản người dùng — bản đồ
-updated: 2026-11-10
+updated: 2026-12-04
 status: đang làm
 owner: Tài
 ---
@@ -29,7 +29,8 @@ quản trị đầu tiên của hệ thống, nơi phân quyền theo vai ([ADR-
 | `POST /api/admin/users/:id/lock`, `POST /api/admin/users/:id/unlock`, thu hồi phiên, nhật ký | Admin.2, xong |
 | Giao diện quản trị `/admin/users`, `/admin/users/:id`: guard `ADMIN`, danh sách, chi tiết, khóa và mở khóa | Admin.3, [Issue #46](https://github.com/F-R-E-Y-A/fashion-shop/issues/46), đã gộp qua [PR #47](https://github.com/F-R-E-Y-A/fashion-shop/pull/47) (`47576d4`): [mục dưới](#giao-diện-quản-trị) |
 | Tìm email, lọc trạng thái/vai/xác thực, sắp xếp, số dòng; khóa, mở khóa ngay trên danh sách | [Issue #48](https://github.com/F-R-E-Y-A/fashion-shop/issues/48), [PR #49](https://github.com/F-R-E-Y-A/fashion-shop/pull/49) đã gộp vào `develop` |
-| Gán vai, `STAFF`, màn xem nhật ký, tạo/sửa/xóa tài khoản, thao tác hàng loạt, xuất dữ liệu | Chưa làm |
+| Vai `STAFF` + phân quyền vận hành/tài chính, gán/gỡ `STAFF`, màn xem nhật ký `/admin/audit-logs`, ghi audit đầy đủ (xem TK hoàn tiền, sửa giá, đổi trạng thái đơn, hoàn tiền), sửa sản phẩm hàng loạt & nhập CSV | PH-03, [Issue #198](https://github.com/F-R-E-Y-A/fashion-shop/issues/198), [ADR-210](LOG.md#adr-210) |
+| Tạo/sửa/xóa tài khoản hàng loạt, xuất dữ liệu | Chưa làm |
 | Hồ sơ `GET`/`PATCH /api/users/me`, khu vực hành chính, sổ địa chỉ | PH4, xong phía máy chủ: [profile-address.md](profile-address.md) |
 | Giao diện `/tai-khoan`, hồ sơ và sổ địa chỉ | Đã gộp vào develop qua PR #29 và PR #32: [profile-address.md](profile-address.md#giao-diện-web-hiện-tại) |
 | Dữ liệu tỉnh/xã thật: 34 tỉnh, 3321 xã theo Quyết định 19/2025/QĐ-TTg | Đã có tệp, seed và `areas:import` trong develop: [profile-address.md](profile-address.md#dữ-liệu-tỉnhxã), [ADR-024](LOG.md#adr-024); còn chạy nạp trên staging/production ([ND-12](../../TECH_DEBT.md)) |

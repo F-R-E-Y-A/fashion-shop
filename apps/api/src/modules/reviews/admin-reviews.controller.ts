@@ -36,9 +36,9 @@ import { ListAdminReviewsQuery } from './dto/review-query.dto.js';
 /** Than tra ve co email nguoi viet: moi duong dan deu no-store. */
 @ApiTags('admin-reviews')
 @Controller('admin/reviews')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chua dang nhap' })
-@ApiForbiddenResponse({ description: 'Can vai tro ADMIN' })
+@ApiForbiddenResponse({ description: 'Can vai tro ADMIN hoac STAFF' })
 @ApiBadRequestResponse({ description: 'Query/body/UUID khong hop le; tham so la bi tu choi' })
 export class AdminReviewsController {
   constructor(private readonly reviews: AdminReviewsService) {}

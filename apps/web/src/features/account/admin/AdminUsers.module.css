@@ -193,6 +193,18 @@
   color: var(--accent);
 }
 
+.role[data-role='STAFF'] {
+  border-color: color-mix(in srgb, var(--ink) 28%, transparent);
+  background: color-mix(in srgb, var(--surface) 45%, var(--paper));
+  color: var(--ink);
+}
+
+.staffSection {
+  margin-top: 1.25rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
 .detailHeader {
   display: grid;
   gap: 8px;

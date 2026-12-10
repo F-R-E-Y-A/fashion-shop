@@ -156,6 +156,11 @@ model AuditLog {
 
   actorUser User? @relation(fields: [actorUserId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  @@index([createdAt])
+  @@index([action, createdAt])
+  @@index([entityType, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([entityId, action])
   @@map("audit_logs")
   @@schema("public")
 }

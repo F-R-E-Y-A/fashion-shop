@@ -32,9 +32,9 @@ import { PromotionsService } from './promotions.service.js';
 @ApiTags('admin-vouchers')
 @ApiBearerAuth()
 @Controller('admin/vouchers')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
-@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN' })
+@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN hoặc STAFF' })
 @ApiBadRequestResponse({ description: 'Tham số hoặc dữ liệu không hợp lệ' })
 export class AdminVouchersController {
   constructor(private readonly promotionsService: PromotionsService) {}

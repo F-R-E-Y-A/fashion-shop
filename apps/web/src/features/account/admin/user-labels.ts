@@ -1,6 +1,7 @@
 import type { AdminUser } from './admin-users.api.js';
 
 export const ADMIN_ROLE = 'ADMIN';
+export const STAFF_ROLE = 'STAFF';
 
 const STATUS_LABELS: Record<string, string> = {
   ACTIVE: 'Đang hoạt động',
@@ -11,6 +12,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Quản trị viên',
+  STAFF: 'Nhân viên',
   CUSTOMER: 'Khách hàng',
 };
 
@@ -18,8 +20,18 @@ const ROLE_LABELS: Record<string, string> = {
 export const statusLabel = (status: string): string => STATUS_LABELS[status] ?? status;
 export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
 
-export function hasAdminRole(user: { roles: readonly string[] } | null | undefined): boolean {
-  return user?.roles.includes(ADMIN_ROLE) ?? false;
+export function hasAdminRole(user: { roles?: readonly string[] } | null | undefined): boolean {
+  return user?.roles?.includes(ADMIN_ROLE) ?? false;
+}
+
+export function hasStaffRole(user: { roles?: readonly string[] } | null | undefined): boolean {
+  return user?.roles?.includes(STAFF_ROLE) ?? false;
+}
+
+export function hasAdminPortalRole(
+  user: { roles?: readonly string[] } | null | undefined,
+): boolean {
+  return hasAdminRole(user) || hasStaffRole(user);
 }
 
 /**

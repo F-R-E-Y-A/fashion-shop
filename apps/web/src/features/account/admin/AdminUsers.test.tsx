@@ -130,10 +130,41 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Đánh giá',
       'Trả hàng',
       'Hoàn tiền',
+      'Nhật ký',
       'Cài đặt',
     ]);
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Cửa hàng' })).toHaveAttribute('href', '/');
+  });
+
+  it('PH-03 #198: vai STAFF bị chặn inline trên /admin/users, /admin/refunds, /admin/returns, /admin/audit-logs, /admin/settings', async () => {
+    const staff = {
+      id: '00000000-0000-4000-8000-000000000099',
+      email: 'staff@example.test',
+      roles: ['STAFF', 'CUSTOMER'],
+    };
+    for (const path of [
+      '/admin/users',
+      '/admin/refunds',
+      '/admin/returns',
+      '/admin/audit-logs',
+      '/admin/settings',
+    ]) {
+      const backend = createAdminBackend({ session: staff });
+      renderAdminApp(path);
+      expect(
+        await screen.findByRole('heading', { name: 'Không đủ quyền truy cập' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Về tổng quan quản trị' })).toHaveAttribute(
+        'href',
+        '/admin',
+      );
+      expect(
+        backend.adminRequests().filter((r) => !r.path.startsWith('/api/admin/notifications')),
+      ).toHaveLength(0);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('UC-02.1/AC2 page sai chuẩn hóa về /admin/users bằng replace, không gọi API với page sai', async () => {

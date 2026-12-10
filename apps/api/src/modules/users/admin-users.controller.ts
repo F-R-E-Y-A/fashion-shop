@@ -86,4 +86,34 @@ export class AdminUsersController {
   ): Promise<AdminUserResponse> {
     return this.users.unlock(actor.id, id);
   }
+
+  @Post(':id/grant-staff')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Cấp vai nhân viên (STAFF) cho tài khoản ACTIVE (chỉ ADMIN)',
+  })
+  @ApiOkResponse({ type: AdminUserResponse })
+  @ApiNotFoundResponse({ description: 'Không tìm thấy tài khoản' })
+  @ApiConflictResponse({ description: 'Tài khoản không ở trạng thái ACTIVE hoặc đã có vai STAFF' })
+  grantStaff(
+    @Param() { id }: AdminUserIdParam,
+    @CurrentUser() actor: CurrentUserType,
+  ): Promise<AdminUserResponse> {
+    return this.users.grantStaffRole(actor.id, id);
+  }
+
+  @Post(':id/revoke-staff')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Gỡ vai nhân viên (STAFF) khỏi tài khoản (chỉ ADMIN)',
+  })
+  @ApiOkResponse({ type: AdminUserResponse })
+  @ApiNotFoundResponse({ description: 'Không tìm thấy tài khoản' })
+  @ApiConflictResponse({ description: 'Tài khoản hiện không có vai STAFF' })
+  revokeStaff(
+    @Param() { id }: AdminUserIdParam,
+    @CurrentUser() actor: CurrentUserType,
+  ): Promise<AdminUserResponse> {
+    return this.users.revokeStaffRole(actor.id, id);
+  }
 }
