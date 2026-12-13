@@ -10,6 +10,9 @@ describe('ProductsService - Import Bảo vệ Biến thể & Cặp giá (Đợt 
   let service: ProductsService;
   type MockPrismaTx = {
     $queryRaw: ReturnType<typeof vi.fn>;
+    $executeRaw: ReturnType<typeof vi.fn>;
+    occasion: Record<string, ReturnType<typeof vi.fn>>;
+    productOccasion: Record<string, ReturnType<typeof vi.fn>>;
     category: Record<string, ReturnType<typeof vi.fn>>;
     color: Record<string, ReturnType<typeof vi.fn>>;
     size: Record<string, ReturnType<typeof vi.fn>>;
@@ -25,6 +28,14 @@ describe('ProductsService - Import Bảo vệ Biến thể & Cặp giá (Đợt 
   beforeEach(() => {
     tx = {
       $queryRaw: vi.fn(),
+      // Khoa tu van cua so hieu va dong bo dip mac (ADR-216).
+      $executeRaw: vi.fn(),
+      occasion: { findMany: vi.fn().mockResolvedValue([]) },
+      productOccasion: {
+        findMany: vi.fn().mockResolvedValue([]),
+        deleteMany: vi.fn(),
+        createMany: vi.fn(),
+      },
       category: { findFirst: vi.fn(), count: vi.fn().mockResolvedValue(0) },
       color: { upsert: vi.fn(), findMany: vi.fn() },
       size: { findMany: vi.fn() },

@@ -597,6 +597,66 @@
   color: var(--muted);
 }
 
+/* O "Anh o danh muc" (ADR-216): xem truoc khung 4:5 ben trai, o nhap ben phai. */
+.imageEditor {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 20px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 16px 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.imageEditor > legend {
+  float: left;
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.imagePreview {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--stone);
+}
+
+.imagePreview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.imagePreviewEmpty {
+  padding: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.imageInputs {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  max-width: 720px;
+}
+
+.imageActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 @media (max-width: 960px) {
   .kpiGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -770,6 +830,15 @@
 
   .formGrid {
     grid-template-columns: 1fr;
+  }
+
+  .imageEditor {
+    grid-template-columns: 112px minmax(0, 1fr);
+    gap: 8px 14px;
+  }
+
+  .imagePreview {
+    width: 112px;
   }
 
   .formInput,

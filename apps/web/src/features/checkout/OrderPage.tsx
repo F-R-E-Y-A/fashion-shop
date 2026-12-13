@@ -439,7 +439,7 @@ export function OrderPage() {
                     <span>
                       {gatewayName(payment.gateway)} · <code>{payment.reference?.slice(-8)}</code>
                     </span>
-                    <span>
+                    <span className={styles.paymentStatus} data-status={payment.status}>
                       {payment.gateway === 'COD' && payment.status === 'PENDING'
                         ? 'Thu khi nhận hàng'
                         : payment.gateway === 'COD' && payment.status === 'FAILED'

@@ -12,6 +12,7 @@ import { PrismaClient } from '../src/generated/prisma/client.js';
 import { prismaConnection } from '../src/infra/prisma/connection.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { InventoryService } from '../src/modules/inventory/index.js';
+import { toShopCodes } from '../src/modules/products/import/catalog-codes.js';
 import type { ImportProductRow } from '../src/modules/products/import/import.types.js';
 import { ProductsService } from '../src/modules/products/products.service.js';
 
@@ -163,7 +164,8 @@ async function main(): Promise<void> {
       );
     }
 
-    const imports = approved.map(toImportRow);
+    // SKU va ma mau cua shop (ADR-216): doi truoc khi doi chieu SKU voi DB.
+    const imports = approved.map((row) => toShopCodes(toImportRow(row)));
     const skus = [...new Set(imports.flatMap((row) => row.variants.map((variant) => variant.sku)))];
     const existingVariants = await prisma.productVariant.findMany({
       where: { sku: { in: skus } },

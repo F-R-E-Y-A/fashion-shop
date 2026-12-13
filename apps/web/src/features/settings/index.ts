@@ -7,6 +7,8 @@ export {
   type HomepageAnnouncementConfig,
   type HomepageCmsConfig,
   type HomepageHeroConfig,
+  type HomepageLegacyVisibility,
+  type HomepageOccasionTileConfig,
   type HomepageProductBlockConfig,
   type HomepageSectionSource,
   type HomepageVisibilityConfig,

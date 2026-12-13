@@ -24,9 +24,11 @@ import {
 
 import {
   HOMEPAGE_SECTION_SOURCES,
-  type HomepageCmsConfig,
+  type HomepageCmsView,
   type HomepageSectionSource,
   isSafeSettingUrl,
+  MAX_OCCASION_TILES,
+  OCCASION_CODE_PATTERN,
 } from '../settings.defaults.js';
 
 const trimString = ({ value }: { value: unknown }) =>
@@ -250,30 +252,88 @@ export class UpdateHomepageProductBlockDto {
 }
 
 export class UpdateHomepageVisibilityDto {
-  @ApiPropertyOptional()
-  @WhenDefined()
-  @IsBoolean()
-  showCategoryMarquee?: boolean;
-
-  @ApiPropertyOptional()
-  @WhenDefined()
-  @IsBoolean()
-  showCategoryBento?: boolean;
-
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Khối ô dịp mặc dưới hero' })
   @WhenDefined()
   @IsBoolean()
   showOccasionTiles?: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Khối "Phối đồ" (bộ phối, ADR-217)' })
+  @WhenDefined()
+  @IsBoolean()
+  showLooks?: boolean;
+
+  @ApiPropertyOptional({ description: 'Khối ô danh mục' })
+  @WhenDefined()
+  @IsBoolean()
+  showCategoryTiles?: boolean;
+
+  @ApiPropertyOptional({ description: 'Liên kết Đồ nữ / Đồ nam cuối khối danh mục' })
+  @WhenDefined()
+  @IsBoolean()
+  showAudienceLinks?: boolean;
+
+  // Khoa cu (ADR-218): van nhan de trang quan tri cu luu duoc, doi sang khoa moi khi ghi.
+  @ApiPropertyOptional({ deprecated: true, description: 'Khối đã bỏ; nhận rồi bỏ qua' })
+  @WhenDefined()
+  @IsBoolean()
+  showCategoryMarquee?: boolean;
+
+  @ApiPropertyOptional({ deprecated: true, description: 'Tên cũ của showCategoryTiles' })
+  @WhenDefined()
+  @IsBoolean()
+  showCategoryBento?: boolean;
+
+  @ApiPropertyOptional({ deprecated: true, description: 'Tên cũ của showAudienceLinks' })
   @WhenDefined()
   @IsBoolean()
   showAudienceDuo?: boolean;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ deprecated: true, description: 'Khối đã bỏ; nhận rồi bỏ qua' })
   @WhenDefined()
   @IsBoolean()
   showMaterialStory?: boolean;
+}
+
+export class UpdateHomepageOccasionTileDto {
+  @ApiProperty({ maxLength: 48, example: 'cong-so' })
+  @Transform(trimString)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(48)
+  @Matches(/^[a-zA-Z0-9_-]+$/, {
+    message: 'Mã ô dịp mặc chỉ gồm chữ, số, dấu gạch ngang hoặc gạch dưới',
+  })
+  id!: string;
+
+  @ApiProperty({
+    example: 'CONG_SO',
+    description: 'Mã dịp đang bật (bảng occasions); nhận cả cong-so',
+  })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toUpperCase().replace(/-/g, '_') : value,
+  )
+  @IsString()
+  @MaxLength(40)
+  @Matches(OCCASION_CODE_PATTERN, { message: 'occasionCode không hợp lệ' })
+  occasionCode!: string;
+
+  @ApiPropertyOptional({ maxLength: 60, description: 'Rỗng = dùng tên dịp' })
+  @WhenDefined()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(60, { message: 'Nhãn ô dịp mặc tối đa 60 ký tự' })
+  label?: string;
+
+  @ApiPropertyOptional({
+    maxLength: 500,
+    description: 'Rỗng = trang chủ tự chọn ảnh món bán chạy của dịp',
+  })
+  @WhenDefined()
+  @Transform(trimString)
+  @IsString()
+  @MaxLength(500)
+  @IsSafeSettingUrl()
+  imageUrl?: string;
 }
 
 export class UpdateHomepageCmsDto {
@@ -306,6 +366,18 @@ export class UpdateHomepageCmsDto {
   @ValidateNested()
   @Type(() => UpdateHomepageVisibilityDto)
   visibility?: UpdateHomepageVisibilityDto;
+
+  @ApiPropertyOptional({
+    type: [UpdateHomepageOccasionTileDto],
+    description: 'Thay cả danh sách ô dịp mặc; mỗi dịp một ô, dịp phải đang bật',
+  })
+  @WhenDefined()
+  @IsArray()
+  @ArrayMaxSize(MAX_OCCASION_TILES, { message: 'Tối đa 8 ô dịp mặc trên trang chủ' })
+  @IsObject({ each: true, message: 'Mỗi phần tử trong occasionTiles phải là đối tượng JSON' })
+  @ValidateNested({ each: true })
+  @Type(() => UpdateHomepageOccasionTileDto)
+  occasionTiles?: UpdateHomepageOccasionTileDto[];
 }
 
 export class UpdateShopSettingsDto {
@@ -364,6 +436,68 @@ export class UpdateShopSettingsDto {
   expectedUpdatedAt?: string;
 }
 
+export class HomepageAnnouncementResponse {
+  @ApiProperty() enabled!: boolean;
+  @ApiProperty() text!: string;
+  @ApiProperty() linkUrl!: string;
+}
+
+export class HomepageHeroResponse {
+  @ApiProperty() title!: string;
+  @ApiProperty() subtitle!: string;
+  @ApiProperty({ description: 'Rỗng = dùng biểu tượng F.R.E.Y.A. thay ảnh (ADR-218)' })
+  imageUrl!: string;
+  @ApiProperty() imageAlt!: string;
+  @ApiProperty() searchPlaceholder!: string;
+  @ApiProperty() ctaLabel!: string;
+  @ApiProperty() ctaUrl!: string;
+}
+
+export class HomepageProductBlockResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty() eyebrow!: string;
+  @ApiProperty() title!: string;
+  @ApiProperty({ enum: HOMEPAGE_SECTION_SOURCES }) source!: HomepageSectionSource;
+  @ApiProperty() query!: string;
+  @ApiProperty() limit!: number;
+  @ApiProperty() linkLabel!: string;
+  @ApiProperty() linkUrl!: string;
+  @ApiProperty() enabled!: boolean;
+}
+
+export class HomepageVisibilityResponse {
+  @ApiProperty() showOccasionTiles!: boolean;
+  @ApiProperty() showLooks!: boolean;
+  @ApiProperty() showCategoryTiles!: boolean;
+  @ApiProperty() showAudienceLinks!: boolean;
+  @ApiProperty({ deprecated: true, description: 'Bằng showCategoryTiles; sẽ bỏ' })
+  showCategoryBento!: boolean;
+  @ApiProperty({ deprecated: true, description: 'Bằng showAudienceLinks; sẽ bỏ' })
+  showAudienceDuo!: boolean;
+  @ApiProperty({ deprecated: true, description: 'Khối đã bỏ, luôn false' })
+  showCategoryMarquee!: boolean;
+  @ApiProperty({ deprecated: true, description: 'Khối đã bỏ, luôn false' })
+  showMaterialStory!: boolean;
+}
+
+export class HomepageOccasionTileResponse {
+  @ApiProperty() id!: string;
+  @ApiProperty({ example: 'CONG_SO' }) occasionCode!: string;
+  @ApiProperty({ description: 'Rỗng = dùng tên dịp' }) label!: string;
+  @ApiProperty({ description: 'Rỗng = trang chủ tự chọn ảnh' }) imageUrl!: string;
+}
+
+export class HomepageCmsResponse {
+  @ApiProperty({ type: HomepageAnnouncementResponse })
+  announcement!: HomepageAnnouncementResponse;
+  @ApiProperty({ type: HomepageHeroResponse }) hero!: HomepageHeroResponse;
+  @ApiProperty({ type: [HomepageProductBlockResponse] })
+  productBlocks!: HomepageProductBlockResponse[];
+  @ApiProperty({ type: HomepageVisibilityResponse }) visibility!: HomepageVisibilityResponse;
+  @ApiProperty({ type: [HomepageOccasionTileResponse] })
+  occasionTiles!: HomepageOccasionTileResponse[];
+}
+
 export class PublicShopSettingsResponse {
   @ApiProperty({ example: 'F.R.E.Y.A.' })
   shopName!: string;
@@ -373,8 +507,8 @@ export class PublicShopSettingsResponse {
   hotline!: string;
   @ApiProperty({ example: '500000.00' })
   freeShipThreshold!: string;
-  @ApiProperty({ type: 'object', additionalProperties: true })
-  homepage!: HomepageCmsConfig;
+  @ApiProperty({ type: HomepageCmsResponse, description: 'Cấu hình trang chủ v2 (ADR-218)' })
+  homepage!: HomepageCmsView;
   @ApiPropertyOptional({ format: 'date-time', nullable: true })
   updatedAt!: string | null;
 }

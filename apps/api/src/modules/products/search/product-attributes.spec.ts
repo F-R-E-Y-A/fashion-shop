@@ -143,3 +143,43 @@ describe('search voi bo loc thuoc tinh', () => {
     expect(r.items[0]?.id).toBe('c');
   });
 });
+
+describe('toAttrs voi cot da chuan hoa (ADR-216)', () => {
+  it('cot fit va product_occasions thay attributes; nhan dip lay tu bang occasions', () => {
+    const { attrs, labels } = toAttrs(
+      { fit: 'SLIM', occasions: ['DU_LICH'], style: 'polo' },
+      null,
+      { fit: 'RELAXED', occasions: [{ code: 'CONG_SO', name: 'Đi làm' }] },
+    );
+    expect(attrs.fits).toEqual(['relaxed']);
+    expect(attrs.occasions).toEqual(['cong-so']);
+    expect(attrs.styles).toEqual(['polo']);
+    expect(labels.get('fits:relaxed')).toBe('Relaxed (rộng rãi)');
+    expect(labels.get('occasions:cong-so')).toBe('Đi làm');
+  });
+
+  it('cot rong thi khong roi ve attributes', () => {
+    const { attrs } = toAttrs({ fit: 'SLIM', occasions: ['DU_LICH'] }, null, {
+      fit: null,
+      occasions: [],
+    });
+    expect(attrs.fits).toEqual([]);
+    expect(attrs.occasions).toEqual([]);
+  });
+});
+
+describe('cau tim co dip mac khop dip da gan (ADR-216)', () => {
+  const tagged = (id: string, occasions: Array<{ code: string; name: string }>): CatalogRow => {
+    const { attrs, labels } = toAttrs({}, null, { fit: null, occasions });
+    return { ...row(id, {}), name: `Áo trơn ${id}`, attrs, attrText: attrsText(attrs, labels) };
+  };
+  const catalog = prepareProducts([
+    tagged('x', [{ code: 'CONG_SO', name: 'Công sở' }]),
+    tagged('y', [{ code: 'THE_THAO', name: 'Thể thao' }]),
+  ]);
+
+  it('"đồ công sở" ra mon gan CONG_SO du ten khong co tu nao cua nhom', () => {
+    const r = search(catalog, { q: 'đồ công sở' });
+    expect(r.items.map((i) => i.id)).toEqual(['x']);
+  });
+});

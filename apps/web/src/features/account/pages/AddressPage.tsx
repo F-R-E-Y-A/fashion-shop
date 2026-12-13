@@ -88,6 +88,7 @@ export function AddressPage() {
         {!editor && (
           <button
             type="button"
+            className={styles.smallPrimary}
             onClick={() => {
               setNotice(null);
               setActionError(null);
@@ -105,7 +106,7 @@ export function AddressPage() {
         </p>
       )}
       {actionError && (
-        <p className="state state--error" role="alert">
+        <p className={styles.error} role="alert">
           {actionError}
         </p>
       )}
@@ -131,10 +132,14 @@ export function AddressPage() {
       {addresses.data && addresses.data.length > 0 && (
         <div className={styles.addressList}>
           {addresses.data.map((address) => (
-            <article className={styles.addressCard} key={address.id}>
+            <article
+              className={styles.addressCard}
+              key={address.id}
+              data-default={address.isDefault}
+            >
               {address.isDefault && <span className={styles.badge}>Mặc định</span>}
               <h3>{address.recipientName}</h3>
-              <p>{address.phone}</p>
+              <p className={styles.phone}>{address.phone}</p>
               <p>{address.detailAddress}</p>
               <p>
                 {address.administrativeArea.name}
@@ -146,7 +151,7 @@ export function AddressPage() {
               <div className={styles.actions}>
                 <button
                   type="button"
-                  className={styles.secondary}
+                  className={styles.smallSecondary}
                   onClick={() => {
                     setNotice(null);
                     setActionError(null);
@@ -158,7 +163,7 @@ export function AddressPage() {
                 {!address.isDefault && (
                   <button
                     type="button"
-                    className={styles.secondary}
+                    className={styles.smallSecondary}
                     disabled={setDefault.isPending}
                     onClick={() => {
                       setNotice(null);
@@ -171,7 +176,7 @@ export function AddressPage() {
                 )}
                 <button
                   type="button"
-                  className={styles.danger}
+                  className={styles.smallDanger}
                   disabled={remove.isPending}
                   onClick={() => {
                     setNotice(null);

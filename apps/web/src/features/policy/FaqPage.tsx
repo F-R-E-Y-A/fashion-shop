@@ -1,3 +1,5 @@
+import { useId, useState } from 'react';
+
 import { formatPrice } from '@/core';
 
 import { SHOP_POLICY_INFO } from './policy-shop-info.js';
@@ -28,6 +30,16 @@ const FAQ_ITEMS = [
 ] as const;
 
 export function FaqPage() {
+  const baseId = useId();
+  // Nhieu cau cung mo duoc: khach doi chieu hai cau tra loi khong phai mo di mo lai.
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (q: string) =>
+    setOpen((current) => {
+      const next = new Set(current);
+      if (!next.delete(q)) next.add(q);
+      return next;
+    });
+
   return (
     <PolicyLayout
       eyebrow="HỖ TRỢ KHÁCH HÀNG"
@@ -35,12 +47,37 @@ export function FaqPage() {
       lead="Giải đáp nhanh các thắc mắc phổ biến về mua sắm, giao hàng, thanh toán, trả hàng và quyền riêng tư."
     >
       <div className={styles.faqList}>
-        {FAQ_ITEMS.map((item) => (
-          <details key={item.q} className={styles.faqItem}>
-            <summary>{item.q}</summary>
-            <p>{item.a}</p>
-          </details>
-        ))}
+        {FAQ_ITEMS.map((item, index) => {
+          const expanded = open.has(item.q);
+          const buttonId = `${baseId}-q${index}`;
+          const panelId = `${baseId}-a${index}`;
+          return (
+            <div key={item.q} className={styles.faqItem}>
+              <h2 className={styles.faqHeading}>
+                <button
+                  type="button"
+                  id={buttonId}
+                  className={styles.faqButton}
+                  aria-expanded={expanded}
+                  aria-controls={panelId}
+                  onClick={() => toggle(item.q)}
+                >
+                  <span>{item.q}</span>
+                  <span className={styles.faqIcon} aria-hidden="true" />
+                </button>
+              </h2>
+              <div
+                id={panelId}
+                role="region"
+                aria-labelledby={buttonId}
+                className={styles.faqPanel}
+                hidden={!expanded}
+              >
+                <p>{item.a}</p>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </PolicyLayout>
   );

@@ -7,6 +7,7 @@ import {
   importCuratedCatalog,
   targetOf,
 } from '../scripts/import-curated-catalog.js';
+import { shopSku, toShopCodes } from '../src/modules/products/import/catalog-codes.js';
 import type { ImportProductRow } from '../src/modules/products/index.js';
 import { ProductsService } from '../src/modules/products/index.js';
 import { PRODUCTS, skuOf } from './fixtures/catalog-products.js';
@@ -87,12 +88,15 @@ describe('ProductsService.importProducts — M2', () => {
   });
 
   it('UC-03.4/AC7 nạp và nạp lại dữ liệu đã chọn, giữ SKU và ảnh đúng màu trên HTTP', async () => {
-    const row = curatedRow('11');
-    await expect(importCuratedCatalog(t.prisma, service, [row], false)).resolves.toMatchObject({
+    const source = curatedRow('11');
+    // Tep nguon giu ma YODY; DB va API chi thay ma cua shop (ADR-216).
+    const row = toShopCodes(source) as CuratedRow;
+    await expect(importCuratedCatalog(t.prisma, service, [source], false)).resolves.toMatchObject({
       mode: 'dry-run',
       existingSkus: 0,
     });
     const sku = row.variants[0]!.sku;
+    expect(sku).toBe('FRY-T11-A-M');
     expect(await t.prisma.productVariant.findUnique({ where: { sku } })).toBeNull();
     const expected = {
       products: 1,
@@ -100,7 +104,7 @@ describe('ProductsService.importProducts — M2', () => {
       variants: row.variants.length,
       images: row.images.length,
     };
-    await expect(importCuratedCatalog(t.prisma, service, [row], true)).resolves.toMatchObject({
+    await expect(importCuratedCatalog(t.prisma, service, [source], true)).resolves.toMatchObject({
       created: 1,
       persisted: expected,
     });
@@ -125,7 +129,7 @@ describe('ProductsService.importProducts — M2', () => {
       where: { code: firstColor!.code },
       data: { name: 'White 004', hex: otherColor!.hex },
     });
-    await expect(importCuratedCatalog(t.prisma, service, [row], true)).resolves.toMatchObject({
+    await expect(importCuratedCatalog(t.prisma, service, [source], true)).resolves.toMatchObject({
       updated: 1,
       persisted: expected,
     });
@@ -141,7 +145,7 @@ describe('ProductsService.importProducts — M2', () => {
       name: row.name,
       description: row.description,
       material: row.material ?? null,
-      images: row.images,
+      images: row.images.map((image) => ({ ...image, kind: null })),
     });
     expect(detail.body.variants).toHaveLength(row.variants.length);
     expect(detail.body.variants).toContainEqual(expect.objectContaining({ sizeCode: '2XL' }));
@@ -154,10 +158,77 @@ describe('ProductsService.importProducts — M2', () => {
       name: firstColor!.name,
       hex: firstColor!.hex,
     });
+    expect(await t.prisma.color.count({ where: { code: { startsWith: 'yody-' } } })).toBe(0);
+    expect(await t.prisma.productVariant.count({ where: { sku: { startsWith: 'YODY-' } } })).toBe(
+      0,
+    );
+  });
+
+  it('ADR-216 nạp mã nguồn trùng màu chuẩn thì gộp vào màu seed, món mới nhận số hiệu max + 1, dáng và dịp theo luật', async () => {
+    const source = curatedRow('21', undefined, { name: 'Sơ mi nam phom ôm thử 21' });
+    source.attributes.style = 'so-mi';
+    source.attributes.occasions = ['HANG_NGAY'];
+    source.attributes.colors = [{ code: 'yody-den', name: 'Đen nguồn' }];
+    source.variants = source.variants.map((variant, index) =>
+      index < 2
+        ? { ...variant, color: { code: 'yody-den', name: 'Đen nguồn', hex: '#000000' } }
+        : variant,
+    );
+    source.images[0]!.colorCode = 'yody-den';
+    const seedBlack = await t.prisma.color.findUniqueOrThrow({ where: { code: 'den' } });
+    const maxBefore = (await t.prisma.product.aggregate({ _max: { styleNumber: true } }))._max
+      .styleNumber!;
+
+    await importCuratedCatalog(t.prisma, service, [source], true);
+
+    const variant = await t.prisma.productVariant.findUniqueOrThrow({
+      where: { sku: shopSku(source.variants[0]!.sku) },
+      include: {
+        color: true,
+        product: { include: { occasions: { include: { occasion: true } } } },
+      },
+    });
+    expect(variant.color).toMatchObject({
+      id: seedBlack.id,
+      name: seedBlack.name,
+      hex: seedBlack.hex,
+    });
+    expect(await t.prisma.color.findUnique({ where: { code: 'yody-den' } })).toBeNull();
+    expect(variant.product).toMatchObject({
+      styleNumber: maxBefore + 1,
+      fit: 'SLIM',
+      fitSource: 'RULE',
+      attributes: expect.objectContaining({ colors: [{ code: 'den', name: 'Đen nguồn' }] }),
+    });
+    expect(
+      variant.product.occasions
+        .map(({ occasion, source: from }) => `${occasion.code}:${from}`)
+        .sort(),
+    ).toEqual(['CONG_SO:RULE', 'HANG_NGAY:CRAWL']);
+
+    // Quan tri sua dang va dip: nap lai khong ghi de, so hieu giu nguyen.
+    await t.prisma.product.update({
+      where: { id: variant.productId },
+      data: { fit: 'RELAXED', fitSource: 'ADMIN', adminContentFields: ['fit', 'occasions'] },
+    });
+    await t.prisma.productOccasion.deleteMany({ where: { productId: variant.productId } });
+    await importCuratedCatalog(t.prisma, service, [source], true);
+    expect(
+      await t.prisma.product.findUniqueOrThrow({
+        where: { id: variant.productId },
+        include: { occasions: true },
+      }),
+    ).toMatchObject({
+      styleNumber: maxBefore + 1,
+      fit: 'RELAXED',
+      fitSource: 'ADMIN',
+      occasions: [],
+    });
   });
 
   it('UC-03.1/AC7 nạp lên DB đã có hàng cũ: cập nhật món trùng SKU, ẩn hàng cũ còn lại, giữ hàng admin tạo', async () => {
-    // Lan cao cu cung dung ma mau yody-*, nen mon trung SKU trung ca mau va co (45/45 tren du lieu that).
+    // Lan cao cu cung dung ma mau nguon, nen mon trung SKU trung ca mau va co (45/45 tren du lieu
+    // that); ca hai duong nap doi ma mau sang ma cua shop nen van khop (ADR-216).
     const shared = curatedRow('12', 'IMPORT-legacy');
     shared.variants = shared.variants.slice(0, 1);
     shared.attributes.sizes = shared.attributes.sizes.slice(0, 1);
@@ -238,7 +309,7 @@ describe('ProductsService.importProducts — M2', () => {
       where: { name: 'Quần dài nữ regular' },
     });
     const product = await t.prisma.productVariant.findUniqueOrThrow({
-      where: { sku: women.variants[0]!.sku },
+      where: { sku: shopSku(women.variants[0]!.sku) },
       select: { product: { select: { sizeChartId: true } } },
     });
     expect(product.product.sizeChartId).toBe(chart.id);
@@ -253,7 +324,7 @@ describe('ProductsService.importProducts — M2', () => {
     const productOf = async (row: CuratedRow) =>
       (
         await t.prisma.productVariant.findUniqueOrThrow({
-          where: { sku: row.variants[0]!.sku },
+          where: { sku: shopSku(row.variants[0]!.sku) },
           select: { productId: true },
         })
       ).productId;
@@ -269,7 +340,7 @@ describe('ProductsService.importProducts — M2', () => {
       data: { imagesManagedByAdmin: true },
     });
     await t.prisma.productImage.deleteMany({ where: { productId: mediaId, sortOrder: 1 } });
-    const offSku = mediaRow.variants[1]!.sku;
+    const offSku = shopSku(mediaRow.variants[1]!.sku);
     await t.prisma.productVariant.update({
       where: { sku: offSku },
       data: { isActive: false, adminManagedFields: ['isActive'] },
@@ -315,6 +386,23 @@ describe('ProductsService.importProducts — M2', () => {
     expect(() => targetOf(url('localhost', 'other'), false)).toThrow('localhost');
     expect(() => targetOf(url('db.example.test', 'fashion_shop'), false)).toThrow('--remote');
     expect(targetOf(url('db.example.test', 'fashion_shop'), true).url).toContain('sslmode=require');
+  });
+
+  it('ADR-216 hai lần nạp song song tạo món mới nhận hai số hiệu liền nhau, không trùng', async () => {
+    const maxBefore = (await t.prisma.product.aggregate({ _max: { styleNumber: true } }))._max
+      .styleNumber!;
+    const results = await Promise.all(
+      ['song-song-1', 'song-song-2', 'song-song-3'].map((tag) =>
+        service.importProducts([makeRow(tag)]),
+      ),
+    );
+    const ids = results.map(([r]) => (r?.status === 'created' ? r.productId : 'loi'));
+    const numbers = (
+      await t.prisma.product.findMany({ where: { id: { in: ids } }, select: { styleNumber: true } })
+    )
+      .map((p) => p.styleNumber!)
+      .sort((a, b) => a - b);
+    expect(numbers).toEqual([maxBefore + 1, maxBefore + 2, maxBefore + 3]);
   });
 
   it('chạy lại cùng SKU: created rồi updated, giữ id và slug', async () => {

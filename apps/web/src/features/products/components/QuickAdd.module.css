@@ -1,0 +1,235 @@
+/* Lop noi "Them nhanh" V2.1. Dien thoai: tam truot tu day co nen mo, nam tren header (z 40) va thanh
+   dieu huong day (z 39) nhu bo loc. Tu 768px: o noi neo vao chan anh cua the (vi tri do JS dat qua
+   --qa-top/--qa-left/--qa-width), nam duoi header de cuon trang khong de len thanh tren cung. */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 94;
+  background: color-mix(in srgb, var(--espresso) 45%, transparent);
+}
+.panel {
+  composes: layer from '../../../ui/StoreKit.module.css';
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 95;
+  display: grid;
+  gap: 14px;
+  max-height: 88vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px var(--gutter) calc(18px + var(--safe-b));
+  color: var(--ink);
+}
+.panel.panel {
+  border-radius: var(--radius-layer) var(--radius-layer) 0 0;
+}
+.panel:focus-visible {
+  outline: none;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.no {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin: 0 0 2px;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+.title {
+  margin: 0;
+  padding: 0;
+  font: 500 1rem/1.3 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.close {
+  composes: iconBtn from '../../../ui/StoreKit.module.css';
+  flex: none;
+  margin: -6px -6px 0 0;
+}
+.loading {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.summary {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.thumb {
+  width: 56px;
+  aspect-ratio: 3 / 4;
+  object-fit: cover;
+  border-radius: var(--radius-thumb);
+  background: var(--placeholder);
+}
+.summary p {
+  margin: 0;
+}
+.price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sale {
+  color: var(--sale);
+}
+.price s {
+  color: var(--muted);
+  font-size: 0.88em;
+  font-weight: var(--body-weight);
+}
+.meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.group {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.group legend {
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.group legend b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.colors,
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.color {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 58px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-thumb);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  cursor: pointer;
+}
+.color img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: calc(var(--radius-thumb) - 2px);
+}
+.color i {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.color[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+}
+.size {
+  composes: chip from '../../../ui/StoreKit.module.css';
+  justify-content: center;
+  min-width: 52px;
+  min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+.sizes .size:disabled {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.add,
+.primary {
+  composes: btn btnBlock from '../../../ui/StoreKit.module.css';
+}
+.secondary {
+  composes: btnLine btnBlock from '../../../ui/StoreKit.module.css';
+}
+.body .add,
+.body .primary,
+.body .secondary {
+  min-height: 48px;
+  padding-inline: 16px;
+}
+.done {
+  display: grid;
+  gap: 10px;
+}
+.done p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--success);
+  font-size: 0.9rem;
+}
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.nudge {
+  margin: 0;
+  color: var(--sale);
+  font-size: 0.82rem;
+}
+.note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.more {
+  composes: link from '../../../ui/StoreKit.module.css';
+  justify-self: start;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+@media (min-width: 768px) {
+  .scrim {
+    display: none;
+  }
+  .panel {
+    position: absolute;
+    inset: var(--qa-top, 0) auto auto var(--qa-left, 0);
+    z-index: 36;
+    width: var(--qa-width, 320px);
+    max-height: none;
+    overflow: visible;
+    padding: 14px 14px 12px;
+  }
+  .panel.panel {
+    border-radius: var(--radius-layer);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: rise 200ms var(--ease) both;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}

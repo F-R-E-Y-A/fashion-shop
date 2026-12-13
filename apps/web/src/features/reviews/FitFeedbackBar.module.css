@@ -1,21 +1,27 @@
+/* Thanh do vua canh o chon co (trang san pham), chuan V2.1: nhan mono, thanh manh ba sac do cua muc. */
 .fit {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   margin: 4px 0 16px;
-  color: var(--muted);
   font-size: var(--s-1);
+}
+.fit figcaption {
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 .bar {
   display: flex;
-  height: 8px;
+  height: 4px;
   gap: 2px;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-btn);
 }
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 4px 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -24,7 +30,7 @@
 .legend li {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 .legend span {
   width: 8px;
@@ -32,11 +38,11 @@
   border-radius: 50%;
 }
 .small {
-  background: var(--accent);
+  background: var(--muted);
 }
 .right {
-  background: var(--success);
+  background: var(--ink);
 }
 .large {
-  background: var(--muted);
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
 }

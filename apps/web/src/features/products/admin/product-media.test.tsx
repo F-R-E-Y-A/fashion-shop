@@ -1037,3 +1037,90 @@ describe('UC-04.2 Quản trị Ảnh Sản Phẩm (Đợt 3 Frontend, AC50 - AC5
     view.unmount();
   });
 });
+
+describe('ADR-216 loại ảnh sản phẩm', () => {
+  it('chọn loại ảnh gửi kind chỉ cho ảnh đổi loại, Chưa phân loại gửi null, ảnh không đổi bỏ trống kind', async () => {
+    const api = backend();
+    api.state.products = [
+      {
+        ...structuredClone(productWithImages),
+        images: productWithImages.images.map((img, idx) => ({
+          ...img,
+          kind: idx === 1 ? ('FLAT' as const) : null,
+        })),
+      },
+    ];
+    mountCatalog(detailPath);
+
+    expect(
+      await screen.findByText(
+        'Ảnh người mẫu được ưu tiên làm ảnh ô danh mục và ô dịp ở trang chủ.',
+      ),
+    ).toBeInTheDocument();
+    const kind1 = screen.getByRole('combobox', { name: 'Loại ảnh vị trí 1' });
+    const kind2 = screen.getByRole('combobox', { name: 'Loại ảnh vị trí 2' });
+    expect(kind1).toHaveValue('');
+    expect(kind2).toHaveValue('FLAT');
+    expect(
+      Array.from((kind1 as HTMLSelectElement).options).map((option) => option.textContent),
+    ).toEqual(['Chưa phân loại', 'Người mẫu', 'Chụp phẳng', 'Chi tiết']);
+    expect(screen.getByRole('button', { name: 'Lưu bộ ảnh' })).toBeDisabled();
+
+    fireEvent.change(kind1, { target: { value: 'MODEL' } });
+    fireEvent.change(kind2, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Lưu bộ ảnh' })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bộ ảnh' }));
+    await screen.findByText(/Đã lưu bộ ảnh sản phẩm/);
+
+    const put = api.requests.find((r) => r.method === 'PUT' && r.path === imagesApiPath);
+    expect(put?.body).toEqual({
+      expectedVersion: 0,
+      items: [
+        { id: '10000000-0000-4000-8000-000000000101', alt: 'Ảnh góc chính', kind: 'MODEL' },
+        { id: '10000000-0000-4000-8000-000000000102', alt: 'Ảnh màu đen', kind: null },
+        { id: '10000000-0000-4000-8000-000000000103', alt: null },
+      ],
+    });
+    expect(api.state.products[0]?.images.map((img) => img.kind)).toEqual(['MODEL', null, null]);
+    expect(screen.getByRole('combobox', { name: 'Loại ảnh vị trí 1' })).toHaveValue('MODEL');
+    expect(screen.getByRole('button', { name: 'Lưu bộ ảnh' })).toBeDisabled();
+  });
+
+  it('tải lại sau 409 giữ loại ảnh mình đã chọn và nhận loại ảnh máy chủ cho ảnh mình chưa đổi', async () => {
+    const api = backend();
+    api.state.products = [structuredClone(productWithImages)];
+    mountCatalog(detailPath);
+
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Loại ảnh vị trí 1' }), {
+      target: { value: 'DETAIL' },
+    });
+    api.state.products = [
+      {
+        ...structuredClone(productWithImages),
+        imagesVersion: 1,
+        images: productWithImages.images.map((img, idx) => ({
+          ...img,
+          kind: idx === 2 ? ('MODEL' as const) : null,
+        })),
+      },
+    ];
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bộ ảnh' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Tải dữ liệu mới nhất' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Loại ảnh vị trí 3' })).toHaveValue('MODEL'),
+    );
+    expect(screen.getByRole('combobox', { name: 'Loại ảnh vị trí 1' })).toHaveValue('DETAIL');
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu bộ ảnh' }));
+    await screen.findByText(/Đã lưu bộ ảnh sản phẩm/);
+    const puts = api.requests.filter((r) => r.method === 'PUT' && r.path === imagesApiPath);
+    expect(puts.at(-1)?.body).toEqual({
+      expectedVersion: 1,
+      items: [
+        { id: '10000000-0000-4000-8000-000000000101', alt: 'Ảnh góc chính', kind: 'DETAIL' },
+        { id: '10000000-0000-4000-8000-000000000102', alt: 'Ảnh màu đen' },
+        { id: '10000000-0000-4000-8000-000000000103', alt: null },
+      ],
+    });
+  });
+});

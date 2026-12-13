@@ -1,18 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_PUBLIC_SHOP_SETTINGS } from '@/features/settings';
 
-import {
-  categoryTree,
-  errorBody,
-  facets,
-  jsonResponse,
-  product,
-  productPage,
-} from '../test-support/catalog-fixtures.js';
+import type { HomeData } from '../api/index.js';
+import { errorBody, jsonResponse, product } from '../test-support/catalog-fixtures.js';
+import { homeData, look } from '../test-support/home-fixtures.js';
 import { HomePage } from './HomePage.js';
 
 function Where() {
@@ -36,47 +31,39 @@ function renderHome() {
 
 type Handler = (url: URL) => Response | undefined;
 
-/** fetch gia: `handler` tra loi rieng tung yeu cau; khong tra thi dung mac dinh cua trang chu. */
-function stubFetch(handler: Handler = () => undefined) {
+/** fetch gia: `home` la than GET /home; `handler` tra loi rieng tung yeu cau khac. */
+function stubFetch(home: HomeData = homeData(), handler: Handler = () => undefined) {
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input));
       const custom = handler(url);
       if (custom) return custom;
+      if (url.pathname.endsWith('/home')) return jsonResponse(home);
       if (url.pathname.endsWith('/settings/public')) {
         return jsonResponse(DEFAULT_PUBLIC_SHOP_SETTINGS);
       }
-      if (url.pathname.endsWith('/categories')) return jsonResponse(categoryTree);
       if (url.pathname.endsWith('/search/hints')) return jsonResponse({ hints: [] });
-      const params = url.searchParams;
-      if (params.get('featured') === 'true') return jsonResponse(productPage([]));
-      if (params.has('audience')) {
-        return jsonResponse(productPage([product()], { total: 42, facets }));
-      }
-      if (params.has('search')) {
-        return jsonResponse(productPage([product()], { total: 7, relaxed: [] }));
-      }
-      return jsonResponse(productPage([product({ id: 'moi', name: 'Mẫu mới', slug: 'mau-moi' })]));
+      return jsonResponse(errorBody(404, url.pathname), 404);
     }),
   );
 }
 
-const productCalls = () =>
-  vi
-    .mocked(fetch)
-    .mock.calls.map(([url]) => new URL(String(url)))
-    .filter((url) => url.pathname.endsWith('/products'));
+const calls = () => vi.mocked(fetch).mock.calls.map(([url]) => new URL(String(url)).pathname);
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
-  it('hero co tieu de, o tim kiem cau noi va bon chip goi y', () => {
+describe('HomePage (UC-03.1, PH-01 dot 3: GET /home)', () => {
+  it('hero V2.1: tit mac dinh, bieu tuong thuong hieu, o tim kiem cau noi va bon chip goi y', () => {
     stubFetch();
     renderHome();
     expect(
-      screen.getByRole('heading', { level: 1, name: 'Kiêu hãnh qua sự hiện diện.' }),
+      screen.getByRole('heading', { level: 1, name: 'Hôm nay bạn đi đâu?' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /^Biểu tượng F\.R\.E\.Y\.A\./ })).toBeInTheDocument();
+    expect(screen.getByText('Kiêu hãnh qua sự hiện diện.')).toBeInTheDocument();
+    // Anh hero mac dinh cu da bo: khong con anh nao trong hero khi quan tri chua dat anh rieng.
+    expect(screen.queryByAltText('Bộ sưu tập thời trang F.R.E.Y.A.')).not.toBeInTheDocument();
     const hero = screen.getByRole('search');
     expect(within(hero).getByLabelText('Tìm sản phẩm bằng câu nói tự nhiên')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Áo khoác nam' })).toHaveAttribute(
@@ -105,118 +92,160 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     );
   });
 
-  it('hang moi ve va an muc noi bat khi chua co san pham duoc chon', async () => {
+  it('mot loi goi GET /home cho ca trang: khong con goi /products, /categories rieng le', async () => {
     stubFetch();
     renderHome();
-    expect(await screen.findByRole('heading', { name: 'Mẫu mới', level: 3 })).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Hàng mới về, cuộn ngang' })).toBeInTheDocument();
-    expect(await screen.findByText('Ba lối vào tủ đồ')).toBeInTheDocument();
+    expect(await screen.findByText('42 món · Nam và Nữ')).toBeInTheDocument();
+    expect(calls().filter((path) => path.endsWith('/home'))).toHaveLength(1);
+    expect(calls().some((path) => path.endsWith('/products'))).toBe(false);
+    expect(calls().some((path) => path.endsWith('/categories'))).toBe(false);
+  });
+
+  it('dang tai: khung xuong duoi hero; xong thi thu tu khoi theo ban mau V2.1', async () => {
+    stubFetch(
+      homeData({
+        blocks: [
+          ...homeData().blocks,
+          {
+            id: 'ao',
+            title: 'Áo chọn lọc',
+            eyebrow: '',
+            linkUrl: '',
+            linkLabel: '',
+            items: [product({ id: 'ao-x', name: 'Áo chọn', slug: 'ao-chon' })],
+          },
+        ],
+      }),
+    );
+    renderHome();
+    expect(screen.getByRole('status', { name: 'Đang tải trang chủ' })).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Mặc cùng nhau' });
+    expect(screen.queryByRole('status', { name: 'Đang tải trang chủ' })).not.toBeInTheDocument();
+    const order = screen
+      .getAllByRole('heading', { level: 2 })
+      .map((heading) => heading.textContent);
+    expect(order).toEqual([
+      'Khám phá theo dịp mặc',
+      'Hàng mới về',
+      'Mặc cùng nhau',
+      'Danh mục',
+      'Áo chọn lọc',
+    ]);
+  });
+
+  it('hang moi ve la luoi san pham; khoi Noi bat rong thi an ca khoi', async () => {
+    stubFetch();
+    renderHome();
+    const list = await screen.findByRole('list', { name: 'Hàng mới về' });
+    expect(within(list).getByRole('heading', { name: 'Mẫu mới', level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Hàng mới về', level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem tất cả' })).toHaveAttribute('href', '/tim-kiem');
     expect(screen.queryByRole('heading', { name: 'Nổi bật' })).not.toBeInTheDocument();
   });
 
-  it('o danh muc: chi hien danh muc co san pham, kem so va chip con; o la mot lien ket phu ca o', async () => {
+  it('o dip: dan toi href cua may chu, hien so mon va anh; dip chua co dong mo ta van hien ten', async () => {
     stubFetch();
     renderHome();
-    const bento = (await screen.findByText('Ba lối vào tủ đồ')).closest('section') as HTMLElement;
-    expect(await within(bento).findByRole('link', { name: 'Xem tất cả áo' })).toHaveAttribute(
-      'href',
-      '/danh-muc/ao',
+    const office = await screen.findByRole('link', { name: /Công sở/ });
+    expect(office).toHaveAttribute('href', '/tim-kiem?occasions=cong-so');
+    expect(within(office).getByText('12 món')).toBeInTheDocument();
+    expect(within(office).getByText('Đi làm, họp, gặp khách')).toBeInTheDocument();
+    expect(office.querySelector('img')).toHaveAttribute('src', '/dip-cong-so.jpg');
+    const sport = screen.getByRole('link', { name: /Thể thao/ });
+    expect(sport.querySelectorAll('img')).toHaveLength(0);
+  });
+
+  it('khoi Phoi do: the bo phoi tu GET /home, toi da bon bo', async () => {
+    stubFetch(
+      homeData({
+        looks: ['1', '2', '3', '4', '5'].map((n) => look({ id: `l${n}`, title: `Bộ ${n}` })),
+      }),
     );
-    expect(within(bento).getByText('10 sản phẩm')).toBeInTheDocument();
-    expect(within(bento).getByRole('link', { name: 'Áo polo · 6' })).toHaveAttribute(
+    renderHome();
+    const section = (await screen.findByRole('heading', { name: 'Mặc cùng nhau' })).closest(
+      'section',
+    ) as HTMLElement;
+    expect(within(section).getByText('Áo này mặc với quần nào?')).toBeInTheDocument();
+    expect(
+      within(section)
+        .getAllByRole('article')
+        .map((card) => card.textContent),
+    ).toHaveLength(4);
+    expect(within(section).queryByText('Bộ 5')).not.toBeInTheDocument();
+  });
+
+  it('khong co bo phoi thi an ca khoi Phoi do, khong de tit tro', async () => {
+    stubFetch(homeData({ looks: [] }));
+    renderHome();
+    expect(await screen.findByRole('heading', { name: 'Danh mục' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mặc cùng nhau' })).not.toBeInTheDocument();
+  });
+
+  it('o danh muc: anh, so mon va nhom con theo API; anh rieng cua danh muc dung alt quan tri', async () => {
+    stubFetch();
+    renderHome();
+    const tiles = (await screen.findByRole('heading', { name: 'Danh mục' })).closest(
+      'section',
+    ) as HTMLElement;
+    const shirts = within(tiles).getByRole('link', { name: 'Xem tất cả áo' });
+    expect(shirts).toHaveAttribute('href', '/danh-muc/ao');
+    expect(within(shirts).getByText('10')).toBeInTheDocument();
+    expect(shirts.querySelector('img')).toHaveAttribute('src', '/bia-ao.jpg');
+    expect(shirts.querySelector('img')).toHaveAttribute('alt', '');
+    expect(within(tiles).getByAltText('Quần âu ống rộng')).toHaveAttribute('src', '/bia-quan.jpg');
+    expect(within(tiles).getByRole('link', { name: 'Áo polo · 6' })).toHaveAttribute(
       'href',
       '/danh-muc/ao-polo',
     );
-    expect(within(bento).queryByText('Đồ rỗng')).not.toBeInTheDocument();
   });
 
-  it('dip mac va chat lieu goi tim kiem voi log=false de khong lam lech nhat ky', async () => {
+  it('cuoi khoi danh muc: lien ket tat ca kem so mon that va Do nu / Do nam theo doi tuong co san pham', async () => {
     stubFetch();
     renderHome();
-    expect(await screen.findByText('Mặc cho dịp nào?')).toBeInTheDocument();
-    await screen.findAllByText('7 gợi ý');
-    const searches = productCalls().filter((url) => url.searchParams.has('search'));
-    expect(searches.map((url) => url.searchParams.get('search'))).toEqual(
-      expect.arrayContaining(['đồ đi làm công sở', 'áo mát mẻ mùa hè', 'cotton', 'lụa']),
-    );
-    expect(searches).toHaveLength(8);
-    expect(searches.every((url) => url.searchParams.get('log') === 'false')).toBe(true);
-  });
-
-  it('o dip mac noi truy van thi so goi y la 0 va khong khoe san pham gan dung', async () => {
-    stubFetch((url) =>
-      url.searchParams.get('search') === 'đồ thể thao'
-        ? jsonResponse(productPage([product()], { total: 5, relaxed: ['bỏ lọc màu'] }))
-        : undefined,
-    );
-    renderHome();
-    const sports = (await screen.findByText('Thể thao')).closest('a') as HTMLElement;
-    expect(within(sports).getByText('0 gợi ý')).toBeInTheDocument();
-    expect(sports.querySelectorAll('img')).toHaveLength(0);
-    expect(sports).toHaveAttribute('href', `/tim-kiem?q=${encodeURIComponent('đồ thể thao')}`);
-  });
-
-  it('o Nang/Chang: tong so, chip la danh muc con co san pham xep giam dan, toi da 4', async () => {
-    stubFetch();
-    renderHome();
-    const women = (await screen.findByRole('heading', { name: 'Nàng' })).closest(
-      'article',
-    ) as HTMLElement;
-    expect(await within(women).findByText('42 sản phẩm')).toBeInTheDocument();
-    const chips = within(women)
-      .getAllByRole('listitem')
-      .map((li) => li.textContent);
-    expect(chips).toEqual(['Áo polo · 6']);
-    expect(within(women).getByRole('link', { name: 'Áo polo · 6' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: 'Tất cả 42 món' })).toHaveAttribute(
       'href',
-      '/tim-kiem?audience=nu&categories=ao-polo',
+      '/tim-kiem',
     );
-    expect(within(women).getByRole('link', { name: 'Xem đồ nữ' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Đồ nữ' })).toHaveAttribute(
       'href',
       '/tim-kiem?audience=nu',
     );
-    const audienceCalls = productCalls().filter((url) => url.searchParams.has('audience'));
-    expect(audienceCalls.map((url) => url.searchParams.get('audience')).sort()).toEqual([
-      'nam',
-      'nu',
-    ]);
-    expect(audienceCalls.every((url) => url.searchParams.get('facets') === 'true')).toBe(true);
-  });
-
-  it('khoi phu loi thi an khoi, ca trang van dung', async () => {
-    stubFetch((url) =>
-      url.searchParams.has('search') || url.searchParams.has('audience')
-        ? jsonResponse(errorBody(500, url.pathname), 500)
-        : undefined,
+    expect(screen.getByRole('link', { name: 'Đồ nam' })).toHaveAttribute(
+      'href',
+      '/tim-kiem?audience=nam',
     );
-    renderHome();
-    expect(await screen.findByRole('heading', { name: 'Mẫu mới', level: 3 })).toBeInTheDocument();
-    await vi.waitFor(() => expect(screen.queryByText('Mặc cho dịp nào?')).not.toBeInTheDocument());
-    expect(screen.queryByText('Chạm vào trước khi mặc.')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Nàng' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
   });
 
-  it('loi tai hang moi ve co nut thu lai', async () => {
+  it('loi tai trang chu: hero van dung, bao loi kem nut thu lai', async () => {
     let attempts = 0;
-    stubFetch((url) => {
-      const isRail = url.searchParams.get('sort') === 'newest';
-      if (!isRail) return undefined;
+    stubFetch(homeData(), (url) => {
+      if (!url.pathname.endsWith('/home')) return undefined;
       attempts += 1;
-      return attempts === 1 ? jsonResponse(errorBody(500, '/api/products'), 500) : undefined;
+      return attempts === 1 ? jsonResponse(errorBody(500, '/api/home'), 500) : undefined;
     });
     renderHome();
     expect(await screen.findByRole('alert')).toHaveTextContent('Không tải được trang chủ.');
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+    // Khong co so that thi dong meta chi con khau hieu.
+    expect(screen.queryByText(/món ·/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Thử lại/ }));
     expect(await screen.findByRole('heading', { name: 'Mẫu mới', level: 3 })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('cau chuyen chat lieu: bon dong, moi dong la mot lien ket tim kiem kem so san pham', async () => {
-    stubFetch();
+  it('cua hang rong: bao rong, khong ve khoi nao', async () => {
+    stubFetch(
+      homeData({
+        summary: { productCount: 0, audiences: [] },
+        occasionTiles: [],
+        categoryTiles: [],
+        looks: [],
+        blocks: [],
+      }),
+    );
     renderHome();
-    const link = await screen.findByRole('link', { name: /Cotton/ });
-    expect(link).toHaveAttribute('href', '/tim-kiem?q=cotton');
-    await vi.waitFor(() => expect(link).toHaveTextContent('7 sản phẩm →'));
+    expect(await screen.findByText('Chưa có sản phẩm để khám phá.')).toBeInTheDocument();
+    expect(screen.queryAllByRole('heading', { level: 2 })).toHaveLength(0);
   });
 
   it('dat tieu de trang la ten cua hang', () => {
@@ -225,64 +254,46 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     expect(document.title).toBe('F.R.E.Y.A.');
   });
 
-  it('PH-03/AC2: trang chu doi banner, khoi san pham, lien ket featured va an/hien muc theo CMS admin nhap', async () => {
-    stubFetch((url) => {
-      if (url.pathname.endsWith('/settings/public')) {
-        return jsonResponse({
-          ...DEFAULT_PUBLIC_SHOP_SETTINGS,
-          shopName: 'FREYA Boutique',
-          homepage: {
-            announcement: {
-              enabled: true,
-              text: 'Freeship đơn từ 300.000đ toàn quốc',
-              linkUrl: '/tim-kiem',
-            },
-            hero: {
-              ...DEFAULT_PUBLIC_SHOP_SETTINGS.homepage.hero,
-              title: 'Bộ sưu tập Thu Đông 2026',
-              ctaLabel: 'Khám phá áo',
-              ctaUrl: 'HTTPS://freya.example/bst',
-            },
-            productBlocks: [
-              {
-                id: 'ao-mua-he',
-                eyebrow: 'Gợi ý admin',
-                title: 'Áo Polo chọn lọc',
-                source: 'category',
-                query: 'ao',
-                limit: 6,
-                linkLabel: 'Xem tất cả áo',
-                linkUrl: '/danh-muc/ao',
-                enabled: true,
-              },
-              {
-                id: 'featured',
-                eyebrow: 'Được chọn',
-                title: 'Nổi bật tuần này',
-                source: 'featured',
-                query: '',
-                limit: 8,
-                linkLabel: 'Khám phá nổi bật',
-                linkUrl: '/tim-kiem?featured=true',
-                enabled: true,
-              },
-            ],
-            visibility: {
-              showCategoryMarquee: false,
-              showCategoryBento: false,
-              showOccasionTiles: false,
-              showAudienceDuo: false,
-              showMaterialStory: false,
-            },
+  it('PH-03/AC2: trang chu doi hero, khoi san pham, lien ket va an/hien muc theo cau hinh quan tri', async () => {
+    const base = homeData();
+    stubFetch(
+      homeData({
+        hero: {
+          ...base.hero,
+          title: 'Bộ sưu tập Thu Đông 2026',
+          ctaLabel: 'Khám phá áo',
+          ctaUrl: 'HTTPS://freya.example/bst',
+        },
+        blocks: [
+          {
+            id: 'ao-mua-he',
+            eyebrow: 'Gợi ý admin',
+            title: 'Áo Polo chọn lọc',
+            linkLabel: 'Xem tất cả áo',
+            linkUrl: '/danh-muc/ao',
+            items: [product()],
           },
-        });
-      }
-      if (url.pathname.endsWith('/products') && url.searchParams.get('featured') === 'true') {
-        return jsonResponse(productPage([product({ id: 'feat-1', name: 'Sản phẩm nổi bật' })]));
-      }
-      return undefined;
-    });
-
+          {
+            id: 'featured',
+            eyebrow: 'Được chọn',
+            title: 'Nổi bật tuần này',
+            linkLabel: 'Khám phá nổi bật',
+            linkUrl: '/tim-kiem?featured=true',
+            items: [product({ id: 'feat-1', name: 'Sản phẩm nổi bật' })],
+          },
+        ],
+        visibility: {
+          showOccasionTiles: false,
+          showLooks: false,
+          showCategoryTiles: false,
+          showAudienceLinks: false,
+        },
+      }),
+      (url) =>
+        url.pathname.endsWith('/settings/public')
+          ? jsonResponse({ ...DEFAULT_PUBLIC_SHOP_SETTINGS, shopName: 'FREYA Boutique' })
+          : undefined,
+    );
     renderHome();
 
     expect(
@@ -292,35 +303,74 @@ describe('HomePage (UC-03.1, PH-01 dot 2)', () => {
     expect(cta).toHaveAttribute('href', 'HTTPS://freya.example/bst');
     expect(cta).toHaveAttribute('target', '_blank');
     expect(screen.getByRole('heading', { name: 'Áo Polo chọn lọc' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'Khám phá nổi bật' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Khám phá nổi bật' })).toHaveAttribute(
       'href',
       '/tim-kiem?featured=true',
     );
-    expect(screen.queryByText('Ba lối vào tủ đồ')).not.toBeInTheDocument();
-    expect(document.title).toBe('FREYA Boutique');
+    expect(screen.queryByRole('heading', { name: 'Danh mục' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Mặc cùng nhau' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Khám phá theo dịp mặc')).not.toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('FREYA Boutique'));
+  });
+
+  it('PH-03/AC2: anh hero va mo ta do quan tri dat thi hien, bieu tuong lui lam nen; tat lien ket doi tuong thi an Do nu / Do nam', async () => {
+    const base = homeData();
+    stubFetch(
+      homeData({
+        hero: {
+          ...base.hero,
+          subtitle: 'Bộ sưu tập mới đã lên kệ.',
+          imageUrl: 'https://res.cloudinary.com/demo/image/upload/v1/freya/hero-moi.jpg',
+          imageAlt: 'Người mẫu mặc áo khoác dạ',
+        },
+        visibility: { ...base.visibility, showAudienceLinks: false },
+      }),
+    );
+    renderHome();
+    expect(await screen.findByRole('img', { name: 'Người mẫu mặc áo khoác dạ' })).toHaveAttribute(
+      'src',
+      'https://res.cloudinary.com/demo/image/upload/v1/freya/hero-moi.jpg',
+    );
+    expect(screen.queryByRole('img', { name: /^Biểu tượng/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Bộ sưu tập mới đã lên kệ.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Tất cả 42 món' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Đồ nữ' })).not.toBeInTheDocument();
+  });
+
+  it('anh hero mac dinh cu (hero.webp) coi nhu chua dat anh: dung bieu tuong', async () => {
+    const base = homeData();
+    stubFetch(homeData({ hero: { ...base.hero, imageUrl: '/images/home/hero.webp' } }));
+    renderHome();
+    await screen.findByRole('heading', { name: 'Mặc cùng nhau' });
+    expect(screen.getByRole('img', { name: /^Biểu tượng F\.R\.E\.Y\.A\./ })).toBeInTheDocument();
+    expect(document.querySelector('img[src="/images/home/hero.webp"]')).toBeNull();
   });
 
   it('UC-03.1 viec 70 & 74: the san pham hien "Tu X d", srcSet 2 co cho anh Cloudinary va chip goi y tu du lieu that', async () => {
-    stubFetch((url) => {
-      if (url.pathname.endsWith('/search/hints')) {
-        return jsonResponse({ hints: ['Áo len Merino', 'Quần kaki nam'] });
-      }
-      if (url.pathname.endsWith('/products') && url.searchParams.get('sort') === 'newest') {
-        return jsonResponse(
-          productPage([
-            product({
-              id: 'range-1',
-              name: 'Áo Polo Nhiều Mức Giá',
-              slug: 'ao-polo-nhieu-muc-gia',
-              price: '199000',
-              hasPriceRange: true,
-              imageUrl: 'https://res.cloudinary.com/demo/image/upload/v1/freya/polo.jpg',
-            }),
-          ]),
-        );
-      }
-      return undefined;
-    });
+    const base = homeData();
+    stubFetch(
+      homeData({
+        blocks: [
+          {
+            ...base.blocks[0]!,
+            items: [
+              product({
+                id: 'range-1',
+                name: 'Áo Polo Nhiều Mức Giá',
+                slug: 'ao-polo-nhieu-muc-gia',
+                price: '199000',
+                hasPriceRange: true,
+                imageUrl: 'https://res.cloudinary.com/demo/image/upload/v1/freya/polo.jpg',
+              }),
+            ],
+          },
+        ],
+      }),
+      (url) =>
+        url.pathname.endsWith('/search/hints')
+          ? jsonResponse({ hints: ['Áo len Merino', 'Quần kaki nam'] })
+          : undefined,
+    );
     renderHome();
     expect(await screen.findByRole('link', { name: 'Áo len Merino' })).toHaveAttribute(
       'href',

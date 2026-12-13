@@ -216,4 +216,20 @@ describe('SearchPage (UC-03.2, UC-03.3)', () => {
       `?${new URLSearchParams({ q: 'quần tây' })}`,
     );
   });
+
+  it('UC-03.3/AC13 mo tu o dip (?occasions=cong-so): goi API theo dip, chip dang loc ghi ten dip', async () => {
+    stubFetch(() =>
+      jsonResponse(
+        results({
+          interpretation: undefined,
+          facets: { ...facets, occasions: [{ value: 'cong-so', label: 'Công sở', count: 2 }] },
+        }),
+      ),
+    );
+    renderPage('/tim-kiem?occasions=cong-so');
+    await screen.findByRole('heading', { name: 'Sản phẩm đã lọc' });
+    expect(productCalls()[0]?.searchParams.get('occasions')).toBe('cong-so');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bỏ Dịp công sở' }));
+    expect(screen.getByTestId('where')).not.toHaveTextContent('occasions=');
+  });
 });

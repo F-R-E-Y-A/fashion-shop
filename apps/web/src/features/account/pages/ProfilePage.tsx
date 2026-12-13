@@ -78,13 +78,20 @@ export function ProfilePage() {
       <h2>Hồ sơ cá nhân</h2>
       <p className={styles.hint}>Email chỉ đọc. Bạn có thể cập nhật họ tên và số điện thoại.</p>
       <form className={styles.form} onSubmit={(event) => void onSubmit(event)}>
-        <label>
+        <label className={styles.label}>
           Email
-          <input type="email" value={profile.data.email} readOnly aria-readonly="true" />
+          <input
+            className={styles.input}
+            type="email"
+            value={profile.data.email}
+            readOnly
+            aria-readonly="true"
+          />
         </label>
-        <label>
+        <label className={styles.label}>
           Họ tên
           <input
+            className={styles.input}
             type="text"
             value={fullName}
             onChange={(event) => setDraft({ fullName: event.target.value, phone })}
@@ -93,9 +100,10 @@ export function ProfilePage() {
             placeholder="Chưa cập nhật"
           />
         </label>
-        <label>
+        <label className={styles.label}>
           Số điện thoại
           <input
+            className={styles.input}
             type="tel"
             value={phone}
             onChange={(event) => setDraft({ fullName, phone: event.target.value })}
@@ -106,7 +114,7 @@ export function ProfilePage() {
           />
         </label>
         {formError && (
-          <p className="state state--error" role="alert">
+          <p className={styles.error} role="alert">
             {formError}
           </p>
         )}
@@ -115,7 +123,7 @@ export function ProfilePage() {
             {success}
           </p>
         )}
-        <button type="submit" disabled={save.isPending}>
+        <button type="submit" className={styles.save} disabled={save.isPending}>
           {save.isPending ? 'Đang lưu…' : 'Lưu thay đổi'}
         </button>
       </form>

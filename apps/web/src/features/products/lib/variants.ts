@@ -32,3 +32,17 @@ export function colorsWithImages<T extends { code: string }>(
 export function isDefaultOnly(values: string[], defaultCode: string): boolean {
   return new Set(values).size === 1 && values[0] === defaultCode;
 }
+/**
+ * Mau mo san: gia tri tu URL hay bo loc co the la ma chinh xac (den-than) hoac ca ho mau (den, vi bo
+ * loc dung ho mau). Khop chinh xac truoc; khong thi lay mau dau tien cung ho (tien to truoc dau
+ * gach); khong nua thi ve mau dau tien.
+ */
+export function resolveColorCode(
+  choices: ReadonlyArray<{ code: string }>,
+  wanted: string | null | undefined,
+): string | null {
+  const first = choices[0]?.code ?? null;
+  if (!wanted) return first;
+  if (choices.some((choice) => choice.code === wanted)) return wanted;
+  return choices.find((choice) => choice.code.split('-')[0] === wanted)?.code ?? first;
+}

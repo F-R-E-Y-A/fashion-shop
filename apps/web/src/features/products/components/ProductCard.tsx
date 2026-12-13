@@ -1,12 +1,22 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { formatPrice, responsiveImageProps } from '@/core';
 import { RatingBadge } from '@/features/reviews';
 
 import type { Product } from '../api/index.js';
+import { formatStyleNumber } from '../lib/product-labels.js';
 import { HighlightedText } from '../search/HighlightedText.js';
+import { PlusIcon } from './icons.js';
 import styles from './ProductCard.module.css';
+import { QuickAdd, type QuickAddPreference } from './QuickAdd.js';
+
+/** Mau / co mo san cho lop them nhanh, doc tu deep-link bien the ('?color=den&size=M'). */
+function preferenceOf(variantQuery: string | undefined): QuickAddPreference | undefined {
+  if (!variantQuery) return undefined;
+  const query = new URLSearchParams(variantQuery);
+  return { color: query.get('color'), size: query.get('size') };
+}
 
 /** Phan tram giam khi gia niem yet cao hon gia ban tu 5% tro len; nguoc lai la 0. */
 export function discountPercent(product: Pick<Product, 'price' | 'listPrice'>): number {
@@ -36,9 +46,17 @@ export function ProductCard({
   const [imageFailed, setImageFailed] = useState(false);
   const [hoverFailed, setHoverFailed] = useState(false);
   const [hoverIntent, setHoverIntent] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
+  // Ref dang state: lop them nhanh can khung anh (neo vi tri) va nut (+) (tra focus) sau khi ve.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const [quickButton, setQuickButton] = useState<HTMLButtonElement | null>(null);
+  const closeQuick = useCallback(() => setQuickOpen(false), []);
+  const number = formatStyleNumber(product.styleNumber);
+  // Het hang thi khong co gi de them nhanh; khach van mo trang chi tiet de dang ky bao co hang.
+  const canQuickAdd = product.stockStatus !== 'OUT_OF_STOCK';
   const percent = discountPercent(product);
   const showHover = hoverIntent && product.hoverImageUrl && !hoverFailed && !imageFailed;
-  const cardSizes = '(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw';
+  const cardSizes = '(min-width: 1024px) 25vw, (min-width: 768px) 33vw, 50vw';
   const primaryImg = product.imageUrl ? responsiveImageProps(product.imageUrl, cardSizes) : null;
   const hoverImg =
     showHover && product.hoverImageUrl
@@ -75,34 +93,62 @@ export function ProductCard({
           )}
           {percent > 0 && <span className={styles.badge}>−{percent}%</span>}
         </div>
-        {showBrand && product.brandName && <p className={styles.brand}>{product.brandName}</p>}
-        <h3 className={styles.name}>
-          <HighlightedText text={product.name} terms={terms} />
-        </h3>
-        {product.stockStatus === 'OUT_OF_STOCK' && <p>Hết hàng</p>}
-        <div className={styles.meta}>
-          <p className={styles.price}>
-            {product.hasPriceRange
-              ? `Từ ${formatPrice(product.price)}`
-              : formatPrice(product.price)}
-            {product.listPrice && <s>{formatPrice(product.listPrice)}</s>}
-          </p>
-          {product.colorSwatches.length > 0 && (
-            <p className={styles.swatches}>
-              {product.colorSwatches.map((hex) => (
-                <i key={hex} style={{ background: hex }} aria-hidden="true" />
-              ))}
-              {product.colorCount > 1 && <span>{product.colorCount} màu</span>}
+        <div className={styles.info}>
+          {number && <p className={styles.no}>{number}</p>}
+          {showBrand && product.brandName && <p className={styles.brand}>{product.brandName}</p>}
+          <h3 className={styles.name}>
+            <HighlightedText text={product.name} terms={terms} />
+          </h3>
+          {product.stockStatus === 'OUT_OF_STOCK' && <p className={styles.stock}>Hết hàng</p>}
+          <div className={styles.meta}>
+            <p className={product.listPrice ? `${styles.price} ${styles.sale}` : styles.price}>
+              {product.hasPriceRange
+                ? `Từ ${formatPrice(product.price)}`
+                : formatPrice(product.price)}
+              {product.listPrice && <s>{formatPrice(product.listPrice)}</s>}
             </p>
-          )}
+            {product.colorSwatches.length > 0 && (
+              <p className={styles.swatches}>
+                {product.colorSwatches.map((hex) => (
+                  <i key={hex} style={{ background: hex }} aria-hidden="true" />
+                ))}
+                {product.colorCount > 1 && <span>{product.colorCount} màu</span>}
+              </p>
+            )}
+          </div>
+          {/* Sao nam cuoi the: the chua co danh gia khong lech hang ten va gia voi the ben canh. */}
+          {product.ratingCount ? (
+            <p className={styles.rating}>
+              <RatingBadge average={product.ratingAverage} count={product.ratingCount} />
+            </p>
+          ) : null}
         </div>
-        {/* Sao nam cuoi the: the chua co danh gia khong lech hang ten va gia voi the ben canh. */}
-        {product.ratingCount ? (
-          <p className={styles.rating}>
-            <RatingBadge average={product.ratingAverage} count={product.ratingCount} />
-          </p>
-        ) : null}
       </Link>
+      {/* Nut (+) nam ngoai lien ket (khong long nut trong <a>), trong khung trung kich thuoc anh. */}
+      {canQuickAdd && (
+        <div ref={setFrame} className={styles.frame}>
+          <button
+            ref={setQuickButton}
+            type="button"
+            className={styles.quick}
+            aria-label={`Thêm nhanh ${product.name}`}
+            aria-haspopup="dialog"
+            aria-expanded={quickOpen}
+            onClick={() => setQuickOpen((open) => !open)}
+          >
+            <PlusIcon />
+          </button>
+        </div>
+      )}
+      {quickOpen && (
+        <QuickAdd
+          product={product}
+          anchor={frame}
+          opener={quickButton}
+          preference={preferenceOf(variantQuery)}
+          onClose={closeQuick}
+        />
+      )}
     </li>
   );
 }

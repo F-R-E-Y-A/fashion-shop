@@ -8,9 +8,13 @@ const tabs = ['Số đo cơ thể', 'Số đo sản phẩm', 'Cách đo'] as con
 function MeasurementTable({
   chart,
   measurements,
+  suggested,
+  selected,
 }: {
   chart: SizeChart;
   measurements: Measurement[];
+  suggested?: string | null;
+  selected?: string | null;
 }) {
   if (!measurements.length) return <p>Chưa có số đo cho mục này.</p>;
   const cells = new Map(
@@ -31,8 +35,15 @@ function MeasurementTable({
         </thead>
         <tbody>
           {chart.sizes.map((size) => (
-            <tr key={size.id}>
-              <th scope="row">{size.code}</th>
+            <tr
+              key={size.id}
+              data-suggested={size.code === suggested || undefined}
+              data-selected={size.code === selected || undefined}
+            >
+              <th scope="row">
+                {size.code}
+                {size.code === suggested && <span className={styles.suggestTag}>Gợi ý</span>}
+              </th>
               {measurements.map(({ code }) => {
                 const cell = cells.get(`${size.id}/${code}`);
                 const text =
@@ -79,7 +90,17 @@ function MeasurementIllustration({ measurements }: { measurements: Measurement[]
   );
 }
 
-export function SizeChartTabs({ chart }: { chart: SizeChart }) {
+export function SizeChartTabs({
+  chart,
+  suggested,
+  selected,
+}: {
+  chart: SizeChart;
+  /** Co duoc goi y theo so do: hang do sang len kem nhan "Goi y". */
+  suggested?: string | null;
+  /** Co dang chon o trang chi tiet. */
+  selected?: string | null;
+}) {
   const id = useId();
   const [tab, setTab] = useState(0);
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
@@ -98,7 +119,7 @@ export function SizeChartTabs({ chart }: { chart: SizeChart }) {
   }
   return (
     <>
-      <p>{chart.name}</p>
+      <p className={styles.chartName}>{chart.name}</p>
       <div role="tablist" aria-label="Nội dung bảng cỡ" className={styles.tabs}>
         {tabs.map((label, index) => (
           <button
@@ -143,6 +164,8 @@ export function SizeChartTabs({ chart }: { chart: SizeChart }) {
               measurements={chart.measurements.filter(
                 ({ kind }) => kind === (index === 0 ? 'BODY' : 'GARMENT'),
               )}
+              suggested={suggested}
+              selected={selected}
             />
           )}
         </div>

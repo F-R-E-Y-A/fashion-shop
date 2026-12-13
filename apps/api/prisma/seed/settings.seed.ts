@@ -14,6 +14,8 @@ import {
 /**
  * Nap ban ghi cai dat cua hang mac dinh (PH-03).
  * Dung upsert voi `update: {}` de khong ghi de cau hinh admin da luu khi chay seed lai.
+ * Ban ghi moi mang cau hinh trang chu v2 (ADR-218: bon cong tac moi, bon o dip mac, hero rong =
+ * bieu tuong). Ban ghi cu giu nguyen: service doc nguoc dang cu, lan luu ke tiep ghi dang moi.
  */
 export async function seedSettings(prisma: PrismaClient): Promise<{ createdOrKept: number }> {
   await prisma.shopSetting.upsert({

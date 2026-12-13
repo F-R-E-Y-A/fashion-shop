@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { SearchIcon } from '@/ui';
 
 import { categoryKeys, getCategories } from '../api/index.js';
+import { CloseIcon } from '../components/icons.js';
 import { emptyCatalogParams, writeCatalogParams } from '../lib/catalog-params.js';
 import { buildGroups, type OverlayOption } from './overlay-groups.js';
 import { OverlayList } from './OverlayList.js';
@@ -141,23 +142,25 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           Tìm kiếm
         </h2>
         <div className={styles.top}>
-          <SearchIcon />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeId}
-            aria-label="Tìm sản phẩm"
-            autoComplete="off"
-            placeholder="Bạn muốn mặc gì hôm nay?"
-            value={text}
-            maxLength={120}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={onInputKeyDown}
-          />
+          <div className={styles.field}>
+            <SearchIcon />
+            <input
+              ref={inputRef}
+              type="text"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeId}
+              aria-label="Tìm sản phẩm"
+              autoComplete="off"
+              placeholder="Bạn muốn mặc gì hôm nay?"
+              value={text}
+              maxLength={120}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={onInputKeyDown}
+            />
+          </div>
           <button
             ref={closeRef}
             type="button"
@@ -165,8 +168,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
             aria-label="Đóng tìm kiếm"
             onClick={onClose}
           >
-            <span className={styles.escLabel}>Esc</span>
-            <span className={styles.closeLabel}>Đóng</span>
+            <CloseIcon />
           </button>
         </div>
         <div

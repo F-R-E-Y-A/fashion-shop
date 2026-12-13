@@ -1,6 +1,6 @@
 ---
 title: Catalog FREYA 300 sản phẩm — cách nạp
-updated: 2026-12-06
+updated: 2026-12-13
 status: đang dùng
 owner: Bảo
 ---
@@ -25,6 +25,10 @@ Hai tệp dữ liệu `catalog.jsonl` (300 sản phẩm, 3.515 biến thể) và
   ```
 
   `--remote` cho phép DB ngoài máy và bật SSL. `--hide-others` chuyển hàng nạp từ nguồn khác sang ngừng bán, như nút "Ngừng bán" của admin: không xoá, đơn cũ vẫn xem được, admin bật lại được; sản phẩm admin tạo tay giữ nguyên. Hàng cũ trùng SKU với bộ mới được cập nhật tại chỗ. Diễn tập ngày 04/12/2026 trên bản sao DB local: tạo 293, cập nhật 7, ẩn 83, còn 300 sản phẩm đang bán, 23 đơn cũ còn nguyên, 70 giây.
+
+## Mã của shop và chuẩn hoá (ADR-216)
+
+Tệp catalog giữ mã YODY. Lệnh nạp đổi sang mã của shop trước khi ghi: SKU `YODY-…` thành `FRY-…`, mã màu `yody-den` thành `den`; mã trùng màu chuẩn của seed thì dùng màu seed, giữ tên và hex của shop. DB đã nạp bằng mã cũ thì chạy `npm run catalog:normalize -w apps/api` để xem số dự kiến, rồi thêm `-- --apply --confirm-db <tên DB>` để ghi (cùng luật chặn DB như lệnh nạp). Lệnh chạy lại được; nó cũng điền dáng mặc, dịp mặc và số hiệu còn thiếu. Bảng luật và số đo ở [ADR-216](../../LOG.md#adr-216).
 
 ## Giới hạn sử dụng (#91)
 

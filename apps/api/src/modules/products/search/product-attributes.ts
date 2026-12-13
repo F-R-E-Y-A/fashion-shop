@@ -36,6 +36,7 @@ export const ATTR_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FIT_LABELS: Record<string, string> = {
   regular: 'Regular (vừa vặn)',
   slim: 'Slim (ôm)',
+  relaxed: 'Relaxed (rộng rãi)',
   oversize: 'Oversize (rộng)',
 };
 const OCCASION_LABELS: Record<string, string> = {
@@ -85,6 +86,16 @@ export function splitMaterials(text: string | null | undefined): string[] {
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
+/**
+ * Cot da chuan hoa (ADR-216): `products.fit` va `product_occasions`. Co thi thay cho
+ * `attributes.fit`/`attributes.occasions`, vi cot da gop CRAWL, RULE va sua cua quan tri.
+ */
+export interface AttrColumns {
+  fit: string | null;
+  /** Dip dang bat; ten lay tu bang occasions. */
+  occasions: ReadonlyArray<{ code: string; name: string }>;
+}
+
 export interface ExtractedAttrs {
   attrs: ProductAttrs;
   /** Nhan hien thi theo `${nhom}:${khoa}`; chat lieu giu cach viet cua nguon. */
@@ -96,7 +107,11 @@ export interface ExtractedAttrs {
  * gop cot admin nhap (Product.material) voi attributes.materials, bo trung khong phan biet hoa
  * thuong va dau.
  */
-export function toAttrs(attributes: unknown, material: string | null | undefined): ExtractedAttrs {
+export function toAttrs(
+  attributes: unknown,
+  material: string | null | undefined,
+  columns?: AttrColumns,
+): ExtractedAttrs {
   const src =
     attributes && typeof attributes === 'object' && !Array.isArray(attributes)
       ? (attributes as Record<string, unknown>)
@@ -116,8 +131,13 @@ export function toAttrs(attributes: unknown, material: string | null | undefined
   ]) {
     add('materials', m, capitalize(m));
   }
-  if (typeof src.fit === 'string') add('fits', src.fit, null);
-  for (const o of strings(src.occasions)) add('occasions', o, null);
+  if (columns) {
+    if (columns.fit) add('fits', columns.fit, null);
+    for (const o of columns.occasions) add('occasions', o.code, o.name);
+  } else {
+    if (typeof src.fit === 'string') add('fits', src.fit, null);
+    for (const o of strings(src.occasions)) add('occasions', o, null);
+  }
   if (typeof src.style === 'string') add('styles', src.style, null);
 
   for (const [dim, table] of [
@@ -125,6 +145,8 @@ export function toAttrs(attributes: unknown, material: string | null | undefined
     ['occasions', OCCASION_LABELS],
     ['styles', STYLE_LABELS],
   ] as const) {
+    // Ten dip tu bang occasions da gan o add(); quan tri doi ten thi facet doi theo.
+    if (dim === 'occasions' && columns) continue;
     for (const key of attrs[dim]) {
       labels.set(`${dim}:${key}`, table[key] ?? humanize(key));
     }

@@ -15,6 +15,12 @@ export class ProductResponse {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() slug!: string;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'So hieu cua shop, hien "No.183" (ADR-216); khong doi khi sua hay an san pham',
+  })
+  styleNumber!: number | null;
   @ApiPropertyOptional({ nullable: true }) description!: string | null;
   @ApiProperty({
     description:

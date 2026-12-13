@@ -15,10 +15,10 @@ export function EmptyResults() {
   const roots = (tree.data ?? []).filter((root) => root.productCount > 0).slice(0, ROOTS_SHOWN);
   return (
     <div className={styles.empty}>
-      <h2>Không có sản phẩm nào khớp.</h2>
-      <p>Thử bỏ bớt một ý trong câu, hoặc bắt đầu từ một danh mục.</p>
+      <h2 className={styles.title}>Không có sản phẩm nào khớp.</h2>
+      <p className={styles.lead}>Thử bỏ bớt một ý trong câu, hoặc bắt đầu từ một danh mục.</p>
       {roots.length > 0 && (
-        <div className={styles.row}>
+        <div className={styles.actions}>
           {roots.map((root) => (
             <Link key={root.id} className={styles.pill} to={`/danh-muc/${root.slug}`}>
               {root.name}
@@ -26,6 +26,7 @@ export function EmptyResults() {
           ))}
         </div>
       )}
+      <p className={styles.kicker}>Hoặc thử hỏi kiểu khác</p>
       <div className={styles.row}>
         {hints.map((example) => (
           <Link

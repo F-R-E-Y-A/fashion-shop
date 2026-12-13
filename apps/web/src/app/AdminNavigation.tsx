@@ -26,6 +26,7 @@ const NAV_ITEMS = [
   { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory', adminOnly: false },
   { path: '/admin/categories', label: 'Danh mục', icon: 'categories', adminOnly: false },
   { path: '/admin/products', label: 'Sản phẩm', icon: 'products', adminOnly: false },
+  { path: '/admin/looks', label: 'Bộ phối', icon: 'categories', adminOnly: true },
   { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
   { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions', adminOnly: false },
   { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: false },

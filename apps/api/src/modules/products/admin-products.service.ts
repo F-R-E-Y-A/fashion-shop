@@ -61,13 +61,16 @@ import {
 import type { UpdateProductVariantDto } from './dto/update-product-variant.dto.js';
 import { CsvParseError, parseCsv } from './import/csv-parser.js';
 import { adminContentChange, CONTENT_FIELDS } from './product-content.js';
+import { activeOccasions, replaceProductOccasions } from './product-occasions.js';
 import { lockProductStatus, productStatusChange } from './product-status.js';
+import { nextStyleNumber } from './style-number.js';
 
 const colorSelect = { code: true, name: true, hex: true } as const;
 const summarySelect = {
   id: true,
   name: true,
   slug: true,
+  styleNumber: true,
   priceFrom: true,
   isActive: true,
   adminDisabled: true,
@@ -78,8 +81,46 @@ const summarySelect = {
   images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], take: 1, select: { url: true } },
 } satisfies Prisma.ProductSelect;
 
+const occasionSelect = {
+  orderBy: { occasion: { sortOrder: 'asc' } },
+  select: { source: true, occasion: { select: { code: true, name: true } } },
+} satisfies Prisma.Product$occasionsArgs;
+
+const contentSelect = {
+  id: true,
+  name: true,
+  description: true,
+  material: true,
+  careInstructions: true,
+  fit: true,
+  fitSource: true,
+  occasions: occasionSelect,
+  contentVersion: true,
+  adminContentFields: true,
+} satisfies Prisma.ProductSelect;
+
+/** Dang, nguon dang va dip mac cho trang quan tri (ADR-216); nguon lo ra o day, khong o cua hang. */
+function toAdminContent(row: Prisma.ProductGetPayload<{ select: typeof contentSelect }>) {
+  return {
+    ...row,
+    occasions: row.occasions.map(({ source, occasion }) => ({ ...occasion, source })),
+  };
+}
+
+const imageSelect = {
+  id: true,
+  url: true,
+  alt: true,
+  kind: true,
+  sortOrder: true,
+  color: { select: colorSelect },
+} satisfies Prisma.ProductImageSelect;
+
 const detailSelect = {
   ...summarySelect,
+  fit: true,
+  fitSource: true,
+  occasions: occasionSelect,
   contentVersion: true,
   adminContentFields: true,
   imagesVersion: true,
@@ -92,10 +133,7 @@ const detailSelect = {
   isFeatured: true,
   audience: true,
   updatedAt: true,
-  images: {
-    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-    select: { id: true, url: true, alt: true, sortOrder: true, color: { select: colorSelect } },
-  },
+  images: { orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: imageSelect },
   variants: {
     orderBy: [{ size: { sortOrder: 'asc' } }, { color: { code: 'asc' } }, { id: 'asc' }],
     select: {
@@ -121,6 +159,7 @@ function toSummary(row: SummaryRow): AdminProductSummary {
     id: row.id,
     name: row.name,
     slug: row.slug,
+    styleNumber: row.styleNumber,
     category: row.category,
     brand: row.brand,
     priceFrom: row.priceFrom.toString(),
@@ -238,7 +277,7 @@ export class AdminProductsService {
   }
 
   async getCreateOptions(): Promise<AdminCreateOptionsResponse> {
-    const [brands, colors, sizes] = await Promise.all([
+    const [brands, colors, sizes, occasions] = await Promise.all([
       this.prisma.brand.findMany({
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
         select: { id: true, name: true, slug: true },
@@ -251,8 +290,14 @@ export class AdminProductsService {
         orderBy: { sortOrder: 'asc' },
         select: { id: true, code: true, sortOrder: true },
       }),
+      activeOccasions(this.prisma),
     ]);
-    return { brands, colors, sizes };
+    return {
+      brands,
+      colors,
+      sizes,
+      occasions: occasions.map(({ code, name }) => ({ code, name })),
+    };
   }
 
   async createProduct(actorId: string, input: CreateProductDto): Promise<AdminProductDetail> {
@@ -516,6 +561,8 @@ export class AdminProductsService {
               statusVersion: 0,
               contentVersion: 0,
               adminContentFields: [...CONTENT_FIELDS],
+              // So hieu max + 1 trong cung giao dich READ COMMITTED (ADR-216).
+              styleNumber: await nextStyleNumber(tx),
               imagesVersion: resolvedMedia.length > 0 ? 1 : 0,
               imagesManagedByAdmin: resolvedMedia.length > 0,
               isCustom: true,
@@ -1051,22 +1098,46 @@ export class AdminProductsService {
       if (!before) throw new NotFoundException('Không tìm thấy sản phẩm');
       if (before.contentVersion !== input.expectedVersion)
         throw new ConflictException('Nội dung đã thay đổi. Tải bản mới trước khi lưu.');
-      const data = adminContentChange(before, input);
-      const select = {
-        id: true,
-        name: true,
-        description: true,
-        material: true,
-        careInstructions: true,
-        contentVersion: true,
-        adminContentFields: true,
-      } as const;
-      if (!data) return tx.product.findUniqueOrThrow({ where: { id }, select });
-      return tx.product.update({
-        where: { id, contentVersion: input.expectedVersion },
-        data,
-        select,
+      const current = await tx.product.findUniqueOrThrow({
+        where: { id },
+        select: { fit: true, occasions: { select: { occasion: { select: { code: true } } } } },
       });
+      // Dip mac (ADR-216): chi ghi khi tap ma khac hien trang; ma moi phai co va dang bat.
+      let occasionCodes: string[] | undefined;
+      if (input.occasionCodes !== undefined) {
+        const currentCodes = new Set(current.occasions.map(({ occasion }) => occasion.code));
+        const same =
+          currentCodes.size === input.occasionCodes.length &&
+          input.occasionCodes.every((code) => currentCodes.has(code));
+        if (!same) {
+          const active = new Set((await activeOccasions(tx)).map(({ code }) => code));
+          const unknown = input.occasionCodes.filter((code) => !active.has(code));
+          if (unknown.length) {
+            throw new UnprocessableEntityException({
+              error: 'OCCASION_NOT_FOUND',
+              message: `Dịp mặc không tồn tại hoặc đang tắt: ${unknown.join(', ')}`,
+            });
+          }
+          occasionCodes = input.occasionCodes;
+        }
+      }
+      const data = adminContentChange(
+        { ...before, fit: current.fit },
+        { ...input, occasionsChanged: occasionCodes !== undefined },
+      );
+      if (data) {
+        await tx.product.update({ where: { id, contentVersion: input.expectedVersion }, data });
+        if (occasionCodes) {
+          await replaceProductOccasions(
+            tx,
+            id,
+            occasionCodes.map((code) => ({ code, source: 'ADMIN' as const })),
+          );
+        }
+      }
+      return toAdminContent(
+        await tx.product.findUniqueOrThrow({ where: { id }, select: contentSelect }),
+      );
     });
   }
 
@@ -1085,6 +1156,8 @@ export class AdminProductsService {
       id: item.id,
       key: item.key?.trim() || undefined,
       alt: normalizeAlt(item.alt),
+      // undefined: giu loai anh cu (anh moi thi null); null: bo phan loai (ADR-216).
+      kind: item.kind,
     }));
 
     // Kiểm tra trùng ID, trùng key và giới hạn 8 ảnh khi thêm mới trước khi gọi kho ảnh (không giữ khóa DB khi I/O mạng)
@@ -1142,14 +1215,7 @@ export class AdminProductsService {
       const existingImages = await tx.productImage.findMany({
         where: { productId },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          url: true,
-          alt: true,
-          sortOrder: true,
-          colorId: true,
-          color: { select: colorSelect },
-        },
+        select: { ...imageSelect, colorId: true },
       });
       const existingById = new Map(existingImages.map((img) => [img.id, img]));
 
@@ -1179,7 +1245,8 @@ export class AdminProductsService {
         items.every(
           (item, index) =>
             existingImages[index]?.id === item.id &&
-            (existingImages[index]?.alt ?? null) === item.alt,
+            (existingImages[index]?.alt ?? null) === item.alt &&
+            (item.kind === undefined || (existingImages[index]?.kind ?? null) === item.kind),
         );
 
       if (isNoOp) {
@@ -1192,6 +1259,7 @@ export class AdminProductsService {
             id: img.id,
             url: img.url,
             alt: img.alt,
+            kind: img.kind,
             sortOrder: img.sortOrder,
             color: img.color,
           })),
@@ -1229,6 +1297,7 @@ export class AdminProductsService {
             data: {
               sortOrder,
               alt: item.alt,
+              ...(item.kind === undefined ? {} : { kind: item.kind }),
             },
           });
         } else {
@@ -1243,6 +1312,7 @@ export class AdminProductsService {
                 productId,
                 url,
                 alt: item.alt,
+                kind: item.kind ?? null,
                 sortOrder,
                 colorId: null,
               },
@@ -1273,13 +1343,7 @@ export class AdminProductsService {
       const finalImages = await tx.productImage.findMany({
         where: { productId },
         orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
-        select: {
-          id: true,
-          url: true,
-          alt: true,
-          sortOrder: true,
-          color: { select: colorSelect },
-        },
+        select: imageSelect,
       });
 
       return {
@@ -1332,6 +1396,9 @@ export class AdminProductsService {
       ...toSummary(row),
       contentVersion: row.contentVersion,
       adminContentFields: row.adminContentFields,
+      fit: row.fit,
+      fitSource: row.fitSource,
+      occasions: row.occasions.map(({ source, occasion }) => ({ ...occasion, source })),
       imagesVersion: row.imagesVersion ?? 0,
       imagesManagedByAdmin: row.imagesManagedByAdmin ?? false,
       isCustom: row.isCustom ?? false,

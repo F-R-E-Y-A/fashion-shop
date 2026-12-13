@@ -1,0 +1,50 @@
+/* Dai "Mac cung nhau" (ban mau V2.1 `.hx-look`): nen espresso, chu sang. Khai lai token mau trong dai
+   de tit, nhan mono va the bo phoi (LookCard) tu doi mau ma khong can bien the rieng. */
+.band {
+  --ink: var(--on-dark);
+  --bg: var(--espresso);
+  --muted: var(--on-dark-muted);
+  --line: color-mix(in srgb, var(--on-dark) 16%, transparent);
+  --placeholder: color-mix(in srgb, var(--on-dark) 9%, var(--espresso));
+  --accent: var(--amber-glow);
+  margin-top: clamp(56px, 8vw, 88px);
+  padding-block: clamp(56px, 8vw, 104px);
+  background: var(--espresso);
+  color: var(--on-dark);
+}
+/* Man hep: hang cuon ngang, moi the gan tron be ngang de thay the ke tiep ho ra. */
+.rail {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: min(78vw, 340px);
+  gap: 16px;
+  margin: 0;
+  padding: 0 var(--gutter);
+  overflow-x: auto;
+  list-style: none;
+  scroll-padding-inline: var(--gutter);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.rail::-webkit-scrollbar {
+  display: none;
+}
+.rail > li {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+@media (min-width: 768px) {
+  .rail {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 48px 24px;
+    overflow: visible;
+  }
+}
+@media (min-width: 1024px) {
+  .rail {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 48px 28px;
+  }
+}

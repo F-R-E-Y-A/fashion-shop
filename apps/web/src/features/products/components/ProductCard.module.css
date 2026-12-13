@@ -1,65 +1,113 @@
+/* The san pham V2.1: anh canh thang ti le 3/4, ten Lexend, gia giam mau --sale, nhan mono. */
 .card {
+  position: relative;
   min-width: 0;
+  background: var(--bg);
+}
+.card > a {
+  display: block;
+  height: 100%;
+}
+.card > a:focus-visible {
+  outline-offset: -2px;
 }
 .image {
   position: relative;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: var(--surface);
+  border-radius: var(--radius);
+  background: var(--placeholder);
 }
 .image img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 400ms ease;
+  transition: transform 900ms var(--ease);
 }
 .image .hover {
   position: absolute;
   inset: 0;
   opacity: 0;
-  transition:
-    opacity 600ms ease,
-    transform 400ms ease;
+  transition: opacity 240ms var(--ease);
 }
 .missing {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
   width: 100%;
   height: 100%;
   display: grid;
   place-items: center;
   padding: 16px;
-  color: var(--muted);
-  font-size: 0.75rem;
   text-align: center;
 }
 .badge {
+  composes: mono from '../../../ui/StoreKit.module.css';
   position: absolute;
-  top: 10px;
-  left: 10px;
-  padding: 3px 8px;
-  background: var(--espresso);
+  top: 8px;
+  left: 8px;
+  padding: 3px 7px;
+  background: var(--sale);
   color: var(--on-dark);
-  font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
 }
-.brand {
-  margin: 12px 0 0;
-  color: var(--muted);
-  font: 500 0.7rem var(--font-body);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
+.info {
+  display: grid;
+  gap: 3px;
+  padding: 10px 10px 16px;
+}
+.brand,
+.stock {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin: 0;
+}
+/* So hieu "No.059": mono xam, giu chu thuong nhu ban mau. */
+.no {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin: 0;
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+/* Khung trung kich thuoc anh (cung be rong, cung ti le 3/4) de dat nut (+) o goc anh ma nut khong
+   nam trong lien ket. Khung khong nhan chuot, chi nut nhan. */
+.frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  pointer-events: none;
+}
+.quick {
+  composes: iconBtn from '../../../ui/StoreKit.module.css';
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 40px;
+  height: 40px;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 10%, transparent);
+  pointer-events: auto;
+}
+/* Vung cham 48px du nut nhin 40px. */
+.quick::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+.quick[aria-expanded='true'],
+.quick:active {
+  background: var(--ink);
+  color: var(--on-dark);
 }
 .name {
-  /* Luon du hai dong de gia thang hang giua cac the. */
-  min-height: 3em;
-  margin: 12px 0 6px;
+  margin: 0;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-  font: 500 0.75rem/1.5 var(--font-body);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
+  font: 400 0.875rem/1.35 var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
 }
 .meta {
   display: flex;
@@ -69,12 +117,23 @@
   flex-wrap: wrap;
 }
 .price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.sale {
+  color: var(--sale);
 }
 .price s {
   color: var(--muted);
-  margin-left: 12px;
+  font-size: 0.88em;
+  font-weight: var(--body-weight);
+  text-decoration-thickness: 1px;
 }
 .swatches {
   display: inline-flex;
@@ -88,20 +147,47 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  border: 1px solid rgb(30 20 12 / 0.22);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .swatches span {
   margin-left: 4px;
 }
+.rating {
+  margin: 2px 0 0;
+}
+/* The hep (2 cot): cham mau xuong dong rieng de moi the cung mot nhip ten / gia / mau. */
+@media (max-width: 767px) {
+  .meta {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .swatches {
+    margin-left: 0;
+  }
+}
+@media (min-width: 768px) {
+  .info {
+    padding: 12px 14px 20px;
+  }
+}
 @media (hover: hover) {
+  .quick:hover {
+    background: var(--ink);
+    color: var(--on-dark);
+  }
   .card:hover .hover,
   .card:focus-within .hover {
     opacity: 1;
   }
+  .card:hover .name {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
 }
-@media (prefers-reduced-motion: no-preference) {
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .card:hover .image img {
-    transform: scale(1.04);
+    transform: scale(1.015);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -109,7 +195,4 @@
   .image .hover {
     transition: none;
   }
-}
-.rating {
-  margin: 6px 0 0;
 }

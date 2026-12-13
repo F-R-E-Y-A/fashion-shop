@@ -10,6 +10,8 @@ import {
 } from 'react';
 
 import {
+  apiBlob,
+  type ApiBlobResult,
   ApiError,
   apiRequest,
   type ApiRequestOptions,
@@ -87,6 +89,10 @@ interface AuthContextValue {
     path: string,
     options?: Omit<ApiRequestOptions, 'accessToken'>,
   ): Promise<T>;
+  authenticatedBlob(
+    path: string,
+    options?: Omit<ApiRequestOptions, 'accessToken'>,
+  ): Promise<ApiBlobResult>;
   authenticatedStream(
     path: string,
     options: Pick<ApiRequestOptions, 'headers' | 'signal'>,
@@ -479,6 +485,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [authenticatedRequest]);
 
+  const authenticatedBlob = useCallback<AuthContextValue['authenticatedBlob']>(
+    (path, options = {}) =>
+      withAuthenticatedSession(options, (requestOptions) => apiBlob(path, requestOptions)),
+    [withAuthenticatedSession],
+  );
+
   const authenticatedStream = useCallback<AuthContextValue['authenticatedStream']>(
     (path, options, consume) =>
       withAuthenticatedSession(options, (requestOptions) =>
@@ -557,6 +569,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loginNotice,
     clearLoginNotice,
     authenticatedRequest,
+    authenticatedBlob,
     authenticatedStream,
     getSessionEpoch,
   };

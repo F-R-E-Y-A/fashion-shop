@@ -121,6 +121,17 @@ describe('FilterPanel (UC-03.3)', () => {
     expect(close).toHaveBeenCalledTimes(1);
   });
 
+  it('UC-03.3 lop noi bay tieu diem: Tab o nut cuoi ve nut dau, Shift+Tab o nut dau ve nut cuoi', () => {
+    render(<Harness sheetOpen />);
+    const first = screen.getByRole('button', { name: 'Đóng bộ lọc' });
+    const last = screen.getByRole('button', { name: 'Xem 12 sản phẩm' });
+    expect(first).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(last).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(first).toHaveFocus();
+  });
+
   it('UC-03.3 khi khong o che do tam thi khong phai hop thoai va khong khoa cuon', () => {
     render(<Harness />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

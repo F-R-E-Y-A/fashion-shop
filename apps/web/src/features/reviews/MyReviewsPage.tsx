@@ -138,7 +138,7 @@ export function MyReviewsPage() {
           )}
           <ul className={styles.list}>
             {mine.data?.items.map((review) => (
-              <li key={review.id} className={styles.card}>
+              <li key={review.id} className={styles.myCard}>
                 <div className={styles.item}>
                   <ProductLine
                     product={review.product}

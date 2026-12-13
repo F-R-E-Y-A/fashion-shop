@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module cart
-updated: 2026-11-27
+updated: 2026-12-13
 status: đang dùng
 owner: Duy
 ---
@@ -28,3 +28,7 @@ Phân hệ khác nhập qua [index.ts](index.ts): `CartService` và kiểu `Cust
 1. Phân hệ khác không ghi `carts`, `cart_items`; cần đổi giỏ thì gọi hàm ở bảng trên, như Checkout gỡ món đã mua qua `consumePurchased`. Bảng phụ trỏ tới `cart_items` thuộc phân hệ tạo ra nó, khoá ngoại `ON DELETE CASCADE`, như `notification_cart_alerts` của Notifications: Cart xoá dòng không cần biết bảng phụ.
 2. Đọc giỏ của một khách mà phải nhất quán với thao tác của chính khách đó thì gọi `lockForCheckout` trong cùng transaction trước khi đọc.
 3. Việc chạy nền không chờ khoá của khách: giữ dòng bằng `holdItems` (`FOR KEY SHARE SKIP LOCKED`). Khoá này không chặn sửa số lượng, chọn món hay xác nhận giá; dòng đang bị xoá hay đổi biến thể thì bị bỏ qua, lượt sau xét lại ([ADR-195](../../../../../docs/features/notifications/LOG.md#adr-195)).
+
+## Đọc từ phân hệ khác
+
+Gợi ý mua thêm ([ADR-219](../../../../../docs/features/cart/LOG.md#adr-219), đề xuất, nhánh `task/storefront-v21`) chỉ đọc: dòng giỏ của chính Cart, rồi `ProductsService.getVariantsForCart`, `suggestionContext`, `suggestionPool` và `LooksService.companionsOf` qua [products/index.ts](../products/index.ts). Luật xếp hạng là hàm thuần [cart-suggestions.ts](cart-suggestions.ts); không khoá chủ giỏ, không ghi `carts`, `cart_items`.

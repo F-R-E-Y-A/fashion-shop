@@ -30,27 +30,29 @@ export function AdminLayout() {
             ? 'Đơn hàng'
             : pathname.startsWith('/admin/products')
               ? 'Sản phẩm'
-              : pathname.startsWith('/admin/promotions')
-                ? 'Khuyến mãi'
-                : pathname.startsWith('/admin/vouchers')
-                  ? 'Mã giảm giá'
-                  : pathname.startsWith('/admin/reviews')
-                    ? 'Đánh giá'
-                    : pathname.startsWith('/admin/returns')
-                      ? 'Trả hàng'
-                      : pathname.startsWith('/admin/refunds')
-                        ? 'Hoàn tiền'
-                        : pathname.startsWith('/admin/audit-logs')
-                          ? 'Nhật ký'
-                          : pathname.startsWith('/admin/security')
-                            ? 'Bảo mật 2FA'
-                            : pathname.startsWith('/admin/settings')
-                              ? 'Cài đặt'
-                              : pathname.startsWith('/admin/notifications')
-                                ? 'Thông báo'
-                                : pathname === '/admin/size-charts'
-                                  ? 'Bảng cỡ'
-                                  : 'Tổng quan';
+              : pathname.startsWith('/admin/looks')
+                ? 'Bộ phối'
+                : pathname.startsWith('/admin/promotions')
+                  ? 'Khuyến mãi'
+                  : pathname.startsWith('/admin/vouchers')
+                    ? 'Mã giảm giá'
+                    : pathname.startsWith('/admin/reviews')
+                      ? 'Đánh giá'
+                      : pathname.startsWith('/admin/returns')
+                        ? 'Trả hàng'
+                        : pathname.startsWith('/admin/refunds')
+                          ? 'Hoàn tiền'
+                          : pathname.startsWith('/admin/audit-logs')
+                            ? 'Nhật ký'
+                            : pathname.startsWith('/admin/security')
+                              ? 'Bảo mật 2FA'
+                              : pathname.startsWith('/admin/settings')
+                                ? 'Cài đặt'
+                                : pathname.startsWith('/admin/notifications')
+                                  ? 'Thông báo'
+                                  : pathname === '/admin/size-charts'
+                                    ? 'Bảng cỡ'
+                                    : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);

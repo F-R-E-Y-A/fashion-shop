@@ -34,6 +34,9 @@ vi.mock('@/features/products', () => ({
   AdminCategoriesPage: () => null,
   AdminCategoryNewPage: () => null,
   AdminCategoryDetailPage: () => null,
+  AdminLooksPage: () => null,
+  AdminLookNewPage: () => null,
+  AdminLookDetailPage: () => null,
   AdminProductsPage: () => <p>Tổng quan sản phẩm của Bảo</p>,
 }));
 vi.mock('@/features/overview', () => ({
@@ -41,6 +44,7 @@ vi.mock('@/features/overview', () => ({
 }));
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
   mergeCart: async () => null,
   CartPage: () => <p>Trang giỏ hàng</p>,
@@ -122,6 +126,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Tồn kho',
       'Danh mục',
       'Sản phẩm',
+      'Bộ phối',
       'Bảng cỡ',
       'Khuyến mãi',
       'Mã giảm giá',

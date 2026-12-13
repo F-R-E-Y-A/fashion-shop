@@ -50,6 +50,18 @@ const csv = (value: unknown): unknown => {
   return value;
 };
 
+/** Ma dang CONG_SO (bang occasions, enum ProductFit) doi sang khoa URL cong-so; gia tri khac giu de Matches bao 400. */
+const attrCodes = (value: unknown): unknown => {
+  const list = csv(value);
+  return Array.isArray(list)
+    ? list.map((item: unknown) =>
+        typeof item === 'string' && /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(item)
+          ? item.toLowerCase().replace(/_/g, '-')
+          : item,
+      )
+    : list;
+};
+
 const upperAll = (value: unknown): unknown =>
   Array.isArray(value)
     ? value.map((v: unknown) => (typeof v === 'string' ? v.toUpperCase() : v))
@@ -152,10 +164,11 @@ export class ListProductsQuery extends PageQuery {
   materials?: string[];
 
   @ApiPropertyOptional({
-    description: 'Phom dang; nhieu gia tri la HOAC, cac nhom la VA. Lay khoa tu facets',
+    description:
+      'Dang mac (products.fit); nhieu gia tri la HOAC, cac nhom la VA. Khoa slim, regular, relaxed, oversize; nhan ca SLIM',
     example: 'slim,oversize',
   })
-  @Transform(({ value }: { value: unknown }) => csv(value))
+  @Transform(({ value }: { value: unknown }) => attrCodes(value))
   @IsArray()
   @ArrayMaxSize(15)
   @Matches(ATTR_KEY_PATTERN, { each: true, message: 'fits chi gom khoa hop le' })
@@ -164,10 +177,11 @@ export class ListProductsQuery extends PageQuery {
   fits?: string[];
 
   @ApiPropertyOptional({
-    description: 'Dip mac; nhieu gia tri la HOAC, cac nhom la VA. Lay khoa tu facets',
+    description:
+      'Dip mac (bang occasions, ADR-216); nhieu gia tri la HOAC, cac nhom la VA. Khoa cong-so, hang-ngay, the-thao, du-lich; nhan ca ma CONG_SO',
     example: 'cong-so',
   })
-  @Transform(({ value }: { value: unknown }) => csv(value))
+  @Transform(({ value }: { value: unknown }) => attrCodes(value))
   @IsArray()
   @ArrayMaxSize(15)
   @Matches(ATTR_KEY_PATTERN, { each: true, message: 'occasions chi gom khoa hop le' })

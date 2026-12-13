@@ -15,7 +15,8 @@ import {
 } from '../api/notifications.api.js';
 import { notifyReadChange, openNotificationChannel } from '../notification-updates.js';
 import { useNotificationRealtime } from '../useNotificationRealtime.js';
-import styles from './NotificationBell.module.css';
+import adminStyles from './NotificationBell.module.css';
+import storeStyles from './NotificationBellStore.module.css';
 
 interface NotificationBellProps {
   isAdmin?: boolean;
@@ -27,6 +28,8 @@ const FOCUSABLE_SELECTOR =
 const ZERO_EPOCH = () => 0;
 
 export function NotificationBell({ isAdmin = false, autoFetch = true }: NotificationBellProps) {
+  // Cua hang theo chuan V2.1 (o cua header, lop noi); khu quan tri giu kieu cu cua minh.
+  const styles = isAdmin ? adminStyles : storeStyles;
   const auth = useAuth();
   const user = auth?.user ?? null;
   const request =

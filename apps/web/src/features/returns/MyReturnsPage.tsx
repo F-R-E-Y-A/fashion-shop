@@ -44,23 +44,24 @@ export function MyReturnsPage() {
         <ul className={styles.list} aria-busy={returns.isFetching}>
           {data.items.map((item) => (
             <li key={item.id} className={styles.card}>
-              <div className={styles.cardHead}>
+              <div className={styles.cardMain}>
                 <Link className={styles.cardLink} to={`/tai-khoan/tra-hang/${item.id}`}>
                   Đơn {item.orderCode}
                 </Link>
-                <span className={styles.status} data-status={item.status}>
-                  {STATUS_LABELS[item.status]}
-                </span>
+                <p className={styles.muted}>
+                  Gửi ngày {formatReturnDate(item.createdAt)} · {item.items.length} sản phẩm ·{' '}
+                  {REASON_LABELS[item.reasonCode]}
+                </p>
               </div>
-              <p className={styles.muted}>
-                Gửi ngày {formatReturnDate(item.createdAt)} · {item.items.length} sản phẩm ·{' '}
-                {REASON_LABELS[item.reasonCode]}
-              </p>
               {refundAmountLabel(item.status) && (
                 <p className={styles.amount}>
-                  {refundAmountLabel(item.status)}: {formatPrice(item.refundAmount)}
+                  <span className={styles.amountLabel}>{refundAmountLabel(item.status)}:</span>{' '}
+                  {formatPrice(item.refundAmount)}
                 </p>
               )}
+              <span className={styles.status} data-status={item.status}>
+                {STATUS_LABELS[item.status]}
+              </span>
             </li>
           ))}
         </ul>

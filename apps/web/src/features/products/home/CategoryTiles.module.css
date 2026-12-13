@@ -1,0 +1,118 @@
+.section {
+  padding-block: clamp(56px, 8vw, 88px) 28px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  min-width: 0;
+}
+.tile {
+  position: relative;
+  display: block;
+  color: var(--on-dark);
+}
+.tile:focus-visible {
+  outline-offset: -3px;
+}
+.pic {
+  display: block;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--placeholder);
+}
+.pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+  transition: transform 0.9s var(--ease);
+}
+/* Dai chuyen sac Espresso o chan anh de ten danh muc mau sang doc duoc tren moi anh. */
+.caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 72px var(--gutter) 20px;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--espresso) 62%, transparent));
+}
+.index {
+  width: 22px;
+  font: 400 0.7rem var(--font-mono);
+  opacity: 0.8;
+}
+.name {
+  padding-top: var(--display-pad);
+  font: var(--display-weight) clamp(36px, 6vw, 72px) / 1 var(--font-display);
+  text-transform: var(--display-case);
+}
+.count {
+  font: 400 0.7rem var(--font-mono);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0;
+  padding: 6px var(--gutter) 14px;
+  color: var(--muted);
+  font: 400 0.7rem var(--font-mono);
+  letter-spacing: 0.04em;
+  list-style: none;
+  text-transform: uppercase;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.links a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.all {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 28px;
+  margin: 14px 0 0;
+  padding-inline: var(--gutter);
+}
+.all a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  font: 700 0.7rem var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-transform: uppercase;
+  text-underline-offset: 4px;
+}
+.all a:hover {
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .tile:hover .pic img {
+    transform: scale(1.03);
+  }
+}
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pic img {
+    transition: none;
+  }
+}

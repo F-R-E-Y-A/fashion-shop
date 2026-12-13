@@ -783,6 +783,46 @@ describe('Admin Categories HTTP API (UC-04.1)', () => {
         .expect(409);
     });
 
+    it('ADR-216 PATCH /api/admin/categories/:id nhận ảnh danh mục, xoá URL thì xoá mô tả, sai dạng trả 400', async () => {
+      const cat = await t.prisma.category.findUniqueOrThrow({ where: { slug: 'ao-thun' } });
+      const patch = (body: Record<string, unknown>, expectedUpdatedAt: string) =>
+        t.http
+          .patch(`/api/admin/categories/${cat.id}`)
+          .set(adminAuth())
+          .send({ ...body, expectedUpdatedAt });
+
+      const set = await patch(
+        { imageUrl: ' https://cdn.example.test/cat/ao-thun.jpg ', imageAlt: ' Áo thun trắng ' },
+        cat.updatedAt.toISOString(),
+      ).expect(200);
+      expect(set.body).toMatchObject({
+        imageUrl: 'https://cdn.example.test/cat/ao-thun.jpg',
+        imageAlt: 'Áo thun trắng',
+        name: cat.name,
+      });
+      const stored = await t.prisma.category.findUniqueOrThrow({ where: { id: cat.id } });
+      expect(stored.adminManagedFields).toEqual([]);
+      const publicDetail = await t.http.get('/api/categories/ao').expect(200);
+      expect(publicDetail.body.children[0]).toMatchObject({
+        slug: 'ao-thun',
+        imageUrl: 'https://cdn.example.test/cat/ao-thun.jpg',
+        imageAlt: 'Áo thun trắng',
+      });
+
+      // Gui lai y het: no-op, khong doi updatedAt.
+      await patch(
+        { imageUrl: 'https://cdn.example.test/cat/ao-thun.jpg' },
+        stored.updatedAt.toISOString(),
+      ).expect(200);
+      expect(
+        (await t.prisma.category.findUniqueOrThrow({ where: { id: cat.id } })).updatedAt,
+      ).toEqual(stored.updatedAt);
+
+      await patch({ imageUrl: 'javascript:alert(1)' }, stored.updatedAt.toISOString()).expect(400);
+      const cleared = await patch({ imageUrl: null }, stored.updatedAt.toISOString()).expect(200);
+      expect(cleared.body).toMatchObject({ imageUrl: null, imageAlt: null });
+    });
+
     it('adminManagedFields bảo vệ name/parentId/sortOrder admin đã sửa qua seedCatalog', async () => {
       const cat = await t.prisma.category.findUniqueOrThrow({ where: { slug: 'ao-khoac' } });
       const patched = await t.http

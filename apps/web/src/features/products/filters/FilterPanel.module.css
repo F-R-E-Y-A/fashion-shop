@@ -1,33 +1,117 @@
+/* Lop noi bo loc V2.1. Dong: an han. Mo: ngan keo ben trai (tu 768px) hoac tam truot tu day (dien thoai),
+   nam tren header (z 40) va thanh dieu huong day (z 39), duoi hop tim (z 100). */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 94;
+  background: color-mix(in srgb, var(--espresso) 45%, transparent);
+}
 .panel {
-  position: sticky;
-  top: calc(var(--header-h, 78px) + 16px);
-  display: grid;
-  gap: 24px;
-  max-height: calc(100vh - var(--header-h, 78px) - 40px);
-  overflow: auto;
-  padding-right: 6px;
+  display: none;
+}
+.open {
+  composes: layer from '../../../ui/StoreKit.module.css';
+  position: fixed;
+  inset: 5vh 0 0;
+  z-index: 95;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+}
+/* Hai lop de thang border-radius cua `layer` (StoreKit) du tep nao nap sau. */
+.panel.open {
+  border-radius: var(--radius-layer) var(--radius-layer) 0 0;
+}
+.head {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 12px;
+  padding: 18px var(--gutter) 12px;
+  border-bottom: 1px solid var(--line);
+}
+.grab {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.heading {
+  flex: 1;
+  min-width: 0;
+}
+.title {
+  composes: blockTitle from '../../../ui/StoreKit.module.css';
+}
+.heading p {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.close {
+  composes: iconBtn from '../../../ui/StoreKit.module.css';
+  flex: none;
+}
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--gutter) 20px;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
-.head,
 .foot {
-  display: none;
+  display: grid;
+  flex: none;
+  grid-template-columns: 1fr 2fr;
+  gap: 8px;
+  padding: 12px var(--gutter) calc(12px + var(--safe-b));
+  border-top: 1px solid var(--line);
 }
+.clear {
+  composes: btnLine from '../../../ui/StoreKit.module.css';
+}
+.apply {
+  composes: btn from '../../../ui/StoreKit.module.css';
+}
+.foot .clear,
+.foot .apply {
+  padding-inline: 16px;
+}
+
+/* ---- nhom lua chon ---- */
 .group {
   display: grid;
-  gap: 10px;
+  gap: 12px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.group:last-child {
+  border-bottom: 0;
 }
 .group h3 {
   margin: 0;
-  color: var(--ink-2);
-  font: 600 0.72rem var(--font-body);
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
 .note {
-  margin: 0 0 4px;
+  flex-basis: 100%;
+  margin: 0;
   color: var(--accent);
-  font-size: 0.76rem;
+  font-size: 0.8rem;
+}
+.count {
+  color: var(--muted);
+  font: 400 0.7rem var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Moi <button> trong bo loc phai reset: styles.css to mau accent len moi <button>. */
@@ -37,197 +121,149 @@
   border-radius: 0;
   background: none;
   color: var(--ink);
-  font: inherit;
+  font: 400 0.875rem var(--font-body);
   text-align: left;
   cursor: pointer;
 }
-.count {
-  color: var(--muted);
-  font-size: 0.78rem;
-  font-variant-numeric: tabular-nums;
+.button:focus-visible {
+  outline-offset: 1px;
 }
 
-.segment {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  overflow: hidden;
-  border: 1px solid var(--ink-2);
-  border-radius: 999px;
-}
-.segment .button {
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  gap: 6px;
-  padding: 8px;
-  font-size: var(--s-1);
-  text-align: center;
-}
-.segment .button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--bg);
-}
-.segment .button[aria-pressed='true'] .count {
-  color: var(--on-dark-muted);
-}
-
-.option {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 5px 0;
-  font-size: var(--s-1);
-}
-.option::before {
-  content: '';
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border: 1px solid var(--ink-2);
-  border-radius: 2px;
-  background: var(--bg);
-}
-.option.radio::before {
-  border-radius: 50%;
-}
-.option[aria-pressed='true']::before {
-  background: var(--ink);
-  box-shadow: inset 0 0 0 3px var(--bg);
-}
-.label {
-  flex: 1;
-}
-.child {
-  padding-left: 22px;
-}
-
-.swatchGrid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
-  gap: 6px;
-}
-.swatch {
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  padding: 4px 2px;
-  border-radius: 2px;
-  font-size: 0.72rem;
-  text-align: center;
-}
-.swatch i {
-  display: block;
-  width: 28px;
-  height: 28px;
-  border: 1px solid rgb(30 20 12 / 0.22);
-  border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--bg);
-}
-.swatch[aria-pressed='true'] i {
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 3.5px var(--ink);
-}
-
+/* Lua chon dang chu (doi tuong, danh muc, gia, thuoc tinh, co): vien thuoc, dang chon nen muc. */
+.segment,
+.options,
 .sizeGrid {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
+.segment .button,
+.option,
 .size {
-  display: grid;
-  justify-items: center;
-  min-width: 50px;
-  padding: 6px 8px;
-  border: 1px solid var(--line);
-  border-radius: 2px;
-  background: var(--bg);
-  font-size: var(--s-1);
-  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-btn);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow 0.16s var(--ease);
 }
-.size .count {
-  font-size: 0.64rem;
-}
+.segment .button[aria-pressed='true'],
+.option[aria-pressed='true'],
 .size[aria-pressed='true'] {
-  border-color: var(--ink);
   background: var(--ink);
-  color: var(--bg);
+  color: var(--on-dark);
+  box-shadow: none;
 }
-.size[aria-pressed='true'] .count {
-  color: var(--on-dark-muted);
+.button[aria-pressed='true'] .count {
+  color: inherit;
+  opacity: 0.7;
+}
+.size {
+  min-width: 48px;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
 }
 
-@media (max-width: 860px) {
-  .panel {
-    position: fixed;
-    inset: 0;
-    z-index: 95;
+/* Mau: hai cot, cham mau + ten + so dem; dang chon co vien muc. */
+.swatchGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.swatch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: var(--radius-btn);
+}
+.swatch i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+.swatch .label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.swatch[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+.swatch[aria-pressed='true'] .count {
+  color: var(--muted);
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .segment .button:hover,
+  .option:hover,
+  .size:hover {
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+  }
+  .segment .button[aria-pressed='true']:hover,
+  .option[aria-pressed='true']:hover,
+  .size[aria-pressed='true']:hover {
+    box-shadow: none;
+  }
+  .swatch:hover {
+    background: var(--surface);
+  }
+}
+
+@media (min-width: 768px) {
+  .panel.open {
+    inset: 0 auto 0 0;
+    width: min(420px, 100%);
+    border-radius: 0 var(--radius-layer) var(--radius-layer) 0;
+  }
+  .grab {
     display: none;
-    align-content: start;
-    max-height: none;
-    padding: 0 var(--gutter);
-    background: var(--bg);
+  }
+  .head,
+  .foot {
+    padding-inline: 24px;
+  }
+  .scroll {
+    padding-inline: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scrim {
+    animation: fade 0.24s var(--ease) both;
   }
   .panel.open {
-    display: grid;
+    animation: up 0.28s var(--ease) both;
   }
-  .head {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-inline: calc(-1 * var(--gutter));
-    padding: 14px var(--gutter);
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
+  @media (min-width: 768px) {
+    .panel.open {
+      animation-name: fromLeft;
+    }
   }
-  .head h2 {
-    margin: 0;
-    font: 500 0.9rem var(--font-body);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
+}
+@keyframes fade {
+  from {
+    opacity: 0;
   }
-  .close {
-    padding: 8px;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    color: var(--ink);
-    font-size: 1.2rem;
-    line-height: 1;
+}
+@keyframes up {
+  from {
+    transform: translateY(100%);
   }
-  .foot {
-    position: sticky;
-    bottom: 0;
-    z-index: 1;
-    display: flex;
-    gap: 12px;
-    margin-inline: calc(-1 * var(--gutter));
-    padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom, 0px));
-    border-top: 1px solid var(--line);
-    background: var(--bg);
-  }
-  .clear {
-    flex: none;
-    padding: 0 18px;
-    border: 1px solid rgb(30 20 12 / 0.25);
-    border-radius: 2px;
-    background: none;
-    color: var(--ink);
-    font-size: 0.86rem;
-  }
-  .apply {
-    flex: 1;
-    min-height: 49px;
-    border: 0;
-    border-radius: 2px;
-    background: var(--ink);
-    color: var(--on-dark);
-    font: 500 0.79rem var(--font-body);
-    letter-spacing: var(--tracking-caps);
-    text-transform: uppercase;
+}
+@keyframes fromLeft {
+  from {
+    transform: translateX(-100%);
   }
 }

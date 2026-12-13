@@ -1,5 +1,7 @@
 export {
   AdminShopSettingsResponse,
+  HomepageCmsResponse,
+  HomepageHeroResponse,
   PublicShopSettingsResponse,
   UpdateHomepageCmsDto,
   UpdateShopSettingsDto,
@@ -14,7 +16,10 @@ export {
   HOMEPAGE_SECTION_SOURCES,
   type HomepageAnnouncementConfig,
   type HomepageCmsConfig,
+  type HomepageCmsView,
   type HomepageHeroConfig,
+  type HomepageOccasionSource,
+  type HomepageOccasionTileConfig,
   type HomepageProductBlockConfig,
   type HomepageSectionSource,
   type HomepageVisibilityConfig,

@@ -1,0 +1,191 @@
+/* Trang thong bao cua KHACH theo chuan V2.1 (docs/shared/design.md): danh sach co duong ke,
+   muc chua doc co cham muc. Trang quan tri van dung NotificationPage.module.css. */
+.page {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px var(--gutter) 96px;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin: 14px 0 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.headText {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  min-width: 0;
+}
+.title {
+  composes: pageTitle from '@/ui/StoreKit.module.css';
+}
+.count {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+}
+.markAll {
+  composes: btnSmall btnLine from '@/ui/StoreKit.module.css';
+}
+
+/* Bo loc loai: mot hang cuon ngang tren man hep, xuong dong tu 768px. */
+.filters {
+  display: flex;
+  gap: 8px;
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 16px var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.filters::-webkit-scrollbar {
+  display: none;
+}
+.filter {
+  composes: chip from '@/ui/StoreKit.module.css';
+  flex: none;
+  min-height: 40px;
+  white-space: nowrap;
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.row {
+  position: relative;
+  display: grid;
+  gap: 8px 24px;
+  padding: 18px 0 18px 20px;
+  border-bottom: 1px solid var(--line);
+}
+/* Muc chua doc: cham muc o dau dong. */
+.row[data-unread='true']::before {
+  content: '';
+  position: absolute;
+  top: 23px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.details {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.meta span {
+  color: var(--ink);
+}
+.details a,
+.details strong {
+  justify-self: start;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+.row[data-unread='true'] .details a,
+.row[data-unread='true'] .details strong {
+  font-weight: 500;
+}
+.details a {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.details a:hover {
+  color: var(--accent);
+}
+.details p {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+.read {
+  composes: link from '@/ui/StoreKit.module.css';
+  justify-self: start;
+  min-height: 44px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.read:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.preferences {
+  composes: panel from '@/ui/StoreKit.module.css';
+  margin-top: 40px;
+}
+.preferences summary {
+  min-height: 28px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.preferences[open] summary {
+  margin-bottom: 8px;
+}
+.preferences label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.94rem;
+  cursor: pointer;
+}
+.preferences input[type='checkbox'] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+@media (min-width: 768px) {
+  .filters {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+    overflow: visible;
+  }
+  .filter {
+    min-height: 36px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .read {
+    justify-self: end;
+  }
+  .preferences[open] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+  .preferences[open] summary,
+  .preferences[open] > :global(.state) {
+    grid-column: 1 / -1;
+  }
+}

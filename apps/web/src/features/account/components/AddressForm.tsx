@@ -116,9 +116,10 @@ export function AddressForm({
       )}
       <form className={styles.form} onSubmit={(event) => void onSubmit(event)}>
         <div className={styles.formGrid}>
-          <label>
+          <label className={styles.label}>
             Tên người nhận
             <input
+              className={styles.input}
               value={recipientName}
               onChange={(event) => setRecipientName(event.target.value)}
               maxLength={100}
@@ -126,9 +127,10 @@ export function AddressForm({
               required
             />
           </label>
-          <label>
+          <label className={styles.label}>
             Số điện thoại
             <input
+              className={styles.input}
               type="tel"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}
@@ -138,9 +140,10 @@ export function AddressForm({
               required
             />
           </label>
-          <label>
+          <label className={styles.label}>
             Tỉnh / thành phố
             <select
+              className={styles.input}
               value={provinceId}
               onChange={(event) => {
                 setProvinceId(event.target.value);
@@ -160,9 +163,10 @@ export function AddressForm({
               ))}
             </select>
           </label>
-          <label>
+          <label className={styles.label}>
             Xã / phường
             <select
+              className={styles.input}
               value={communeId}
               onChange={(event) => setCommuneId(event.target.value)}
               required
@@ -196,9 +200,10 @@ export function AddressForm({
         {provinceId && communes.data?.length === 0 && !unchangedArea && (
           <p className="state">Tỉnh này chưa có xã giao hàng khả dụng.</p>
         )}
-        <label>
+        <label className={styles.label}>
           Địa chỉ chi tiết
           <input
+            className={styles.input}
             value={detailAddress}
             onChange={(event) => setDetailAddress(event.target.value)}
             maxLength={255}
@@ -206,9 +211,10 @@ export function AddressForm({
             required
           />
         </label>
-        <label>
+        <label className={styles.label}>
           Mã bưu chính (không bắt buộc)
           <input
+            className={styles.input}
             value={postalCode}
             onChange={(event) => setPostalCode(event.target.value)}
             maxLength={10}
@@ -226,13 +232,14 @@ export function AddressForm({
           </label>
         )}
         {formError && (
-          <p className="state state--error" role="alert">
+          <p className={styles.error} role="alert">
             {formError}
           </p>
         )}
         <div className={styles.actions}>
           <button
             type="submit"
+            className={styles.save}
             disabled={
               isSaving || (!unchangedArea && (!provinces.data?.length || !communes.data?.length))
             }

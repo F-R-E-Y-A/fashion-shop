@@ -125,18 +125,26 @@ export function PrivacyPage() {
         : 'Chỉ dùng cookie thiết yếu (tắt analytics)';
 
   return (
-    <div style={{ display: 'grid', gap: 24 }}>
-      <section className={styles.panel} aria-labelledby="privacy-export-heading">
+    <div className={styles.stack}>
+      <section className={styles.flat} aria-labelledby="privacy-export-heading">
         <h2 id="privacy-export-heading">Xuất dữ liệu cá nhân</h2>
         <p className={styles.hint}>
           Tải xuống bản sao JSON gồm thông tin hồ sơ, sổ địa chỉ, lịch sử đơn hàng, đánh giá, yêu
           cầu trả hàng và tùy chọn thông báo gắn với tài khoản của bạn.
         </p>
-        {exportError && <p role="alert">{exportError}</p>}
-        {exportSuccess && <p role="status">{exportSuccess}</p>}
+        {exportError && (
+          <p className={styles.error} role="alert">
+            {exportError}
+          </p>
+        )}
+        {exportSuccess && (
+          <p className={styles.success} role="status">
+            {exportSuccess}
+          </p>
+        )}
         <button
           type="button"
-          className="button-secondary"
+          className={styles.secondary}
           disabled={exporting}
           onClick={() => void handleExport()}
         >
@@ -144,18 +152,18 @@ export function PrivacyPage() {
         </button>
       </section>
 
-      <section className={styles.panel} aria-labelledby="privacy-cookie-heading">
+      <section className={styles.flat} aria-labelledby="privacy-cookie-heading">
         <h2 id="privacy-cookie-heading">Tùy chọn cookie</h2>
         <p className={styles.hint}>
           Trạng thái hiện tại: <strong>{cookieSummary}</strong>. Xem chi tiết tại{' '}
           <Link to="/chinh-sach/bao-mat">Chính sách bảo mật &amp; cookie</Link>.
         </p>
-        <button type="button" className="button-secondary" onClick={openCookiePreferences}>
+        <button type="button" className={styles.secondary} onClick={openCookiePreferences}>
           Chỉnh sửa tùy chọn cookie
         </button>
       </section>
 
-      <section className={styles.panel} aria-labelledby="privacy-delete-heading">
+      <section className={styles.flat} aria-labelledby="privacy-delete-heading">
         <h2 id="privacy-delete-heading">Xóa tài khoản vĩnh viễn</h2>
         <p className={styles.hint}>
           Hành động này không thể hoàn tác. Hồ sơ cá nhân, sổ địa chỉ, giỏ hàng và phiên đăng nhập
@@ -165,15 +173,16 @@ export function PrivacyPage() {
         </p>
 
         {isAdmin ? (
-          <p role="note">
+          <p className={styles.note} role="note">
             Tài khoản quản trị viên không thể tự xóa trực tiếp tại đây để bảo toàn quyền vận hành
             cửa hàng.
           </p>
         ) : (
           <form className={styles.form} onSubmit={(e) => void handleDelete(e)} noValidate>
-            <label htmlFor="delete-account-password">
+            <label className={styles.label} htmlFor="delete-account-password">
               Mật khẩu hiện tại
               <input
+                className={styles.input}
                 id="delete-account-password"
                 type="password"
                 autoComplete="current-password"
@@ -183,7 +192,7 @@ export function PrivacyPage() {
               />
             </label>
 
-            <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <label className={styles.checkbox}>
               <input
                 type="checkbox"
                 checked={confirmed}
@@ -195,10 +204,14 @@ export function PrivacyPage() {
               </span>
             </label>
 
-            {deleteError && <p role="alert">{deleteError}</p>}
+            {deleteError && (
+              <p className={styles.error} role="alert">
+                {deleteError}
+              </p>
+            )}
 
             <div>
-              <button type="submit" className="button-primary" disabled={deleting}>
+              <button type="submit" className={styles.danger} disabled={deleting}>
                 {deleting ? 'Đang xóa tài khoản…' : 'Xóa tài khoản vĩnh viễn'}
               </button>
             </div>

@@ -12,7 +12,7 @@ import { AppRoutes } from './routes.js';
 vi.mock('@/features/products', () => ({
   CategoryMenu: () => <nav aria-label="Danh mục" />,
   SearchTrigger: () => <button>Tìm kiếm</button>,
-  HomePage: () => <p>Trang chủ</p>,
+  HomePage: () => <p>Nội dung trang chủ</p>,
   CategoryPage: () => null,
   SearchPage: () => null,
   ProductListPage: () => null,
@@ -24,10 +24,14 @@ vi.mock('@/features/products', () => ({
   AdminCategoriesPage: () => null,
   AdminCategoryNewPage: () => null,
   AdminCategoryDetailPage: () => null,
+  AdminLooksPage: () => null,
+  AdminLookNewPage: () => null,
+  AdminLookDetailPage: () => null,
   AdminProductsPage: () => null,
 }));
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
   mergeCart: async () => null,
   CartPage: () => <p>Trang giỏ hàng</p>,
@@ -496,8 +500,7 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
     await user.tab();
     await user.tab();
     await user.tab();
-    await user.tab();
-    // Hai brand links của AuthLayout, email, rồi password.
+    // Brand link của AuthLayout (V2.1: một liên kết cho cả hai bố cục), email, rồi password.
     expect(screen.getByLabelText('Mật khẩu')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Hiện mật khẩu' })).toHaveFocus();
@@ -599,7 +602,7 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
       renderFlow('/login', { email: 'customer@example.com', from });
       fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Password123' } });
       fireEvent.submit(screen.getByRole('button', { name: 'Đăng nhập' }).closest('form')!);
-      expect(await screen.findByText('Trang chủ')).toBeInTheDocument();
+      expect(await screen.findByText('Nội dung trang chủ')).toBeInTheDocument();
       expect(request).toHaveBeenCalledTimes(1);
     },
   );
@@ -619,6 +622,6 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
     );
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Password123' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Đăng nhập' }).closest('form')!);
-    expect(await screen.findByText('Trang chủ')).toBeInTheDocument();
+    expect(await screen.findByText('Nội dung trang chủ')).toBeInTheDocument();
   });
 });

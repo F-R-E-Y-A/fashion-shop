@@ -39,12 +39,31 @@ export interface HomepageProductBlockConfig {
   enabled: boolean;
 }
 
+/** Cau hinh trang chu v2 (ADR-218): bon cong tac theo cac khoi cua trang chu V2.1. */
 export interface HomepageVisibilityConfig {
+  showOccasionTiles: boolean;
+  showLooks: boolean;
+  showCategoryTiles: boolean;
+  showAudienceLinks: boolean;
+}
+
+/**
+ * Khoa cu truoc ADR-218. Khong luu nua; chi them vao phan hoi de web cu (trang quan tri, trang chu
+ * cu) doc duoc toi khi doi sang khoa moi. Hai khoi marquee va cau chuyen chat lieu da bo nen luon false.
+ */
+export interface HomepageLegacyVisibility {
   showCategoryMarquee: boolean;
   showCategoryBento: boolean;
-  showOccasionTiles: boolean;
   showAudienceDuo: boolean;
   showMaterialStory: boolean;
+}
+
+/** Mot o dip mac tren trang chu. `label` rong = ten dip; `imageUrl` rong = /home tu chon anh. */
+export interface HomepageOccasionTileConfig {
+  id: string;
+  occasionCode: string;
+  label: string;
+  imageUrl: string;
 }
 
 export interface HomepageCmsConfig {
@@ -52,6 +71,26 @@ export interface HomepageCmsConfig {
   hero: HomepageHeroConfig;
   productBlocks: HomepageProductBlockConfig[];
   visibility: HomepageVisibilityConfig;
+  occasionTiles: HomepageOccasionTileConfig[];
+}
+
+/** Cau hinh tra ra API: dang v2 kem khoa cu trong `visibility`. */
+export type HomepageCmsView = Omit<HomepageCmsConfig, 'visibility'> & {
+  visibility: HomepageVisibilityConfig & HomepageLegacyVisibility;
+};
+
+/** Anh hero cu cua V1; V2.1 dung bieu tuong khi `hero.imageUrl` rong, nen gia tri nay coi nhu rong. */
+export const LEGACY_HERO_IMAGE_URL = '/images/home/hero.webp';
+export const MAX_OCCASION_TILES = 8;
+/** Ma dip dang CONG_SO (bang occasions cua products). */
+export const OCCASION_CODE_PATTERN = /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/;
+
+/**
+ * Nguon ma dip dang bat, do products dang ky luc khoi dong (ADR-218). Settings khong import products
+ * vi products -> inventory -> settings da la mot chieu; import nguoc lai thanh vong.
+ */
+export interface HomepageOccasionSource {
+  activeOccasionCodes(): Promise<string[]>;
 }
 
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageCmsConfig = {
@@ -64,7 +103,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCmsConfig = {
     title: 'Kiêu hãnh qua sự hiện diện.',
     subtitle:
       'Trang phục may đo gọn phom cho cả hai tủ đồ, từ công sở đến cuối tuần. Hỏi món bạn cần bằng tiếng Việt tự nhiên.',
-    imageUrl: '/images/home/hero.webp',
+    imageUrl: '',
     imageAlt: 'Bộ sưu tập thời trang F.R.E.Y.A.',
     searchPlaceholder: 'polo nữ trắng dưới 100k',
     ctaLabel: '',
@@ -95,12 +134,18 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageCmsConfig = {
     },
   ],
   visibility: {
-    showCategoryMarquee: true,
-    showCategoryBento: true,
     showOccasionTiles: true,
-    showAudienceDuo: true,
-    showMaterialStory: true,
+    showLooks: true,
+    showCategoryTiles: true,
+    showAudienceLinks: true,
   },
+  // Bon dip seed san cua ADR-216, cung thu tu bang occasions.
+  occasionTiles: [
+    { id: 'cong-so', occasionCode: 'CONG_SO', label: '', imageUrl: '' },
+    { id: 'hang-ngay', occasionCode: 'HANG_NGAY', label: '', imageUrl: '' },
+    { id: 'the-thao', occasionCode: 'THE_THAO', label: '', imageUrl: '' },
+    { id: 'du-lich', occasionCode: 'DU_LICH', label: '', imageUrl: '' },
+  ],
 };
 
 export function cloneDefaultHomepageConfig(): HomepageCmsConfig {
@@ -109,6 +154,27 @@ export function cloneDefaultHomepageConfig(): HomepageCmsConfig {
     hero: { ...DEFAULT_HOMEPAGE_CONFIG.hero },
     productBlocks: DEFAULT_HOMEPAGE_CONFIG.productBlocks.map((b) => ({ ...b })),
     visibility: { ...DEFAULT_HOMEPAGE_CONFIG.visibility },
+    occasionTiles: DEFAULT_HOMEPAGE_CONFIG.occasionTiles.map((t) => ({ ...t })),
+  };
+}
+
+/** `CONG_SO`, `cong-so`, ` cong_so ` thanh `CONG_SO`; khong hop le thi chuoi rong. */
+export function toOccasionCode(value: string): string {
+  const code = value.trim().toUpperCase().replace(/-/g, '_');
+  return OCCASION_CODE_PATTERN.test(code) && code.length <= 40 ? code : '';
+}
+
+/** Them khoa cu vao `visibility` cho phan hoi API (xem HomepageLegacyVisibility). */
+export function withLegacyVisibility(config: HomepageCmsConfig): HomepageCmsView {
+  return {
+    ...config,
+    visibility: {
+      ...config.visibility,
+      showCategoryBento: config.visibility.showCategoryTiles,
+      showAudienceDuo: config.visibility.showAudienceLinks,
+      showCategoryMarquee: false,
+      showMaterialStory: false,
+    },
   };
 }
 
@@ -174,6 +240,43 @@ function pickLimit(raw: unknown, fallback: number): number {
   return Math.min(20, Math.max(1, raw));
 }
 
+function pickOccasionTiles(
+  raw: unknown,
+  fallback: HomepageOccasionTileConfig[],
+): HomepageOccasionTileConfig[] {
+  if (!Array.isArray(raw)) return fallback;
+  const seenIds = new Set<string>();
+  const seenCodes = new Set<string>();
+  const tiles: HomepageOccasionTileConfig[] = [];
+  for (let i = 0; i < Math.min(MAX_OCCASION_TILES, raw.length); i++) {
+    const item = asRecord(raw[i]);
+    const code = typeof item?.occasionCode === 'string' ? toOccasionCode(item.occasionCode) : '';
+    // Hai o cung mot dip dan toi cung mot trang tim kiem: giu o dau.
+    if (!item || !code || seenCodes.has(code)) continue;
+    seenCodes.add(code);
+    let id = pickString(item.id, '', 48).replace(/[^a-zA-Z0-9_-]/g, '');
+    let suffix = i + 1;
+    while (!id || seenIds.has(id)) {
+      id = `occasion-${suffix}`;
+      suffix += 1;
+    }
+    seenIds.add(id);
+    tiles.push({
+      id,
+      occasionCode: code,
+      label: pickString(item.label, '', 60),
+      imageUrl: pickSafeUrl(item.imageUrl, ''),
+    });
+  }
+  return tiles;
+}
+
+/**
+ * Doc cau hinh da luu, ke ca dang cu truoc ADR-218: `showCategoryBento` -> `showCategoryTiles`,
+ * `showAudienceDuo` -> `showAudienceLinks`, bo `showCategoryMarquee`/`showMaterialStory`; thieu
+ * `occasionTiles` thi lay bon dip mac dinh; anh hero cu `/images/home/hero.webp` coi nhu rong. Ket qua
+ * luon la dang v2 nen ghi lai chi luu dang moi.
+ */
 export function normalizeHomepageConfig(raw: unknown): HomepageCmsConfig {
   const defaults = cloneDefaultHomepageConfig();
   const obj = asRecord(raw);
@@ -224,7 +327,7 @@ export function normalizeHomepageConfig(raw: unknown): HomepageCmsConfig {
     hero: {
       title: pickString(hero?.title, defaults.hero.title, 160) || defaults.hero.title,
       subtitle: pickString(hero?.subtitle, defaults.hero.subtitle, 400),
-      imageUrl: pickSafeUrl(hero?.imageUrl, defaults.hero.imageUrl) || defaults.hero.imageUrl,
+      imageUrl: heroImageUrl(hero?.imageUrl),
       imageAlt: pickString(hero?.imageAlt, defaults.hero.imageAlt, 160) || defaults.hero.imageAlt,
       searchPlaceholder:
         pickString(hero?.searchPlaceholder, defaults.hero.searchPlaceholder, 120) ||
@@ -234,14 +337,23 @@ export function normalizeHomepageConfig(raw: unknown): HomepageCmsConfig {
     },
     productBlocks,
     visibility: {
-      showCategoryMarquee: pickBool(
-        vis?.showCategoryMarquee,
-        defaults.visibility.showCategoryMarquee,
-      ),
-      showCategoryBento: pickBool(vis?.showCategoryBento, defaults.visibility.showCategoryBento),
       showOccasionTiles: pickBool(vis?.showOccasionTiles, defaults.visibility.showOccasionTiles),
-      showAudienceDuo: pickBool(vis?.showAudienceDuo, defaults.visibility.showAudienceDuo),
-      showMaterialStory: pickBool(vis?.showMaterialStory, defaults.visibility.showMaterialStory),
+      showLooks: pickBool(vis?.showLooks, defaults.visibility.showLooks),
+      showCategoryTiles: pickBool(
+        vis?.showCategoryTiles,
+        pickBool(vis?.showCategoryBento, defaults.visibility.showCategoryTiles),
+      ),
+      showAudienceLinks: pickBool(
+        vis?.showAudienceLinks,
+        pickBool(vis?.showAudienceDuo, defaults.visibility.showAudienceLinks),
+      ),
     },
+    occasionTiles: pickOccasionTiles(obj.occasionTiles, defaults.occasionTiles),
   };
+}
+
+/** Rong (hoac anh cu cua V1) = trang chu dung bieu tuong; URL khong an toan cung thanh rong. */
+function heroImageUrl(raw: unknown): string {
+  const url = pickSafeUrl(raw, '');
+  return url === LEGACY_HERO_IMAGE_URL ? '' : url;
 }

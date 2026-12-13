@@ -1587,3 +1587,165 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     expect(screen.getByTestId('recheck-edit-btn')).toBeInTheDocument();
   });
 });
+
+describe('ADR-216 ảnh ô danh mục trong trang sửa danh mục', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  function mountImageCase(initial: Partial<AdminCategoryDetail>, uploadsEnabled = true) {
+    const api = backend();
+    api.state.uploadsEnabled = uploadsEnabled;
+    const bodies: UpdateAdminCategoryPayload[] = [];
+    const detail: AdminCategoryDetail = { ...sampleDetail, children: [], ...initial };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${detail.id}` && r.method === 'GET') {
+        return reply(detail);
+      }
+      if (r.path === `/api/admin/categories/${detail.id}` && r.method === 'PATCH') {
+        const body = r.body as UpdateAdminCategoryPayload;
+        bodies.push(body);
+        if (body.imageUrl !== undefined) detail.imageUrl = body.imageUrl;
+        // May chu doi imageKey thanh URL kho anh (ADR-218); gia lap mot URL co dinh.
+        if (body.imageKey !== undefined) detail.imageUrl = `https://img.test/${body.imageKey}.jpg`;
+        if (body.imageAlt !== undefined) detail.imageAlt = body.imageAlt;
+        if (!detail.imageUrl) detail.imageAlt = null;
+        detail.updatedAt = `2026-11-14T10:0${bodies.length}:00.000Z`;
+        return reply({ ...detail });
+      }
+      return undefined;
+    };
+    mountCatalog(`/admin/categories/${detail.id}`);
+    return { api, bodies, detail };
+  }
+
+  it('nhập URL và mô tả ảnh: xem trước 4:5 rồi gửi imageUrl, imageAlt; lưu tên không gửi trường ảnh', async () => {
+    const user = userEvent.setup();
+    const { bodies } = mountImageCase({ imageUrl: null, imageAlt: null });
+
+    const urlInput = await screen.findByLabelText('URL ảnh');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('Chưa có ảnh riêng');
+    expect(screen.getByLabelText('Mô tả ảnh')).toBeDisabled();
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]).not.toHaveProperty('imageUrl');
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+
+    await user.type(urlInput, 'https://cdn.test/phu-kien.jpg');
+    await user.type(screen.getByLabelText('Mô tả ảnh'), 'Mũ và thắt lưng');
+    const preview = within(screen.getByTestId('category-image-preview')).getByRole('img');
+    expect(preview).toHaveAttribute('src', 'https://cdn.test/phu-kien.jpg');
+    expect(preview).toHaveAttribute('alt', 'Mũ và thắt lưng');
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({
+      imageUrl: 'https://cdn.test/phu-kien.jpg',
+      imageAlt: 'Mũ và thắt lưng',
+    });
+  });
+
+  it('URL sai dạng báo lỗi và không gửi PATCH', async () => {
+    const user = userEvent.setup();
+    const { bodies } = mountImageCase({ imageUrl: null, imageAlt: null });
+
+    await user.type(await screen.findByLabelText('URL ảnh'), 'ftp://anh.test/a.jpg');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('URL chưa hợp lệ.');
+    await user.click(screen.getByTestId('submit-save-category'));
+    expect(
+      await screen.findByText('URL ảnh phải bắt đầu bằng http://, https:// hoặc "/".'),
+    ).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('Xoá ảnh làm trống hai ô và gửi imageUrl null khi lưu', async () => {
+    const user = userEvent.setup();
+    const { bodies, detail } = mountImageCase({
+      imageUrl: '/images/categories/phu-kien.webp',
+      imageAlt: 'Phụ kiện',
+    });
+
+    expect(await screen.findByLabelText('URL ảnh')).toHaveValue('/images/categories/phu-kien.webp');
+    expect(screen.getByLabelText('Mô tả ảnh')).toHaveValue('Phụ kiện');
+    expect(
+      within(screen.getByTestId('category-image-preview')).getByRole('img', { name: 'Phụ kiện' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xoá ảnh' }));
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue('');
+    expect(screen.getByLabelText('Mô tả ảnh')).toHaveValue('');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('Chưa có ảnh riêng');
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]).toMatchObject({ imageUrl: null });
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+    expect(detail.imageUrl).toBeNull();
+    expect(detail.imageAlt).toBeNull();
+    expect(screen.getByRole('button', { name: 'Xoá ảnh' })).toBeDisabled();
+  });
+
+  it('ADR-218 Tải ảnh lên: xin phiếu ảnh quản trị, gửi imageKey (không kèm imageUrl) khi lưu', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:anh-o-danh-muc');
+    const { api, bodies, detail } = mountImageCase({
+      imageUrl: '/images/categories/phu-kien.webp',
+      imageAlt: 'Phụ kiện',
+    });
+
+    await screen.findByRole('button', { name: 'Tải ảnh lên' });
+    const file = new File(['anh'], 'o-phu-kien.webp', { type: 'image/webp' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Chọn tệp ảnh ô danh mục để tải lên'), {
+        target: { files: [file] },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('URL ảnh')).toHaveAttribute(
+        'placeholder',
+        'Đang dùng ảnh vừa tải lên',
+      ),
+    );
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue('');
+    expect(within(screen.getByTestId('category-image-preview')).getByRole('img')).toHaveAttribute(
+      'src',
+      'blob:anh-o-danh-muc',
+    );
+    expect(
+      api.requests.some(
+        (r) => r.path === '/api/admin/products/upload-tickets' && r.method === 'POST',
+      ),
+    ).toBe(true);
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]?.imageKey).toBe(`freya/products/${actorA.id}/img-1`);
+    expect(bodies[0]).not.toHaveProperty('imageUrl');
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+    expect(detail.imageUrl).toBe(`https://img.test/freya/products/${actorA.id}/img-1.jpg`);
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue(detail.imageUrl);
+  });
+
+  it('ADR-218 máy chủ tắt kho ảnh: không có nút Tải ảnh lên, vẫn nhập được URL', async () => {
+    mountImageCase({ imageUrl: null, imageAlt: null }, false);
+
+    expect(
+      await screen.findByText('Máy chủ chưa bật kho ảnh nên chỉ nhập được URL ảnh.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải ảnh lên' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('URL ảnh')).toBeEnabled();
+  });
+});

@@ -44,9 +44,6 @@ export function BestPromotionBanner({
   return (
     <div className={styles.bestBanner} role="region" aria-label="Gợi ý khuyến mãi tốt nhất">
       <div className={styles.bestBannerInfo}>
-        <span className={styles.bestBannerIcon} aria-hidden="true">
-          ✨
-        </span>
         <div className={styles.bestBannerText}>
           <p className={styles.bestBannerTitle}>Gợi ý ưu đãi tốt nhất cho giỏ hàng</p>
           <p className={styles.bestBannerDesc}>

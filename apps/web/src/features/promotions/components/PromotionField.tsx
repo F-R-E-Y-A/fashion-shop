@@ -53,6 +53,7 @@ export function PromotionField({
 
       <div className={styles.inputWrap}>
         <input
+          className={styles.promotionInput}
           aria-label="Khuyến mãi"
           value={appliedName ?? ''}
           readOnly

@@ -126,11 +126,22 @@ describe('UC-04.2 Tạo sản phẩm mới từ Admin HTTP API (Đợt 4, Postgr
     expect(res.body.brands.length).toBeGreaterThan(0);
     expect(res.body.colors.length).toBeGreaterThan(0);
     expect(res.body.sizes.length).toBeGreaterThan(0);
+    // ADR-216: dip mac dang bat cho o chon trong trang sua san pham.
+    expect(res.body.occasions).toEqual([
+      { code: 'CONG_SO', name: 'Công sở' },
+      { code: 'HANG_NGAY', name: 'Hằng ngày' },
+      { code: 'THE_THAO', name: 'Thể thao' },
+      { code: 'DU_LICH', name: 'Du lịch' },
+    ]);
   });
 
   it('UC-04.2/AC54 tạo sản phẩm ẩn mặc định (không cần ảnh ngay), ẩn ngoài storefront và không tự tạo tồn kho', async () => {
     const payload = makePayload();
+    const maxBefore = (await t.prisma.product.aggregate({ _max: { styleNumber: true } }))._max
+      .styleNumber;
     const res = await t.http.post('/api/admin/products').set(adminAuth()).send(payload).expect(201);
+    // ADR-216: so hieu max + 1 trong giao dich tao.
+    expect(res.body.styleNumber).toBe((maxBefore ?? 0) + 1);
 
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toMatchObject({

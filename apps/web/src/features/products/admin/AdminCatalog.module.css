@@ -139,6 +139,64 @@
 .table th:first-child {
   width: 28%;
 }
+/* So hieu "No." (ADR-216): cot hep dau bang danh sach, nhan mono o dau trang chi tiet. */
+.table th.styleNoCol {
+  width: 5.5rem;
+}
+.table th.styleNoCol + th {
+  width: 28%;
+}
+.styleNo {
+  composes: mono from '../../../ui/AdminKit.module.css';
+  color: var(--ink-2);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.sourceLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+}
+.field > .sourceLine {
+  color: var(--muted);
+  font-weight: 400;
+}
+.occasionList {
+  display: grid;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.choiceGroup {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choiceGroup legend {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.choiceList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+.choiceList .badge {
+  white-space: nowrap;
+}
+.choiceList .checkboxField {
+  font-weight: 400;
+}
 .statusButton {
   min-height: 44px;
   padding: 8px 12px;
@@ -218,6 +276,12 @@
 @media (min-width: 721px) and (max-width: 1100px) {
   .table {
     min-width: 760px;
+  }
+}
+/* Bang danh sach them cot No.: rong hon de cot gia khong bi ngat giua so. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .listTable {
+    min-width: 860px;
   }
 }
 @media (max-width: 720px) {
