@@ -129,6 +129,43 @@ describe('PH-02 đối soát thu hộ GHN (viec 146)', () => {
     expect(listCalls.length).toBeGreaterThanOrEqual(2);
   });
 
+  it('UC-12.2/AC16 xử lý dòng cuối của trang 2 làm còn một trang: tự về trang 1, không kẹt trang rỗng', async () => {
+    let resolved = false;
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/resolve')) {
+        resolved = true;
+        return row({ status: 'RESOLVED' });
+      }
+      if (path.includes('page=2')) {
+        return resolved
+          ? { ...page([]), page: 2, total: 20, totalPages: 1 }
+          : {
+              ...page([row({ orderId: 'o21', orderCode: 'FR2611290021' })]),
+              page: 2,
+              total: 21,
+              totalPages: 2,
+            };
+      }
+      return { ...page([row()]), total: resolved ? 20 : 21, totalPages: resolved ? 1 : 2 };
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    expect(await screen.findByRole('link', { name: 'FR2611290021' })).toBeVisible();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đánh dấu đã xử lý' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'đã xử lý' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đánh dấu đã xử lý' }));
+
+    await waitFor(() =>
+      expect(request).toHaveBeenLastCalledWith(
+        '/admin/cod-reconciliations?status=MISMATCH&page=1&pageSize=20',
+        expect.anything(),
+      ),
+    );
+    expect(await screen.findByRole('link', { name: 'FR2611290001' })).toBeVisible();
+  });
+
   it('UC-12.2/AC14 hỏi lại GHN lỗi thì hiện thông báo của máy chủ', async () => {
     request.mockImplementation(async (path: string) => {
       if (path.endsWith('/recheck')) {

@@ -143,7 +143,8 @@ export class CodReconciliationService {
         }
       }
       const updated = await this.prisma.codReconciliation.updateMany({
-        where: { id: existing.id, updatedAt: existing.updatedAt },
+        // updated_at chi chinh xac toi mili-giay: khoa them status de lan ghi cung mili-giay khong de len RESOLVED.
+        where: { id: existing.id, status: existing.status, updatedAt: existing.updatedAt },
         data: { status, ...data },
       });
       if (updated.count === 1) {

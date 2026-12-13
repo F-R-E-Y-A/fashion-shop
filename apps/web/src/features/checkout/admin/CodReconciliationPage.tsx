@@ -42,6 +42,10 @@ export function CodReconciliationPage() {
     enabled: !forbidden,
     retry: shouldRetryAdminQuery,
   });
+  // Xu ly xong dong cuoi cua trang >= 2 lam so trang giam: keo ve trang cuoi con du lieu, khong ket o trang rong.
+  // Chinh state ngay luc render (khong qua effect) theo cach React khuyen cho state suy tu du lieu moi.
+  const lastPage = list.data ? Math.max(list.data.totalPages, 1) : undefined;
+  if (lastPage !== undefined && page > lastPage) setPage(lastPage);
   const refresh = () => client.invalidateQueries({ queryKey: codKeys.all(actor) });
   // May chu tra 403 giua phien (vai ADMIN vua bi go): dong ca khu quan tri nhu cac man admin khac.
   const closeIfForbidden = (error: Error) => {
@@ -187,7 +191,7 @@ export function CodReconciliationPage() {
           </table>
         </div>
       )}
-      {list.data && list.data.totalPages > 1 && (
+      {list.data && (list.data.totalPages > 1 || page > 1) && (
         <Pager
           page={page}
           totalPages={list.data.totalPages}
