@@ -489,3 +489,40 @@ export function imagesMutationErrorText(error: unknown): string {
   }
   return 'Không thể lưu bộ ảnh sản phẩm. Kiểm tra điều kiện rồi thử lại.';
 }
+
+export interface BulkPriceAdjustmentPayload {
+  mode: 'PERCENT' | 'FIXED';
+  value: number;
+  target?: 'LIST_PRICE' | 'SALE_PRICE';
+}
+
+export interface BulkUpdateProductsPayload {
+  productIds: string[];
+  isActive?: boolean;
+  categoryId?: string;
+  priceAdjustment?: BulkPriceAdjustmentPayload;
+}
+
+export interface BulkUpdateProductsResult {
+  updatedCount: number;
+  variantsUpdated: number;
+  skippedIds: string[];
+  errors: Array<{ productId: string; reason: string }>;
+}
+
+export interface ImportProductsCsvRowResult {
+  rowNumber: number;
+  slug: string;
+  sku: string;
+  status: 'created' | 'updated' | 'error';
+  message?: string;
+}
+
+export interface ImportProductsCsvResult {
+  dryRun: boolean;
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  errorCount: number;
+  results: ImportProductsCsvRowResult[];
+}

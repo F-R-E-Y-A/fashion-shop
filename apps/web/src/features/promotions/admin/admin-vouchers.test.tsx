@@ -22,10 +22,10 @@ const adminActor: AuthenticatedUser = {
   roles: ['ADMIN'],
 };
 
-const staffActor: AuthenticatedUser = {
+const customerActor: AuthenticatedUser = {
   id: '00000000-0000-4000-8000-000000000002',
-  email: 'staff@freya.test',
-  roles: ['STAFF'],
+  email: 'customer@freya.test',
+  roles: ['CUSTOMER'],
 };
 
 const sampleVoucher1: AdminVoucher = {
@@ -321,9 +321,9 @@ afterEach(() => {
 
 describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
   describe('UC-10.2/AC1 Phân quyền & Header an toàn', () => {
-    it('Hiển thị thông báo không có quyền AdminForbidden cho vai trò STAFF', async () => {
+    it('Hiển thị thông báo không có quyền AdminForbidden cho vai trò CUSTOMER', async () => {
       const backend = setupBackend();
-      backend.state.actor = staffActor;
+      backend.state.actor = customerActor;
 
       mountVouchers('/admin/vouchers');
 

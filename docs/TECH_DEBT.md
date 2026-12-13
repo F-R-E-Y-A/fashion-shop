@@ -1,6 +1,6 @@
 ---
 title: Sổ nợ kỹ thuật
-updated: 2026-12-07
+updated: 2026-12-09
 status: đang dùng
 owner: Bảo
 ---
@@ -20,7 +20,7 @@ Thêm mục: cấp mã tăng dần, đừng xoá mục đã xong mà đổi tr�
 | ND-04 | Chưa có nhật ký có cấu trúc và mã yêu cầu; hiện dùng logger mặc định của Nest | Chỉ cần khi có nhiều phân hệ gọi chéo nhau để lần vết | HT-05, S5 | Mở |
 | ND-05 | `AllExceptionsFilter` đọc `body.error` để đặt mã lỗi, nên mã lỗi phụ thuộc chuỗi tiếng Anh của Nest | Đủ dùng cho ba người; đổi sang lớp lỗi nghiệp vụ riêng khi có phân hệ cần mã lỗi ổn định cho giao diện | S3, khi giỏ hàng và đặt hàng cần phân biệt lỗi nghiệp vụ | Mở |
 | ND-06 | Chưa đặt ngưỡng độ phủ kiểm thử, mới chỉ xuất báo cáo | Đặt ngưỡng khi chưa có mã nghiệp vụ thì chỉ là con số vô nghĩa. Ngưỡng do Duy chốt trong `test-strategy.md` | S2, cùng HT-04 | Mở |
-| ND-07 | Môi trường thử chạy Render gói miễn phí: máy chủ ngủ khi không ai dùng nên lần gọi đầu chậm; cơ sở dữ liệu miễn phí có hạn dùng | Đổi lấy tốc độ dựng trong tuần đầu; chuyển Azure đã nằm trong kế hoạch | S2 hoặc S3, chuyển sang Azure | Chấp nhận tạm |
+| ND-07 | Môi trường thử chạy Render gói miễn phí: máy chủ ngủ khi không ai dùng nên lần gọi đầu chậm. Phần cơ sở dữ liệu Render Free có hạn dùng đã xảy ra: DB bị khoá 09/12, chuyển sang Neon Free không hết hạn ([ADR-209](features/platform/LOG.md#adr-209), đề xuất) | Đổi lấy tốc độ dựng trong tuần đầu; chuyển Azure đã nằm trong kế hoạch | S2 hoặc S3, chuyển sang Azure | Chấp nhận tạm |
 | ND-08 | Không khoá được nhánh trên kho riêng tư của tổ chức, nên luật "phải qua pull request" chỉ được ép bằng hook `pre-push` ở máy. Bảo đã có Pro qua Education, nhưng gói cá nhân chỉ áp cho kho cá nhân; kho của tổ chức theo gói tổ chức, hiện là Free. Đo: `orgs/F-R-E-Y-A` trả `plan.name=free`, bật protection và ruleset đều 403 | Hook chặn được đường thường ngày. Quan trọng hơn: rubric TC2.4 đo **tỷ lệ thay đổi qua pull request có review**, đọc từ lịch sử pull request chứ không từ cấu hình khoá nhánh. Kỷ luật cộng hook là đủ đạt con số đó | Chọn một trong bốn phương án ở [github-setup.md](features/platform/github-setup.md) mục 6. Rẻ nhất là chuyển kho mã về tài khoản cá nhân | Đã xử lý 01/11: kho chuyển công khai, ruleset `develop-bat-buoc-review` (26305126) khoá develop: 1 approve của người khác, 6 kiểm tự động phải xanh, cấm xoá và đẩy đè ([ADR-065](features/platform/LOG.md#adr-065)) |
 | ND-09 | `@scarf/scarf` bị chặn không cho chạy kịch bản cài đặt | Gói này chỉ gửi số liệu thống kê về nhà cung cấp, không ảnh hưởng chức năng | Không xử lý | Chấp nhận |
 | ND-10 | Tham số trên đường dẫn khai kiểu nguyên thuỷ (`@Param('slug') slug: string`) nên **không đi qua `ValidationPipe`**. Đo được: slug dài 500 ký tự trả 404 chứ không phải 400 | Prisma tham số hoá câu lệnh nên không có nguy cơ chèn lệnh SQL, và đây là đường dẫn chỉ đọc. Nhưng module mẫu được chép cho mọi phân hệ nên thiếu sót này sẽ được nhân lên | Đã khai bằng `ProductSlugParam` và kiểm thử HTTP slug dài ở `bee54a0` | Đã xử lý |

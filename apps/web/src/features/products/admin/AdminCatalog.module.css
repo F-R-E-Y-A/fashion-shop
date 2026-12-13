@@ -742,3 +742,164 @@
     grid-template-columns: 1fr;
   }
 }
+
+.checkboxCol {
+  width: 2.25rem;
+  text-align: center;
+}
+
+.secondaryBtn,
+.primaryBtn {
+  padding: 0.5rem 0.9rem;
+  border-radius: var(--radius, 8px);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.secondaryBtn {
+  border: 1px solid var(--line, var(--border));
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.primaryBtn {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.linkBtn {
+  border: none;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.bulkBar {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line, #ddd));
+  border-radius: var(--radius, 8px);
+  background: color-mix(in srgb, var(--surface) 45%, var(--paper));
+}
+
+.bulkRow {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.bulkMeta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.bulkFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.bulkField {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.bulkField select,
+.bulkField input {
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line, var(--border));
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+}
+
+.bulkNotice {
+  padding: 0.6rem 0.8rem;
+  border-radius: 6px;
+  font-size: 0.86rem;
+  border: 1px solid var(--line, var(--border));
+  background: var(--paper);
+}
+
+.bulkNotice[data-tone='error'] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.bulkErrorList {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+  font-size: 0.82rem;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.modalCard {
+  width: min(760px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 0.85rem;
+  padding: 1.25rem;
+  border-radius: var(--radius, 10px);
+  background: var(--paper);
+  border: 1px solid var(--line, var(--border));
+}
+
+.modalHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.csvActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.csvTextarea {
+  width: 100%;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line, var(--border));
+  border-radius: 6px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.csvResult {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.csvResultTableWrap {
+  max-height: 240px;
+  overflow: auto;
+  border: 1px solid var(--line, var(--border));
+  border-radius: 6px;
+}

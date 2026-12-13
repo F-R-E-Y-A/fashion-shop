@@ -9,7 +9,13 @@ export {
   useAdminForbidden,
 } from './admin/admin-hooks.js';
 export { AdminForbidden } from './admin/AdminForbidden.js';
-export { hasAdminRole } from './admin/user-labels.js';
+export {
+  ADMIN_ROLE,
+  hasAdminPortalRole,
+  hasAdminRole,
+  hasStaffRole,
+  STAFF_ROLE,
+} from './admin/user-labels.js';
 export {
   type Address,
   addressKeys,
