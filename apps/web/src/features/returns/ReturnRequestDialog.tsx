@@ -248,6 +248,7 @@ export function ReturnRequestDialog({
                     <span className={styles.stepper}>
                       <button
                         type="button"
+                        className={styles.stepBtn}
                         aria-label={`Giảm số lượng ${item.name}`}
                         disabled={quantity <= 1}
                         onClick={() => step(item.orderItemId, item.quantity, -1)}
@@ -257,6 +258,7 @@ export function ReturnRequestDialog({
                       <span aria-label={`Số lượng trả ${item.name}`}>{quantity}</span>
                       <button
                         type="button"
+                        className={styles.stepBtn}
                         aria-label={`Tăng số lượng ${item.name}`}
                         disabled={quantity >= item.quantity}
                         onClick={() => step(item.orderItemId, item.quantity, 1)}
@@ -289,6 +291,7 @@ export function ReturnRequestDialog({
         <label className={styles.field}>
           <span>Mô tả thêm</span>
           <textarea
+            className={styles.input}
             value={description}
             maxLength={DESCRIPTION_MAX}
             placeholder="Tình trạng hàng, chỗ bị lỗi, cỡ bạn thường mặc…"
@@ -347,7 +350,11 @@ export function ReturnRequestDialog({
 
         <label className={styles.field}>
           <span>Kênh nhận hoàn</span>
-          <select value={channel} onChange={(e) => setChannel(e.target.value as typeof channel)}>
+          <select
+            className={styles.input}
+            value={channel}
+            onChange={(e) => setChannel(e.target.value as typeof channel)}
+          >
             {refundMethod === 'GATEWAY' && <option value="ORIGINAL">Về nguồn thanh toán</option>}
             {!!banks.length && <option value="BANK_TRANSFER">Chuyển khoản</option>}
             <option value="VOUCHER">Voucher bằng số tiền hoàn</option>
@@ -358,7 +365,11 @@ export function ReturnRequestDialog({
             <legend>Tài khoản nhận tiền hoàn</legend>
             <label className={styles.field}>
               <span>Ngân hàng</span>
-              <select value={bankName} onChange={(event) => setBankName(event.target.value)}>
+              <select
+                className={styles.input}
+                value={bankName}
+                onChange={(event) => setBankName(event.target.value)}
+              >
                 <option value="">Chọn ngân hàng</option>
                 {banks.map((b) => (
                   <option key={b.bin} value={b.bin}>
@@ -370,6 +381,7 @@ export function ReturnRequestDialog({
             <label className={styles.field}>
               <span>Số tài khoản</span>
               <input
+                className={styles.input}
                 inputMode="numeric"
                 autoComplete="off"
                 value={accountNumber}
@@ -381,13 +393,14 @@ export function ReturnRequestDialog({
             <label className={styles.field}>
               <span>Tên chủ tài khoản</span>
               <input
+                className={styles.input}
                 value={accountHolder}
                 maxLength={120}
                 autoComplete="off"
                 onChange={(event) => setAccountHolder(event.target.value)}
               />
             </label>
-            <label>
+            <label className={styles.consent}>
               <input
                 type="checkbox"
                 checked={consent}

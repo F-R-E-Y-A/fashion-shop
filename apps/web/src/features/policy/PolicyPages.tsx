@@ -22,7 +22,7 @@ export function ReturnPolicyPage() {
       </div>
 
       <section>
-        <h2>1. Thời hạn và điều kiện áp dụng</h2>
+        <h2 className={styles.sectionTitle}>1. Thời hạn và điều kiện áp dụng</h2>
         <ul>
           <li>
             Yêu cầu trả hàng được gửi trong vòng{' '}
@@ -40,7 +40,7 @@ export function ReturnPolicyPage() {
       </section>
 
       <section>
-        <h2>2. Quy trình thực hiện</h2>
+        <h2 className={styles.sectionTitle}>2. Quy trình thực hiện</h2>
         <ol>
           <li>
             Đăng nhập và vào mục{' '}
@@ -58,7 +58,7 @@ export function ReturnPolicyPage() {
       </section>
 
       <section>
-        <h2>3. Hình thức hoàn tiền</h2>
+        <h2 className={styles.sectionTitle}>3. Hình thức hoàn tiền</h2>
         <ul>
           <li>
             <strong>Đơn thanh toán trực tuyến (VNPAY, MoMo):</strong> hoàn về tài khoản/ví gốc theo
@@ -82,7 +82,7 @@ export function ShippingPolicyPage() {
       lead="Thông tin về phạm vi giao hàng, mức phí vận chuyển và thời gian nhận hàng dự kiến."
     >
       <section>
-        <h2>1. Phí vận chuyển và ưu đãi miễn phí giao hàng</h2>
+        <h2 className={styles.sectionTitle}>1. Phí vận chuyển và ưu đãi miễn phí giao hàng</h2>
         <ul>
           <li>
             Miễn phí vận chuyển cho đơn hàng có giá trị tiền hàng sau khuyến mãi từ{' '}
@@ -96,7 +96,7 @@ export function ShippingPolicyPage() {
       </section>
 
       <section>
-        <h2>2. Thời gian giao hàng dự kiến</h2>
+        <h2 className={styles.sectionTitle}>2. Thời gian giao hàng dự kiến</h2>
         <ul>
           <li>Nội thành TP. Hồ Chí Minh: dự kiến 1–2 ngày làm việc.</li>
           <li>Các tỉnh, thành phố khác trên toàn quốc: dự kiến 2–5 ngày làm việc tùy khu vực.</li>
@@ -108,7 +108,7 @@ export function ShippingPolicyPage() {
       </section>
 
       <section>
-        <h2>3. Nhận hàng và thanh toán khi nhận (COD)</h2>
+        <h2 className={styles.sectionTitle}>3. Nhận hàng và thanh toán khi nhận (COD)</h2>
         <ul>
           <li>
             Khách hàng được kiểm tra ngoại quan gói hàng và số lượng sản phẩm khi nhận (không thử
@@ -132,7 +132,7 @@ export function PrivacyPolicyPage() {
       lead="Cách chúng tôi thu thập, sử dụng, lưu trữ dữ liệu cá nhân và các quyền kiểm soát dữ liệu của bạn."
     >
       <section>
-        <h2>1. Dữ liệu chúng tôi thu thập</h2>
+        <h2 className={styles.sectionTitle}>1. Dữ liệu chúng tôi thu thập</h2>
         <ul>
           <li>Thông tin tài khoản: email, họ tên, số điện thoại và sổ địa chỉ giao hàng.</li>
           <li>Thông tin giao dịch: lịch sử đơn hàng, yêu cầu trả hàng, đánh giá sản phẩm.</li>
@@ -141,7 +141,7 @@ export function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>2. Cookie và phân tích truy cập</h2>
+        <h2 className={styles.sectionTitle}>2. Cookie và phân tích truy cập</h2>
         <ul>
           <li>
             <strong>Cookie thiết yếu (luôn bật):</strong> phục vụ đăng nhập an toàn, chống giả mạo
@@ -159,7 +159,7 @@ export function PrivacyPolicyPage() {
       </section>
 
       <section>
-        <h2>3. Quyền xuất dữ liệu và tự xóa tài khoản</h2>
+        <h2 className={styles.sectionTitle}>3. Quyền xuất dữ liệu và tự xóa tài khoản</h2>
         <p>
           Bạn có thể tự tải xuống toàn bộ dữ liệu cá nhân ở định dạng JSON hoặc yêu cầu xóa tài
           khoản vĩnh viễn tại mục{' '}
@@ -187,7 +187,7 @@ export function TermsPage() {
       lead={`Các quy định chung khi truy cập và mua sắm trên website ${SHOP_POLICY_INFO.shopName}.`}
     >
       <section>
-        <h2>1. Tài khoản người dùng</h2>
+        <h2 className={styles.sectionTitle}>1. Tài khoản người dùng</h2>
         <ul>
           <li>Khách hàng chịu trách nhiệm bảo mật thông tin đăng nhập và mật khẩu tài khoản.</li>
           <li>
@@ -198,7 +198,7 @@ export function TermsPage() {
       </section>
 
       <section>
-        <h2>2. Đặt hàng, giá bán và khuyến mãi</h2>
+        <h2 className={styles.sectionTitle}>2. Đặt hàng, giá bán và khuyến mãi</h2>
         <ul>
           <li>
             Giá bán hiển thị đã bao gồm thuế theo quy định hiện hành (nếu áp dụng) và tính theo VND.
@@ -211,7 +211,7 @@ export function TermsPage() {
       </section>
 
       <section>
-        <h2>3. Hậu mãi và giải quyết tranh chấp</h2>
+        <h2 className={styles.sectionTitle}>3. Hậu mãi và giải quyết tranh chấp</h2>
         <p>
           Mọi yêu cầu trả hàng và hoàn tiền được xử lý theo{' '}
           <Link className={styles.inlineLink} to="/chinh-sach/tra-hang">

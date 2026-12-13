@@ -58,8 +58,6 @@ export function orderTimeline(order: OrderView): Step[] {
   return steps;
 }
 
-const dots: Record<StepState, string> = { done: '✓', active: '●', pending: '○', failed: '✕' };
-
 export function OrderTimeline({ order }: { order: OrderView }) {
   return (
     <section className={styles.section} aria-labelledby="order-progress-title">
@@ -74,9 +72,7 @@ export function OrderTimeline({ order }: { order: OrderView }) {
             data-status={step.state}
             aria-current={step.state === 'active' ? 'step' : undefined}
           >
-            <span className={styles.timelineDot} aria-hidden="true">
-              {dots[step.state]}
-            </span>
+            <span className={styles.timelineDot} aria-hidden="true" />
             <span className={styles.timelineBody}>
               <span className={styles.timelineLabel}>{stepLabels[step.status] ?? step.status}</span>
               {step.at && (

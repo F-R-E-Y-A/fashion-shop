@@ -78,7 +78,8 @@ export function ShopReply({ reply }: { reply: Review['reply'] }) {
   if (!reply) return null;
   return (
     <div className={styles.reply}>
-      <strong>Phản hồi của shop</strong> · {formatReviewDate(reply.repliedAt)}
+      <strong>Phản hồi của shop</strong>{' '}
+      <span className={styles.replyDate}>· {formatReviewDate(reply.repliedAt)}</span>
       <p>{reply.content}</p>
     </div>
   );
@@ -106,40 +107,42 @@ export function ReviewCard({
     <li className={styles.card}>
       <div className={styles.cardHead}>
         <span className={styles.reviewer}>{review.reviewerName}</span>
-        <span className={styles.muted}>
+        <span className={styles.date}>
           {formatReviewDate(review.createdAt)}
           {review.editedAt && ' · đã sửa'}
         </span>
       </div>
-      <ReviewBody {...review} />
-      <ShopReply reply={review.reply} />
-      <div className={styles.actions}>
-        {review.isOwn ? (
-          <span className={styles.muted}>Đánh giá của bạn · {review.helpfulCount} hữu ích</span>
-        ) : signedIn ? (
-          <>
-            <button
-              type="button"
+      <div className={styles.cardBody}>
+        <ReviewBody {...review} />
+        <ShopReply reply={review.reply} />
+        <div className={styles.actions}>
+          {review.isOwn ? (
+            <span className={styles.muted}>Đánh giá của bạn · {review.helpfulCount} hữu ích</span>
+          ) : signedIn ? (
+            <>
+              <button
+                type="button"
+                className={styles.link}
+                aria-pressed={review.viewerHasVoted}
+                disabled={voting}
+                onClick={onVote}
+              >
+                Hữu ích ({review.helpfulCount})
+              </button>
+              <button type="button" className={styles.link} onClick={onReport}>
+                Báo cáo
+              </button>
+            </>
+          ) : (
+            <Link
               className={styles.link}
-              aria-pressed={review.viewerHasVoted}
-              disabled={voting}
-              onClick={onVote}
+              to="/login"
+              state={{ from: location.pathname + location.search }}
             >
-              Hữu ích ({review.helpfulCount})
-            </button>
-            <button type="button" className={styles.link} onClick={onReport}>
-              Báo cáo
-            </button>
-          </>
-        ) : (
-          <Link
-            className={styles.link}
-            to="/login"
-            state={{ from: location.pathname + location.search }}
-          >
-            Hữu ích ({review.helpfulCount}) · đăng nhập để bình chọn
-          </Link>
-        )}
+              Hữu ích ({review.helpfulCount}) · đăng nhập để bình chọn
+            </Link>
+          )}
+        </div>
       </div>
     </li>
   );

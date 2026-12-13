@@ -14,6 +14,7 @@ vi.mock('@/features/products', () => ({
 
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: () => Promise.resolve({ cartId: '', items: [], total: '0', itemCount: 0 }),
 }));
 vi.mock('@/features/notifications', () => ({

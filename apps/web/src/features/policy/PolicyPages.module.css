@@ -1,170 +1,360 @@
+/* Trang chinh sach, hoi dap, lien he theo chuan V2.1 (docs/shared/design.md): nhan mono, tit kho lon,
+   dieu huong la hang chip cuon ngang o man hep va cot trai dinh tu 1024px, noi dung la cot chu hep
+   ngan bang duong ke manh. Chi doi trinh bay, khong doi cau chu chinh sach. */
+
 .page {
-  width: min(1040px, calc(100% - 32px));
-  margin: 42px auto 80px;
+  width: min(1240px, 100%);
+  margin: 0 auto;
+  padding: 4px var(--gutter) 96px;
 }
 
+/* --- dau trang --- */
 .header {
-  margin-bottom: 28px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--line);
+  padding: clamp(20px, 3vw, 36px) 0 clamp(16px, 2vw, 24px);
+  border-bottom: 1px solid var(--line-strong);
 }
-
 .eyebrow {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
   margin: 0;
-  color: var(--accent);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: var(--tracking-caps);
 }
-
-.header h1 {
-  margin: 8px 0;
-  font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+.title {
+  composes: pageTitle from '@/ui/StoreKit.module.css';
+  max-width: 20ch;
+  text-wrap: balance;
 }
-
+.header .title {
+  margin-top: 10px;
+}
 .lead {
-  margin: 0;
+  max-width: 56ch;
+  margin: 14px 0 0;
   color: var(--muted);
-  max-width: 66ch;
+  font-size: var(--s0);
   line-height: 1.6;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 32px;
-  align-items: start;
-}
-
+/* --- dieu huong: man hep la hang chip cuon ngang, tran ra sat mep de thay con muc phia sau --- */
 .nav {
-  display: grid;
-  gap: 6px;
-  position: sticky;
-  top: calc(var(--header-h, 78px) + 20px);
+  display: flex;
+  gap: 8px;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 14px var(--gutter);
+  overflow-x: auto;
+  scrollbar-width: none;
+  border-bottom: 1px solid var(--line);
+}
+.nav::-webkit-scrollbar {
+  display: none;
+}
+.navLink {
+  composes: chip from '@/ui/StoreKit.module.css';
+  position: relative;
+  flex: none;
+  white-space: nowrap;
+}
+/* Chip cao 36px; vung cham noi them len xuong cho du 44px. */
+.navLink::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 
-.nav a {
-  padding: 9px 12px;
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
-.nav a:hover {
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.nav .active {
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 600;
-  border-left: 2px solid var(--accent);
-}
-
+/* 56ch cua Lexend (ch la be rong so 0, rong hon chu trung binh) ra khoang 70 ky tu tieng Viet mot dong. */
 .content {
-  border: 1px solid var(--line);
-  background: #fff;
-  padding: clamp(20px, 3vw, 36px);
-  display: grid;
-  gap: 22px;
+  min-width: 0;
+  max-width: 56ch;
+  padding-top: 28px;
+  font-size: var(--s0);
   line-height: 1.7;
 }
-
-.content h2 {
-  margin: 0 0 8px;
-  font-size: 1.2rem;
+.content > section {
+  padding: 26px 0 28px;
+  border-top: 1px solid var(--line);
 }
-
+.content > section:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.content > section:last-child {
+  padding-bottom: 0;
+}
+/* Sau khoi luu y hay bang lien he da co khoang cach rieng, khong ke them. */
+.content > :not(section) + section {
+  padding-top: 0;
+  border-top: 0;
+}
+.sectionTitle {
+  composes: blockTitle from '@/ui/StoreKit.module.css';
+}
+.content .sectionTitle {
+  margin-bottom: 14px;
+  line-height: 1.05;
+}
 .content p {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
+}
+.content p:last-child {
+  margin-bottom: 0;
 }
 
+/* Danh sach: moi muc mot dong ke manh; danh so bang nhan mono. */
 .content ul,
 .content ol {
   margin: 0;
-  padding-left: 20px;
-  display: grid;
-  gap: 6px;
+  padding: 0;
+  list-style: none;
+  counter-reset: policy-item;
+}
+.content li {
+  position: relative;
+  padding: 12px 0 12px 40px;
+  border-top: 1px solid var(--line);
+  counter-increment: policy-item;
+}
+.content li:first-child {
+  border-top: 0;
+  padding-top: 4px;
+}
+.content li::before {
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+  font: 400 0.7rem/1 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  /* Canh nhan mono theo dong chu dau tien cua muc. */
+  top: calc(12px + 0.62em);
+}
+.content li:first-child::before {
+  top: calc(4px + 0.62em);
+}
+.content ul > li::before {
+  content: '—';
+}
+.content ol > li::before {
+  content: counter(policy-item, decimal-leading-zero);
 }
 
+/* Bang trong noi dung (neu co): dau cot mono, dong ke manh. */
+.content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+.content th,
+.content td {
+  padding: 10px 16px 10px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  font-weight: var(--body-weight);
+}
+.content thead th {
+  border-bottom-color: var(--line-strong);
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+
+/* Khoi "luu y quan trong". */
 .highlight {
-  padding: 14px 16px;
-  background: var(--surface);
-  border-left: 3px solid var(--accent);
-  font-size: 0.92rem;
+  composes: note from '@/ui/StoreKit.module.css';
+  margin-bottom: 28px;
+  line-height: 1.6;
 }
-
-.faqList {
-  display: grid;
-  gap: 12px;
-}
-
-.faqItem {
-  border: 1px solid var(--line);
-  padding: 14px 16px;
-  background: #fff;
-}
-
-.faqItem summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.faqItem p {
-  margin: 10px 0 0;
-  color: var(--ink-2, var(--muted));
-}
-
-.contactCards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-}
-
-.contactCard {
-  border: 1px solid var(--line);
-  padding: 16px;
-  background: var(--surface);
-}
-
-.contactCard h2 {
-  font-size: 0.95rem;
-  margin: 0 0 6px;
+.content .highlight {
+  padding: 16px 18px;
 }
 
 .inlineLink {
   color: var(--ink);
+  font-weight: 400;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.inlineLink:hover {
+  color: var(--accent);
 }
 
 .cookieBtn {
-  justify-self: start;
-  padding: 9px 14px;
-  border: 1px solid var(--ink);
-  background: transparent;
+  composes: btnLine btnSmall from '@/ui/StoreKit.module.css';
+  margin-top: 18px;
+}
+.content .cookieBtn {
+  min-height: 44px;
+}
+
+/* --- hoi dap: cau hoi xep gap --- */
+.faqList {
+  border-top: 1px solid var(--line-strong);
+}
+.faqItem {
+  border-bottom: 1px solid var(--line);
+}
+.faqHeading {
+  margin: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.faqButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: 100%;
+  min-height: 64px;
+  padding: 16px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
   color: var(--ink);
-  font: 500 0.85rem var(--font-body);
+  font: 500 var(--s0) / 1.45 var(--font-body);
+  text-align: left;
   cursor: pointer;
 }
-
-.cookieBtn:hover {
-  background: var(--surface);
+/* Chi doi mau khi re chuot that: man cham giu trang thai hover sau khi bam. */
+@media (hover: hover) {
+  .faqButton:hover {
+    color: var(--accent);
+  }
+}
+/* Dau cong ve bang hai net; mo thi xoay thanh dau dong. */
+.faqIcon {
+  position: relative;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  transition: transform 0.2s var(--ease);
+}
+.faqIcon::before,
+.faqIcon::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentcolor;
+}
+.faqIcon::after {
+  transform: rotate(90deg);
+}
+.faqButton[aria-expanded='true'] .faqIcon {
+  transform: rotate(45deg);
+}
+.faqPanel {
+  padding: 0 34px 22px 0;
+  color: var(--muted);
+}
+.faqPanel p {
+  margin: 0;
 }
 
-@media (max-width: 780px) {
+/* --- lien he: hang nhan mono + gia tri --- */
+.contactRows {
+  margin: 0 0 36px;
+  border-top: 1px solid var(--line-strong);
+}
+.contactRow {
+  display: grid;
+  gap: 6px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+}
+.contactLabel {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+}
+.contactRow dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.contactValue {
+  font-size: var(--s1);
+  font-weight: 400;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+a.contactValue {
+  justify-self: start;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 5px;
+}
+a.contactValue:hover {
+  color: var(--accent);
+}
+.contactNote {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+@media (min-width: 768px) {
+  .contactRow {
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+    gap: 24px;
+    align-items: baseline;
+  }
+}
+
+/* --- tu 1024px: dieu huong la cot trai dinh, muc dang xem co vach muc ben trai --- */
+@media (min-width: 1024px) {
   .grid {
-    grid-template-columns: 1fr;
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    gap: clamp(48px, 7vw, 112px);
+    align-items: start;
+    padding-top: 40px;
   }
   .nav {
-    position: static;
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 6px;
-    border-bottom: 1px solid var(--line);
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+    display: grid;
+    gap: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border-bottom: 0;
   }
-  .nav a {
-    white-space: nowrap;
+  .nav .navLink {
+    min-height: 44px;
+    padding: 8px 0 8px 18px;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    box-shadow: inset 1px 0 0 var(--line);
+    font-size: 0.9rem;
+    line-height: 1.35;
+    white-space: normal;
+    transition:
+      color 0.16s var(--ease),
+      box-shadow 0.16s var(--ease);
+  }
+  .nav .navLink::after {
+    content: none;
+  }
+  .nav .navLink:hover:not(:disabled) {
+    color: var(--ink);
+    box-shadow: inset 1px 0 0 var(--line-strong);
+  }
+  .nav .navLink[aria-current='page'] {
+    background: none;
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: inset 2px 0 0 var(--line-strong);
+  }
+  .content {
+    padding-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faqIcon,
+  .nav .navLink {
+    transition: none;
   }
 }

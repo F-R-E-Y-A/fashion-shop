@@ -64,9 +64,11 @@ export function ChangePasswordPage() {
 
   if (isChanged) {
     return (
-      <section className={styles.page}>
+      <section className={`${styles.page} ${styles.embedded}`}>
         <h1>Đổi mật khẩu</h1>
-        <p role="status">Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.</p>
+        <p className={styles.status} role="status">
+          Mật khẩu đã được thay đổi. Vui lòng đăng nhập lại.
+        </p>
         <button type="button" className={styles.primary} onClick={() => navigate('/login')}>
           Đăng nhập ngay
         </button>
@@ -77,7 +79,7 @@ export function ChangePasswordPage() {
   if (isLoading || !isAuthenticated) return null;
 
   return (
-    <section className={styles.page}>
+    <section className={`${styles.page} ${styles.embedded}`}>
       <h1>Đổi mật khẩu</h1>
       <form className={styles.form} onSubmit={onSubmit} aria-busy={isSubmitting}>
         <PasswordField

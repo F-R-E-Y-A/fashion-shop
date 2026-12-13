@@ -303,7 +303,7 @@ export function CheckoutPage() {
                   <span>
                     <span className={styles.optionTitle}>
                       {address.recipientName} · {address.phone}
-                      {address.isDefault && <span className={styles.tag}>MẶC ĐỊNH</span>}
+                      {address.isDefault && <span className={styles.tag}>Mặc định</span>}
                     </span>
                     <span className={styles.optionText}>
                       {address.detailAddress}, {address.administrativeArea.name},{' '}
@@ -460,7 +460,7 @@ export function CheckoutPage() {
             <p className={styles.summaryNote}>{freeShipNote}</p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
-              <strong>Chờ địa chỉ</strong>
+              <strong className={styles.totalPending}>Chờ địa chỉ</strong>
             </p>
             <button type="button" className={styles.cta} disabled>
               Thêm địa chỉ để đặt hàng
@@ -481,6 +481,7 @@ export function CheckoutPage() {
             <label className={styles.promotion}>
               Khuyến mãi
               <input
+                className={styles.promotionInput}
                 aria-label="Khuyến mãi"
                 value={quote.appliedDiscount?.code ?? quote.appliedDiscount?.name ?? ''}
                 readOnly

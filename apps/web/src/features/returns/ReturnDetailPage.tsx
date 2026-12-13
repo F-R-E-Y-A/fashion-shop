@@ -132,7 +132,7 @@ export function ReturnDetailPage() {
                 aria-current={step.state === 'current' ? 'step' : undefined}
               >
                 <span className={styles.stepLabel}>{step.label}</span>
-                {step.at && <span className={styles.muted}>{formatReturnDate(step.at)}</span>}
+                {step.at && <span className={styles.stepDate}>{formatReturnDate(step.at)}</span>}
               </li>
             ))}
           </ol>
@@ -198,7 +198,7 @@ export function ReturnDetailPage() {
             />
           )}
           <h3 className={styles.sectionTitle}>Lý do</h3>
-          <p>{REASON_LABELS[request.reasonCode]}</p>
+          <p className={styles.reason}>{REASON_LABELS[request.reasonCode]}</p>
           {request.description && <p className={styles.content}>{request.description}</p>}
           {request.media.length > 0 && (
             <ul className={styles.photos} aria-label="Ảnh đã gửi">

@@ -16,7 +16,8 @@ import {
   updateNotificationPreference,
 } from '../api/notifications.api.js';
 import { notifyReadChange } from '../notification-updates.js';
-import styles from './NotificationPage.module.css';
+import adminStyles from './NotificationPage.module.css';
+import storeStyles from './NotificationPageStore.module.css';
 
 const TYPE_LABELS: Record<string, string> = {
   ORDER_CREATED: 'Đơn mới',
@@ -103,14 +104,23 @@ export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
     setSearch(params);
   };
   const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
+  // Trang cua khach theo chuan V2.1; trang quan tri giu kieu cu cua minh.
+  const styles = isAdmin ? adminStyles : storeStyles;
 
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>Thông báo</h1>
+        {isAdmin ? (
+          <h1>Thông báo</h1>
+        ) : (
+          <div className={styles.headText}>
+            <h1 className={styles.title}>Thông báo</h1>
+            {list.data && <span className={styles.count}>{list.data.unreadCount} chưa đọc</span>}
+          </div>
+        )}
         <button
           type="button"
-          className="button-secondary"
+          className={isAdmin ? 'button-secondary' : styles.markAll}
           disabled={markAll.isPending || !list.data?.unreadCount}
           onClick={() => markAll.mutate()}
         >
@@ -186,12 +196,14 @@ export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
           onChange={(next) => setFilters(type, Math.min(next, totalPages))}
         />
       )}
-      {!isAdmin && userId && <NotificationPreferences userId={userId} />}
+      {!isAdmin && userId && (
+        <NotificationPreferences userId={userId} className={styles.preferences} />
+      )}
     </section>
   );
 }
 
-function NotificationPreferences({ userId }: { userId: string }) {
+function NotificationPreferences({ userId, className }: { userId: string; className?: string }) {
   const { authenticatedRequest } = useAuth();
   const queryClient = useQueryClient();
   const queryKey = notificationKeys.preferences(userId);
@@ -209,7 +221,7 @@ function NotificationPreferences({ userId }: { userId: string }) {
     },
   });
   return (
-    <details className={styles.preferences}>
+    <details className={className}>
       <summary>Cài đặt thông báo trong ứng dụng</summary>
       {preferences.isLoading && <Loading />}
       {preferences.isError && (

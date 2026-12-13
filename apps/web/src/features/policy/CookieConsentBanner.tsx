@@ -42,7 +42,7 @@ export function CookieConsentBanner({ analyticsUrl }: { analyticsUrl?: string } 
   return (
     <aside className={styles.banner} role="region" aria-label="Tùy chọn cookie">
       <div className={styles.copy}>
-        <strong>Tùy chọn cookie &amp; quyền riêng tư</strong>
+        <strong className={styles.title}>Tùy chọn cookie &amp; quyền riêng tư</strong>
         <p>
           Chúng tôi dùng cookie thiết yếu để giữ giỏ hàng và phiên đăng nhập. Cookie phân tích chỉ
           được bật khi bạn đồng ý. Xem thêm tại{' '}

@@ -1,7 +1,11 @@
-/* Danh gia san pham: sao, tong hop, danh sach, form. Dung token o styles.css, khong mau rieng. */
+/* Danh gia san pham theo chuan V2.1 (docs/shared/design.md): tit in hoa, diem so lon, thanh phan bo manh
+   mau muc, moi danh gia ngan bang duong ke, ten va ngay la nhan mono. Dung token o styles.css, khong mau rieng.
+   ReviewBody (sao, .meta, .content, .photos) con duoc trang quan tri dung: cac lop do chi doi qua bien. */
 .stars {
   position: relative;
   display: inline-block;
+  /* Nam trong luoi (hang danh gia o quan tri) thi khong bi keo gian: phan to mau tinh % tren be rong nay. */
+  width: fit-content;
   line-height: 1;
   letter-spacing: 1px;
   color: var(--line);
@@ -20,6 +24,12 @@
   overflow: hidden;
   color: var(--accent-bright);
 }
+/* Cua hang: sao mau muc (Copper chi danh cho hanh dong mua). Quan tri khong nam trong cac goc nay nen giu mau cu. */
+.badge .starsFill,
+.section .starsFill,
+.page .starsFill {
+  color: var(--ink);
+}
 .badge {
   display: inline-flex;
   align-items: center;
@@ -31,46 +41,57 @@
   color: var(--muted);
 }
 
+/* --- khu danh gia cuoi trang san pham --- */
 .section {
-  margin-top: clamp(40px, 6vw, 72px);
-  padding-top: 32px;
-  border-top: 1px solid var(--line);
-  scroll-margin-top: 96px;
+  margin-top: clamp(48px, 7vw, 96px);
+  padding-top: clamp(24px, 3vw, 40px);
+  border-top: 1px solid var(--line-strong);
+  scroll-margin-top: calc(var(--header-h) + 16px);
 }
 .sectionTitle {
-  margin: 0 0 20px;
-  font-size: var(--s2);
+  composes: sectionTitle from '@/ui/StoreKit.module.css';
+}
+.section .sectionTitle {
+  margin-bottom: clamp(20px, 3vw, 32px);
+  font-size: var(--d3);
 }
 .reveal {
+  composes: btnLine btnSmall from '@/ui/StoreKit.module.css';
+}
+.section .reveal {
   min-height: 44px;
-  padding: 10px 20px;
-  border: 1px solid var(--ink);
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
 }
 
 .summary {
   display: grid;
-  grid-template-columns: minmax(150px, 220px) 1fr;
-  gap: 24px 40px;
-  padding: 24px;
-  background: var(--surface);
+  gap: 28px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--line);
 }
 .score {
   display: grid;
+  justify-items: start;
   align-content: start;
-  gap: 6px;
+  gap: 10px;
 }
 .scoreValue {
-  font-family: var(--font-display);
-  font-size: var(--s4);
-  line-height: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  padding-top: var(--display-pad);
+  font: var(--display-weight) clamp(72px, 9vw, 120px) / 0.86 var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
 .scoreValue small {
-  font-family: var(--font-body);
-  font-size: var(--s0);
   color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.count,
+.fitLabel {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
 }
 .muted {
   color: var(--muted);
@@ -78,58 +99,73 @@
 }
 .bars {
   display: grid;
-  gap: 6px;
+  gap: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .bar {
   display: grid;
-  grid-template-columns: 52px 1fr 40px;
+  grid-template-columns: 52px 1fr 28px;
   align-items: center;
-  gap: 10px;
-  min-height: 32px;
+  gap: 14px;
+  min-height: 36px;
   width: 100%;
-  padding: 0 4px;
+  padding: 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--s-1);
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
   text-align: left;
   cursor: pointer;
 }
+.bar > :last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.bar:hover,
 .bar[aria-pressed='true'] {
-  outline: 1px solid var(--accent);
+  color: var(--ink);
+}
+.bar[aria-pressed='true'] {
+  font-weight: 700;
 }
 .track {
-  height: 8px;
-  background: var(--paper);
+  height: 2px;
+  background: var(--line);
   overflow: hidden;
 }
 .track > span {
   display: block;
   height: 100%;
-  background: var(--accent-bright);
+  background: var(--ink);
+}
+.bar[aria-pressed='true'] .track {
+  height: 4px;
 }
 .fit {
   grid-column: 1 / -1;
   display: grid;
-  gap: 8px;
+  gap: 10px;
 }
 .fitScale {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-  font-size: var(--s-1);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 0.86rem;
 }
 .fitScale > span {
-  padding: 8px;
-  background: var(--paper);
-  text-align: center;
+  padding-top: 10px;
+  border-top: 2px solid var(--line);
+  color: var(--muted);
 }
 .fitScale > span[data-top='true'] {
-  outline: 1px solid var(--accent);
+  border-top-color: var(--ink);
+  color: var(--ink);
+  font-weight: 500;
 }
 
 .toolbar {
@@ -138,7 +174,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 24px 0 8px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
 }
 .chips {
   display: flex;
@@ -146,25 +183,22 @@
   gap: 8px;
 }
 .chip {
-  min-height: 40px;
-  padding: 6px 14px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--s-1);
-  cursor: pointer;
+  composes: chip from '@/ui/StoreKit.module.css';
+  position: relative;
 }
-.chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  color: var(--accent);
+/* Chip cao 36px; vung cham noi them len xuong cho du 44px. */
+.chip::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 .select {
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font: inherit;
+  composes: field from '@/ui/StoreKit.module.css';
+}
+.toolbar .select {
+  width: auto;
+  min-height: 44px;
+  padding-right: 10px;
 }
 
 .list {
@@ -174,18 +208,34 @@
 }
 .card {
   display: grid;
-  gap: 10px;
-  padding: 20px 0;
+  gap: 12px;
+  padding: 24px 0;
   border-bottom: 1px solid var(--line);
 }
 .cardHead {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
+  align-items: baseline;
+  gap: 4px 14px;
 }
 .reviewer {
-  font-weight: 600;
+  composes: mono from '@/ui/StoreKit.module.css';
+  overflow-wrap: anywhere;
+}
+.cardHead .reviewer {
+  font-weight: 700;
+}
+.date {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+}
+.cardBody {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.cardBody > * {
+  max-width: 100%;
 }
 .meta {
   display: flex;
@@ -194,10 +244,19 @@
   color: var(--muted);
   font-size: var(--s-1);
 }
+/* Bo le mac dinh chi trong cua hang; trang quan tri van dung khoang cach cu cua the <p>. */
+.cardBody .meta,
+.myCard .meta {
+  margin: 0;
+}
 .content {
   margin: 0;
   white-space: pre-line;
   overflow-wrap: anywhere;
+}
+.cardBody .content {
+  max-width: 68ch;
+  line-height: 1.65;
 }
 .photos {
   display: flex;
@@ -211,7 +270,10 @@
   width: 72px;
   height: 72px;
   padding: 0;
+  overflow: hidden;
   border: 1px solid var(--line);
+  /* Anh thu nho khong bo tron hon lop noi: o quan tri (--radius-layer 2px) gan nhu canh thang nhu cu. */
+  border-radius: min(var(--radius-thumb), var(--radius-layer));
   background: var(--paper);
   cursor: zoom-in;
 }
@@ -222,43 +284,55 @@
   display: block;
 }
 .reply {
-  padding: 12px 14px;
-  background: var(--surface);
-  font-size: var(--s-1);
+  composes: note from '@/ui/StoreKit.module.css';
+  justify-self: stretch;
+  max-width: 68ch;
+  line-height: 1.6;
 }
 .reply p {
   margin: 4px 0 0;
   white-space: pre-line;
 }
+.replyDate {
+  color: var(--muted);
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 0 20px;
   align-items: center;
 }
 .link {
-  min-height: 36px;
-  padding: 4px 0;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: var(--s-1);
-  text-decoration: underline;
-  cursor: pointer;
+  composes: link from '@/ui/StoreKit.module.css';
+  min-height: 44px;
 }
-.link[aria-pressed='true'] {
-  color: var(--accent);
+.actions .link {
+  color: var(--muted);
+  font-size: var(--s-1);
+}
+@media (hover: hover) {
+  .actions .link:hover {
+    color: var(--accent);
+  }
+}
+.actions .link[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+.link:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 .empty {
+  margin: 0;
   padding: 24px 0;
   color: var(--muted);
 }
+.sectionTitle + .empty {
+  padding-top: 0;
+}
 .status {
-  display: inline-block;
-  padding: 2px 8px;
-  font-size: var(--s-1);
-  background: var(--surface);
+  composes: tag from '@/ui/StoreKit.module.css';
 }
 .status[data-status='APPROVED'] {
   background: var(--success-soft);
@@ -269,22 +343,21 @@
   color: var(--danger);
 }
 .note {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--s-1);
+  composes: fieldError from '@/ui/StoreKit.module.css';
 }
 .notice {
+  composes: noteSuccess from '@/ui/StoreKit.module.css';
   margin: 12px 0;
-  padding: 10px 14px;
-  background: var(--success-soft);
-  color: var(--success);
 }
 
-/* Form trong ConfirmDialog. */
+/* --- form trong ConfirmDialog --- */
 .form {
   display: grid;
-  gap: 14px;
-  margin: 12px 0;
+  gap: 18px;
+  min-width: 0;
+  margin: 12px 0 20px;
+  padding: 0;
+  border: 0;
 }
 .starInput {
   display: grid;
@@ -294,11 +367,13 @@
   border: 0;
 }
 .starInput legend,
-.field > span,
+.field > span:first-child,
 .fitChoices legend {
-  font-size: var(--s-1);
-  font-weight: 600;
-  margin-bottom: 4px;
+  padding: 0;
+  margin-bottom: 2px;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 500;
 }
 .starChoices {
   display: inline-flex;
@@ -307,14 +382,15 @@
 .starChoices label {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  font-size: 1.6rem;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 1.7rem;
   color: var(--line);
   cursor: pointer;
 }
 .starChoices label[data-on] {
-  color: var(--accent-bright);
+  color: var(--ink);
 }
 .starChoices label:focus-within {
   outline: 2px solid var(--accent);
@@ -327,62 +403,70 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .fitChoices legend {
   width: 100%;
+  margin-bottom: 8px;
 }
 .field {
-  display: grid;
-  gap: 4px;
+  composes: label from '@/ui/StoreKit.module.css';
+  min-width: 0;
 }
-.field input,
-.field textarea {
-  width: 100%;
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font: inherit;
+.input {
+  composes: field from '@/ui/StoreKit.module.css';
 }
-.field textarea {
-  min-height: 110px;
+textarea.input {
   resize: vertical;
 }
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
+  gap: 12px;
 }
 .counter {
   justify-self: end;
-  font-size: var(--s-1);
   color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
 }
 .check {
   display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  font-size: var(--s-1);
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ink);
 }
 .picker {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
   align-items: center;
+  padding-top: 6px;
 }
 .thumb {
   position: relative;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   border: 1px solid var(--line);
+  border-radius: var(--radius-thumb);
   background: var(--paper);
 }
 .thumb img {
   width: 100%;
   height: 100%;
+  border-radius: inherit;
   object-fit: cover;
   display: block;
 }
@@ -396,64 +480,78 @@
   position: absolute;
   top: -10px;
   right: -10px;
+  display: grid;
+  place-items: center;
   width: 28px;
   height: 28px;
-  border: 1px solid var(--line);
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: var(--paper);
+  background: var(--ink);
+  color: var(--on-dark);
+  font: 400 1rem/1 var(--font-body);
   cursor: pointer;
+}
+/* Nut bo anh nho 28px; vung cham noi rong cho du 44px. */
+.remove::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 .addPhoto {
   display: inline-grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 72px;
+  height: 72px;
   border: 1px dashed var(--muted);
+  border-radius: var(--radius-thumb);
   color: var(--muted);
   font-size: var(--s-1);
   text-align: center;
   cursor: pointer;
 }
+.addPhoto:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
 .addPhoto:focus-within {
   outline: 2px solid var(--accent);
 }
 .error {
-  margin: 0;
-  color: var(--danger);
-  font-size: var(--s-1);
+  composes: fieldError from '@/ui/StoreKit.module.css';
 }
 
-/* Trang "Danh gia cua toi". */
+/* --- trang "Danh gia cua toi" --- */
 .page {
   display: grid;
-  gap: 16px;
+  gap: 8px;
+  min-width: 0;
 }
 .tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line-strong);
 }
 .tab {
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
+  composes: chip from '@/ui/StoreKit.module.css';
+  position: relative;
 }
-.tab:hover {
-  color: var(--ink);
+.tab::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
 .tab[aria-selected='true'] {
-  border-bottom-color: var(--accent);
-  color: var(--accent);
+  background: var(--ink);
+  color: var(--on-dark);
+  box-shadow: none;
 }
 .item {
   display: grid;
-  grid-template-columns: 72px 1fr auto;
-  gap: 14px;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  gap: 16px;
   align-items: center;
   padding: 16px 0;
   border-bottom: 1px solid var(--line);
@@ -461,45 +559,96 @@
 .item img,
 .itemImage {
   width: 72px;
-  height: 90px;
+  height: 96px;
+  border-radius: var(--radius-thumb);
   object-fit: cover;
-  background: var(--surface);
+  background: var(--placeholder);
 }
 .itemName {
-  margin: 0;
-  font-weight: 600;
+  margin: 0 0 4px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.itemName a:hover {
+  color: var(--accent);
+}
+.item p {
+  margin-block: 0;
+}
+/* Danh gia da viet: dong san pham o tren, noi dung danh gia thut theo cot chu tu 768px. */
+.myCard {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 0 0 22px;
+  border-bottom: 1px solid var(--line);
+}
+.myCard > * {
+  max-width: 100%;
+}
+.myCard > .item {
+  justify-self: stretch;
+  padding-bottom: 6px;
+  border-bottom: 0;
 }
 .primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  composes: btnSmall from '@/ui/StoreKit.module.css';
+}
+.item .primary,
+.prompt .primary {
   min-height: 44px;
-  padding: 8px 16px;
-  border: 0;
-  background: var(--espresso);
-  color: var(--on-dark);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
 }
 .prompt {
   margin: 12px 0 0;
 }
 
-@media (max-width: 720px) {
-  .summary {
-    grid-template-columns: 1fr;
-    padding: 16px;
+@media (pointer: coarse) {
+  .bar {
+    min-height: 44px;
   }
+}
+
+@media (max-width: 767px) {
   .item {
-    grid-template-columns: 56px 1fr;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 12px 14px;
   }
   .item > :last-child {
     grid-column: 1 / -1;
+    justify-self: start;
+  }
+  .item > button:last-child {
+    justify-self: stretch;
   }
   .item img,
   .itemImage {
     width: 56px;
-    height: 70px;
+    height: 75px;
+  }
+}
+
+@media (min-width: 768px) {
+  .summary {
+    grid-template-columns: minmax(180px, 300px) minmax(0, 1fr);
+    gap: 32px clamp(40px, 6vw, 96px);
+    align-items: center;
+  }
+  .myCard > :not(.item) {
+    margin-left: 88px;
+    max-width: calc(100% - 88px);
+  }
+}
+
+/* Tu 1024px moi danh gia chia hai cot: ten va ngay ben trai, noi dung ben phai. */
+@media (min-width: 1024px) {
+  .card {
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 12px 32px;
+    align-items: start;
+  }
+  .cardHead {
+    display: grid;
+    gap: 6px;
+    padding-top: 2px;
   }
 }

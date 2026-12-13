@@ -1,158 +1,155 @@
-/* Checkout, ket qua don va danh sach don: cung bo khung voi trang gio hang (CartPage.module.css). */
+/* Thanh toan, ket qua don va danh sach don theo chuan V2.1 (docs/shared/design.md): tit in hoa, nhan
+   mono, the chon bo goc co vien muc khi chon, tom tat la lop noi dinh ben phai tu 1024px.
+   Cung bo khung voi trang gio hang (CartPage.module.css). Chi doi trinh bay. */
 
 .page {
-  width: min(1080px, 100%);
+  width: min(1240px, 100%);
   margin: 0 auto;
-  padding: clamp(28px, 5vw, 56px) var(--gutter) 72px;
+  padding: 4px var(--gutter) 96px;
   overflow-wrap: anywhere;
 }
 
 /* --- dau trang --- */
 .back {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
   display: inline-flex;
+  align-items: center;
   gap: 6px;
-  margin-bottom: 18px;
-  color: var(--muted);
-  font-size: var(--s-1);
-  transition: color 0.2s var(--ease);
+  min-height: 44px;
+  transition: color 0.16s var(--ease);
 }
 .back:hover {
   color: var(--accent);
 }
 .eyebrow {
-  margin: 0;
-  font-size: var(--s-1);
-  letter-spacing: var(--tracking-caps);
-  text-transform: uppercase;
-  color: var(--accent);
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+  margin: 6px 0 0;
 }
 .title {
-  margin: 6px 0 4px;
-  font-size: var(--s3);
-  font-weight: 400;
+  composes: pageTitle from '@/ui/StoreKit.module.css';
+  margin-top: 10px;
 }
 .lead {
-  margin: 0 0 24px;
+  max-width: 68ch;
+  margin: 10px 0 0;
   color: var(--muted);
-  font-size: var(--s-1);
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 
-/* buoc: Gio hang -> Xac nhan -> Thanh toan */
+/* buoc: Gio hang -> Xac nhan -> Thanh toan. Nhan mono, buoc hien tai gach chan muc de len duong ke. */
 .steps {
+  composes: mono from '@/ui/StoreKit.module.css';
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin: 0 0 28px;
+  gap: 0 clamp(16px, 4vw, 36px);
+  margin: 18px 0 0;
   padding: 0;
+  border-bottom: 1px solid var(--line-strong);
   list-style: none;
-  font-size: var(--s-1);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--muted);
 }
 .steps li {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  border-bottom: 3px solid transparent;
+  white-space: nowrap;
 }
 .steps li::before {
-  content: attr(data-step);
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  font-size: 0.7rem;
-  letter-spacing: 0;
+  content: '0' attr(data-step);
 }
 .stepDone {
   color: var(--ink);
 }
-.stepDone::before {
-  border-color: var(--ink) !important;
-}
 .stepCurrent {
-  color: var(--accent);
-  font-weight: 600;
-}
-.stepCurrent::before {
-  border-color: var(--accent) !important;
-  background: var(--accent);
-  color: var(--on-dark);
+  border-bottom-color: var(--line-strong) !important;
+  color: var(--ink);
+  font-weight: 700;
 }
 
 /* --- luoi hai cot --- */
 .grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 32px;
-  align-items: start;
+  gap: 28px;
+  margin-top: 24px;
+  padding-top: 26px;
+  border-top: 1px solid var(--line-strong);
+}
+/* Thanh buoc da co duong ke muc ben duoi nen luoi khong ke them. */
+.steps + .grid {
+  margin-top: 0;
+  border-top: 0;
 }
 .main {
   display: grid;
-  gap: 18px;
+  gap: 28px;
   min-width: 0;
 }
 
-/* --- khoi noi dung trang --- */
+/* --- khoi noi dung trang: ngan nhau bang duong ke, khong dong hop --- */
 .section {
   display: grid;
-  gap: 14px;
-  padding: clamp(18px, 3vw, 24px);
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  gap: 16px;
+  min-width: 0;
+}
+.main > .section:not(:first-child) {
+  padding-top: 26px;
+  border-top: 1px solid var(--line);
+}
+.main > .statusCard + .section {
+  padding-top: 0;
+  border-top: 0;
 }
 .sectionHead {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: 12px;
+  gap: 4px 16px;
 }
-
 .sectionActions {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 14px;
-}
-
-.sectionActions .sectionLink {
-  background: none;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font: inherit;
+  gap: 0 18px;
 }
 .sectionTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--s1);
-  font-weight: 500;
+  composes: blockTitle from '@/ui/StoreKit.module.css';
 }
 .sectionLink {
-  color: var(--muted);
-  font-size: var(--s-1);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  composes: link from '@/ui/StoreKit.module.css';
+  min-height: 32px;
 }
-.sectionLink:hover {
-  color: var(--accent);
+.sectionActions .sectionLink {
+  min-height: 44px;
+}
+.sectionLink:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
 }
 .muted {
   margin: 0;
   color: var(--muted);
-  font-size: var(--s-1);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.sectionHead > .muted {
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 
-/* the chon (dia chi, cong thanh toan) */
+/* the chon (dia chi, cong thanh toan): bo goc, dang chon thi vien muc */
 .fieldset {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 .legend {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   padding: 0;
 }
 .options {
@@ -161,59 +158,68 @@
 }
 .option {
   display: grid;
-  grid-template-columns: 18px minmax(0, 1fr);
+  grid-template-columns: 20px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
+  min-height: 56px;
+  padding: 15px 16px;
+  border-radius: var(--radius-field);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
   cursor: pointer;
-  transition:
-    border-color 0.2s var(--ease),
-    background-color 0.2s var(--ease);
+  transition: box-shadow 0.16s var(--ease);
 }
 .option:hover {
-  border-color: var(--stone);
+  box-shadow: inset 0 0 0 1px var(--muted);
 }
 .option:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--bg);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+}
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .option:has(input:disabled) {
   cursor: not-allowed;
-  opacity: 0.55;
+}
+.option:has(input:disabled):not(:has(input:checked)) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
 }
 .option input {
-  margin: 3px 0 0;
-  accent-color: var(--accent);
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--ink);
+  cursor: inherit;
+}
+.option input:focus-visible {
+  outline: 0;
 }
 .optionTitle {
   display: block;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.4;
 }
 .optionText {
   display: block;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--muted);
-  font-size: var(--s-1);
+  font-size: 0.86rem;
   line-height: 1.5;
 }
 .tag {
-  display: inline-block;
+  composes: tag from '@/ui/StoreKit.module.css';
   margin-left: 8px;
-  padding: 1px 6px;
-  border: 1px solid var(--accent);
-  color: var(--accent);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
   vertical-align: 2px;
+  min-height: 20px;
+  padding: 0 8px;
 }
 
 /* danh sach mon */
 .items {
   display: grid;
-  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -223,24 +229,28 @@
   grid-template-columns: 64px minmax(0, 1fr) auto;
   gap: 14px;
   align-items: center;
+  padding: 12px 0;
+}
+.item:first-child {
+  padding-top: 0;
+}
+.item:last-child {
+  padding-bottom: 0;
 }
 .item + .item {
-  padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 .thumb {
+  display: block;
   width: 64px;
-  height: 80px;
+  aspect-ratio: 3 / 4;
   object-fit: cover;
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: var(--radius-thumb);
+  background: var(--placeholder);
 }
 .itemName {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--s0);
-  font-weight: 500;
-  line-height: 1.3;
+  font: 400 0.94rem/1.35 var(--font-body);
 }
 .itemName a:hover {
   color: var(--accent);
@@ -248,323 +258,276 @@
 .itemMeta {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: var(--s-1);
+  font-size: 0.82rem;
+  font-weight: 300;
 }
 .itemTotal {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 /* --- thong bao trong trang --- */
 .notice {
+  composes: note from '@/ui/StoreKit.module.css';
   margin: 0;
-  padding: 12px 14px;
-  border-left: 2px solid var(--accent);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: var(--s-1);
-  line-height: 1.55;
+  line-height: 1.5;
 }
 .notice a {
-  color: var(--accent);
-  font-weight: 600;
+  font-weight: 500;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
-/* Nut hanh dong nam trong cau bao ("Thu lai", "Tinh lai don"): trong nhu lien ket ben canh, khong
-   lay nen dac cua button toan cuc (chu mo tren nen nau khong doc duoc). */
+/* Nut hanh dong nam trong cau bao ("Thu lai", "Tinh lai don"): trong nhu lien ket ben canh, cung mau
+   voi cau bao. */
 .notice .sectionLink {
-  padding: 0;
-  border: 0;
-  background: none;
+  display: inline;
+  min-height: 0;
   color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  font-weight: 500;
 }
-.noticeDanger {
-  border-left-color: var(--danger);
+.notice.noticeDanger {
   background: var(--danger-soft);
   color: var(--danger);
 }
-.noticeSuccess {
-  border-left-color: var(--success);
+.notice.noticeSuccess {
   background: var(--success-soft);
   color: var(--success);
 }
 
-/* --- tom tat mat toi (giong gio hang) --- */
+/* --- tom tat: lop noi nen giay (giong gio hang) --- */
 .summary {
-  position: sticky;
-  top: 104px;
+  composes: layer from '@/ui/StoreKit.module.css';
   display: grid;
   gap: 14px;
-  padding: 24px;
-  background: var(--espresso);
-  color: var(--on-dark);
-  border-radius: var(--radius);
+  min-width: 0;
+  padding: 20px;
 }
 .summaryTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--s1);
-  font-weight: 500;
+  composes: blockTitle from '@/ui/StoreKit.module.css';
 }
 .row {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   margin: 0;
-  font-size: var(--s-1);
-  color: var(--on-dark-muted);
+  font-size: 0.9rem;
+}
+.row span:first-child {
+  color: var(--muted);
 }
 .row span:last-child {
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 .promotion {
-  display: grid;
-  gap: 8px;
-  font-size: var(--s-1);
+  composes: label from '@/ui/StoreKit.module.css';
 }
-.promotion input {
-  width: 100%;
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid rgb(248 247 245 / 0.18);
-  border-radius: var(--radius);
-  background: rgb(248 247 245 / 0.08);
-  color: var(--on-dark-muted);
-  font: inherit;
+.promotionInput {
+  composes: field from '@/ui/StoreKit.module.css';
+  opacity: 1;
+  text-overflow: ellipsis;
+}
+.promotionInput::placeholder {
+  color: var(--muted);
   opacity: 1;
 }
-.promotion input::placeholder {
-  color: var(--on-dark-muted);
+.summary > .sectionLink {
+  justify-self: start;
+  margin-top: -8px;
 }
 .total {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-  margin: 4px 0 0;
-  padding-top: 14px;
-  border-top: 1px solid rgb(248 247 245 / 0.18);
+  align-items: flex-end;
+  gap: 6px 12px;
+  margin: 2px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .total span {
-  font-size: var(--s-1);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--on-dark-muted);
+  font-size: 0.94rem;
 }
 .total strong {
-  font-size: var(--s2);
-  font-weight: 600;
-  color: var(--amber-glow);
+  font: var(--display-weight) clamp(34px, 9vw, 44px) / 0.9 var(--font-display);
   font-variant-numeric: tabular-nums;
+  text-transform: var(--display-case);
+  white-space: nowrap;
+}
+/* Chua co so tien (cho dia chi): chu nho hon so tien that de khong doc nham la tong. */
+.total .totalPending {
+  font-size: var(--d4);
+  line-height: 1;
 }
 .summaryNote {
   margin: 0;
-  font-size: var(--s-1);
+  color: var(--muted);
+  font-size: 0.82rem;
   line-height: 1.5;
-  color: var(--on-dark-muted);
-}
-.summaryNote strong {
-  color: var(--amber-glow);
-  font-weight: 600;
-}
-.summary .notice {
-  background: rgb(248 247 245 / 0.08);
-  color: var(--on-dark);
-  border-left-color: var(--amber-glow);
-}
-.summary .notice a {
-  color: var(--amber-glow);
-}
-.summary .noticeDanger {
-  border-left-color: #f1a596;
-  color: #ffd9d1;
 }
 
 /* nut */
 .cta {
-  display: block;
-  width: 100%;
-  padding: 14px 20px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--amber-glow);
-  color: var(--espresso);
-  font: inherit;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  composes: btn btnBlock from '@/ui/StoreKit.module.css';
   text-align: center;
-  cursor: pointer;
-  transition: background-color 0.2s var(--ease);
-}
-.cta:hover:not(:disabled) {
-  background: var(--accent-bright);
-  color: var(--on-dark);
-}
-.cta:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  min-height: 58px;
+  font-size: 1rem;
 }
 .ghost {
-  display: block;
-  width: 100%;
-  padding: 12px 20px;
-  border: 1px solid rgb(248 247 245 / 0.28);
-  border-radius: var(--radius);
-  background: transparent;
-  color: var(--on-dark);
-  font: inherit;
-  font-size: var(--s-1);
-  letter-spacing: 0.04em;
-  text-align: center;
-  cursor: pointer;
-  transition: border-color 0.2s var(--ease);
-}
-.ghost:hover:not(:disabled) {
-  border-color: var(--amber-glow);
-}
-.ghost:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+  composes: btnLine btnBlock from '@/ui/StoreKit.module.css';
 }
 .textButton {
-  justify-self: start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--on-dark-muted);
-  font: inherit;
-  font-size: var(--s-1);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.textButton:hover:not(:disabled) {
-  color: #ffd9d1;
+  composes: btnLine btnBlock from '@/ui/StoreKit.module.css';
 }
 .actions {
   display: grid;
   gap: 10px;
 }
+.actions:empty {
+  display: none;
+}
 .linkRow {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 18px;
-  font-size: var(--s-1);
+  justify-content: center;
+  gap: 0 22px;
+  font-size: 0.9rem;
 }
 .linkRow a {
-  color: var(--on-dark-muted);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
 }
 .linkRow a:hover {
-  color: var(--on-dark);
+  color: var(--accent);
 }
 
 /* --- trang ket qua don --- */
 .statusCard {
+  composes: panel from '@/ui/StoreKit.module.css';
   display: grid;
-  gap: 10px;
-  padding: clamp(18px, 3vw, 24px);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--amber-glow);
-  border-radius: var(--radius);
-  background: var(--paper);
-}
-.statusCard[data-status='CONFIRMED'],
-.statusCard[data-status='DELIVERED'] {
-  border-left-color: var(--success);
-}
-.statusCard[data-status='CANCELLED'],
-.statusCard[data-status='REFUNDED'],
-.statusCard[data-status='PARTIALLY_REFUNDED'] {
-  border-left-color: var(--muted);
-}
-.statusCard[data-status='PAYMENT_REVIEW'] {
-  border-left-color: var(--danger);
+  gap: 12px;
+  min-width: 0;
 }
 .statusTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--s2);
-  font-weight: 400;
-}
-.statusText {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--s0);
-  line-height: 1.55;
-}
-.countdown {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 12px;
   margin: 0;
-  color: var(--muted);
-  font-size: var(--s-1);
+  font: var(--display-weight) clamp(28px, 3.4vw, 40px) / 1 var(--font-display);
+  text-transform: var(--display-case);
+}
+/* Cham mau doc nhanh trang thai; chu van la nguon chinh. */
+.statusTitle::before {
+  content: '';
+  flex: none;
+  width: 0.34em;
+  height: 0.34em;
+  border-radius: 50%;
+  background: var(--amber-glow);
+  transform: translateY(-0.16em);
+}
+.statusCard[data-status='CONFIRMED'] .statusTitle::before,
+.statusCard[data-status='DELIVERED'] .statusTitle::before {
+  background: var(--success);
+}
+.statusCard[data-status='CANCELLED'] .statusTitle::before,
+.statusCard[data-status='REFUNDED'] .statusTitle::before,
+.statusCard[data-status='PARTIALLY_REFUNDED'] .statusTitle::before {
+  background: var(--muted);
+}
+.statusCard[data-status='PAYMENT_REVIEW'] .statusTitle::before {
+  background: var(--danger);
+}
+.statusText {
+  max-width: 68ch;
+  margin: 0;
+  font-size: 0.94rem;
+  line-height: 1.55;
+}
+.statusCard .notice:not(.noticeDanger) {
+  background: var(--paper);
+}
+.countdown {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
 }
 .countdown strong {
   color: var(--ink);
-  font-size: var(--s2);
-  font-weight: 600;
+  font: var(--display-weight) clamp(28px, 3.4vw, 40px) / 1 var(--font-display);
   font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
 }
 .meta {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 18px;
+  gap: 4px 18px;
   margin: 0;
-  color: var(--muted);
-  font-size: var(--s-1);
 }
 .meta strong {
   color: var(--ink);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
 }
 .address {
   margin: 0;
-  font-size: var(--s-1);
+  font-size: 0.94rem;
   line-height: 1.6;
 }
 .payments {
   display: grid;
   gap: 8px;
   margin: 0;
-  padding: 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
   list-style: none;
-  font-size: var(--s-1);
-  color: var(--on-dark-muted);
+  font: 400 0.7rem/1.5 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 .payments li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  align-items: center;
+  gap: 4px 12px;
+}
+.payments li span:first-child {
+  color: var(--muted);
+}
+/* Trang thai lan thanh toan la nhan tag; da nhan tien thi nen xanh nhat, that bai thi nen do nhat. */
+.paymentStatus {
+  composes: tag from '@/ui/StoreKit.module.css';
+  color: var(--ink-2);
+}
+.paymentStatus[data-status='SUCCEEDED'] {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.paymentStatus[data-status='FAILED'] {
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 .payments code {
   font-family: inherit;
-  letter-spacing: 0.02em;
 }
 
 /* nhan trang thai */
 .badge {
-  display: inline-flex;
-  align-items: center;
+  composes: tag from '@/ui/StoreKit.module.css';
   gap: 6px;
   width: fit-content;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--surface);
   color: var(--ink-2);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  white-space: nowrap;
 }
 .badge::before {
   content: '';
@@ -604,24 +567,20 @@
 /* --- danh sach don --- */
 .orders {
   display: grid;
-  gap: 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .orderCard {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 18px;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 16px;
   align-items: center;
-  padding: 18px 20px;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  transition: border-color 0.2s var(--ease);
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
 }
-.orderCard:hover {
-  border-color: var(--stone);
+.orderCard:first-child {
+  padding-top: 0;
 }
 .thumbs {
   display: flex;
@@ -629,11 +588,11 @@
 .thumbs img,
 .thumbs span {
   width: 52px;
-  height: 66px;
+  height: 69px;
   object-fit: cover;
-  border: 2px solid var(--paper);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: var(--radius-thumb);
+  background: var(--placeholder);
+  box-shadow: 0 0 0 2px var(--bg);
 }
 .thumbs > * + * {
   margin-left: -18px;
@@ -642,7 +601,7 @@
   display: grid;
   place-items: center;
   color: var(--muted);
-  font-size: var(--s-1);
+  font: 400 0.7rem var(--font-mono);
 }
 .orderInfo {
   display: grid;
@@ -652,239 +611,194 @@
 .orderCode {
   margin: 0;
   overflow-wrap: anywhere;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font: 700 0.82rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
 }
 .orderCode a:hover {
   color: var(--accent);
 }
 .orderSide {
-  display: grid;
-  justify-items: end;
-  gap: 6px;
+  display: flex;
+  grid-column: 1 / -1;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
 }
 .orderTotal {
   margin: 0;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .orderLink {
-  color: var(--accent);
-  font-size: var(--s-1);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  composes: link from '@/ui/StoreKit.module.css';
+  min-height: 44px;
 }
 
-/* trang rong (giong gio hang) */
+/* trang rong va loi re nhanh trong trang */
 .empty {
+  composes: panel from '@/ui/StoreKit.module.css';
   display: grid;
-  justify-items: center;
+  justify-items: start;
   gap: 8px;
-  padding: clamp(40px, 8vw, 80px) 24px;
-  border: 1px dashed var(--line);
-  text-align: center;
 }
 .emptyTitle {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: var(--s2);
-  font-weight: 400;
+  composes: blockTitle from '@/ui/StoreKit.module.css';
 }
 .emptyCta {
+  composes: btn from '@/ui/StoreKit.module.css';
   margin-top: 10px;
-  padding: 12px 28px;
-  background: var(--espresso);
-  color: var(--on-dark);
-  font-size: var(--s-1);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  border-radius: var(--radius);
-  transition: background-color 0.2s var(--ease);
-}
-.emptyCta:hover {
-  background: var(--accent);
 }
 
-/* Shipping Tracking Timeline */
+/* --- theo doi van chuyen --- */
 .shippingCard {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  composes: panel from '@/ui/StoreKit.module.css';
+  display: grid;
+  gap: 12px;
+  min-width: 0;
 }
 .shippingHeader {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
 }
 .carrierBadge {
-  display: inline-block;
-  padding: 4px 10px;
-  background: var(--espresso);
-  color: var(--on-dark);
-  font-size: var(--s-1);
-  font-weight: 600;
-  border-radius: 4px;
-  letter-spacing: 0.05em;
+  composes: mono from '@/ui/StoreKit.module.css';
 }
 .trackingCode {
-  font-size: var(--s0);
-  color: var(--foreground);
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+}
+.trackingCode strong {
+  color: var(--ink);
+  font-weight: 700;
 }
 .shippingStatus {
   margin: 0;
-  font-size: var(--s0);
-  color: var(--foreground);
+  font-size: 0.94rem;
 }
-.timeline {
+.shippingFooter {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 8px 0;
-  padding-left: 6px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.carrierLink {
+  composes: link from '@/ui/StoreKit.module.css';
+  min-height: 44px;
+}
+.sandboxNotice {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* --- tien trinh don: cham + nhan, gio la nhan mono --- */
+.timeline {
+  display: grid;
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 .timelineStep {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
   position: relative;
+  display: grid;
+  grid-template-columns: 11px minmax(0, 1fr);
+  gap: 14px;
+  padding-bottom: 16px;
+}
+.timelineStep:last-child {
+  padding-bottom: 0;
 }
 .timelineStep::before {
   content: '';
   position: absolute;
-  top: 20px;
-  left: 7px;
-  bottom: -14px;
-  width: 2px;
-  background: var(--border);
+  top: 16px;
+  bottom: -5px;
+  left: 5px;
+  width: 1px;
+  background: var(--line);
+}
+.timelineStep[data-status='done']::before {
+  background: var(--line-strong);
 }
 .timelineStep:last-child::before {
   display: none;
 }
 .timelineDot {
-  width: 16px;
-  height: 16px;
+  position: relative;
+  width: 11px;
+  height: 11px;
+  margin-top: 5px;
   border-radius: 50%;
-  border: 2px solid var(--border);
-  background: var(--surface);
-  flex-shrink: 0;
-  margin-top: 2px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 10px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--muted);
 }
 .timelineStep[data-status='done'] .timelineDot {
-  background: var(--espresso);
-  border-color: var(--espresso);
-  color: #fff;
+  background: var(--ink);
+  box-shadow: none;
 }
 .timelineStep[data-status='active'] .timelineDot {
-  background: var(--accent);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(184, 80, 66, 0.2);
-}
-.timelineStep[data-status='pending'] .timelineDot {
-  background: var(--surface);
-  border-color: var(--border);
+  background: var(--ink);
+  box-shadow: 0 0 0 4px var(--stone);
 }
 .timelineStep[data-status='failed'] .timelineDot {
-  background: #c0392b;
-  border-color: #c0392b;
-  color: #fff;
+  background: var(--danger);
+  box-shadow: none;
 }
 .timelineBody {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: 2px;
+  min-width: 0;
 }
 .timelineLabel {
-  font-size: var(--s0);
+  font-size: 0.94rem;
   line-height: 1.4;
 }
 .timelineTime {
-  font-size: var(--s-1);
-  color: var(--muted);
-}
-.timelineStep[data-status='done'] .timelineLabel {
-  color: var(--foreground);
-  font-weight: 500;
+  composes: monoMuted from '@/ui/StoreKit.module.css';
 }
 .timelineStep[data-status='active'] .timelineLabel {
-  color: var(--accent);
-  font-weight: 600;
+  font-weight: 500;
 }
 .timelineStep[data-status='pending'] .timelineLabel {
   color: var(--muted);
 }
 .timelineStep[data-status='failed'] .timelineLabel {
-  color: #c0392b;
+  color: var(--danger);
   font-weight: 500;
-}
-.shippingFooter {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  border-top: 1px dashed var(--border);
-  padding-top: 12px;
-}
-.carrierLink {
-  color: var(--accent);
-  font-size: var(--s-1);
-  text-decoration: underline;
-  font-weight: 500;
-}
-.carrierLink:hover {
-  text-decoration: none;
-}
-.sandboxNotice {
-  font-size: var(--s-1);
-  color: var(--muted);
-  font-style: italic;
 }
 
-@media (max-width: 880px) {
-  .grid {
-    grid-template-columns: 1fr;
-  }
-  .summary {
-    position: static;
-  }
-}
-@media (max-width: 560px) {
-  .steps {
-    gap: 8px 12px;
-    font-size: 0.7rem;
-    letter-spacing: 0.04em;
-  }
-  .steps li {
-    gap: 6px;
-  }
+@media (min-width: 560px) {
   .orderCard {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .orderSide {
-    grid-column: 1 / -1;
-    grid-auto-flow: column;
-    justify-content: space-between;
-    align-items: center;
+    display: grid;
+    grid-column: auto;
+    justify-items: end;
+    gap: 2px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr) 400px;
+    gap: 0 56px;
+    align-items: start;
+  }
+  .summary {
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+    padding: 26px;
   }
   .item {
-    grid-template-columns: 56px minmax(0, 1fr);
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    gap: 18px;
   }
   .thumb {
-    width: 56px;
-    height: 70px;
-  }
-  .itemTotal {
-    grid-column: 2;
+    width: 72px;
   }
 }
