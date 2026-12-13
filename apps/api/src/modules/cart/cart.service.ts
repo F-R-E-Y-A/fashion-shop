@@ -256,7 +256,12 @@ export class CartService {
     transaction: Prisma.TransactionClient,
     cart: { id: string },
   ): Promise<CartResponse> {
-    const dbItems = await transaction.cartItem.findMany({ where: { cartId: cart.id } });
+    // Mon moi them dung dau gio (id lam khoa phu de thu tu on dinh khi trung thoi diem). Them lai mot mon
+    // da co chi tang so luong, dong do giu nguyen cho.
+    const dbItems = await transaction.cartItem.findMany({
+      where: { cartId: cart.id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
     const ids = dbItems.map((item) => item.productVariantId);
     const variants = new Map(
       (await this.products.getVariantsForCart(ids, transaction)).map((v) => [v.variantId, v]),
