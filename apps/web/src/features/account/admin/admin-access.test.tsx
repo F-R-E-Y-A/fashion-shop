@@ -30,10 +30,14 @@ vi.mock('@/features/products', () => ({
   AdminCategoriesPage: () => null,
   AdminCategoryNewPage: () => null,
   AdminCategoryDetailPage: () => null,
+  AdminLooksPage: () => null,
+  AdminLookNewPage: () => null,
+  AdminLookDetailPage: () => null,
   AdminProductsPage: () => <p>Tổng quan</p>,
 }));
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
   mergeCart: async () => null,
   CartPage: () => <p>Trang giỏ hàng</p>,

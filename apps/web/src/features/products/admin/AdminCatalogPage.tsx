@@ -10,6 +10,7 @@ import {
   type AdminCatalogPage as CatalogPage,
   catalogErrorText,
   catalogStatusLabel,
+  styleNumberLabel,
 } from './admin-catalog.api.js';
 import styles from './AdminCatalog.module.css';
 import {
@@ -176,10 +177,13 @@ function CatalogList() {
           )}
           {data.items.length > 0 && (
             <div className={styles.tableWrap} aria-busy={result.isFetching}>
-              <table className={styles.table}>
+              <table className={`${styles.table} ${styles.listTable}`}>
                 <caption className="sr-only">Danh sách sản phẩm quản trị</caption>
                 <thead>
                   <tr>
+                    <th scope="col" className={styles.styleNoCol}>
+                      No.
+                    </th>
                     <th scope="col">Sản phẩm</th>
                     <th scope="col">Phân loại</th>
                     <th scope="col">Giá tổng hợp</th>
@@ -191,6 +195,11 @@ function CatalogList() {
                 <tbody>
                   {data.items.map((product) => (
                     <tr key={product.id}>
+                      <td data-label="No.">
+                        <span className={styles.styleNo}>
+                          {styleNumberLabel(product.styleNumber) ?? '—'}
+                        </span>
+                      </td>
                       <td data-label="Sản phẩm">
                         <div className={styles.productCell}>
                           {product.imageUrl ? (

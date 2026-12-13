@@ -49,6 +49,9 @@ export interface AdminCategoryDetail {
   productCount: number;
   subtreeProductCount: number;
   updatedAt: string;
+  /** Anh o danh muc o trang chu (ADR-216); may chu cu chua co truong nay. */
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   parent: AdminCategoryParentSummary | null;
   children: AdminCategoryChildSummary[];
 }
@@ -76,8 +79,18 @@ export interface UpdateAdminCategoryPayload {
   name?: string;
   parentId?: string | null;
   sortOrder?: number;
+  /** null: xoa anh (may chu xoa luon imageAlt). Chi gui khi doi. */
+  imageUrl?: string | null;
+  /** Khoa phieu POST /admin/products/upload-tickets cua anh vua tai (ADR-218); khong gui kem imageUrl. */
+  imageKey?: string;
+  imageAlt?: string | null;
   expectedUpdatedAt: string;
 }
+
+/** Cung luat voi UpdateCategoryDto.imageUrl: URL http(s) hoac duong dan goc bat dau bang "/". */
+export const CATEGORY_IMAGE_URL_REGEX = /^(?:https?:\/\/[^\s/]+(?:\/\S*)?|\/(?!\/)\S*)$/u;
+export const CATEGORY_IMAGE_URL_MAX = 500;
+export const CATEGORY_IMAGE_ALT_MAX = 200;
 
 export interface NormalizedCreateCategoryPayload {
   name: string;

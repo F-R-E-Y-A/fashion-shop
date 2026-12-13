@@ -269,3 +269,26 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
     expect(screen.queryByText(product.name)).not.toBeInTheDocument();
   });
 });
+
+describe('ADR-216 số hiệu No. trong danh sách quản trị', () => {
+  it('cột No. đầu bảng hiện số hiệu chỉ đọc, sản phẩm chưa đánh số hiện gạch ngang', async () => {
+    const api = backend();
+    api.state.total = 2;
+    api.state.products = [
+      { ...product, styleNumber: 183 },
+      {
+        ...product,
+        id: '10000000-0000-4000-8000-000000000002',
+        name: 'Quần mới',
+        styleNumber: null,
+      },
+    ];
+    mountCatalog();
+    await loaded();
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent);
+    expect(headers[0]).toBe('No.');
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows[0]?.querySelector('td[data-label="No."]')).toHaveTextContent('No.183');
+    expect(rows[1]?.querySelector('td[data-label="No."]')).toHaveTextContent('—');
+  });
+});

@@ -190,8 +190,15 @@ for (const viewport of [
 
       await page.goto(`/san-pham/${fx.product.slug}`);
       await expect(page.getByRole('heading', { name: editedName })).toBeVisible();
-      await expect(page.getByText(`Chất liệu: ${editedMaterial}`)).toBeVisible();
-      await expect(page.getByText(`Bảo quản: ${editedCare}`)).toBeVisible();
+      // Trang san pham V2.1 (ADR-215): chat lieu va bao quan nam trong muc gap "Chất liệu và thông số".
+      // O 360px bang cookie che nut mo muc gap: chon muc it thu thap nhat roi moi bam.
+      const essentialCookies = page.getByRole('button', { name: 'Chỉ dùng cookie thiết yếu' });
+      if (await essentialCookies.isVisible()) await essentialCookies.click();
+      const specsToggle = page.getByRole('button', { name: 'Chất liệu và thông số' });
+      if ((await specsToggle.getAttribute('aria-expanded')) !== 'true') await specsToggle.click();
+      const specs = page.getByRole('region', { name: 'Chất liệu và thông số' });
+      await expect(specs.getByText(editedMaterial, { exact: true })).toBeVisible();
+      await expect(specs.getByText(editedCare, { exact: true })).toBeVisible();
     } finally {
       if (detailPath) {
         await page.goto(detailPath);
