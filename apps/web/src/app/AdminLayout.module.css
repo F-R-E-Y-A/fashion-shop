@@ -307,3 +307,24 @@
 .drawer :where(a, button):focus-visible {
   outline-color: var(--amber-glow);
 }
+
+@media print {
+  .shell {
+    display: block;
+    background: #fff;
+  }
+  .side,
+  .topbar,
+  .footer,
+  .skipLink,
+  .drawer {
+    display: none !important;
+  }
+  .workspace {
+    min-height: auto;
+  }
+  .main {
+    max-width: none;
+    padding: 0;
+  }
+}

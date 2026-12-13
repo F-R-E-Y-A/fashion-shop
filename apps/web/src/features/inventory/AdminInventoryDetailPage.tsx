@@ -13,12 +13,16 @@ import { ConfirmDialog, ErrorNote, Loading, Pager } from '@/ui';
 
 import {
   adjustStockKey,
+  buildInventoryUrlParams,
   forgetAdjustStock,
   type InventoryDetail,
   inventoryKeys,
   movementLabel,
   quantity,
+  readInventorySort,
   readPage,
+  readStockFilter,
+  readThreshold,
 } from './inventory.api.js';
 import styles from './Inventory.module.css';
 import { inventoryError, useInventory } from './use-inventory.js';
@@ -31,6 +35,14 @@ export function AdminInventoryDetailPage() {
   const [params, setParams] = useSearchParams();
   const page = readPage(params.get('page'));
   const returnPage = readPage(params.get('returnPage'));
+  const backUrlParams = buildInventoryUrlParams({
+    page: returnPage,
+    q: (params.get('q') ?? '').trim().slice(0, 100),
+    stockStatus: readStockFilter(params.get('stockStatus')),
+    threshold: readThreshold(params.get('threshold')),
+    sort: readInventorySort(params.get('sort')),
+  });
+  const backPath = `/admin/inventory?${backUrlParams.toString()}`;
   const { query, data, forbidden, markForbidden } = useInventory<InventoryDetail>(
     inventoryKeys.detail(actorId, id, page),
     `/admin/inventory/${encodeURIComponent(id)}?page=${page}`,
@@ -160,7 +172,7 @@ export function AdminInventoryDetailPage() {
 
   return (
     <div className={styles.page}>
-      <Link className={styles.back} to={`/admin/inventory?page=${returnPage}`}>
+      <Link className={styles.back} to={backPath}>
         ← Về tồn kho
       </Link>
       <header className={styles.header}>
@@ -274,7 +286,17 @@ export function AdminInventoryDetailPage() {
               totalPages={data.movements.totalPages}
               total={data.movements.total}
               unit="biến động"
-              onChange={(next) => setParams({ page: String(next), returnPage: String(returnPage) })}
+              onChange={(next) => {
+                const updated = new URLSearchParams();
+                updated.set('page', String(next));
+                updated.set('returnPage', String(returnPage));
+                for (const [key, value] of params.entries()) {
+                  if (key !== 'page' && key !== 'returnPage') {
+                    updated.set(key, value);
+                  }
+                }
+                setParams(updated);
+              }}
             />
           </section>
 
