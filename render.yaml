@@ -1,4 +1,5 @@
-# render.yaml — Blueprint moi truong thu TAM THOI (S1–S2) cho may chu API va Redis; Postgres o Neon.
+# render.yaml — Blueprint moi truong thu TAM THOI (S1–S2) cho may chu API va Redis; Postgres tao tay
+# ngoai Blueprint (ADR-220).
 # Cach dung, bien can dien va cach noi voi GitHub Actions: docs/features/platform/staging.md.
 # CI xanh tren develop se kich hoat deploy hook qua cd-staging.yml. Khong bat auto-deploy
 # tren Render de tranh hai luot deploy cho cung mot commit.
@@ -43,10 +44,11 @@ services:
         generateValue: true
       - key: RATE_LIMIT_PEPPER
         generateValue: true
-      # Postgres o Neon Free, vung aws-ap-southeast-1 (Singapore), khong het han (ADR-209, de xuat).
-      # Render Postgres Free het han sau 30 ngay: fashion-shop-db bi khoa 09/12 lam API tra 500.
-      # Dung URL ket noi TRUC TIEP (khong "-pooler"): migrate can ket noi truc tiep, va connection.ts
-      # gan tham so options=-c timezone=UTC. Dien tren dashboard Render, khong ghi vao repo.
+      # Tu 13/12: Render Postgres Free "freya-staging-db" (PG 17, Singapore), tao tay ngoai Blueprint,
+      # het han sau 30 ngay (ADR-220, de xuat; thay Neon cua ADR-209, Neon giu lam du phong). Dien
+      # Internal Database URL; ten DB that co duoi Render tu them (fashion_shop_txrf), khong phai
+      # fashion_shop. Neu quay lai Neon: URL ket noi TRUC TIEP (khong "-pooler"), vi migrate can ket noi
+      # truc tiep va connection.ts gan options=-c timezone=UTC. Dien tren dashboard, khong ghi vao repo.
       - key: DATABASE_URL
         sync: false
       - key: REDIS_URL
