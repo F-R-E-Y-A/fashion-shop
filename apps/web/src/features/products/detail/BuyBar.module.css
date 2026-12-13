@@ -1,0 +1,272 @@
+/* Thanh mua dinh day V2.1: nen Espresso, nut mua nen Copper. Nam tren thanh dieu huong day cua khung
+   cua hang. Mau chu tren nen toi dung --on-dark; cac vien mo pha tu --on-dark bang color-mix. */
+.bar {
+  --bar-h: 68px;
+  --bar-line: color-mix(in srgb, var(--on-dark) 16%, transparent);
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b));
+  z-index: 38;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: var(--bar-h);
+  background: var(--espresso);
+  color: var(--on-dark);
+  animation: barIn 0.24s var(--ease);
+}
+/* Mot hang duy nhat du cot nao vang mat (khong co cham mau, khong co chip co). */
+.bar > * {
+  grid-row: 1;
+}
+@keyframes barIn {
+  from {
+    transform: translateY(100%);
+  }
+}
+.thumb {
+  display: block;
+  width: 44px;
+  aspect-ratio: 3 / 4;
+  margin-left: var(--gutter);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-thumb);
+  overflow: hidden;
+  background: var(--placeholder);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-dark) 28%, transparent);
+  cursor: pointer;
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.name {
+  display: none;
+}
+.colors {
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding-left: 8px;
+}
+.colors button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  cursor: pointer;
+}
+.colors i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--on-dark) 45%, transparent);
+  transition: box-shadow 0.16s var(--ease);
+}
+.colors button:hover i {
+  box-shadow:
+    0 0 0 2px var(--espresso),
+    0 0 0 3px color-mix(in srgb, var(--on-dark) 70%, transparent);
+}
+.colors button[aria-pressed='true'] i {
+  box-shadow:
+    0 0 0 2px var(--espresso),
+    0 0 0 4px var(--on-dark);
+}
+.price {
+  display: grid;
+  grid-column: 3;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.price b {
+  font-size: 1.06rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.price s {
+  margin-left: 8px;
+  font-size: 0.8rem;
+  font-weight: 300;
+  opacity: 0.6;
+}
+.price small {
+  font: 400 0.68rem/1.4 var(--font-mono);
+  opacity: 0.75;
+}
+.sizes {
+  display: none;
+}
+.action {
+  position: relative;
+  display: grid;
+  grid-column: 4;
+  align-self: stretch;
+}
+.action > button {
+  min-height: var(--bar-h);
+  padding: 0 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--accent);
+  color: var(--on-dark);
+  font: 500 0.94rem var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.16s var(--ease);
+}
+.action > button:disabled {
+  opacity: 1;
+  background: var(--ink-2);
+  color: var(--on-dark-muted);
+  cursor: not-allowed;
+}
+.action > button:focus-visible,
+.thumb:focus-visible,
+.colors button:focus-visible,
+.sizes button:focus-visible {
+  outline-color: var(--on-dark);
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .action > button:hover:not(:disabled) {
+    background: var(--accent-bright);
+  }
+}
+/* Loi nhan cua nut mua (da them, loi) noi ngay tren thanh; dong goi y nho da co o cot thong tin.
+   Khoi nay do AddToCartButton dung san voi style noi dong nen phai ghi de bang !important. */
+.action > div {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  width: max-content;
+  max-width: min(92vw, 420px);
+  min-height: 0 !important;
+  padding: 10px 16px;
+  border-radius: var(--radius-field) var(--radius-field) 0 0;
+  background: var(--espresso);
+  color: var(--on-dark);
+  font-size: 0.86rem;
+}
+.action > div:not(:has(p)) {
+  display: none;
+}
+.action > div small {
+  display: none;
+}
+.action > div p {
+  margin: 0 !important;
+}
+/* Dien thoai: mon co tren 3 mau hoac man duoi 390px thi nhuong cho cho gia va nut mua. */
+@media (max-width: 767px) {
+  .bar[data-many='true'] .colors {
+    display: none;
+  }
+}
+@media (max-width: 389px) {
+  .colors {
+    display: none;
+  }
+  .price {
+    padding-left: 10px;
+  }
+}
+
+@media (min-width: 768px) {
+  .bar {
+    --bar-h: 76px;
+    grid-template-columns: auto minmax(0, 1fr) auto auto 220px;
+  }
+  .thumb {
+    width: 50px;
+  }
+  .name {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+    padding: 0 16px;
+  }
+  .name strong {
+    overflow: hidden;
+    padding-top: 0.08em;
+    font: var(--display-weight) 1.25rem/1 var(--font-display);
+    text-overflow: ellipsis;
+    text-transform: var(--display-case);
+    white-space: nowrap;
+  }
+  .name span {
+    font: 400 0.68rem/1.4 var(--font-mono);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+    opacity: 0.7;
+  }
+  .colors {
+    grid-column: 3;
+    align-self: stretch;
+    align-items: center;
+    gap: 4px;
+    padding: 0 16px;
+    border-left: 1px solid var(--bar-line);
+  }
+  .price {
+    grid-column: 4;
+    padding: 0 20px;
+    border-left: 1px solid var(--bar-line);
+  }
+  .action {
+    grid-column: 5;
+  }
+}
+@media (min-width: 1101px) {
+  .bar {
+    grid-template-columns: auto minmax(0, 1fr) auto auto auto 240px;
+  }
+  .sizes {
+    display: flex;
+    grid-column: 5;
+    gap: 4px;
+    padding: 0 16px;
+    border-left: 1px solid var(--bar-line);
+  }
+  .sizes button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: var(--radius-btn);
+    background: transparent;
+    color: var(--on-dark);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-dark) 40%, transparent);
+    font: 400 0.86rem var(--font-body);
+    cursor: pointer;
+  }
+  .sizes button[aria-pressed='true'] {
+    background: var(--on-dark);
+    color: var(--ink);
+    box-shadow: none;
+  }
+  .sizes button:disabled {
+    opacity: 0.35;
+    text-decoration: line-through;
+    cursor: not-allowed;
+  }
+  .action {
+    grid-column: 6;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar {
+    animation: none;
+  }
+}

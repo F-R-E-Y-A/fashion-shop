@@ -34,7 +34,7 @@ export function AttributeFilterGroups({
         return (
           <div className={styles.group} key={dimension}>
             <h3>{title}</h3>
-            <div>
+            <div className={styles.options}>
               {options.map((o) => (
                 <button
                   key={o.value}

@@ -1,11 +1,9 @@
 import type { ReactNode, Ref } from 'react';
 
+import { TuneIcon } from '../components/icons.js';
 import styles from './FilteredResults.module.css';
 
-/**
- * Nut mo tam bo loc tren dien thoai, ghi so bo loc dang bat. An tren man hinh rong, noi bo loc
- * da nam san trong cot ben trai.
- */
+/** Nut mo lop noi bo loc, o dau thanh cong cu; ghi so bo loc dang bat. */
 export function FilterToggle({
   count,
   expanded,
@@ -24,38 +22,60 @@ export function FilterToggle({
       ref={ref}
       type="button"
       className={styles.toggle}
+      aria-haspopup="dialog"
       aria-expanded={expanded}
       aria-controls={controls}
       onClick={onClick}
     >
-      Lọc{count > 0 ? ` (${count})` : ''}
+      <TuneIcon />
+      <span>Lọc</span>
+      {count > 0 && (
+        <span className={styles.badge}>
+          <span className="sr-only">, đang bật </span>
+          {count}
+        </span>
+      )}
     </button>
   );
 }
 
 /**
- * Khung hai cot dung chung cho trang tim kiem va trang danh muc: cot loc ben trai (260 px),
- * ben phai la thanh sap xep va ket qua. Duoi 860 px xep mot cot.
+ * Khung ket qua dung chung cho trang tim kiem va trang danh muc. Tim va loc la mot khoi: thanh cong
+ * cu dinh duoi header gom nut Loc, o tim trong danh sach, loi tat doi tuong va o sap xep. Duoi 768px
+ * hang o tim nam tren va cuon khuat, chi hang Loc/sap xep dinh lai. Bo loc (`panel`) la lop noi.
  */
 export function FilteredResults({
   panel,
   toggle,
+  search,
+  shortcuts,
   sort,
+  notes,
   children,
 }: {
   panel: ReactNode;
   toggle: ReactNode;
+  /** O tim trong danh sach dang xem. */
+  search?: ReactNode;
+  /** Loi tat bat tat nhanh mot bo loc (doi tuong). */
+  shortcuts?: ReactNode;
   sort: ReactNode;
+  /** Chip bo loc dang ap va ghi chu, nam giua thanh cong cu va luoi. */
+  notes?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className={styles.body}>
       {panel}
-      <section aria-label="Kết quả">
-        <div className={styles.bar}>
+      <section aria-label="Kết quả" className={styles.results}>
+        <div className={styles.tools}>
           {toggle}
+          {search}
+          {shortcuts}
+          <span className={styles.spacer} />
           {sort}
         </div>
+        {notes}
         {children}
       </section>
     </div>

@@ -1,12 +1,13 @@
 import type { SearchInterpretation } from '../api/index.js';
+import { CloseIcon } from '../components/icons.js';
 import type { ActiveFilter } from '../filters/active-filters.js';
 import { type CatalogParams, patchCatalogParams } from '../lib/catalog-params.js';
 import { removeTokens } from '../lib/remove-tokens.js';
 import styles from './InterpretationChips.module.css';
 
 /**
- * Hai dong chip: "Da hieu" (cac y may chu doc ra tu cau tim; bo mot chip la xoa dung nhung chu
- * da sinh ra no) va "Bo loc" (tham so tuong minh). Chip mau co cham mau.
+ * Hang chip nam giua thanh cong cu va luoi: "Da hieu" (cac y may chu doc ra tu cau tim; bo mot chip
+ * la xoa dung nhung chu da sinh ra no) va "Bo loc" (tham so tuong minh). Chip mau co cham mau.
  */
 export function InterpretationChips({
   interpretation,
@@ -30,7 +31,10 @@ export function InterpretationChips({
     <div className={styles.row}>
       {chips.length > 0 && <span className={styles.label}>Đã hiểu</span>}
       {chips.map((chip) => (
-        <span key={`${chip.kind}-${chip.value}-${chip.tokens.join('.')}`} className={styles.chip}>
+        <span
+          key={`${chip.kind}-${chip.value}-${chip.tokens.join('.')}`}
+          className={`${styles.chip} ${styles.understood}`}
+        >
           {chip.kind === 'color' && (
             <i className={styles.dot} style={{ background: colorHex(chip.value) }} />
           )}
@@ -42,7 +46,7 @@ export function InterpretationChips({
               onChange(patchCatalogParams(params, { q: removeTokens(params.q, chip.tokens) }))
             }
           >
-            ×
+            <CloseIcon size={14} />
           </button>
         </span>
       ))}
@@ -55,7 +59,7 @@ export function InterpretationChips({
             aria-label={`Bỏ ${filter.label}`}
             onClick={() => onChange(filter.next)}
           >
-            ×
+            <CloseIcon size={14} />
           </button>
         </span>
       ))}

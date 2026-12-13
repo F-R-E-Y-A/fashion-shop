@@ -1,0 +1,35 @@
+.group {
+  display: flex;
+  align-self: stretch;
+}
+/* Nut chu trong thanh cong cu: bo kieu nut chung o styles.css; dang chon gach chan muc. */
+.item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.875rem var(--font-body);
+  cursor: pointer;
+}
+.item:hover:not(:disabled) {
+  color: var(--ink);
+}
+.item[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+.item:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 420px) {
+  .item {
+    padding: 0 8px;
+  }
+}

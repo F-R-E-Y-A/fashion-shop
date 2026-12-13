@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { OPEN_SEARCH_EVENT } from '@/core';
 import { SearchIcon } from '@/ui';
 
 import { EXAMPLE_QUERIES, HINT_ROTATE_MS } from './search-content.js';
@@ -55,6 +56,12 @@ export function SearchTrigger() {
   }, []);
 
   useSearchHotkeys(show, !open);
+
+  // Thanh dieu huong day cua khung cua hang mo hop tim qua su kien nay (core/ui-events).
+  useEffect(() => {
+    window.addEventListener(OPEN_SEARCH_EVENT, show);
+    return () => window.removeEventListener(OPEN_SEARCH_EVENT, show);
+  }, [show]);
 
   return (
     <>

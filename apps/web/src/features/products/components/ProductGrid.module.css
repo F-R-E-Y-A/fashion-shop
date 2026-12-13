@@ -1,14 +1,20 @@
+/* Luoi V2.1: the sat nhau cach 2px; 2 cot o dien thoai, 3 tu 768px, 4 tu 1024px. Trang quyet dinh
+   luoi tran mep hay nam trong khung. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 24px 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
-@media (max-width: 720px) {
+@media (min-width: 768px) {
   .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 20px 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
