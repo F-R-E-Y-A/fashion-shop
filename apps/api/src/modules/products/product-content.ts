@@ -1,5 +1,10 @@
+import type { ProductFit } from '../../generated/prisma/enums.js';
+import { ENRICHMENT_FIELDS } from './enrichment.js';
+
 export const CONTENT_FIELDS = ['name', 'description', 'material', 'careInstructions'] as const;
 export type ContentField = (typeof CONTENT_FIELDS)[number];
+/** Moi danh dau co the nam trong admin_content_fields: noi dung chu va dang/dip mac (ADR-216). */
+export const ADMIN_CONTENT_FIELDS = [...CONTENT_FIELDS, ...ENRICHMENT_FIELDS] as const;
 export interface ProductContent {
   name: string;
   description: string | null;
@@ -10,15 +15,35 @@ export interface ProtectedContent extends ProductContent {
   adminContentFields: string[];
 }
 
-export function adminContentChange(before: ProtectedContent, input: ProductContent) {
-  const changed = CONTENT_FIELDS.filter((field) => before[field] !== input[field]);
+export interface ContentChangeInput extends ProductContent {
+  /** undefined: giu nguyen; null: quan tri xoa dang (luat khong dien lai). */
+  fit?: ProductFit | null;
+  /** Service da so tap dip voi hien trang; true thi danh dau `occasions`. */
+  occasionsChanged?: boolean;
+}
+
+/**
+ * Chi danh dau truong THAT SU doi: form gui lai dang/dip cu (RULE/CRAWL) khi chi sua ten thi khong
+ * khoa chung lai thanh ADMIN. Danh dau cu giu nguyen, ke ca `fit`, `occasions`.
+ */
+export function adminContentChange(
+  before: ProtectedContent & { fit?: ProductFit | null },
+  input: ContentChangeInput,
+) {
+  const changed: string[] = CONTENT_FIELDS.filter((field) => before[field] !== input[field]);
+  const fitChanged = input.fit !== undefined && input.fit !== (before.fit ?? null);
+  if (fitChanged) changed.push('fit');
+  if (input.occasionsChanged) changed.push('occasions');
   if (!changed.length) return null;
   return {
     name: input.name,
     description: input.description,
     material: input.material,
     careInstructions: input.careInstructions,
-    adminContentFields: CONTENT_FIELDS.filter(
+    ...(fitChanged
+      ? { fit: input.fit ?? null, fitSource: input.fit ? ('ADMIN' as const) : null }
+      : {}),
+    adminContentFields: ADMIN_CONTENT_FIELDS.filter(
       (field) => before.adminContentFields.includes(field) || changed.includes(field),
     ),
     contentVersion: { increment: 1 },

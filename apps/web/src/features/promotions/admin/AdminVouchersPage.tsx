@@ -195,23 +195,39 @@ export function AdminVouchersPage() {
       ) : items.length === 0 ? (
         <div className={styles.emptyState}>
           <p className={styles.emptyTitle}>
-            {searchFromUrl || statusFromUrl
-              ? 'Không tìm thấy mã giảm giá phù hợp'
-              : 'Chưa có mã giảm giá nào'}
+            {pageFromUrl > 1
+              ? 'Trang hiện tại không có dữ liệu'
+              : searchFromUrl || statusFromUrl
+                ? 'Không tìm thấy mã giảm giá phù hợp'
+                : 'Chưa có mã giảm giá nào'}
           </p>
           <p>
-            {searchFromUrl || statusFromUrl
-              ? 'Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.'
-              : 'Bắt đầu bằng việc tạo mã giảm giá đầu tiên cho cửa hàng.'}
+            {pageFromUrl > 1
+              ? 'Số trang bạn mở vượt quá danh sách hiện có.'
+              : searchFromUrl || statusFromUrl
+                ? 'Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.'
+                : 'Bắt đầu bằng việc tạo mã giảm giá đầu tiên cho cửa hàng.'}
           </p>
-          {!searchFromUrl && !statusFromUrl && (
-            <Link
-              to="/admin/vouchers/new"
-              className={styles.primaryButton}
+          {pageFromUrl > 1 ? (
+            <button
+              type="button"
+              className={styles.secondaryButton}
               style={{ marginTop: '1rem' }}
+              onClick={() => goToPage(1)}
             >
-              Tạo mã giảm giá
-            </Link>
+              Về trang 1
+            </button>
+          ) : (
+            !searchFromUrl &&
+            !statusFromUrl && (
+              <Link
+                to="/admin/vouchers/new"
+                className={styles.primaryButton}
+                style={{ marginTop: '1rem' }}
+              >
+                Tạo mã giảm giá
+              </Link>
+            )
           )}
         </div>
       ) : (

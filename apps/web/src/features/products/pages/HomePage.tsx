@@ -1,71 +1,53 @@
-import { useQuery } from '@tanstack/react-query';
+import { STORE_NAME } from '@/core';
+import { usePublicShopSettings } from '@/features/settings';
 
-import { pageTitle } from '@/core';
-import { ErrorNote, layout, SkeletonGrid } from '@/ui';
-
-import { listProducts, type ListProductsParams, productKeys } from '../api/index.js';
-import { ProductGrid } from '../components/ProductGrid.js';
-import { AudienceDuo } from '../home/AudienceDuo.js';
-import { CategoryBento } from '../home/CategoryBento.js';
-import { CategoryMarquee } from '../home/CategoryMarquee.js';
+import { useHome } from '../api/index.js';
+import { CategoryTiles } from '../home/CategoryTiles.js';
 import { HeroSearch } from '../home/HeroSearch.js';
-import { HomeSectionHeader } from '../home/HomeSectionHeader.js';
-import { MaterialStory } from '../home/MaterialStory.js';
+import { HomeLooks } from '../home/HomeLooks.js';
+import { HomeEmpty, HomeError, HomeSkeleton } from '../home/HomeStates.js';
 import { OccasionTiles } from '../home/OccasionTiles.js';
-import { ProductRail } from '../home/ProductRail.js';
+import { ProductBlock } from '../home/ProductBlock.js';
 
-const FEATURED: ListProductsParams = { featured: true, pageSize: 8 };
 const DESCRIPTION =
   'F.R.E.Y.A. — Kiêu hãnh qua sự hiện diện. Khám phá thời trang nam và nữ, tìm trang phục phù hợp với gu và dịp mặc của bạn.';
 
-/** Khoi "Noi bat": an ca khoi khi chua co san pham nao duoc chon. */
-function FeaturedGrid() {
-  const query = useQuery({
-    queryKey: productKeys.list(FEATURED),
-    queryFn: () => listProducts(FEATURED),
-  });
-  if (query.data && query.data.items.length === 0) return null;
-  return (
-    <section
-      data-reveal
-      className={`${layout.container} ${layout.section}`}
-      aria-labelledby="home-feat-title"
-    >
-      <HomeSectionHeader eyebrow="Được chọn" title="Nổi bật" titleId="home-feat-title" />
-      {query.isPending && <SkeletonGrid count={4} />}
-      {query.isError && (
-        <ErrorNote label="Không tải được mục nổi bật." onRetry={() => void query.refetch()} />
-      )}
-      {query.data && query.data.items.length > 0 && <ProductGrid products={query.data.items} />}
-    </section>
-  );
-}
-
+/**
+ * Trang chu V2.1 trong mot loi goi GET /home (ADR-218): hero → theo dip → khoi san pham dau tien
+ * (mac dinh "Hang moi ve") → phoi do → danh muc → cac khoi san pham con lai. Cong tac hien/an va
+ * viec bo khoi rong da ap trong `useHome`. Trong luc tai, hero dung cau hinh cua hang ma khung
+ * StoreLayout da nap (khong goi them) de khong nhay chu khi du lieu toi.
+ */
 export function HomePage() {
+  const settings = usePublicShopSettings();
+  const home = useHome();
+  const view = home.data;
+
   return (
     <>
-      <title>{pageTitle()}</title>
+      <title>{settings.shopName || STORE_NAME}</title>
       <meta name="description" content={DESCRIPTION} />
-      <HeroSearch />
-      <CategoryMarquee />
-      {/* data-reveal: lop nang cao theo cuon dinh nghia o styles.css — trinh duyet khong ho tro
-          thi section van hien binh thuong, chi thieu hieu ung. Wrapper la div thuan khong style. */}
-      <div data-reveal>
-        <CategoryBento />
-      </div>
-      <div data-reveal>
-        <ProductRail />
-      </div>
-      <div data-reveal>
-        <OccasionTiles />
-      </div>
-      <div data-reveal>
-        <AudienceDuo />
-      </div>
-      <div data-reveal>
-        <MaterialStory />
-      </div>
-      <FeaturedGrid />
+      <HeroSearch hero={view?.hero ?? settings.homepage.hero} summary={view?.summary ?? null} />
+      {home.isPending && <HomeSkeleton />}
+      {home.isError && !view && <HomeError onRetry={() => void home.refetch()} />}
+      {view &&
+        (view.isEmpty ? (
+          <HomeEmpty />
+        ) : (
+          <>
+            <OccasionTiles tiles={view.occasionTiles} />
+            {view.lead && <ProductBlock block={view.lead} lead />}
+            <HomeLooks looks={view.looks} />
+            <CategoryTiles
+              tiles={view.categoryTiles}
+              summary={view.summary}
+              audienceLinks={view.audienceLinks}
+            />
+            {view.blocks.map((block) => (
+              <ProductBlock key={block.id} block={block} />
+            ))}
+          </>
+        ))}
     </>
   );
 }

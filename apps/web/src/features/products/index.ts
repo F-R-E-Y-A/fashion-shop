@@ -19,6 +19,7 @@ export {
   productKeys,
 } from './api/index.js';
 export { CategoryMenu } from './components/CategoryMenu.js';
+export { ProductCard } from './components/ProductCard.js';
 export { HomePage } from './pages/HomePage.js';
 export { SearchTrigger } from './search/SearchTrigger.js';
 
@@ -61,4 +62,13 @@ export const AdminCategoryDetailPage = lazy(() =>
   import('./admin/AdminCategoryDetailPage.js').then((m) => ({
     default: m.AdminCategoryDetailPage,
   })),
+);
+export const AdminLooksPage = lazy(() =>
+  import('./admin/AdminLooksPage.js').then((m) => ({ default: m.AdminLooksPage })),
+);
+export const AdminLookNewPage = lazy(() =>
+  import('./admin/AdminLookDetailPage.js').then((m) => ({ default: m.AdminLookNewPage })),
+);
+export const AdminLookDetailPage = lazy(() =>
+  import('./admin/AdminLookDetailPage.js').then((m) => ({ default: m.AdminLookDetailPage })),
 );

@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { ApiError } from '@/core';
 import { cartKeys } from '@/features/cart';
 
 import { adminCatalogKeys } from './admin-catalog.api.js';
@@ -9,6 +10,7 @@ import {
   adminCategoriesKeys,
   type AdminCategoryDetail,
   type AdminCategoryNode,
+  categoryMutationErrorText,
   type UpdateAdminCategoryPayload,
 } from './admin-categories.api.js';
 import {
@@ -813,7 +815,8 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     const view = mountCatalog('/admin/categories');
     view.client.setDefaultOptions({ queries: { retry: false } });
 
-    // Đặt sẵn dữ liệu cache giỏ hàng
+    // Chờ phiên đăng nhập và giao diện danh mục sẵn sàng rồi mới đặt cache giỏ hàng
+    await screen.findByRole('button', { name: 'Ẩn danh mục Áo' });
     view.client.setQueryData(cartKeys.all, { items: [], itemCount: 0 });
 
     await hideCategory('Áo');
@@ -1245,6 +1248,64 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     expect(body?.expectedUpdatedAt).toBe(d.updatedAt);
   });
 
+  it('UC-03.2/AC11 chỉ sửa "Tên gọi khác khi tìm kiếm": làm mới nền không xoá chữ đang gõ', async () => {
+    const api = backend();
+    const user = userEvent.setup();
+    let body: UpdateAdminCategoryPayload | undefined;
+    const d: AdminCategoryDetail = { ...sampleDetail, children: [], searchAliases: ['sơ mi'] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${d.id}` && r.method === 'GET') return reply(d);
+      if (r.method === 'PATCH') {
+        body = r.body as UpdateAdminCategoryPayload;
+        return failure(409);
+      }
+      return undefined;
+    };
+    const v = mountCatalog(`/admin/categories/${d.id}`);
+    const input = await screen.findByLabelText(/Tên gọi khác khi tìm kiếm/i);
+    await waitFor(() => expect(input).toHaveValue('sơ mi'));
+    await user.clear(input);
+    await user.type(input, 'sơ mi, áo công sở');
+    await act(async () => {
+      v.client.setQueryData(adminCategoriesKeys.detail(actorA.id, d.id), {
+        ...d,
+        name: 'Áo đổi tên từ máy khác',
+        searchAliases: ['sơ mi', 'shirt'],
+        updatedAt: '2026-11-14T12:00:00.000Z',
+      });
+    });
+    // Tiêu đề đổi theo máy chủ: dữ liệu nền đã lên màn hình, lúc này mới xét ô đang gõ.
+    expect(
+      await screen.findByRole('heading', { name: 'Áo đổi tên từ máy khác' }),
+    ).toBeInTheDocument();
+    expect(input).toHaveValue('sơ mi, áo công sở');
+    await user.click(screen.getByTestId('submit-save-category'));
+    await waitFor(() => expect(body).toBeDefined());
+    expect(body?.searchAliases).toEqual(['sơ mi', 'áo công sở']);
+    expect(body?.expectedUpdatedAt).toBe(d.updatedAt);
+  });
+
+  it('UC-03.2/AC11 lần lưu chưa rõ kết quả thì ô "Tên gọi khác khi tìm kiếm" khoá tới khi đối chiếu lại', async () => {
+    const api = backend();
+    const user = userEvent.setup();
+    const d: AdminCategoryDetail = { ...sampleDetail, children: [], searchAliases: ['sơ mi'] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${d.id}` && r.method === 'GET') return reply(d);
+      if (r.method === 'PATCH') return failure(500);
+      return undefined;
+    };
+    mountCatalog(`/admin/categories/${d.id}`);
+    const input = await screen.findByLabelText(/Tên gọi khác khi tìm kiếm/i);
+    await waitFor(() => expect(input).toHaveValue('sơ mi'));
+    await user.type(input, ', shirt');
+    await user.click(screen.getByTestId('submit-save-category'));
+    // Nút đối chiếu bấm được nghĩa là lần lưu đã kết thúc ở trạng thái chưa rõ kết quả.
+    await waitFor(() => expect(screen.getByTestId('recheck-edit-btn')).not.toBeDisabled());
+    expect(input).toBeDisabled();
+  });
+
   it('CODEX pending create must remain locked across navigation', async () => {
     const api = backend();
     const user = userEvent.setup();
@@ -1464,4 +1525,227 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
       }
     },
   );
+
+  it('BUG-092 chan ten danh muc 1 ky tu, slug > 120 ky tu va hien message[] khi 400', async () => {
+    const api = backend();
+    api.state.override = (r) =>
+      r.path === '/api/admin/categories' && r.method === 'GET' ? reply(sampleTree) : undefined;
+    mountCatalog('/admin/categories/new');
+
+    const nameInput = await screen.findByLabelText(/Tên danh mục/i);
+    const slugInput = screen.getByLabelText(/Slug/i);
+    fireEvent.change(nameInput, { target: { value: 'A' } });
+    fireEvent.change(slugInput, { target: { value: 'a'.repeat(121) } });
+    fireEvent.click(screen.getByTestId('submit-create-category'));
+
+    expect(await screen.findByText(/2 đến 120 ký tự/i)).toBeInTheDocument();
+    expect(screen.getByText(/tối đa 120 ký tự/i)).toBeInTheDocument();
+    expect(
+      api.requests.filter((r) => r.method === 'POST' && r.path === '/api/admin/categories'),
+    ).toHaveLength(0);
+
+    const err400 = new ApiError({
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: ['Ten danh muc phai tu 2 ky tu', 'Slug qua dai'],
+      path: '/api/admin/categories',
+      timestamp: '2026-11-14T10:00:00.000Z',
+    });
+    expect(categoryMutationErrorText(err400)).toContain('Ten danh muc phai tu 2 ky tu');
+    expect(categoryMutationErrorText(err400)).toContain('Slug qua dai');
+  });
+
+  it('BUG-094 trang chi tiet danh muc khoa input o trang thai uncertain va giu nut doi chieu khi tat thong bao', async () => {
+    const api = backend();
+    const a = { ...sampleDetail, children: [] };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${a.id}` && r.method === 'GET') return reply(a);
+      if (r.path === `/api/admin/categories/${a.id}` && r.method === 'PATCH') {
+        return failure(500);
+      }
+      return undefined;
+    };
+    const user = userEvent.setup();
+    mountCatalog(`/admin/categories/${a.id}`);
+
+    const nameInput = await screen.findByLabelText(/Tên danh mục/i);
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Áo mới uncertain');
+    await user.click(screen.getByTestId('submit-save-category'));
+
+    expect(await screen.findByTestId('recheck-edit-btn')).toBeInTheDocument();
+    // Khi dang o trang thai uncertain, input va nut luu phai bi khoa
+    expect(screen.getByLabelText(/Tên danh mục/i)).toBeDisabled();
+    expect(screen.getByTestId('submit-save-category')).toBeDisabled();
+
+    // Tat thong bao: nut doi chieu van phai con de nguoi dung khong bi ket
+    const closeBtn = screen.queryByRole('button', { name: 'Đóng thông báo chỉnh sửa' });
+    if (closeBtn) {
+      await user.click(closeBtn);
+    }
+    expect(screen.getByTestId('recheck-edit-btn')).toBeInTheDocument();
+  });
+});
+
+describe('ADR-216 ảnh ô danh mục trong trang sửa danh mục', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  function mountImageCase(initial: Partial<AdminCategoryDetail>, uploadsEnabled = true) {
+    const api = backend();
+    api.state.uploadsEnabled = uploadsEnabled;
+    const bodies: UpdateAdminCategoryPayload[] = [];
+    const detail: AdminCategoryDetail = { ...sampleDetail, children: [], ...initial };
+    api.state.override = (r) => {
+      if (r.path === '/api/admin/categories' && r.method === 'GET') return reply(sampleTree);
+      if (r.path === `/api/admin/categories/${detail.id}` && r.method === 'GET') {
+        return reply(detail);
+      }
+      if (r.path === `/api/admin/categories/${detail.id}` && r.method === 'PATCH') {
+        const body = r.body as UpdateAdminCategoryPayload;
+        bodies.push(body);
+        if (body.imageUrl !== undefined) detail.imageUrl = body.imageUrl;
+        // May chu doi imageKey thanh URL kho anh (ADR-218); gia lap mot URL co dinh.
+        if (body.imageKey !== undefined) detail.imageUrl = `https://img.test/${body.imageKey}.jpg`;
+        if (body.imageAlt !== undefined) detail.imageAlt = body.imageAlt;
+        if (!detail.imageUrl) detail.imageAlt = null;
+        detail.updatedAt = `2026-11-14T10:0${bodies.length}:00.000Z`;
+        return reply({ ...detail });
+      }
+      return undefined;
+    };
+    mountCatalog(`/admin/categories/${detail.id}`);
+    return { api, bodies, detail };
+  }
+
+  it('nhập URL và mô tả ảnh: xem trước 4:5 rồi gửi imageUrl, imageAlt; lưu tên không gửi trường ảnh', async () => {
+    const user = userEvent.setup();
+    const { bodies } = mountImageCase({ imageUrl: null, imageAlt: null });
+
+    const urlInput = await screen.findByLabelText('URL ảnh');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('Chưa có ảnh riêng');
+    expect(screen.getByLabelText('Mô tả ảnh')).toBeDisabled();
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]).not.toHaveProperty('imageUrl');
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+
+    await user.type(urlInput, 'https://cdn.test/phu-kien.jpg');
+    await user.type(screen.getByLabelText('Mô tả ảnh'), 'Mũ và thắt lưng');
+    const preview = within(screen.getByTestId('category-image-preview')).getByRole('img');
+    expect(preview).toHaveAttribute('src', 'https://cdn.test/phu-kien.jpg');
+    expect(preview).toHaveAttribute('alt', 'Mũ và thắt lưng');
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await waitFor(() => expect(bodies).toHaveLength(2));
+    expect(bodies[1]).toMatchObject({
+      imageUrl: 'https://cdn.test/phu-kien.jpg',
+      imageAlt: 'Mũ và thắt lưng',
+    });
+  });
+
+  it('URL sai dạng báo lỗi và không gửi PATCH', async () => {
+    const user = userEvent.setup();
+    const { bodies } = mountImageCase({ imageUrl: null, imageAlt: null });
+
+    await user.type(await screen.findByLabelText('URL ảnh'), 'ftp://anh.test/a.jpg');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('URL chưa hợp lệ.');
+    await user.click(screen.getByTestId('submit-save-category'));
+    expect(
+      await screen.findByText('URL ảnh phải bắt đầu bằng http://, https:// hoặc "/".'),
+    ).toBeInTheDocument();
+    expect(bodies).toHaveLength(0);
+  });
+
+  it('Xoá ảnh làm trống hai ô và gửi imageUrl null khi lưu', async () => {
+    const user = userEvent.setup();
+    const { bodies, detail } = mountImageCase({
+      imageUrl: '/images/categories/phu-kien.webp',
+      imageAlt: 'Phụ kiện',
+    });
+
+    expect(await screen.findByLabelText('URL ảnh')).toHaveValue('/images/categories/phu-kien.webp');
+    expect(screen.getByLabelText('Mô tả ảnh')).toHaveValue('Phụ kiện');
+    expect(
+      within(screen.getByTestId('category-image-preview')).getByRole('img', { name: 'Phụ kiện' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Xoá ảnh' }));
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue('');
+    expect(screen.getByLabelText('Mô tả ảnh')).toHaveValue('');
+    expect(screen.getByTestId('category-image-preview')).toHaveTextContent('Chưa có ảnh riêng');
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]).toMatchObject({ imageUrl: null });
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+    expect(detail.imageUrl).toBeNull();
+    expect(detail.imageAlt).toBeNull();
+    expect(screen.getByRole('button', { name: 'Xoá ảnh' })).toBeDisabled();
+  });
+
+  it('ADR-218 Tải ảnh lên: xin phiếu ảnh quản trị, gửi imageKey (không kèm imageUrl) khi lưu', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:anh-o-danh-muc');
+    const { api, bodies, detail } = mountImageCase({
+      imageUrl: '/images/categories/phu-kien.webp',
+      imageAlt: 'Phụ kiện',
+    });
+
+    await screen.findByRole('button', { name: 'Tải ảnh lên' });
+    const file = new File(['anh'], 'o-phu-kien.webp', { type: 'image/webp' });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Chọn tệp ảnh ô danh mục để tải lên'), {
+        target: { files: [file] },
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('URL ảnh')).toHaveAttribute(
+        'placeholder',
+        'Đang dùng ảnh vừa tải lên',
+      ),
+    );
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue('');
+    expect(within(screen.getByTestId('category-image-preview')).getByRole('img')).toHaveAttribute(
+      'src',
+      'blob:anh-o-danh-muc',
+    );
+    expect(
+      api.requests.some(
+        (r) => r.path === '/api/admin/products/upload-tickets' && r.method === 'POST',
+      ),
+    ).toBe(true);
+    expect(bodies).toHaveLength(0);
+
+    await user.click(screen.getByTestId('submit-save-category'));
+    await screen.findByText(/Đã lưu cập nhật/);
+    expect(bodies[0]?.imageKey).toBe(`freya/products/${actorA.id}/img-1`);
+    expect(bodies[0]).not.toHaveProperty('imageUrl');
+    expect(bodies[0]).not.toHaveProperty('imageAlt');
+    expect(detail.imageUrl).toBe(`https://img.test/freya/products/${actorA.id}/img-1.jpg`);
+    expect(screen.getByLabelText('URL ảnh')).toHaveValue(detail.imageUrl);
+  });
+
+  it('ADR-218 máy chủ tắt kho ảnh: không có nút Tải ảnh lên, vẫn nhập được URL', async () => {
+    mountImageCase({ imageUrl: null, imageAlt: null }, false);
+
+    expect(
+      await screen.findByText('Máy chủ chưa bật kho ảnh nên chỉ nhập được URL ảnh.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tải ảnh lên' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('URL ảnh')).toBeEnabled();
+  });
 });

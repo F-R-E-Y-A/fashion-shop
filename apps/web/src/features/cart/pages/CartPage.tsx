@@ -3,8 +3,10 @@ import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { formatPrice, requestErrorText } from '@/core';
+import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
+import { getPublicShopSettings, settingsKeys } from '@/features/settings';
 import { ErrorNote, VariantPicker } from '@/ui';
 
 import {
@@ -22,7 +24,87 @@ import {
 } from '../api/cart.api.js';
 import { useCartMutation } from '../api/useCartMutation.js';
 import { useCartOffers } from '../api/useCartOffers.js';
+import { CartSuggestions } from '../components/CartSuggestions.js';
 import styles from './CartPage.module.css';
+
+/** Bieu tuong net manh dung trong dong hang; trang tri nen an voi trinh doc man hinh. */
+function LineIcon({ d }: { d: string }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+function Crumb() {
+  return (
+    <nav className={styles.crumb} aria-label="Đường dẫn">
+      <Link to="/">Trang chủ</Link>
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">Giỏ hàng</span>
+    </nav>
+  );
+}
+
+/**
+ * Thanh tien do toi muc mien phi giao, chi de khach biet con thieu bao nhieu. Nguong lay tu cai dat
+ * cua hang; may chu so voi tien hang sau giam gia (dung so dang hien o dong tong) va van tinh phi that
+ * o buoc thanh toan. Nguong hoac so tien khong doc duoc thi an han, khong doan.
+ */
+function FreeShipProgress({ amount, threshold }: { amount: string; threshold: string }) {
+  const goal = Number(threshold);
+  const value = Number(amount);
+  if (!threshold || !Number.isFinite(goal) || !Number.isFinite(value)) return null;
+  if (goal <= 0) {
+    return (
+      <div className={`${styles.ship} ${styles.shipFree}`}>
+        <p className={styles.shipText}>
+          <LineIcon d="M20 6 9 17l-5-5" />
+          <b>Miễn phí giao hàng nội địa cho mọi đơn.</b>
+        </p>
+      </div>
+    );
+  }
+  const reached = value >= goal;
+  const percent = Math.min(100, Math.max(0, Math.round((value / goal) * 100)));
+  return (
+    <div className={reached ? `${styles.ship} ${styles.shipFree}` : styles.ship}>
+      <p className={styles.shipText}>
+        {reached ? (
+          <>
+            <LineIcon d="M20 6 9 17l-5-5" />
+            <b>Đơn đã đủ mức miễn phí giao hàng.</b>
+          </>
+        ) : (
+          <span>
+            Thêm <b>{formatPrice((goal - value).toFixed(2))}</b> nữa để được miễn phí giao hàng.
+          </span>
+        )}
+      </p>
+      <span
+        className={styles.shipBar}
+        role="progressbar"
+        aria-label={`Tiến độ tới mức miễn phí giao hàng ${formatPrice(threshold)}`}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent}
+      >
+        <i style={{ width: `${percent}%` }} />
+      </span>
+    </div>
+  );
+}
 
 /** Tai bien the cua san pham chi khi khach mo bang doi phan loai. */
 function VariantSwitch({
@@ -102,13 +184,15 @@ function CartItemRow({
   };
   return (
     <article className={styles.item}>
-      <input
-        type="checkbox"
-        aria-label={`Chọn ${item.name}`}
-        checked={item.isSelected}
-        disabled={busy || (!item.canCheckout && !item.isSelected)}
-        onChange={(event) => onSelect(item.variantId, event.target.checked)}
-      />
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          aria-label={`Chọn ${item.name}`}
+          checked={item.isSelected}
+          disabled={busy || (!item.canCheckout && !item.isSelected)}
+          onChange={(event) => onSelect(item.variantId, event.target.checked)}
+        />
+      </label>
       {item.imageUrl ? (
         <img src={item.imageUrl} alt={item.name} className={styles.image} />
       ) : (
@@ -131,7 +215,7 @@ function CartItemRow({
           disabled={busy && !editing}
           onClick={() => (editing ? close() : onEdit(item.variantId))}
         >
-          {item.variantLabel} <span aria-hidden="true">▾</span>
+          {item.variantLabel} <LineIcon d="m6 9 6 6 6-6" />
         </button>
         {editing && (
           <VariantSwitch
@@ -168,33 +252,33 @@ function CartItemRow({
                   : `Chỉ còn ${item.availableQuantity} sản phẩm. Vui lòng giảm số lượng trước khi mua.`}
           </p>
         )}
-      </div>
-      <div className={styles.metrics}>
-        <div className={styles.stepper}>
-          <button
-            type="button"
-            aria-label={`Giảm số lượng ${item.name}`}
-            onClick={() => onUpdate(item.variantId, item.quantity - 1)}
-            disabled={busy || item.quantity <= 1}
-          >
-            −
-          </button>
-          <span aria-label={`Số lượng ${item.name}`}>{item.quantity}</span>
-          <button
-            type="button"
-            aria-label={`Tăng số lượng ${item.name}`}
-            onClick={() => onUpdate(item.variantId, item.quantity + 1)}
-            disabled={
-              busy ||
-              !item.isActive ||
-              item.availableQuantity === 0 ||
-              (item.availableQuantity !== null && item.quantity >= item.availableQuantity)
-            }
-          >
-            +
-          </button>
+        <div className={styles.metrics}>
+          <div className={styles.stepper}>
+            <button
+              type="button"
+              aria-label={`Giảm số lượng ${item.name}`}
+              onClick={() => onUpdate(item.variantId, item.quantity - 1)}
+              disabled={busy || item.quantity <= 1}
+            >
+              <LineIcon d="M5 12h14" />
+            </button>
+            <span aria-label={`Số lượng ${item.name}`}>{item.quantity}</span>
+            <button
+              type="button"
+              aria-label={`Tăng số lượng ${item.name}`}
+              onClick={() => onUpdate(item.variantId, item.quantity + 1)}
+              disabled={
+                busy ||
+                !item.isActive ||
+                item.availableQuantity === 0 ||
+                (item.availableQuantity !== null && item.quantity >= item.availableQuantity)
+              }
+            >
+              <LineIcon d="M12 5v14M5 12h14" />
+            </button>
+          </div>
+          <p className={styles.lineTotal}>{formatPrice(item.subtotal)}</p>
         </div>
-        <p className={styles.lineTotal}>{formatPrice(item.subtotal)}</p>
         <button
           type="button"
           className={styles.remove}
@@ -211,14 +295,25 @@ function CartItemRow({
 
 export function CartPage() {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
+  // Chi DOC cai dat cua hang ma khung StoreLayout da nap (enabled: false): trang gio khong goi them
+  // API nao. Chua co du lieu (dang nap, nap loi) thi khong ve thanh tien do, khong dung nguong mac dinh.
+  const settings = useQuery({
+    queryKey: settingsKeys.public(),
+    queryFn: getPublicShopSettings,
+    enabled: false,
+  });
+  const freeShipThreshold = settings.data?.freeShipThreshold ?? '';
+  const cartScope = auth ? `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}` : undefined;
   const {
     data: cart,
     isPending,
     isError,
     refetch,
   } = useQuery({
-    queryKey: cartKeys.current(),
+    queryKey: cartKeys.current(cartScope),
     queryFn: getCart,
+    enabled: !auth?.isLoading,
   });
 
   const updateMut = useCartMutation(
@@ -253,14 +348,28 @@ export function CartPage() {
   ];
   const busy = mutations.some((mutation) => mutation.isPending);
   const error = mutations.find((mutation) => mutation.error)?.error;
+  // BUG-079: xoa loi cu cua cac mutation anh em ngay khi nguoi dung thuc hien thao tac gio moi.
+  const clearMutationErrors = () => {
+    for (const mutation of mutations) {
+      if (mutation.error) mutation.reset();
+    }
+  };
   const offers = useCartOffers(cart, busy);
 
   // isPending, khong phai isLoading: mat mang thi truy van bi treo (paused) va chua co du lieu;
   // luc do isLoading la false va trang se roi xuong nhanh "gio trong" (ADR-115).
-  if (isPending) return <p className="state">Đang tải giỏ hàng…</p>;
+  if (isPending)
+    return (
+      <div className={styles.page}>
+        <p className={styles.state} role="status">
+          Đang tải giỏ hàng…
+        </p>
+      </div>
+    );
   if (isError && !cart)
     return (
       <div className={styles.page}>
+        <Crumb />
         <ErrorNote label="Không tải được giỏ hàng." onRetry={() => void refetch()} />
       </div>
     );
@@ -268,11 +377,19 @@ export function CartPage() {
   if (!cart || cart.items.length === 0) {
     return (
       <div className={styles.page}>
-        {offers.notice && <p role="status">{offers.notice}</p>}
+        <Crumb />
+        <div className={styles.head}>
+          <h1 className={styles.title}>Giỏ hàng</h1>
+        </div>
+        {offers.notice && (
+          <div className={styles.notices}>
+            <p className={styles.notice} role="status">
+              {offers.notice}
+            </p>
+          </div>
+        )}
         <div className={styles.empty}>
-          {/* Ky hieu thuong hieu lam diem nhan trang rong, cung bo nhan dien voi header. */}
-          <img src="/images/brand/freya/symbol-espresso.png" alt="" width={64} height={64} />
-          <h1 className={styles.emptyTitle}>Giỏ của bạn đang trống</h1>
+          <h2 className={styles.emptyTitle}>Giỏ của bạn đang trống</h2>
           <p className={styles.emptyText}>Khám phá bộ sưu tập mới và chọn vài món bạn yêu thích.</p>
           <Link to="/" className={styles.cta}>
             Tiếp tục mua sắm
@@ -296,28 +413,56 @@ export function CartPage() {
       editing={editing === item.variantId}
       onEdit={setEditing}
       switching={switchMut.isPending}
-      onSwitch={(from, to) => switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) })}
-      onSelect={(variantId, selected) => selectMut.mutate({ variantId, selected })}
-      onUpdate={(variantId, qty) => updateMut.mutate({ variantId, quantity: qty })}
-      onRemove={(variantId) => removeMut.mutate(variantId)}
-      onAcceptPrice={(variantId, price) => acceptPriceMut.mutate({ variantId, price })}
+      onSwitch={(from, to) => {
+        clearMutationErrors();
+        switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) });
+      }}
+      onSelect={(variantId, selected) => {
+        clearMutationErrors();
+        selectMut.mutate({ variantId, selected });
+      }}
+      onUpdate={(variantId, qty) => {
+        clearMutationErrors();
+        updateMut.mutate({ variantId, quantity: qty });
+      }}
+      onRemove={(variantId) => {
+        clearMutationErrors();
+        removeMut.mutate(variantId);
+      }}
+      onAcceptPrice={(variantId, price) => {
+        clearMutationErrors();
+        acceptPriceMut.mutate({ variantId, price });
+      }}
     />
   );
 
   return (
     <div className={styles.page}>
-      <p className={styles.eyebrow}>Giỏ hàng</p>
-      <h1 className={styles.title}>
-        Giỏ của bạn{cart.itemCount > 0 ? ` · ${cart.itemCount} sản phẩm` : ''}
-      </h1>
+      <Crumb />
+      <div className={styles.head}>
+        <h1 className={styles.title}>Giỏ hàng</h1>
+        {cart.itemCount > 0 && <p className={styles.count}>{cart.itemCount} món</p>}
+      </div>
       <p className={styles.subtotalNote}>
         Giá và tồn kho được cập nhật tự động. Thêm vào giỏ chưa giữ hàng.
       </p>
-      {isError && (
-        <p role="alert">Chưa cập nhật được giỏ. Giá và tồn kho đang hiển thị có thể đã thay đổi.</p>
-      )}
-      {error && <p role="alert">{requestErrorText(error, 'mutation')}</p>}
-      {offers.notice && <p role="status">{offers.notice}</p>}
+      <div className={styles.notices}>
+        {isError && (
+          <p className={styles.noticeDanger} role="alert">
+            Chưa cập nhật được giỏ. Giá và tồn kho đang hiển thị có thể đã thay đổi.
+          </p>
+        )}
+        {error && (
+          <p className={styles.noticeDanger} role="alert">
+            {requestErrorText(error, 'mutation')}
+          </p>
+        )}
+        {offers.notice && (
+          <p className={styles.notice} role="status">
+            {offers.notice}
+          </p>
+        )}
+      </div>
 
       <div className={styles.grid}>
         <div className={styles.list}>
@@ -326,7 +471,10 @@ export function CartPage() {
               type="button"
               className={styles.linkButton}
               disabled={busy || ready.length === 0}
-              onClick={() => selectAllMut.mutate(!allSelected)}
+              onClick={() => {
+                clearMutationErrors();
+                selectAllMut.mutate(!allSelected);
+              }}
             >
               {allSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
             </button>
@@ -334,7 +482,10 @@ export function CartPage() {
               type="button"
               className={styles.linkButton}
               disabled={busy || selectedIds.length === 0}
-              onClick={() => removeManyMut.mutate(selectedIds)}
+              onClick={() => {
+                clearMutationErrors();
+                removeManyMut.mutate(selectedIds);
+              }}
             >
               Xóa các món đã chọn
             </button>
@@ -342,10 +493,15 @@ export function CartPage() {
           {ready.map(renderRow)}
           {unavailable.length > 0 && <h2 className={styles.unavailableTitle}>Món chưa thể mua</h2>}
           {unavailable.map(renderRow)}
+          <CartSuggestions cart={cart} />
         </div>
 
         <aside className={styles.summary} aria-label="Tóm tắt giỏ hàng">
           <h2 className={styles.summaryTitle}>Tóm tắt</h2>
+          <FreeShipProgress
+            amount={discount?.finalAmount ?? cart.total}
+            threshold={freeShipThreshold}
+          />
           <p className={styles.row}>
             <span>Tạm tính · {cart.selectedItemCount} sản phẩm đã chọn</span>
             <span>{formatPrice(cart.total)}</span>
@@ -408,18 +564,24 @@ export function CartPage() {
             }}
           >
             Tiến hành đặt hàng
+            <LineIcon d="M5 12h14M13 6l6 6-6 6" />
           </button>
-          <Link className={styles.ordersLink} to="/tai-khoan/don-hang">
-            Đơn hàng của tôi
-          </Link>
-          <button
-            type="button"
-            className={styles.clear}
-            onClick={() => clearMut.mutate()}
-            disabled={busy}
-          >
-            Xóa toàn bộ giỏ
-          </button>
+          <div className={styles.summaryLinks}>
+            <Link className={styles.ordersLink} to="/tai-khoan/don-hang">
+              Đơn hàng của tôi
+            </Link>
+            <button
+              type="button"
+              className={styles.clear}
+              onClick={() => {
+                clearMutationErrors();
+                clearMut.mutate();
+              }}
+              disabled={busy}
+            >
+              Xóa toàn bộ giỏ
+            </button>
+          </div>
         </aside>
       </div>
     </div>

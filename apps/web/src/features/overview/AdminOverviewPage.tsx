@@ -1,6 +1,12 @@
 import { Link } from 'react-router-dom';
 
-import { AdminForbidden, formatAdminDateTime, formatCount, useAuth } from '@/features/account';
+import {
+  AdminForbidden,
+  formatAdminDateTime,
+  formatCount,
+  hasAdminRole,
+  useAuth,
+} from '@/features/account';
 import { orderBadges } from '@/features/checkout';
 
 import styles from './AdminOverview.module.css';
@@ -14,8 +20,9 @@ export function AdminOverviewPage() {
 function AdminOverview() {
   const { user, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
+  const isAdmin = hasAdminRole(user);
   const { forbidden, isRefreshing, refetchAll, users, products, orders, attention, lowStock } =
-    useAdminOverview(actorId, getSessionEpoch);
+    useAdminOverview(actorId, getSessionEpoch, isAdmin);
 
   if (forbidden) return <AdminForbidden />;
 
@@ -49,21 +56,25 @@ function AdminOverview() {
         <Link to="/admin/reviews" className={styles.quickLink}>
           Duyệt đánh giá
         </Link>
-        <Link to="/admin/returns" className={styles.quickLink}>
-          Xử lý trả hàng
-        </Link>
+        {isAdmin && (
+          <Link to="/admin/returns" className={styles.quickLink}>
+            Xử lý trả hàng
+          </Link>
+        )}
       </nav>
 
       <section className={styles.kpiGrid} aria-label="Chỉ số hoạt động chính">
-        <KpiCard
-          label="Người dùng"
-          href="/admin/users"
-          total={users.data?.total}
-          isLoading={users.isLoading}
-          isError={users.isError}
-          isRefetching={users.isRefetching}
-          onRetry={() => users.refetch()}
-        />
+        {isAdmin && (
+          <KpiCard
+            label="Người dùng"
+            href="/admin/users"
+            total={users.data?.total}
+            isLoading={users.isLoading}
+            isError={users.isError}
+            isRefetching={users.isRefetching}
+            onRetry={() => users.refetch()}
+          />
+        )}
         <KpiCard
           label="Sản phẩm"
           href="/admin/products"
@@ -226,7 +237,9 @@ function AdminOverview() {
                 <span className={styles.badge}>{formatCount(lowStock.data.total)}</span>
               )}
             </div>
-            <p className={styles.panelSubtitle}>Khả dụng từ 0 đến 5, gồm biến thể ngừng bán</p>
+            <p className={styles.panelSubtitle}>
+              Khả dụng từ 0 đến {lowStock.data?.threshold ?? 5}, gồm biến thể ngừng bán
+            </p>
           </div>
         </div>
 
@@ -309,6 +322,12 @@ function AdminOverview() {
         )}
 
         <div className={styles.panelFooter}>
+          <Link
+            to="/admin/inventory?stockStatus=low_or_out&sort=available_asc"
+            className={styles.footerLink}
+          >
+            Xem tất cả sắp hết
+          </Link>
           <Link to="/admin/inventory" className={styles.footerLink}>
             Mở tồn kho
           </Link>

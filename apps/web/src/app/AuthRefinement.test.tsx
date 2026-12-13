@@ -12,7 +12,7 @@ import { AppRoutes } from './routes.js';
 vi.mock('@/features/products', () => ({
   CategoryMenu: () => <nav aria-label="Danh mục" />,
   SearchTrigger: () => <button>Tìm kiếm</button>,
-  HomePage: () => <p>Trang chủ</p>,
+  HomePage: () => <p>Nội dung trang chủ</p>,
   CategoryPage: () => null,
   SearchPage: () => null,
   ProductListPage: () => null,
@@ -24,10 +24,14 @@ vi.mock('@/features/products', () => ({
   AdminCategoriesPage: () => null,
   AdminCategoryNewPage: () => null,
   AdminCategoryDetailPage: () => null,
+  AdminLooksPage: () => null,
+  AdminLookNewPage: () => null,
+  AdminLookDetailPage: () => null,
   AdminProductsPage: () => null,
 }));
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
   mergeCart: async () => null,
   CartPage: () => <p>Trang giỏ hàng</p>,
@@ -35,6 +39,38 @@ vi.mock('@/features/cart', () => ({
 vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
   NotificationPage: () => null,
+}));
+vi.mock('@/features/settings', () => ({
+  AdminSettingsPage: () => null,
+  isExternalHttpUrl: (v: string) => /^https?:\/\//i.test(v.trim()),
+  isSafeSettingUrl: () => true,
+  usePublicShopSettings: () => ({
+    shopName: 'F.R.E.Y.A.',
+    taxCode: '',
+    hotline: '',
+    freeShipThreshold: '500000.00',
+    homepage: {
+      announcement: { enabled: false, text: '', linkUrl: '' },
+      hero: {
+        title: 'Kiêu hãnh qua sự hiện diện.',
+        subtitle: '',
+        imageUrl: '/images/home/hero.webp',
+        imageAlt: 'F.R.E.Y.A.',
+        searchPlaceholder: '',
+        ctaLabel: '',
+        ctaUrl: '',
+      },
+      productBlocks: [],
+      visibility: {
+        showCategoryMarquee: true,
+        showCategoryBento: true,
+        showOccasionTiles: true,
+        showAudienceDuo: true,
+        showMaterialStory: true,
+      },
+    },
+    updatedAt: null,
+  }),
 }));
 
 const request = vi.fn<(path: string, options?: RequestInit) => Promise<Response>>();
@@ -143,7 +179,9 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
       fillRegister(password);
       submitRegister();
       expect(screen.getByLabelText('Mật khẩu')).toHaveAttribute('aria-invalid', 'true');
-      expect(screen.getByText(/Mật khẩu cần tối thiểu 8 ký tự/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Mật khẩu cần từ 8 ký tự đến tối đa 72 byte UTF-8/),
+      ).toBeInTheDocument();
       expect(screen.getByLabelText('Mật khẩu')).toHaveFocus();
       expect(request).not.toHaveBeenCalled();
     },
@@ -299,9 +337,12 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
   });
 
   it.each([
-    ['OTP_INVALID', 'Mã xác thực không đúng.'],
-    ['OTP_EXPIRED', 'Mã xác thực đã hết hạn.'],
-    ['OTP_ATTEMPTS_EXCEEDED', 'Bạn đã nhập sai quá số lần cho phép.'],
+    [
+      'OTP_INVALID',
+      'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
+    ],
+    ['OTP_EXPIRED', 'Mã xác thực đã hết hạn. Hãy bấm gửi lại mã.'],
+    ['OTP_ATTEMPTS_EXCEEDED', 'Bạn đã nhập sai quá số lần cho phép. Hãy bấm gửi lại mã.'],
   ])('maps %s below OTP and clears it when email context changes', async (code, message) => {
     request.mockResolvedValue(apiError(code));
     renderFlow('/xac-thuc-email', { email: 'customer@example.com' });
@@ -458,8 +499,7 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
     await user.tab();
     await user.tab();
     await user.tab();
-    await user.tab();
-    // Hai brand links của AuthLayout, email, rồi password.
+    // Brand link của AuthLayout (V2.1: một liên kết cho cả hai bố cục), email, rồi password.
     expect(screen.getByLabelText('Mật khẩu')).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Hiện mật khẩu' })).toHaveFocus();
@@ -561,7 +601,7 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
       renderFlow('/login', { email: 'customer@example.com', from });
       fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Password123' } });
       fireEvent.submit(screen.getByRole('button', { name: 'Đăng nhập' }).closest('form')!);
-      expect(await screen.findByText('Trang chủ')).toBeInTheDocument();
+      expect(await screen.findByText('Nội dung trang chủ')).toBeInTheDocument();
       expect(request).toHaveBeenCalledTimes(1);
     },
   );
@@ -581,6 +621,6 @@ describe('PH-03 — Register + Verify Email trên AppRoutes', () => {
     );
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Password123' } });
     fireEvent.submit(screen.getByRole('button', { name: 'Đăng nhập' }).closest('form')!);
-    expect(await screen.findByText('Trang chủ')).toBeInTheDocument();
+    expect(await screen.findByText('Nội dung trang chủ')).toBeInTheDocument();
   });
 });

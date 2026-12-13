@@ -1,10 +1,13 @@
 import { ConflictException, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PageQuery } from '../../common/pagination/page.query.js';
 import { UserStatus } from '../../generated/prisma/client.js';
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { AdminUsersService, escapeLikePattern } from './admin-users.service.js';
+import { AdminUserIdParam } from './dto/admin-user-id.param.js';
 import { ADMIN_USER_STATUSES, ListAdminUsersQuery } from './dto/list-admin-users.query.js';
 
 const ADMIN_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -212,6 +215,37 @@ describe('AdminUsersService lock/unlock (UC-02.1, Admin.2)', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('BUG-002 tu khoa chinh minh bang UUID viet hoa: 422 CANNOT_LOCK_SELF, khong mo giao dich', async () => {
+    const param = plainToInstance(AdminUserIdParam, { id: ADMIN_ID.toUpperCase() });
+    expect(await validate(param)).toHaveLength(0);
+    expect(param.id).toBe(ADMIN_ID);
+
+    const attempt = service.lock(ADMIN_ID, ADMIN_ID.toUpperCase());
+
+    await expect(attempt).rejects.toBeInstanceOf(UnprocessableEntityException);
+    await expect(attempt).rejects.toMatchObject({
+      response: { error: 'CANNOT_LOCK_SELF' },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('BUG-003 khoa tai khoan co vai ADMIN: 422 CANNOT_LOCK_ADMIN, khong thu hoi phien va khong ghi nhat ky', async () => {
+    prisma.user.updateMany.mockResolvedValue({ count: 0 });
+    prisma.user.findUnique.mockResolvedValue({
+      id: TARGET_ID,
+      userRoles: [{ role: { code: 'ADMIN' } }],
+    });
+
+    const attempt = service.lock(ADMIN_ID, TARGET_ID);
+
+    await expect(attempt).rejects.toBeInstanceOf(UnprocessableEntityException);
+    await expect(attempt).rejects.toMatchObject({
+      response: { error: 'CANNOT_LOCK_ADMIN' },
+    });
+    expect(prisma.refreshToken.updateMany).not.toHaveBeenCalled();
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it('lock: chi ACTIVE -> LOCKED, tang authVersion, thu hoi refresh, ghi nhat ky khong co PII', async () => {
     prisma.user.updateMany.mockResolvedValue({ count: 1 });
     prisma.refreshToken.updateMany.mockResolvedValue({ count: 3 });
@@ -223,7 +257,11 @@ describe('AdminUsersService lock/unlock (UC-02.1, Admin.2)', () => {
     });
 
     expect(prisma.user.updateMany).toHaveBeenCalledWith({
-      where: { id: TARGET_ID, status: 'ACTIVE' },
+      where: {
+        id: TARGET_ID,
+        status: 'ACTIVE',
+        userRoles: { none: { role: { code: 'ADMIN' } } },
+      },
       data: { status: 'LOCKED', authVersion: { increment: 1 } },
     });
     expect(prisma.refreshToken.updateMany).toHaveBeenCalledWith({

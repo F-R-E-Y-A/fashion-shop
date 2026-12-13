@@ -7,10 +7,12 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
+
+import { IsBoundedMoneyString, MAX_INT32 } from '../promotion-conditions.validator.js';
 
 export class CartItemDto {
   @ApiProperty({
@@ -38,7 +40,7 @@ export class CartItemDto {
     description: 'Đơn giá của sản phẩm tại thời điểm mua (VNĐ)',
     example: '250000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Đơn giá sản phẩm phải là số không âm' })
+  @IsBoundedMoneyString({ message: 'Đơn giá sản phẩm phải là số không âm hợp lệ' })
   @IsNotEmpty({ message: 'Đơn giá không được để trống' })
   price!: string;
 
@@ -48,6 +50,7 @@ export class CartItemDto {
   })
   @IsInt({ message: 'Số lượng phải là số nguyên' })
   @Min(1, { message: 'Số lượng sản phẩm tối thiểu là 1' })
+  @Max(MAX_INT32, { message: 'Số lượng vượt quá giới hạn cho phép' })
   quantity!: number;
 }
 
@@ -56,7 +59,7 @@ export class EvaluatePromotionsDto {
     description: 'Tạm tính tiền hàng (VNĐ)',
     example: '500000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Tạm tính tiền hàng phải là số không âm' })
+  @IsBoundedMoneyString({ message: 'Tạm tính tiền hàng phải là số không âm hợp lệ' })
   @IsNotEmpty({ message: 'Tạm tính tiền hàng không được để trống' })
   subtotal!: string;
 

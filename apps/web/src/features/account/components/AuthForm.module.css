@@ -1,18 +1,35 @@
+/* Bieu mau xac thuc theo chuan V2.1 (docs/shared/design.md): tit in hoa hep, o nhap bo goc,
+   nut gui bo tron full be ngang, lien ket phu gach chan manh. */
 .page {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   min-width: 0;
   color: var(--ink);
 }
 .page h1 {
-  margin: 0 0 8px;
-  font-size: var(--s2);
+  margin: 0 0 20px;
+  font-size: clamp(34px, 3.4vw, 48px);
+  overflow-wrap: anywhere;
+}
+/* Trang doi mat khau nam trong khung tai khoan: la mot khoi noi dung, tit nho nhu tit khoi. */
+.embedded {
+  composes: panel from '@/ui/StoreKit.module.css';
+  max-width: none;
+}
+.embedded h1 {
+  margin-bottom: 20px;
+  font-size: var(--d4);
+  line-height: 1;
+}
+.embedded > * {
+  max-width: 420px;
 }
 .intro,
 .navigation,
 .destination,
-.resend > p {
-  font-size: var(--s0);
+.resend > p,
+.status {
+  font-size: 0.94rem;
   line-height: 1.6;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -20,10 +37,20 @@
 .intro {
   margin: 0 0 24px;
 }
+.page h1 + .intro {
+  margin-top: -10px;
+}
 .destination {
   margin: 0 0 16px;
 }
-.destination strong {
+.destination strong,
+.intro strong {
+  color: var(--ink);
+}
+/* Dong bao trang thai phia tren bieu mau (da doi mat khau, da gui ma...). */
+.status {
+  composes: note from '@/ui/StoreKit.module.css';
+  margin: 0 0 16px;
   color: var(--ink);
 }
 .form {
@@ -35,65 +62,64 @@
 }
 .field > label {
   display: block;
-  margin-bottom: 8px;
-  font-size: 0.9rem;
-  font-weight: 600;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+  font-weight: 500;
   color: var(--ink-2);
+}
+/* Nhan boc o nhap (trang quen/dat lai mat khau): chu nhan nam tren, o nhap ben duoi. */
+.wrapLabel {
+  composes: label from '@/ui/StoreKit.module.css';
+  min-width: 0;
 }
 .inputRow {
   position: relative;
 }
 .input {
-  width: 100%;
+  composes: field from '@/ui/StoreKit.module.css';
   min-width: 0;
-  min-height: 48px;
-  padding: 12px 14px;
-  border: 1px solid rgb(30 20 12 / 0.18);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-size: 1rem;
 }
-.input:focus {
-  border-color: var(--accent);
-}
-.input:focus-visible,
 .page button:focus-visible,
 .page a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
-.input[aria-invalid='true'] {
-  border-color: var(--danger);
-}
 .withAction {
-  padding-right: 68px;
+  padding-right: 72px;
 }
+/* Nut hien/an mat khau nam trong o nhap: chu gach chan manh, khong nen. */
 .toggle {
   position: absolute;
   right: 2px;
   top: 2px;
   bottom: 2px;
-  min-width: 56px;
-  padding: 0 8px;
+  min-width: 60px;
+  padding: 0 12px;
   border: 0;
+  border-radius: var(--radius-field);
   background: transparent;
-  color: var(--accent);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.9rem;
+  font-size: 0.82rem;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.toggle:hover:not(:disabled) {
+  color: var(--accent);
 }
 .fieldFeedback {
   min-height: 1.4em;
   margin-top: 6px;
   color: var(--danger);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   line-height: 1.4;
 }
 .hint,
 .requirements {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   line-height: 1.5;
 }
 .hint {
@@ -113,37 +139,19 @@
 .requirements li[data-met='true'] {
   color: var(--ink);
 }
-.primary,
-.secondary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  width: 100%;
-  min-height: 48px;
-  padding: 12px 16px;
-  border: 1px solid var(--espresso);
-  border-radius: var(--radius);
-  background: var(--espresso);
-  color: var(--on-dark);
-  font: inherit;
-  font-weight: 600;
-}
-.primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
+.primary {
+  composes: btn btnBlock from '@/ui/StoreKit.module.css';
 }
 .secondary {
-  background: transparent;
-  color: var(--accent);
-  border-color: var(--accent);
+  composes: btnLine btnBlock from '@/ui/StoreKit.module.css';
 }
-.secondary:hover:not(:disabled) {
-  background: var(--surface);
+/* Nut nho trong dong (doi email, xong): vien muc, khong chiem ca be ngang. */
+.inlineButton {
+  composes: btnSmall btnLine from '@/ui/StoreKit.module.css';
+  flex: none;
 }
 .page button:disabled {
-  opacity: 0.55;
-  cursor: default;
+  cursor: not-allowed;
 }
 .spinnerSlot {
   width: 16px;
@@ -163,10 +171,7 @@
   min-height: 16px;
 }
 .notice {
-  padding: 12px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  font-size: var(--s0);
+  composes: note from '@/ui/StoreKit.module.css';
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
@@ -174,19 +179,30 @@
   margin: 0;
 }
 .errorNotice {
+  background: var(--danger-soft);
   color: var(--danger);
-  border-color: var(--danger);
 }
 .page a {
-  color: var(--accent);
+  color: inherit;
   text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.page a:hover {
+  color: var(--accent);
 }
 .navigation {
   margin: 24px 0 0;
 }
+.navigation + .navigation {
+  margin-top: 8px;
+}
+.navigation a {
+  color: var(--ink);
+}
 .otp {
   text-align: center;
+  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.45em;
   font-size: 1.5rem;
@@ -199,7 +215,35 @@
 }
 .resend .hint {
   margin: 8px 0 0;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
+}
+/* Dong email dang dung kem nut doi email. */
+.emailRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 4px;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.emailRow > span {
+  min-width: 0;
+}
+/* O nhap kem nut ben canh (sua email roi bam Xong). */
+.splitRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.splitRow .input {
+  flex: 1;
+}
+.error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+  line-height: 1.5;
 }
 @keyframes spin {
   to {
@@ -215,8 +259,11 @@
   .otp {
     letter-spacing: 0.3em;
   }
-  .primary,
-  .secondary {
-    padding-inline: 10px;
-  }
+}
+.spaced {
+  margin-top: 16px;
+}
+/* Danh sach dieu kien mat khau dung giua hai nhan boc: khong keo sat o nhap phia tren. */
+.requirementsFlush {
+  margin: 0;
 }

@@ -28,6 +28,12 @@ import {
 } from './admin-categories.api.js';
 import styles from './AdminCategories.module.css';
 import {
+  type CategoryImageErrors,
+  CategoryImageField,
+  type UploadedCategoryImage,
+  validateCategoryImage,
+} from './category-image-field.js';
+import {
   categoryRequest,
   nextCategoryOperationId,
   useCategoryViewActive,
@@ -88,7 +94,13 @@ function AdminCategoryDetailPageScope() {
 
   const [name, setName] = useState('');
   const [parentId, setParentId] = useState('');
+  const [aliasesInput, setAliasesInput] = useState('');
   const [sortOrderInput, setSortOrderInput] = useState('0');
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [imageAltInput, setImageAltInput] = useState('');
+  const [imageErrors, setImageErrors] = useState<CategoryImageErrors>({});
+  // Anh vua tai len kho anh, chua luu: gui `imageKey` thay `imageUrl` (ADR-218).
+  const [uploadedImage, setUploadedImage] = useState<UploadedCategoryImage | null>(null);
   const [baseUpdatedAt, setBaseUpdatedAt] = useState('');
   const [dirty, setDirty] = useState(false);
   const [hydratedKey, setHydratedKey] = useState('');
@@ -113,7 +125,11 @@ function AdminCategoryDetailPageScope() {
     setHydratedKey(nextHydratedKey);
     setName(category.name);
     setParentId(category.parentId ?? '');
+    setAliasesInput((category.searchAliases ?? []).join(', '));
     setSortOrderInput(String(category.sortOrder));
+    setImageUrlInput(category.imageUrl ?? '');
+    setImageAltInput(category.imageAlt ?? '');
+    setUploadedImage(null);
     setBaseUpdatedAt(category.updatedAt);
     if (hydratedKey === '') {
       setDirty(false);
@@ -178,13 +194,39 @@ function AdminCategoryDetailPageScope() {
   const resetDraftToServer = () => {
     setName(category.name);
     setParentId(category.parentId ?? '');
+    setAliasesInput((category.searchAliases ?? []).join(', '));
     setSortOrderInput(String(category.sortOrder));
+    setImageUrlInput(category.imageUrl ?? '');
+    setImageAltInput(category.imageAlt ?? '');
+    setUploadedImage(null);
     setBaseUpdatedAt(category.updatedAt);
     setHydratedKey(`${category.id}:${category.updatedAt}`);
     setDirty(false);
     setConflictStale(false);
     setFieldErrors({});
+    setImageErrors({});
     setEditNotice({ text: 'Đã tải lại thông tin mới nhất từ máy chủ.' });
+  };
+
+  // Anh danh muc chi gui khi khac ban dang luu; khong con anh thi may chu tu xoa mo ta anh.
+  // Anh vua tai len thi gui imageKey (may chu kiem anh roi doi ra URL), khong gui kem imageUrl.
+  const imageChanges = (): Pick<
+    UpdateAdminCategoryPayload,
+    'imageUrl' | 'imageAlt' | 'imageKey'
+  > => {
+    if (uploadedImage) {
+      const alt = imageAltInput.trim() || null;
+      return {
+        imageKey: uploadedImage.key,
+        ...(alt !== (category.imageAlt ?? null) ? { imageAlt: alt } : {}),
+      };
+    }
+    const nextUrl = imageUrlInput.trim() || null;
+    const nextAlt = nextUrl ? imageAltInput.trim() || null : null;
+    return {
+      ...(nextUrl !== (category.imageUrl ?? null) ? { imageUrl: nextUrl } : {}),
+      ...(nextUrl !== null && nextAlt !== (category.imageAlt ?? null) ? { imageAlt: nextAlt } : {}),
+    };
   };
 
   const handleSave = async (event: React.FormEvent) => {
@@ -198,8 +240,8 @@ function AdminCategoryDetailPageScope() {
     const parsedSortOrder = Number(sortOrderInput.trim() === '' ? '0' : sortOrderInput.trim());
     const nextErrors: { name?: string; sortOrder?: string } = {};
 
-    if (!trimmedName || trimmedName.length > 120) {
-      nextErrors.name = 'Tên danh mục phải từ 1 đến 120 ký tự.';
+    if (trimmedName.length < 2 || trimmedName.length > 120) {
+      nextErrors.name = 'Tên danh mục phải từ 2 đến 120 ký tự.';
     }
     if (
       !Number.isInteger(parsedSortOrder) ||
@@ -209,8 +251,10 @@ function AdminCategoryDetailPageScope() {
       nextErrors.sortOrder = `Thứ tự phải là số nguyên từ 0 đến ${CATEGORY_MAX_INT32}.`;
     }
 
+    const nextImageErrors = validateCategoryImage(imageUrlInput, imageAltInput);
     setFieldErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) {
+    setImageErrors(nextImageErrors);
+    if (Object.keys(nextErrors).length > 0 || Object.keys(nextImageErrors).length > 0) {
       setEditNotice({ error: true, text: 'Vui lòng kiểm tra lại các trường thông tin bên dưới.' });
       return;
     }
@@ -218,7 +262,14 @@ function AdminCategoryDetailPageScope() {
     const payload: UpdateAdminCategoryPayload = {
       name: trimmedName,
       parentId: hasChildren ? category.parentId : parentId || null,
+      ...(aliasesInput !== (category.searchAliases ?? []).join(', ') && {
+        searchAliases: aliasesInput
+          .split(',')
+          .map((alias) => alias.trim())
+          .filter(Boolean),
+      }),
       sortOrder: parsedSortOrder,
+      ...imageChanges(),
       expectedUpdatedAt: baseUpdatedAt || category.updatedAt,
     };
 
@@ -269,7 +320,11 @@ function AdminCategoryDetailPageScope() {
       }
       setName(updated.name);
       setParentId(updated.parentId ?? '');
+      setAliasesInput((updated.searchAliases ?? []).join(', '));
       setSortOrderInput(String(updated.sortOrder));
+      setImageUrlInput(updated.imageUrl ?? '');
+      setImageAltInput(updated.imageAlt ?? '');
+      setUploadedImage(null);
       setBaseUpdatedAt(updated.updatedAt);
       setHydratedKey(`${updated.id}:${updated.updatedAt}`);
       setDirty(false);
@@ -353,7 +408,16 @@ function AdminCategoryDetailPageScope() {
       const applied =
         detail.name === uncertainEdit.payload.name &&
         detail.parentId === (uncertainEdit.payload.parentId ?? null) &&
-        detail.sortOrder === uncertainEdit.payload.sortOrder;
+        detail.sortOrder === uncertainEdit.payload.sortOrder &&
+        (!uncertainEdit.payload.searchAliases ||
+          JSON.stringify(detail.searchAliases) ===
+            JSON.stringify(uncertainEdit.payload.searchAliases)) &&
+        (uncertainEdit.payload.imageUrl === undefined ||
+          (detail.imageUrl ?? null) === uncertainEdit.payload.imageUrl) &&
+        (uncertainEdit.payload.imageAlt === undefined ||
+          (detail.imageAlt ?? null) === uncertainEdit.payload.imageAlt) &&
+        // Khong biet truoc URL may chu doi tu imageKey: chi doi chieu duoc la da co anh.
+        (uncertainEdit.payload.imageKey === undefined || Boolean(detail.imageUrl));
 
       queryClient.setQueryData<UncertainEditCategoryState | null>(uncertainKey, null);
       if (!viewActive()) return;
@@ -362,7 +426,11 @@ function AdminCategoryDetailPageScope() {
         setConflictStale(false);
         setName(detail.name);
         setParentId(detail.parentId ?? '');
+        setAliasesInput((detail.searchAliases ?? []).join(', '));
         setSortOrderInput(String(detail.sortOrder));
+        setImageUrlInput(detail.imageUrl ?? '');
+        setImageAltInput(detail.imageAlt ?? '');
+        setUploadedImage(null);
         setHydratedKey(`${detail.id}:${detail.updatedAt}`);
         setDirty(false);
         setEditNotice({ text: 'Đã đối chiếu: thay đổi của bạn đã được lưu trên máy chủ.' });
@@ -524,16 +592,19 @@ function AdminCategoryDetailPageScope() {
         </div>
       )}
 
-      {editNotice && (
+      {(editNotice || uncertainEdit) && (
         <div
           ref={editNoticeRef}
           tabIndex={-1}
-          className={`${styles.notice} ${editNotice.error ? styles.noticeError : styles.noticeSuccess}`}
-          role={editNotice.error ? 'alert' : 'status'}
+          className={`${styles.notice} ${editNotice?.error || uncertainEdit ? styles.noticeError : styles.noticeSuccess}`}
+          role={editNotice?.error || uncertainEdit ? 'alert' : 'status'}
           aria-live="polite"
           data-testid="edit-category-notice"
         >
-          <span>{editNotice.text}</span>
+          <span>
+            {editNotice?.text ??
+              'Không thể xác nhận kết quả lưu thay đổi từ máy chủ. Hãy kiểm tra lại trạng thái trước khi thao tác tiếp.'}
+          </span>
           <div className={styles.noticeActions}>
             {uncertainEdit && (
               <button
@@ -556,14 +627,16 @@ function AdminCategoryDetailPageScope() {
                 Tải lại dữ liệu mới nhất trên máy chủ
               </button>
             )}
-            <button
-              type="button"
-              className={styles.toggleButton}
-              onClick={() => setEditNotice(null)}
-              aria-label="Đóng thông báo chỉnh sửa"
-            >
-              Đóng
-            </button>
+            {editNotice && !uncertainEdit && (
+              <button
+                type="button"
+                className={styles.toggleButton}
+                onClick={() => setEditNotice(null)}
+                aria-label="Đóng thông báo chỉnh sửa"
+              >
+                Đóng
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -581,7 +654,7 @@ function AdminCategoryDetailPageScope() {
               type="text"
               className={styles.formInput}
               value={name}
-              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
               maxLength={120}
               onChange={(e) => {
                 setName(e.target.value);
@@ -616,9 +689,7 @@ function AdminCategoryDetailPageScope() {
               name="parentId"
               className={styles.formSelect}
               value={parentId}
-              disabled={
-                saving || recheckingEdit || hasChildren || uncertainEdit?.status === 'pending'
-              }
+              disabled={saving || recheckingEdit || hasChildren || Boolean(uncertainEdit)}
               onChange={(e) => {
                 setParentId(e.target.value);
                 setDirty(true);
@@ -650,6 +721,21 @@ function AdminCategoryDetailPageScope() {
           </div>
 
           <div className={styles.formField}>
+            <label htmlFor="edit-category-aliases" className={styles.formLabel}>
+              Tên gọi khác khi tìm kiếm (cách nhau bằng dấu phẩy)
+            </label>
+            <input
+              id="edit-category-aliases"
+              className={styles.formInput}
+              value={aliasesInput}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
+              onChange={(event) => {
+                setAliasesInput(event.target.value);
+                setDirty(true);
+              }}
+            />
+          </div>
+          <div className={styles.formField}>
             <label htmlFor="edit-category-sort-order" className={styles.formLabel}>
               Thứ tự sắp xếp
             </label>
@@ -662,7 +748,7 @@ function AdminCategoryDetailPageScope() {
               step={1}
               className={styles.formInput}
               value={sortOrderInput}
-              disabled={saving || recheckingEdit || uncertainEdit?.status === 'pending'}
+              disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
               onChange={(e) => {
                 setSortOrderInput(e.target.value);
                 setDirty(true);
@@ -677,15 +763,48 @@ function AdminCategoryDetailPageScope() {
               </p>
             )}
           </div>
+
+          <CategoryImageField
+            imageUrl={imageUrlInput}
+            imageAlt={imageAltInput}
+            categoryName={category.name}
+            disabled={saving || recheckingEdit || Boolean(uncertainEdit)}
+            errors={imageErrors}
+            uploaded={uploadedImage}
+            onUploaded={(image) => {
+              setUploadedImage(image);
+              setImageUrlInput('');
+              setImageErrors({});
+              setDirty(true);
+            }}
+            onUrlChange={(value) => {
+              setImageUrlInput(value);
+              setUploadedImage(null);
+              setDirty(true);
+              if (imageErrors.imageUrl)
+                setImageErrors((prev) => ({ ...prev, imageUrl: undefined }));
+            }}
+            onAltChange={(value) => {
+              setImageAltInput(value);
+              setDirty(true);
+              if (imageErrors.imageAlt)
+                setImageErrors((prev) => ({ ...prev, imageAlt: undefined }));
+            }}
+            onClear={() => {
+              setImageUrlInput('');
+              setImageAltInput('');
+              setUploadedImage(null);
+              setImageErrors({});
+              setDirty(true);
+            }}
+          />
         </div>
 
         <div className={styles.formActions}>
           <button
             type="submit"
             className={styles.primaryBtn}
-            disabled={
-              saving || recheckingEdit || conflictStale || uncertainEdit?.status === 'pending'
-            }
+            disabled={saving || recheckingEdit || conflictStale || Boolean(uncertainEdit)}
             data-testid="submit-save-category"
           >
             {saving ? 'Đang lưu…' : 'Lưu thay đổi'}

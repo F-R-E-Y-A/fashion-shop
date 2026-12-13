@@ -3,6 +3,7 @@
  * San pham mau chi duoc tao trong test fixtures, khong duoc nap vao storefront dev.
  */
 import { Prisma, type PrismaClient } from '../../src/generated/prisma/client.js';
+import { DEFAULT_CATEGORY_SEARCH } from '../../src/modules/products/search/default-category-search.js';
 import { sizeSystemOf } from './sizing-data.js';
 
 interface SeedLockedCategory {
@@ -44,6 +45,15 @@ export const COLORS = [
   { code: 'mac-dinh', name: 'Mặc định', hex: null },
 ] as const;
 
+// Bon dip mac V2.1 (ADR-216), trung khoi INSERT cua migration v21_catalog_enrichment: bai test xoa
+// sach bang roi seed lai, nen seed cung phai co.
+export const OCCASIONS = [
+  { code: 'CONG_SO', name: 'Công sở', sortOrder: 1 },
+  { code: 'HANG_NGAY', name: 'Hằng ngày', sortOrder: 2 },
+  { code: 'THE_THAO', name: 'Thể thao', sortOrder: 3 },
+  { code: 'DU_LICH', name: 'Du lịch', sortOrder: 4 },
+] as const;
+
 // sort_order quyet thu tu nut co: sap theo chu se ra L, M, S, XL.
 export const SIZES = [
   { code: 'XS', sortOrder: 10 },
@@ -59,9 +69,13 @@ export const SIZES = [
   { code: 'FREE', sortOrder: 900 },
 ] as const;
 
-export async function seedCatalog(
-  prisma: PrismaClient,
-): Promise<{ categories: number; brands: number; colors: number; sizes: number }> {
+export async function seedCatalog(prisma: PrismaClient): Promise<{
+  categories: number;
+  brands: number;
+  colors: number;
+  sizes: number;
+  occasions: number;
+}> {
   // Danh muc cha truoc, con sau, de noi duoc parent theo slug.
   // Khong bat lai isActive cua danh muc da bi admin an; bao ve cac truong trong adminManagedFields
   // va khoa dong FOR UPDATE theo thu tu UUID trong transaction ReadCommitted.
@@ -131,6 +145,10 @@ export async function seedCatalog(
               }
               await tx.category.create({
                 data: {
+                  searchAliases:
+                    DEFAULT_CATEGORY_SEARCH.find(
+                      (entry) => entry.slug === c.slug,
+                    )?.searchAliases.slice() ?? [],
                   slug: c.slug,
                   name: c.name,
                   sortOrder: c.sortOrder,
@@ -229,10 +247,16 @@ export async function seedCatalog(
     });
   }
 
+  for (const o of OCCASIONS) {
+    // Ten va thu tu co the do quan tri doi sau nay: seed lap lai khong ghi de.
+    await prisma.occasion.upsert({ where: { code: o.code }, update: {}, create: o });
+  }
+
   return {
     categories: CATEGORIES.length,
     brands: BRANDS.length,
     colors: COLORS.length,
     sizes: SIZES.length,
+    occasions: OCCASIONS.length,
   };
 }

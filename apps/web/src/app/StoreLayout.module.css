@@ -2,110 +2,124 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  padding-bottom: calc(var(--bottom-nav-h) + var(--safe-b));
 }
+/* Man hep co thanh dieu huong day; cac thanh dinh day khac (bang cookie, nut ve dau trang, thanh mua)
+   nam trong khung nay nen doc duoc bien de tu ne. */
+@media (max-width: 1023px) {
+  .shell {
+    --bottom-nav-h: 58px;
+  }
+}
+.announcement {
+  position: relative;
+  z-index: 41;
+  background: var(--espresso);
+  color: var(--on-dark);
+  text-align: center;
+  padding: 10px 16px;
+  font: 400 0.72rem var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.announcementLink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.announcementLink:hover {
+  color: var(--amber-glow);
+}
+
+/* ---- header V2.1: mot hang chia o, ngan bang duong ke muc ---- */
 .header {
   position: sticky;
   top: 0;
   z-index: 40;
-  min-height: 78px;
-  padding: 0 clamp(16px, 4vw, 56px);
+  height: 56px;
   display: grid;
-  /* Hai cot ngoai theo noi dung, cot giua CO BOUND (minmax(0, 1fr)) nen menu danh muc phai xuong
-     dong khi het cho thay vi day cot ben canh tran len nhau — cot auto o giua la nguyen nhan header
-     chong lan o man hinh vua. */
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 24px;
-  border-bottom: 1px solid var(--line);
-  background: rgb(248 247 245 / 0.96);
-  backdrop-filter: blur(14px);
-  transition:
-    background-color 0.35s var(--ease),
-    color 0.35s var(--ease),
-    border-color 0.35s;
-}
-/* Trang chu: hero truot len duoi header (luon, ke ca khi header da dac mau) de khong nhay bo cuc. */
-.header[data-home='true'] {
-  margin-bottom: calc(-1 * var(--header-h, 78px));
-}
-/* Dau trang chu: header trong suot, chu sang tren anh hero. */
-.header[data-over-hero='true'] {
-  background: transparent;
-  backdrop-filter: none;
-  color: var(--on-dark);
-  border-bottom-color: transparent;
-  /* Nut tim kiem can nen mo nhe de doc duoc chu tren anh hero sang mau. */
-  --trigger-bg: rgb(20 13 8 / 0.32);
-}
-.header[data-over-hero='true'] .accountStatus {
-  color: inherit;
-  opacity: 0.8;
+  align-items: stretch;
+  background: var(--bg);
+  box-shadow: 0 1px 0 var(--line-strong);
 }
 .brand {
-  justify-self: start;
-  /* Symbol + wordmark nam ngang, can giua theo chieu doc. */
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
+  padding: 0 16px;
 }
-/* Hai asset CUNG chieu cao de can giua doc; chieu rong tu theo ti le viewBox da cat
-   (wordmark 32 px cao ~ 186 px rong, dung khung 144-200 px cua BRAND_GUIDE). */
-.brandSymbol,
-.wordmark {
+.brandSymbol {
   display: block;
-  height: 32px;
+  height: 30px;
   width: auto;
 }
+.wordmark {
+  display: block;
+  height: 15px;
+  width: auto;
+}
+/* Menu danh muc chi hien tren man rong; man hep dung thanh dieu huong day. */
 .menu {
-  justify-self: center;
-  max-width: 100%;
+  display: none;
+  align-items: center;
+  min-width: 0;
+}
+.menu nav {
+  flex-wrap: nowrap;
+  gap: 30px;
+  font: 700 0.75rem var(--font-mono);
+  letter-spacing: 0.06em;
 }
 .actions {
+  grid-column: 3;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  /* Chiem tron cot (khong co gian ra ngoai) de nut tim kiem co the co lai khi man hinh vua du.
-     Cho wrap de nhom tai khoan xuong dong khi hep chu khong trun len menu. */
-  row-gap: 10px;
-  justify-self: stretch;
-  justify-content: flex-end;
-  gap: clamp(20px, 3vw, 40px);
+  align-items: stretch;
   min-width: 0;
+}
+.actions > * {
+  display: flex;
+  align-items: center;
 }
 .account {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  row-gap: 6px;
-  gap: clamp(12px, 1.5vw, 24px);
+  gap: 12px;
+  padding: 0 12px 0 8px;
 }
 .cart {
-  position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 8px;
+  padding: 0 14px;
   color: inherit;
+  font: 700 0.75rem var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transition: background-color 0.16s var(--ease);
 }
 .cart svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 .cart:hover {
-  color: var(--amber-glow);
+  background: var(--surface);
+}
+.cartLabel {
+  display: none;
 }
 .cartCount {
-  position: absolute;
-  top: -7px;
-  right: -10px;
-  min-width: 17px;
-  padding-inline: 4px;
-  border-radius: 999px;
-  background: var(--amber-glow);
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding-inline: 5px;
+  background: var(--ink);
   color: var(--on-dark);
-  font-size: var(--s-1);
-  font-weight: 600;
-  line-height: 17px;
-  text-align: center;
+  font: 700 0.7rem var(--font-mono);
+}
+.cartCount[data-empty='true'] {
+  display: none;
 }
 .accountStatus {
   max-width: 180px;
@@ -119,12 +133,15 @@
   font-size: var(--s-1);
 }
 .registerBtn {
-  padding: 9px 18px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 18px;
   background: var(--espresso);
   color: var(--on-dark);
-  border-radius: var(--radius);
-  font-size: var(--s-1);
-  letter-spacing: 0.05em;
+  border-radius: var(--radius-btn);
+  font-size: 0.84rem;
+  font-weight: 500;
   transition: background-color 0.2s var(--ease);
 }
 .registerBtn:hover {
@@ -190,10 +207,12 @@
   display: grid;
   min-width: min(264px, 86vw);
   padding: 6px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: 0 18px 48px rgb(17 17 17 / 0.16);
+  background: var(--paper);
+  border: 0;
+  border-radius: var(--radius-layer);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 18px 48px rgb(30 20 12 / 0.14);
   animation: menuIn 0.16s var(--ease);
 }
 @keyframes menuIn {
@@ -235,10 +254,10 @@
   width: 100%;
   padding: 10px 12px;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-thumb);
   background: transparent;
   font: inherit;
-  font-size: var(--s0);
+  font-size: 0.94rem;
   color: var(--ink);
   text-align: left;
   cursor: pointer;
@@ -254,120 +273,312 @@
 .menuLogout {
   color: var(--danger);
 }
-@media (prefers-reduced-motion: reduce) {
-  .accountDropdown {
-    animation: none;
-  }
-}
 .main {
   flex: 1;
   min-width: 0;
 }
+
+/* ---- chan trang V2.1: nen Ivory, bieu tuong va chu thuong hieu ban espresso ---- */
 .footer {
-  padding: 64px max(16px, calc((100vw - 1200px) / 2));
-  background: var(--espresso);
-  color: var(--on-dark);
+  border-top: 1px solid var(--line-strong);
+  background: var(--bg);
+  color: var(--ink);
+}
+.footerIn {
   display: grid;
-  grid-template-columns: 2fr 1fr;
-  gap: 32px;
+  gap: 36px;
+  padding: 44px var(--gutter) 36px;
 }
-.footer small {
-  grid-column: 1 / -1;
-  opacity: 0.7;
-}
-.footer p {
-  letter-spacing: var(--tracking-caps);
-}
-/* Cum nhan dien footer: logo day du + khau hieu cung can giua theo mot truc cua wrapper;
-   wrapper la khoi con cua cot nen tu can trai, khong can margin am hay dich symbol. */
 .footerBrand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 20px;
+  display: grid;
+  justify-items: start;
+  gap: 10px;
 }
-/* Logo day du o footer: rong 180-240 px theo BRAND_GUIDE. */
 .footerLogo {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+.footerSymbol {
   display: block;
-  width: clamp(180px, 16vw, 240px);
-  height: auto;
+  height: 56px;
+  width: auto;
 }
-/* Khau hieu la cau tieng Viet co dau: sentence case, khong tracking-caps nhu nhan DANH MUC. */
-.footer .slogan {
+.footerWordmark {
+  display: block;
+  height: 22px;
+  width: auto;
+}
+.slogan {
+  margin: 0;
+  font-size: 0.94rem;
+}
+.footerMeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+.footerHead {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font: 400 0.7rem var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+/* Menu danh muc dung lai o chan trang: xep doc, chu thuong. */
+.footerCol nav {
+  flex-direction: column;
+  gap: 10px;
+  font: inherit;
+  font-size: 0.9rem;
   letter-spacing: normal;
-  font-size: 0.95rem;
-  font-weight: 500;
+  text-transform: none;
 }
-@media (prefers-reduced-motion: reduce) {
-  .header {
-    transition: none;
-  }
+.footerLinks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+  font-size: 0.9rem;
 }
-@media (max-width: 880px) {
-  .header {
-    /* Cot actions co gioi han tren (1fr) de nhom tai khoan phai xuong dong khi hep, khong tran vao brand. */
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 14px;
-    padding-block: 14px;
-  }
-  .brand {
-    gap: 8px;
-  }
-  /* Thu nho cum symbol + wordmark de danh cho actions o man hinh hep. */
-  .brandSymbol,
-  .wordmark {
-    height: 26px;
-  }
-  .menu {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-  .actions {
-    grid-column: 2;
-    grid-row: 1;
-    gap: 12px;
-  }
-  .account {
-    min-width: 0;
-    gap: 10px;
-  }
-  .accountStatus {
-    max-width: 110px;
-  }
-  .footer {
-    grid-template-columns: 1fr;
-  }
+.footerLinks a:hover,
+.footerCookieBtn:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.footerCookieBtn {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.footerBase {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 24px;
+  /* chua cho nut ve dau trang o goc phai */
+  padding: 16px 88px 20px var(--gutter);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font: 400 0.7rem var(--font-mono);
+  letter-spacing: 0.04em;
+}
+.footerBase a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-/* Dien thoai nho (<520px): bo wordmark, chi giu symbol — cum brand con ~30px, cot actions
-   du cho nhom tai khoan xuong dong khong tran chu. Footer giam padding_doc va logo. */
+/* ---- thanh dieu huong day (man hep) ---- */
+.bottomNav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 39;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: calc(var(--bottom-nav-h) + var(--safe-b));
+  padding-bottom: var(--safe-b);
+  background: var(--bg);
+  box-shadow: 0 -1px 0 var(--line-strong);
+}
+.bottomItem {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.7rem var(--font-body);
+  cursor: pointer;
+}
+.bottomItem svg {
+  width: 22px;
+  height: 22px;
+}
+.bottomItem:global(.active) {
+  color: var(--ink);
+}
+.bottomItem:global(.active)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 28%;
+  right: 28%;
+  height: 2px;
+  background: var(--ink);
+}
+/* Ngan keo danh muc: lop noi bo goc tren, truot tu day man hinh. */
+.sheet {
+  width: 100%;
+  max-width: none;
+  max-height: 80dvh;
+  margin: auto 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-layer) var(--radius-layer) 0 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.sheet::backdrop {
+  background: rgb(30 20 12 / 0.4);
+}
+.sheetBody {
+  display: grid;
+  gap: 18px;
+  padding: 20px 20px calc(24px + var(--safe-b));
+}
+.sheetHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.sheetHead h2 {
+  margin: 0;
+  font-size: var(--d4);
+}
+.sheetClose {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.sheetBody nav {
+  flex-direction: column;
+  gap: 0;
+  font: var(--display-weight) 1.75rem / 1 var(--font-display);
+  letter-spacing: 0;
+}
+.sheetBody nav a {
+  padding: 14px 0 12px;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+}
+.sheetAll {
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* Thanh phan trang dung chung (ui/Pager, lop toan cuc .pager) o moi trang cua hang: nut vien bo tron, trang dang
+   xem nen muc, dong dem mono. `:where` giu do uu tien thap de module cua trang (vd FilteredResults) ghi de
+   duoc; khu quan tri nam ngoai khung nay nen giu kieu cu. */
+:where(.shell) :global(.pager) {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+:where(.shell) :global(.pager) > span {
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+:where(.shell) :global(.pager) button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  font: 400 0.875rem var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+:where(.shell) :global(.pager) button:hover:not(:disabled) {
+  background: var(--surface);
+}
+:where(.shell) :global(.pager) button[aria-current='page'] {
+  background: var(--ink);
+  color: var(--on-dark);
+  box-shadow: none;
+}
+
+/* Man hep da dang nhap co du chuong, gio co so, avatar: thu gon khoang dem de khong tran ngang o 360px. */
 @media (max-width: 520px) {
-  .header {
-    gap: 12px;
-  }
-  .cart {
-    margin-right: 6px;
-  }
-  .cartCount {
-    right: -7px;
+  .brand {
+    gap: 8px;
+    padding: 0 12px;
   }
   .wordmark {
+    height: 13px;
+  }
+  .loginLink {
     display: none;
   }
-  .brandSymbol {
-    height: 30px;
+  .cart {
+    padding: 0 10px;
+  }
+  .account {
+    gap: 8px;
+    padding: 0 8px 0 4px;
+  }
+  .accountButton {
+    padding: 4px;
+  }
+  .chevron {
+    display: none;
+  }
+}
+@media (min-width: 768px) {
+  .footerIn {
+    grid-template-columns: 1.6fr 1fr 1fr;
+    gap: 40px;
+    padding-top: 56px;
+  }
+}
+@media (min-width: 1024px) {
+  .header {
+    height: 64px;
   }
   .brand {
-    gap: 6px;
+    padding: 0 32px 0 var(--gutter);
+    border-right: 1px solid var(--line-strong);
   }
-  .accountStatus {
-    max-width: 90px;
+  .menu {
+    display: flex;
+    padding-left: 32px;
   }
-  .footer {
-    padding-block: 44px;
-    gap: 24px;
+  .actions > * {
+    border-left: 1px solid var(--line-strong);
   }
-  .footerLogo {
-    width: clamp(150px, 20vw, 200px);
+  .cart {
+    padding: 0 20px;
+  }
+  .cartLabel {
+    display: inline;
+  }
+  .cartCount[data-empty='true'] {
+    display: grid;
+  }
+  .account {
+    padding: 0 var(--gutter) 0 20px;
+  }
+  .bottomNav,
+  .sheet {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .accountDropdown {
+    animation: none;
   }
 }

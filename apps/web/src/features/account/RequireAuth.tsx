@@ -5,7 +5,7 @@ import { Loading } from '@/ui';
 import { useAuth } from './AuthProvider.js';
 
 export function RequireAuth() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, loginNotice } = useAuth();
   const location = useLocation();
 
   if (isLoading)
@@ -15,7 +15,16 @@ export function RequireAuth() {
       </div>
     );
   if (!isAuthenticated) {
-    return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{
+          from: location.pathname + location.search,
+          ...(loginNotice ? { notice: loginNotice } : {}),
+        }}
+      />
+    );
   }
   return <Outlet />;
 }

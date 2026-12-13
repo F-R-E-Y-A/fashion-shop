@@ -1,9 +1,9 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { queryClient } from '@/core';
+import { ApiError, isAdminQueryForActor, queryClient } from '@/core';
 
-import { adminCatalogKeys } from './admin-catalog.api.js';
+import { adminCatalogKeys, variantMutationErrorText } from './admin-catalog.api.js';
 import { actorA, backend, deferred, mountCatalog, product, reply } from './catalog-test-support.js';
 
 beforeEach(() => {
@@ -979,6 +979,45 @@ describe('Quản trị Biến thể & Giá (Đợt 2 Frontend)', () => {
       await waitFor(() => expect(cachedPrice()).toBe('399000'));
       await act(async () => gate.resolve(reply(olderResponse)));
       expect(cachedPrice()).toBe('399000');
+    });
+
+    it('BUG-015 isAdminQueryForActor nhan dien uncertainVariantCreate va uncertainVariantUpdate de xoa khi 403', () => {
+      const createKey = adminCatalogKeys.uncertainVariantCreate(actorA.id, 1, product.id);
+      const updateKey = adminCatalogKeys.uncertainVariantUpdate(actorA.id, 1, product.id, 'v1');
+      expect(isAdminQueryForActor({ queryKey: createKey } as never, actorA.id)).toBe(true);
+      expect(isAdminQueryForActor({ queryKey: updateKey } as never, actorA.id)).toBe(true);
+      expect(isAdminQueryForActor({ queryKey: createKey } as never, 'other-actor')).toBe(false);
+    });
+
+    it('BUG-092 chan SKU > 60 ky tu, gia > 999_999_999 phia FE va hien message[] khi 400', async () => {
+      const { api } = await loaded();
+      fireEvent.click(screen.getByRole('button', { name: /\+ Thêm biến thể/i }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByLabelText('Màu sắc'), { target: { value: 'col-1' } });
+      fireEvent.change(within(dialog).getByLabelText('Kích cỡ'), { target: { value: 'sz-1' } });
+      fireEvent.change(within(dialog).getByLabelText('Mã SKU'), {
+        target: { value: 'A'.repeat(61) },
+      });
+      fireEvent.change(within(dialog).getByLabelText('Giá niêm yết'), {
+        target: { value: '1000000000' },
+      });
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo biến thể' }));
+
+      expect(await within(dialog).findByText(/tối đa 60 ký tự/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/999\.999\.999/i)).toBeInTheDocument();
+      expect(
+        api.requests.filter((r) => r.method === 'POST' && r.path.includes('/variants')),
+      ).toHaveLength(0);
+
+      const err400 = new ApiError({
+        statusCode: 400,
+        code: 'VALIDATION_ERROR',
+        message: ['sku toi da 60 ky tu', 'listPrice qua gioi han'],
+        path: '/api/admin/products/p1/variants',
+        timestamp: '2026-11-14T10:00:00.000Z',
+      });
+      expect(variantMutationErrorText(err400)).toContain('sku toi da 60 ky tu');
+      expect(variantMutationErrorText(err400)).toContain('listPrice qua gioi han');
     });
   });
 });

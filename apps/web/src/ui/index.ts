@@ -6,6 +6,7 @@ export {
   type ActionFeedbackTone,
 } from './ActionFeedback.js';
 export { AdminIcon } from './AdminIcon.js';
+export { BackToTop } from './BackToTop.js';
 export { ConfirmDialog } from './ConfirmDialog.js';
 export { Empty, ErrorNote, Loading } from './Feedback.js';
 export { SearchIcon } from './icons.js';

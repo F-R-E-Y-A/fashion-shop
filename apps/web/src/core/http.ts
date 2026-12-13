@@ -56,14 +56,39 @@ export interface ApiRequestOptions {
 export const READ_TIMEOUT_MS = 45_000;
 export const WRITE_TIMEOUT_MS = 75_000;
 
+type AuthenticatedRequester = <T>(
+  path: string,
+  options?: Omit<ApiRequestOptions, 'accessToken'>,
+) => Promise<T>;
+
 let accessTokenGetter: (() => string | null) | null = null;
+let authenticatedRequester: AuthenticatedRequester | null = null;
 
 export function setAccessTokenGetter(getter: (() => string | null) | null): void {
   accessTokenGetter = getter;
 }
 
+export function setAuthenticatedRequester(requester: AuthenticatedRequester | null): void {
+  authenticatedRequester = requester;
+}
+
 export function hasAccessToken(): boolean {
   return Boolean(accessTokenGetter?.());
+}
+
+/**
+ * Goi API cho endpoint chap nhan ca khach vang lai lan tai khoan (OptionalAuthGuard, vd gio hang):
+ * khi da dang nhap se di qua AuthProvider.authenticatedRequest de 401 het han JWT sau 15 phut
+ * tu dong refresh single-flight va thu lai (BUG-007); khi chua dang nhap thi gui apiRequest thuong.
+ */
+export function apiOptionalAuthRequest<T>(
+  path: string,
+  options: Omit<ApiRequestOptions, 'accessToken'> = {},
+): Promise<T> {
+  if (hasAccessToken() && authenticatedRequester) {
+    return authenticatedRequester<T>(path, options);
+  }
+  return apiRequest<T>(path, options);
 }
 
 /**
@@ -137,6 +162,51 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
     const response = await requestResponse(path, { ...options, signal: deadline.signal });
     if (response.status === 204) return undefined as T;
     return (await response.json()) as T;
+  } catch (error) {
+    deadline.signal.throwIfAborted();
+    throw error;
+  } finally {
+    deadline.dispose();
+  }
+}
+
+export interface ApiBlobResult {
+  blob: Blob;
+  filename: string | null;
+}
+
+function filenameFromDisposition(response: Response): string | null {
+  const headers = response.headers as Headers | undefined;
+  const header = headers?.get('Content-Disposition');
+  if (!header) return null;
+  const utf8Match = header.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      return utf8Match[1].trim();
+    }
+  }
+  const asciiMatch = header.match(/filename="?([^";]+)"?/i);
+  return asciiMatch?.[1]?.trim() || null;
+}
+
+export async function apiBlob(
+  path: string,
+  options: ApiRequestOptions = {},
+): Promise<ApiBlobResult> {
+  const deadline = withDeadline(options.signal, options.timeoutMs ?? WRITE_TIMEOUT_MS);
+  try {
+    const response = await requestResponse(path, {
+      ...options,
+      signal: deadline.signal,
+      headers: {
+        Accept: 'text/csv, application/octet-stream, */*',
+        ...options.headers,
+      },
+    });
+    const blob = await response.blob();
+    return { blob, filename: filenameFromDisposition(response) };
   } catch (error) {
     deadline.signal.throwIfAborted();
     throw error;

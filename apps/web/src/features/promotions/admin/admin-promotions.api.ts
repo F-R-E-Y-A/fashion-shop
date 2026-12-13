@@ -107,15 +107,24 @@ export function doesPromotionMatchPayload(
   p: AdminPromotionDetail,
   payload: Record<string, unknown>,
 ): boolean {
-  if (payload.name !== undefined && p.name !== String(payload.name).trim()) return false;
-  if (payload.discountType !== undefined && p.discountType !== payload.discountType) return false;
-  if (
-    payload.discountValue !== undefined &&
-    Number(p.discountValue) !== Number(payload.discountValue)
-  ) {
-    return false;
+  const fields: (keyof AdminPromotionDetail)[] = [
+    'name',
+    'discountType',
+    'discountValue',
+    'maxDiscountAmount',
+    'minOrderAmount',
+    'startsAt',
+    'endsAt',
+    'status',
+  ];
+  for (const field of fields) {
+    if (
+      payload[field] !== undefined &&
+      !arePromotionFieldValuesEqual(field, p[field], payload[field])
+    ) {
+      return false;
+    }
   }
-  if (payload.status !== undefined && p.status !== payload.status) return false;
   return true;
 }
 

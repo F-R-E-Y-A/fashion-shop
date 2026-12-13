@@ -34,6 +34,13 @@ const emptyCart = (): CartResponse => ({
   itemCount: 0,
 });
 
+/** Gio cua mot tai khoan, du de Notifications xet bao mon giam gia / sap het (ADR-195). */
+export interface CustomerCart {
+  cartId: string;
+  userId: string;
+  items: { cartItemId: string; variantId: string; acknowledgedPrice: string | null }[];
+}
+
 @Injectable()
 export class CartService {
   constructor(
@@ -44,6 +51,31 @@ export class CartService {
 
   lockForCheckout(userId: string, tx: Prisma.TransactionClient) {
     return lockCartOwners(tx, [cartOwnerKey(userId)]);
+  }
+
+  /** Doc nhe tong so luong va gia tri cac mon dang chon (khong khoa, khong sua gio, khong goi Products) de bao gia phi ship ngoai transaction. */
+  async selectedPackageSnapshot(
+    userId: string,
+  ): Promise<{ totalQuantity: number; estimatedValue: string }> {
+    const cart = await this.prisma.cart.findUnique({
+      where: { userId },
+      select: {
+        items: {
+          where: { isSelected: true },
+          select: { quantity: true, acknowledgedPrice: true },
+        },
+      },
+    });
+    if (!cart?.items.length) return { totalQuantity: 0, estimatedValue: '0.00' };
+    let totalQuantity = 0;
+    let value = new Decimal(0);
+    for (const item of cart.items) {
+      totalQuantity += item.quantity;
+      if (item.acknowledgedPrice) {
+        value = value.plus(new Decimal(item.acknowledgedPrice.toString()).times(item.quantity));
+      }
+    }
+    return { totalQuantity, estimatedValue: value.toFixed(2) };
   }
 
   /** Moi mon trong gio, ke ca mon da bo chon, de Checkout giai thich vi sao bao gia doi (ADR-120). */
@@ -113,6 +145,59 @@ export class CartService {
     });
   }
 
+  /**
+   * Gio co it nhat mot dong cua tai khoan, phan trang theo id gio. Moi tai khoan mot gio nen mot
+   * khach khong bao gio nam o hai trang; dong theo thu tu them vao gio.
+   */
+  async listCustomerCarts(after: string | undefined, take: number): Promise<CustomerCart[]> {
+    const carts = await this.prisma.cart.findMany({
+      where: {
+        userId: { not: null },
+        items: { some: {} },
+        ...(after ? { id: { gt: after } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      take,
+      select: {
+        id: true,
+        userId: true,
+        items: {
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          select: { id: true, productVariantId: true, acknowledgedPrice: true },
+        },
+      },
+    });
+    return carts.flatMap(({ id, userId, items }) =>
+      userId
+        ? [
+            {
+              cartId: id,
+              userId,
+              items: items.map((item) => ({
+                cartItemId: item.id,
+                variantId: item.productVariantId,
+                acknowledgedPrice: item.acknowledgedPrice?.toString() ?? null,
+              })),
+            },
+          ]
+        : [],
+    );
+  }
+
+  /**
+   * Giu cac dong gio con ton tai toi het transaction cua caller (FOR KEY SHARE) de bang phu tro toi
+   * cart_items ghi khoa ngoai an toan. Dong dang bi xoa hay doi bien the thi bo qua chu khong cho:
+   * caller khong bao gio chan hay deadlock voi giao dich gio hang, dong bo qua xet lai luot sau.
+   */
+  async holdItems(itemIds: string[], tx: Prisma.TransactionClient): Promise<Set<string>> {
+    if (itemIds.length === 0) return new Set();
+    const rows = await tx.$queryRaw<{ id: string }[]>`
+      SELECT id FROM public.cart_items
+      WHERE id = ANY(${itemIds}::uuid[])
+      FOR KEY SHARE SKIP LOCKED`;
+    return new Set(rows.map(({ id }) => id));
+  }
+
   /** Chi goi sau khi transaction da khoa chu so huu. Khong tao dong Cart rong. */
   private async findExistingCart(
     transaction: Prisma.TransactionClient,
@@ -171,7 +256,12 @@ export class CartService {
     transaction: Prisma.TransactionClient,
     cart: { id: string },
   ): Promise<CartResponse> {
-    const dbItems = await transaction.cartItem.findMany({ where: { cartId: cart.id } });
+    // Mon moi them dung dau gio (id lam khoa phu de thu tu on dinh khi trung thoi diem). Them lai mot mon
+    // da co chi tang so luong, dong do giu nguyen cho.
+    const dbItems = await transaction.cartItem.findMany({
+      where: { cartId: cart.id },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
     const ids = dbItems.map((item) => item.productVariantId);
     const variants = new Map(
       (await this.products.getVariantsForCart(ids, transaction)).map((v) => [v.variantId, v]),

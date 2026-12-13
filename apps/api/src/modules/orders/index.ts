@@ -1,5 +1,6 @@
 export { OrdersModule } from './orders.module.js';
 export {
+  type AdminOrderFilter,
   type AdminOrderQuery,
   attachPostCommitHooks,
   type OrderDetails,
@@ -9,6 +10,7 @@ export {
   registerPostCommitHook,
   runPostCommitHooks,
   statusBeforeReview,
+  type UserExportOrder,
 } from './orders.service.js';
 export {
   type OrdersByStatusFact,

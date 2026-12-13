@@ -1,6 +1,16 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsUUID } from 'class-validator';
 
+import {
+  ATTRIBUTE_SOURCE_VALUES,
+  type AttributeSourceValue,
+  IMAGE_KIND_VALUES,
+  type ImageKindValue,
+  PRODUCT_FIT_VALUES,
+  type ProductFitValue,
+} from './catalog-enums.js';
+import { AdminProductOccasion } from './change-product-content.dto.js';
+
 export class AdminProductIdParam {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('all', { message: 'id phai la UUID' })
@@ -20,6 +30,8 @@ export class AdminProductSummary {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() slug!: string;
+  @ApiProperty({ type: Number, nullable: true, description: 'So hieu "No." (ADR-216)' })
+  styleNumber!: number | null;
   @ApiProperty({ type: AdminProductCategory }) category!: AdminProductCategory;
   @ApiProperty({ type: AdminProductBrand, nullable: true }) brand!: AdminProductBrand | null;
   @ApiProperty({ description: 'Gia tong hop dang luu, chuoi Decimal; khong dam bao gia mua duoc' })
@@ -53,12 +65,24 @@ export class AdminProductImage {
   @ApiProperty() id!: string;
   @ApiProperty() url!: string;
   @ApiProperty({ type: String, nullable: true }) alt!: string | null;
+  @ApiProperty({
+    enum: IMAGE_KIND_VALUES,
+    enumName: 'ImageKind',
+    nullable: true,
+    description: 'MODEL nguoi mac, FLAT trai phang, DETAIL can canh; null chua phan loai',
+  })
+  kind!: ImageKindValue | null;
   @ApiProperty() sortOrder!: number;
   @ApiProperty({ type: AdminProductColor, nullable: true }) color!: AdminProductColor | null;
 }
 export class AdminProductDetail extends AdminProductSummary {
   @ApiProperty() contentVersion!: number;
   @ApiProperty({ type: [String] }) adminContentFields!: string[];
+  @ApiProperty({ enum: PRODUCT_FIT_VALUES, enumName: 'ProductFit', nullable: true })
+  fit!: ProductFitValue | null;
+  @ApiProperty({ enum: ATTRIBUTE_SOURCE_VALUES, enumName: 'AttributeSource', nullable: true })
+  fitSource!: AttributeSourceValue | null;
+  @ApiProperty({ type: [AdminProductOccasion] }) occasions!: AdminProductOccasion[];
   @ApiProperty() imagesVersion!: number;
   @ApiProperty() imagesManagedByAdmin!: boolean;
   @ApiProperty() isCustom!: boolean;

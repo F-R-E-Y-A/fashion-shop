@@ -22,7 +22,8 @@ export class ReportingRefreshWorker implements OnApplicationBootstrap, OnApplica
   ) {}
 
   onApplicationBootstrap(): void {
-    const isEnabled = this.configService.get<string>('REPORTING_WORKER_ENABLED') === 'true';
+    const enabledValue = this.configService.get<boolean | string>('REPORTING_WORKER_ENABLED');
+    const isEnabled = enabledValue === true || enabledValue === 'true';
     if (!isEnabled) {
       this.logger.log(
         'ReportingRefreshWorker dang o trang thai TAT (REPORTING_WORKER_ENABLED != true).',
@@ -30,13 +31,19 @@ export class ReportingRefreshWorker implements OnApplicationBootstrap, OnApplica
       return;
     }
 
+    const rawInterval = this.configService.get<number | string>('REPORTING_WORKER_INTERVAL_MS');
+    const parsedInterval = Number(rawInterval);
     const intervalMs =
-      Number(this.configService.get<string>('REPORTING_WORKER_INTERVAL_MS')) ||
-      DEFAULT_REPORTING_INTERVAL_MS;
+      Number.isFinite(parsedInterval) && parsedInterval > 0
+        ? parsedInterval
+        : DEFAULT_REPORTING_INTERVAL_MS;
 
     this.logger.log(
       `ReportingRefreshWorker da bat. Chu ky cap nhat: ${intervalMs}ms (${intervalMs / 60000} phut).`,
     );
+
+    // Chay luot dau tien bat dong bo ngay luc khoi dong de moi truong moi/staging len READY ngay (BUG-088).
+    void this.triggerRefresh();
 
     this.timer = setInterval(() => {
       void this.triggerRefresh();

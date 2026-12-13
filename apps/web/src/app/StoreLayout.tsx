@@ -2,12 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
-import { STORE_NAME, STORE_TAGLINE } from '@/core';
-import { hasAdminRole, useAuth } from '@/features/account';
-import { cartKeys, getCart } from '@/features/cart';
+import { requestOpenSearch, STORE_NAME, STORE_TAGLINE } from '@/core';
+import { hasAdminPortalRole, useAuth } from '@/features/account';
+import { CartAddedToast, cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
+import { CookieConsentBanner, openCookiePreferences, POLICY_LINKS } from '@/features/policy';
 import { CategoryMenu, SearchTrigger } from '@/features/products';
-import { OfflineNotice } from '@/ui';
+import { isExternalHttpUrl, isSafeSettingUrl, usePublicShopSettings } from '@/features/settings';
+import { BackToTop, OfflineNotice } from '@/ui';
 
 import styles from './StoreLayout.module.css';
 import { useHeaderState } from './useHeaderState.js';
@@ -15,42 +17,162 @@ import { useHeaderState } from './useHeaderState.js';
 /**
  * Nhan dien F.R.E.Y.A. dang raster PNG (work/branding/freya-brand-kit-v1). Canvas co margin lon
  * nen hien qua SVG viewBox dung vung co mau cua tung ban (asset-manifest.json: rasterLogoViewBox),
- * khong keo gian ti le. Header dung symbol + wordmark nam ngang, CUNG variant theo overHero:
- * ivory cho header trong suot tren hero, espresso cho header dac mau nen sang.
+ * khong keo gian ti le. Chuan V2.1: header va chan trang deu nen Ivory nen chi dung ban espresso.
  */
-const WORDMARK = {
-  espresso: { src: '/images/brand/freya/wordmark-espresso.png', viewBox: '57 178 2031 349' },
-  ivory: { src: '/images/brand/freya/wordmark-ivory.png', viewBox: '58 177 2031 351' },
-} as const;
+const WORDMARK = { src: '/images/brand/freya/wordmark-espresso.png', viewBox: '57 178 2031 349' };
+const SYMBOL = { src: '/images/brand/freya/symbol-espresso.png', viewBox: '212 129 879 995' };
 
-const SYMBOL = {
-  espresso: { src: '/images/brand/freya/symbol-espresso.png', viewBox: '212 129 879 995' },
-  ivory: { src: '/images/brand/freya/symbol-ivory.png', viewBox: '212 129 878 994' },
-} as const;
+function BrandSymbol({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox={SYMBOL.viewBox} aria-hidden="true" focusable="false">
+      <image href={SYMBOL.src} width={1254} height={1254} />
+    </svg>
+  );
+}
 
-/** Cua gio hang tren khung: so mon doc tu cache dung chung voi trang /gio-hang. */
+function BrandWordmark({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox={WORDMARK.viewBox} aria-hidden="true" focusable="false">
+      <image href={WORDMARK.src} width={2172} height={724} />
+    </svg>
+  );
+}
+
+function BagIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <path d="M6.2 7.5h11.6l-1.2 11.7a1.7 1.7 0 0 1-1.7 1.5H9.1a1.7 1.7 0 0 1-1.7-1.5L6.2 7.5Z" />
+      <path d="M9 9.5V6a3 3 0 0 1 6 0v3.5" />
+    </svg>
+  );
+}
+
+/** So mon trong gio, doc tu cache dung chung voi trang /gio-hang. */
+function useCartCount(): number {
+  const auth = useAuth();
+  const cartScope = `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}`;
+  const { data: cart } = useQuery({
+    queryKey: cartKeys.current(cartScope),
+    queryFn: getCart,
+    enabled: !auth.isLoading,
+  });
+  return cart?.itemCount ?? 0;
+}
+
+/** Cua gio hang tren header: mot o cua hang header, nhan "Gio" va so mon. */
 function CartLink() {
-  const { data: cart } = useQuery({ queryKey: cartKeys.current(), queryFn: getCart });
-  const count = cart?.itemCount ?? 0;
-
+  const count = useCartCount();
   return (
     <NavLink
       to="/gio-hang"
       className={styles.cart}
       aria-label={count > 0 ? `Giỏ hàng, ${count} món` : 'Giỏ hàng'}
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        aria-hidden="true"
-      >
-        <path d="M6.2 7.5h11.6l-1.2 11.7a1.7 1.7 0 0 1-1.7 1.5H9.1a1.7 1.7 0 0 1-1.7-1.5L6.2 7.5Z" />
-        <path d="M9 9.5V6a3 3 0 0 1 6 0v3.5" />
-      </svg>
-      {count > 0 && <span className={styles.cartCount}>{count}</span>}
+      <BagIcon />
+      <span className={styles.cartLabel}>Giỏ</span>
+      <span className={styles.cartCount} data-empty={count === 0}>
+        {count}
+      </span>
     </NavLink>
+  );
+}
+
+/**
+ * Thanh dieu huong day cho man hep (duoi 1024px), noi menu danh muc tren header khong con cho.
+ * "Danh muc" mo ngan keo chua CategoryMenu; "Tim" mo hop tim cua SearchTrigger.
+ */
+function BottomNav() {
+  const count = useCartCount();
+  const sheetRef = useRef<HTMLDialogElement>(null);
+  const openSheet = () => {
+    const sheet = sheetRef.current;
+    if (sheet && !sheet.open) sheet.showModal?.();
+  };
+  const closeSheet = () => sheetRef.current?.close?.();
+
+  return (
+    <>
+      <nav className={styles.bottomNav} aria-label="Điều hướng nhanh">
+        <NavLink to="/" end className={styles.bottomItem}>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <path d="M4 10.5 12 4l8 6.5V20h-5.5v-5.5h-5V20H4v-9.5Z" />
+          </svg>
+          <span>Trang chủ</span>
+        </NavLink>
+        <button
+          type="button"
+          className={styles.bottomItem}
+          aria-haspopup="dialog"
+          onClick={openSheet}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+          </svg>
+          <span>Danh mục</span>
+        </button>
+        <button
+          type="button"
+          className={styles.bottomItem}
+          aria-haspopup="dialog"
+          onClick={requestOpenSearch}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            aria-hidden="true"
+          >
+            <circle cx="10.8" cy="10.8" r="6.8" />
+            <path d="m16 16 5 5" />
+          </svg>
+          <span>Tìm</span>
+        </button>
+        <NavLink
+          to="/gio-hang"
+          className={styles.bottomItem}
+          aria-label={count > 0 ? `Giỏ hàng, ${count} món` : 'Giỏ hàng'}
+        >
+          <BagIcon />
+          <span>Giỏ{count > 0 ? ` (${count})` : ''}</span>
+        </NavLink>
+      </nav>
+      <dialog
+        ref={sheetRef}
+        className={styles.sheet}
+        aria-label="Danh mục"
+        onClick={(event) => {
+          // Bam vao nen mo (chinh the dialog) hoac vao mot lien ket trong ngan thi dong ngan.
+          const target = event.target as HTMLElement;
+          if (target === event.currentTarget || target.closest('a')) closeSheet();
+        }}
+      >
+        <div className={styles.sheetBody}>
+          <div className={styles.sheetHead}>
+            <h2>Danh mục</h2>
+            <button type="button" className={styles.sheetClose} onClick={closeSheet}>
+              Đóng
+            </button>
+          </div>
+          <CategoryMenu />
+          <Link className={styles.sheetAll} to="/tim-kiem">
+            Tất cả sản phẩm
+          </Link>
+        </div>
+      </dialog>
+    </>
   );
 }
 
@@ -161,34 +283,44 @@ function AccountMenu({
 
 export function StoreLayout() {
   const { isAuthenticated, isLoading, logout, user } = useAuth();
-  const { headerRef, isHome, overHero } = useHeaderState();
-  const isAdmin = hasAdminRole(user);
+  const { headerRef, isHome } = useHeaderState();
+  const isAdmin = hasAdminPortalRole(user);
+  const settings = usePublicShopSettings();
+  const shopName = settings.shopName || STORE_NAME;
+  const announcement = settings.homepage.announcement;
+  const showAnnouncement = Boolean(isHome && announcement.enabled && announcement.text.trim());
+  const announcementHasLink = Boolean(
+    announcement.linkUrl.trim() && isSafeSettingUrl(announcement.linkUrl),
+  );
 
   return (
     <div className={styles.shell}>
-      <header
-        ref={headerRef}
-        className={styles.header}
-        data-home={isHome}
-        data-over-hero={overHero}
-      >
+      {showAnnouncement && (
+        <div className={styles.announcement} role="region" aria-label="Thông báo cửa hàng">
+          {announcementHasLink ? (
+            isExternalHttpUrl(announcement.linkUrl) ? (
+              <a
+                className={styles.announcementLink}
+                href={announcement.linkUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {announcement.text}
+              </a>
+            ) : (
+              <Link className={styles.announcementLink} to={announcement.linkUrl}>
+                {announcement.text}
+              </Link>
+            )
+          ) : (
+            <span>{announcement.text}</span>
+          )}
+        </div>
+      )}
+      <header ref={headerRef} className={styles.header}>
         <Link className={styles.brand} to="/" aria-label={`${STORE_NAME} — Trang chủ`}>
-          <svg
-            className={styles.brandSymbol}
-            viewBox={SYMBOL[overHero ? 'ivory' : 'espresso'].viewBox}
-            aria-hidden="true"
-            focusable="false"
-          >
-            <image href={SYMBOL[overHero ? 'ivory' : 'espresso'].src} width={1254} height={1254} />
-          </svg>
-          <svg
-            className={styles.wordmark}
-            viewBox={WORDMARK[overHero ? 'ivory' : 'espresso'].viewBox}
-            aria-hidden="true"
-            focusable="false"
-          >
-            <image href={WORDMARK[overHero ? 'ivory' : 'espresso'].src} width={2172} height={724} />
-          </svg>
+          <BrandSymbol className={styles.brandSymbol} />
+          <BrandWordmark className={styles.wordmark} />
         </Link>
         <div className={styles.menu}>
           <CategoryMenu />
@@ -224,35 +356,61 @@ export function StoreLayout() {
         <Outlet />
       </main>
       <footer className={styles.footer}>
-        <div>
-          {/* Cum nhan dien gom logo day du ban sang (SVG viewBox cat theo manifest) va khau hieu text,
-              cung can giua theo mot truc cua wrapper; wrapper can trai trong cot footer. */}
+        <div className={styles.footerIn}>
           <div className={styles.footerBrand}>
-            <svg
-              className={styles.footerLogo}
-              viewBox="152 103 1047 937"
-              role="img"
-              aria-label={STORE_NAME}
-            >
-              <image href="/images/brand/freya/logo-stacked-ivory.png" width={1360} height={1157} />
-            </svg>
+            <span className={styles.footerLogo} role="img" aria-label={shopName}>
+              <BrandSymbol className={styles.footerSymbol} />
+              <BrandWordmark className={styles.footerWordmark} />
+            </span>
             <p className={styles.slogan}>{STORE_TAGLINE}</p>
+            {(settings.hotline || settings.taxCode) && (
+              <div className={styles.footerMeta}>
+                {settings.hotline && <span>Hotline: {settings.hotline}</span>}
+                {settings.taxCode && <span>MST: {settings.taxCode}</span>}
+              </div>
+            )}
+          </div>
+          <div className={styles.footerCol}>
+            <p className={styles.footerHead}>Mua sắm</p>
+            <CategoryMenu />
+          </div>
+          <div className={styles.footerCol}>
+            <p className={styles.footerHead}>Chính sách &amp; hỗ trợ</p>
+            <ul className={styles.footerLinks}>
+              {POLICY_LINKS.map((item) => (
+                <li key={item.to}>
+                  <Link to={item.to}>{item.label}</Link>
+                </li>
+              ))}
+              <li>
+                <button
+                  type="button"
+                  className={styles.footerCookieBtn}
+                  onClick={openCookiePreferences}
+                >
+                  Tùy chọn cookie
+                </button>
+              </li>
+            </ul>
           </div>
         </div>
-        <div>
-          <p>DANH MỤC</p>
-          <CategoryMenu />
-        </div>
-        <small>
-          © {new Date().getFullYear()} {STORE_NAME}
-          {isAdmin && (
-            <>
-              {' · '}
-              <Link to="/admin">Quản trị</Link>
-            </>
-          )}
+        <small className={styles.footerBase}>
+          <span>
+            © {new Date().getFullYear()} {shopName}
+            {isAdmin && (
+              <>
+                {' · '}
+                <Link to="/admin">Quản trị</Link>
+              </>
+            )}
+          </span>
+          <span>{STORE_TAGLINE}</span>
         </small>
       </footer>
+      <BottomNav />
+      <BackToTop />
+      <CartAddedToast />
+      <CookieConsentBanner />
     </div>
   );
 }

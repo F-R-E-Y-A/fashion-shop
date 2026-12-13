@@ -1,0 +1,125 @@
+/* Bang cookie theo chuan V2.1: lop noi bo goc nen Espresso, tit khoi nho, hai nut bo tron.
+   Nam trong khung cua hang nen doc duoc --bottom-nav-h de ne thanh dieu huong day, va --float-offset
+   (thanh mua dinh cua trang san pham dat tren goc tai lieu) de khong che thanh mua. */
+.banner {
+  position: fixed;
+  inset-inline: 16px;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + var(--float-offset, 0px) + 16px);
+  z-index: 45;
+  margin-inline: auto;
+  max-width: 920px;
+  padding: 18px 20px;
+  border: 1px solid color-mix(in srgb, var(--on-dark) 16%, transparent);
+  border-radius: var(--radius-layer);
+  background: var(--espresso);
+  color: var(--on-dark);
+  box-shadow: 0 18px 48px color-mix(in srgb, var(--espresso) 28%, transparent);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 28px;
+}
+
+.copy {
+  flex: 1 1 360px;
+  min-width: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.title {
+  composes: blockTitle from '@/ui/StoreKit.module.css';
+  display: block;
+}
+.copy .title {
+  margin-bottom: 10px;
+}
+
+.copy p {
+  margin: 0;
+  color: var(--on-dark-muted);
+}
+
+.copy a {
+  color: var(--on-dark);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.copy a:hover {
+  color: var(--amber-glow);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.essentialBtn,
+.acceptBtn {
+  composes: btnSmall from '@/ui/StoreKit.module.css';
+  flex: 1 1 auto;
+}
+.banner .essentialBtn,
+.banner .acceptBtn {
+  min-height: 44px;
+}
+
+.banner .essentialBtn {
+  background: transparent;
+  color: var(--on-dark);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-dark) 55%, transparent);
+}
+
+.banner .acceptBtn {
+  background: var(--on-dark);
+  color: var(--ink);
+}
+
+.closeBtn {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-btn);
+  background: transparent;
+  color: var(--on-dark-muted);
+  font: 400 0.86rem var(--font-body);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.banner :where(a, button):focus-visible {
+  outline: 2px solid var(--amber-glow);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .banner .essentialBtn:hover {
+    background: transparent;
+    color: var(--on-dark);
+    box-shadow: inset 0 0 0 1px var(--on-dark);
+  }
+  .banner .acceptBtn:hover {
+    background: var(--amber-glow);
+    color: var(--ink);
+  }
+  .closeBtn:hover {
+    color: var(--on-dark);
+  }
+}
+
+@media (min-width: 768px) {
+  .banner {
+    padding: 20px 24px;
+  }
+  .essentialBtn,
+  .acceptBtn {
+    flex: none;
+  }
+}

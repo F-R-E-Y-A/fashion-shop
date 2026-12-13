@@ -24,7 +24,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
   });
 
   describe('Khach vang lai (guest cart)', () => {
-    it('GET /api/cart tra ve gio trong khi chua them san pham', async () => {
+    it('UC-05.1/AC1 GET /api/cart tra ve gio trong khi chua them san pham', async () => {
       const res = await t.http.get('/api/cart').set('x-guest-token', guestToken).expect(200);
 
       expect(res.body).toMatchObject({
@@ -34,11 +34,11 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       });
     });
 
-    it('GET /api/cart tra ve 400 khi thieu header dinh danh', async () => {
+    it('UC-05.1/AC2 GET /api/cart tra ve 400 khi thieu header dinh danh', async () => {
       await t.http.get('/api/cart').expect(400);
     });
 
-    it('POST /api/cart/items them bien the vao gio', async () => {
+    it('UC-05.2/AC1 POST /api/cart/items them bien the vao gio', async () => {
       const res = await t.http
         .post('/api/cart/items')
         .set('x-guest-token', guestToken)
@@ -53,7 +53,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       expect(res.body.itemCount).toBe(2);
     });
 
-    it('POST /api/cart/items them trung thi cong don so luong', async () => {
+    it('UC-05.2/AC2 POST /api/cart/items them trung thi cong don so luong', async () => {
       const res = await t.http
         .post('/api/cart/items')
         .set('x-guest-token', guestToken)
@@ -65,7 +65,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       expect(res.body.itemCount).toBe(5);
     });
 
-    it('PATCH /api/cart/items/:variantId sua so luong', async () => {
+    it('UC-05.3/AC1 PATCH /api/cart/items/:variantId sua so luong', async () => {
       const res = await t.http
         .patch(`/api/cart/items/${variantId}`)
         .set('x-guest-token', guestToken)
@@ -76,7 +76,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       expect(res.body.itemCount).toBe(1);
     });
 
-    it('DELETE /api/cart/items/:variantId xoa mot dong', async () => {
+    it('UC-05.3/AC2 DELETE /api/cart/items/:variantId xoa mot dong', async () => {
       const res = await t.http
         .delete(`/api/cart/items/${variantId}`)
         .set('x-guest-token', guestToken)
@@ -86,7 +86,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       expect(res.body.itemCount).toBe(0);
     });
 
-    it('DELETE /api/cart xoa toan bo gio', async () => {
+    it('UC-05.4/AC1 DELETE /api/cart xoa toan bo gio', async () => {
       // Them lai roi xoa ca gio
       await t.http
         .post('/api/cart/items')
@@ -140,7 +140,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       expect(fakeCart).toBeNull();
     });
 
-    it('POST /api/cart/merge yeu cau xac thuc AuthGuard va gop gio dung cach', async () => {
+    it('UC-05.5/AC1,AC2 POST /api/cart/merge yeu cau xac thuc AuthGuard va gop gio dung cach', async () => {
       const flows = authFlows(t);
       const mergeUser = await flows.activateAndLogin('cart-merge-user@freya.vn');
       const tempGuestToken = 'merge-guest-token-67890';
@@ -175,7 +175,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
 
   // PostgreSQL that, AuthModule that; chi chay tren CSDL dung xong bo da xac minh.
   describe('PH-02 regression: ownership voi PostgreSQL', () => {
-    it('BUG-036: GET va DELETE voi x-guest-token moi khong tao dong Cart rong trong DB', async () => {
+    it('UC-05.4/AC2 BUG-036: GET va DELETE voi x-guest-token moi khong tao dong Cart rong trong DB', async () => {
       const freshToken = 'bug036-fresh-guest-token';
       const empty = await t.http.get('/api/cart').set('x-guest-token', freshToken).expect(200);
       expect(empty.body).toMatchObject({ cartId: '', items: [], itemCount: 0, total: '0.00' });
@@ -211,7 +211,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       });
     });
 
-    it('legacy mixed row tu choi guest CRUD bang 409 va giu nguyen du lieu cho chu account', async () => {
+    it('UC-05.2/AC3 UC-05.4/AC3 legacy mixed row tu choi guest CRUD bang 409 va giu nguyen du lieu cho chu account', async () => {
       const user = await authFlows(t).activateAndLogin('cart-ownership-legacy@freya.vn');
       const legacy = await t.prisma.cart.create({
         data: {
@@ -319,6 +319,36 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
     const patch = (variant: string, body: object, guest = token) =>
       t.http.patch(`/api/cart/items/${variant}`).set('x-guest-token', guest).send(body);
 
+    it('UC-05.2 mon moi them nam dau gio; them lai mon da co chi cong so luong, giu cho', async () => {
+      const guest = 'guest-order-token-01';
+      const add = (variant: string) =>
+        t.http
+          .post('/api/cart/items')
+          .set('x-guest-token', guest)
+          .send({ variantId: variant, quantity: 1 })
+          .expect(201);
+      for (const id of [a, b, c]) {
+        await add(id);
+        // created_at chinh xac toi mili giay: cach nhau mot chut de thu tu khong phu thuoc khoa phu.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const res = await t.http.get('/api/cart').set('x-guest-token', guest).expect(200);
+      expect(res.body.items.map((i: { variantId: string }) => i.variantId)).toEqual([c, b, a]);
+
+      const again = await add(a);
+      expect(
+        again.body.items.map((i: { variantId: string; quantity: number }) => [
+          i.variantId,
+          i.quantity,
+        ]),
+      ).toEqual([
+        [c, 1],
+        [b, 1],
+        [a, 2],
+      ]);
+      await t.http.delete('/api/cart').set('x-guest-token', guest).expect(200);
+    });
+
     it('gio khach: doi sang co khac, giu so luong va dong duoc chon', async () => {
       await t.http.delete('/api/cart').set('x-guest-token', token).expect(200);
       await t.http
@@ -365,7 +395,7 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
       );
     });
 
-    it('tu choi bien the cua san pham khac va gui kem quantity', async () => {
+    it('UC-05.3/AC4 tu choi bien the cua san pham khac va gui kem quantity', async () => {
       await patch(a, { toVariantId: otherProductVariant }).expect(400);
       await patch(a, { toVariantId: b, quantity: 1 }).expect(400);
       await patch(a, { toVariantId: 'khong-phai-uuid' }).expect(400);

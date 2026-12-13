@@ -374,4 +374,80 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     expect(asked.map((row) => row.id)).toEqual(r.items.map((item) => item.id));
     expect(asked).toHaveLength(2);
   });
+
+  it('UC-03.3/AC3 viec 70 & BUG-030: tra hasPriceRange, hints tu du lieu that va loc co theo ton kho song', async () => {
+    const mixed = [
+      product({
+        id: 'range-p',
+        name: 'Áo Sơ Mi Trắng Đi Làm',
+        category: { slug: 'ao-so-mi', name: 'Áo sơ mi', sortOrder: 1, parent: AO },
+        variants: [
+          {
+            ...variant('Trắng', 'M', 30),
+            id: 'v-m-oos',
+            listPrice: D('199000'),
+            salePrice: null,
+          } as ReturnType<typeof variant>,
+          {
+            ...variant('Trắng', 'L', 40),
+            id: 'v-l-ok',
+            listPrice: D('249000'),
+            salePrice: null,
+          } as ReturnType<typeof variant>,
+        ],
+      }),
+    ];
+    // Giu dung gia khac nhau tren 2 bien the (helper product() o tren ghi de listPrice).
+    mixed[0]!.variants[0]!.listPrice = D('199000');
+    mixed[0]!.variants[1]!.listPrice = D('249000');
+
+    const prisma = {
+      $queryRaw: vi.fn().mockResolvedValue([{ value: '1:t' }]),
+      product: { findMany: vi.fn().mockResolvedValue(mixed) },
+      searchQueryLog: { create: vi.fn().mockResolvedValue({}) },
+    } as unknown as PrismaService;
+    const dictionary = {
+      get: vi.fn().mockResolvedValue(DEFAULT_DICTIONARY),
+    } as unknown as SearchDictionaryService;
+    const inventory = {
+      getStockStatuses: vi.fn().mockResolvedValue(new Map([['range-p', 'IN_STOCK']])),
+      getAvailableQuantities: vi.fn().mockResolvedValue(
+        new Map([
+          ['v-m-oos', 0],
+          ['v-l-ok', 5],
+        ]),
+      ),
+      getSoldQuantitiesByVariants: vi.fn().mockResolvedValue(new Map([['v-l-ok', 12]])),
+    } as unknown as InventoryService;
+    const semantic = {
+      enabled: false,
+      scores: vi.fn().mockResolvedValue(null),
+      refresh: vi.fn(),
+    } as unknown as SemanticIndexService;
+
+    const service = new CatalogSearchService(prisma, dictionary, inventory, semantic);
+    const all = await service.list(query({ facets: true }));
+    expect(all.items[0]?.hasPriceRange).toBe(true);
+    expect(all.items[0]?.price).toBe('199000');
+    expect(all.items[0]?.stockStatus).toBe('IN_STOCK');
+    expect(all.facets?.sizes).toEqual([{ code: 'L', count: 1 }]);
+    // Tai su dung ket qua getAvailableQuantities cua withLiveStock, khong truy van ton kho lan hai.
+    expect(inventory.getAvailableQuantities).toHaveBeenCalledTimes(1);
+    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
+
+    const sizeM = await service.list(query({ sizes: ['M'] }));
+    expect(sizeM.total).toBe(0);
+
+    const sizeL = await service.list(query({ sizes: ['L'] }));
+    expect(sizeL.items.map((item) => item.id)).toEqual(['range-p']);
+    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
+
+    const hintsRes = await service.hints();
+    expect(hintsRes.hints.length).toBeGreaterThan(0);
+    expect(hintsRes.hints).toContain('Sơ mi trắng đi làm');
+    hintsRes.hints.push('mutated');
+    const hintsAgain = await service.hints();
+    expect(hintsAgain.hints).not.toContain('mutated');
+    expect(hintsAgain.hints).toContain('Sơ mi trắng đi làm');
+  });
 });

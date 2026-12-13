@@ -6,6 +6,7 @@ import { NotificationsModule } from '../notifications/index.js';
 import { OrdersModule } from '../orders/index.js';
 import { PaymentsModule } from '../payments/index.js';
 import { PromotionsModule } from '../promotions/index.js';
+import { SettingsModule } from '../settings/index.js';
 import { AdminCodReconciliationController } from './admin-cod-reconciliation.controller.js';
 import { AdminShipmentController } from './admin-shipment.controller.js';
 import { CodReconciliationService } from './cod-reconciliation.service.js';
@@ -23,6 +24,7 @@ import { ShippingService } from './shipping.service.js';
     OrdersModule,
     PaymentsModule,
     PromotionsModule,
+    SettingsModule,
   ],
   controllers: [
     AdminShipmentController,

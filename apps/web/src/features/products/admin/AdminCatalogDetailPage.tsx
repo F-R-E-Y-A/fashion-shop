@@ -7,12 +7,16 @@ import { Empty, ErrorNote, Loading } from '@/ui';
 import {
   type AdminCatalogDetail,
   adminCatalogKeys,
+  attributeSourceLabel,
   catalogErrorText,
   catalogStatusLabel,
+  fitLabel,
+  styleNumberLabel,
 } from './admin-catalog.api.js';
 import styles from './AdminCatalog.module.css';
 import { catalogListPath, catalogSearch, parseCatalogQuery } from './catalog-query.js';
 import {
+  fitSourceLabel,
   ProductContentButton,
   ProductContentFeedback,
   useProductContentAction,
@@ -76,7 +80,16 @@ function CatalogDetail({ id }: { id: string }) {
       {data && (
         <>
           <header className={styles.header}>
-            <p className={styles.eyebrow}>Chi tiết sản phẩm</p>
+            <p className={styles.eyebrow}>
+              {/* Nhan rieng mot the: e2e admin-product-status tim header theo dung chu nay. */}
+              <span>Chi tiết sản phẩm</span>
+              {styleNumberLabel(data.styleNumber) && (
+                <>
+                  {' · '}
+                  <span className={styles.styleNo}>{styleNumberLabel(data.styleNumber)}</span>
+                </>
+              )}
+            </p>
             <h1 className={styles.title}>{data.name}</h1>
             <p className={styles.slug}>{data.slug}</p>
             <span className={styles.badge} data-tone={data.isActive ? 'accent' : 'muted'}>
@@ -95,6 +108,9 @@ function CatalogDetail({ id }: { id: string }) {
               </h2>
               <dl className={styles.facts}>
                 <Fact label="ID">{data.id}</Fact>
+                <Fact label="Số hiệu (No.)">
+                  {styleNumberLabel(data.styleNumber) ?? 'Chưa đánh số'}
+                </Fact>
                 <Fact label="Danh mục">
                   {data.category.name}
                   {!data.category.isActive && ' · Đã ẩn'}
@@ -108,6 +124,32 @@ function CatalogDetail({ id }: { id: string }) {
                 </Fact>
                 <Fact label="Chất liệu">{data.material ?? 'Chưa có'}</Fact>
                 <Fact label="Hướng dẫn bảo quản">{data.careInstructions ?? 'Chưa có'}</Fact>
+                <Fact label="Dáng">
+                  <span className={styles.sourceLine}>
+                    {fitLabel(data.fit)}
+                    {fitSourceLabel(data) && (
+                      <span className={styles.badge} data-tone="muted">
+                        {fitSourceLabel(data)}
+                      </span>
+                    )}
+                  </span>
+                </Fact>
+                <Fact label="Dịp mặc">
+                  {(data.occasions ?? []).length === 0 ? (
+                    'Chưa có'
+                  ) : (
+                    <ul className={styles.occasionList}>
+                      {(data.occasions ?? []).map((occasion) => (
+                        <li key={occasion.code} className={styles.sourceLine}>
+                          {occasion.name}
+                          <span className={styles.badge} data-tone="muted">
+                            {attributeSourceLabel(occasion.source)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Fact>
                 <Fact label="Nội dung giữ khi nhập lại">
                   {data.adminContentFields.length > 0
                     ? data.adminContentFields
@@ -118,6 +160,8 @@ function CatalogDetail({ id }: { id: string }) {
                               description: 'Mô tả',
                               material: 'Chất liệu',
                               careInstructions: 'Hướng dẫn bảo quản',
+                              fit: 'Dáng',
+                              occasions: 'Dịp mặc',
                             })[field] ?? 'Nội dung khác',
                         )
                         .join(', ')

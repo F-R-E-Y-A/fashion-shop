@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { formatPrice } from '@/core';
+import { useOptionalAuth } from '@/features/account';
 
 import { evaluateCart, type EvaluatedPromotionItem, promotionKeys } from '../api/promotions.api.js';
 import styles from './Promotion.module.css';
@@ -20,6 +21,9 @@ export function BestPromotionBanner({
   appliedPromotionId,
   onApplyBest,
 }: BestPromotionBannerProps) {
+  const auth = useOptionalAuth();
+  const actor = auth?.user?.id ?? 'guest';
+  const epoch = auth?.getSessionEpoch?.() ?? 0;
   const numSubtotal = parseFloat(subtotal) || 0;
   const itemsSignature = (items ?? [])
     .map((item) => `${item.variantId}:${item.quantity}:${item.price}`)
@@ -27,7 +31,7 @@ export function BestPromotionBanner({
     .join('|');
 
   const { data } = useQuery({
-    queryKey: promotionKeys.evaluate(subtotal, itemCount, itemsSignature),
+    queryKey: promotionKeys.evaluate(subtotal, itemCount, itemsSignature, actor, epoch),
     queryFn: () => evaluateCart(subtotal, items),
     enabled: numSubtotal > 0 && itemCount > 0,
     staleTime: 30_000,
@@ -40,9 +44,6 @@ export function BestPromotionBanner({
   return (
     <div className={styles.bestBanner} role="region" aria-label="Gợi ý khuyến mãi tốt nhất">
       <div className={styles.bestBannerInfo}>
-        <span className={styles.bestBannerIcon} aria-hidden="true">
-          ✨
-        </span>
         <div className={styles.bestBannerText}>
           <p className={styles.bestBannerTitle}>Gợi ý ưu đãi tốt nhất cho giỏ hàng</p>
           <p className={styles.bestBannerDesc}>

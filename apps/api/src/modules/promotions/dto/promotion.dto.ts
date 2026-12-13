@@ -6,12 +6,15 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
 
 import { Page } from '../../../common/pagination/page.response.js';
+import {
+  IsBoundedMoneyString,
+  IsValidPromotionConditions,
+} from '../promotion-conditions.validator.js';
 import { DiscountType, PromotionStatus } from '../promotions.types.js';
 
 export class CreatePromotionDto {
@@ -45,7 +48,9 @@ export class CreatePromotionDto {
     description: 'Giá trị giảm (ví dụ: 15 cho 15%, hoặc 30000 cho 30.000đ)',
     example: '15',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Giá trị giảm phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Giá trị giảm phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsNotEmpty({ message: 'Giá trị giảm không được để trống' })
   discountValue!: string;
 
@@ -53,12 +58,16 @@ export class CreatePromotionDto {
     description: 'Số tiền giảm tối đa (VNĐ) khi dùng loại %',
     example: '150000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Mức giảm tối đa phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Mức giảm tối đa phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsOptional()
   maxDiscountAmount?: string;
 
   @ApiPropertyOptional({ description: 'Đơn hàng tối thiểu (VNĐ) để áp dụng', example: '400000' })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Giá trị đơn tối thiểu phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Giá trị đơn tối thiểu phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsOptional()
   minOrderAmount?: string;
 
@@ -66,6 +75,7 @@ export class CreatePromotionDto {
     description: 'Điều kiện JsonB (danh mục áp dụng, sản phẩm, combo...)',
     example: {},
   })
+  @IsValidPromotionConditions()
   @IsOptional()
   conditions?: Record<string, unknown>;
 

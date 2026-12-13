@@ -62,7 +62,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     });
 
   /** Dat don VNPAY qua API that roi danh dau da thu tien: refund chi can trang thai sau IPN. */
-  async function paidOrder() {
+  async function paidOrder(status: 'CONFIRMED' | 'DELIVERED' = 'CONFIRMED') {
     const quote = (
       await t.http.post('/api/checkout/preview').set(as(token)).send({ addressId }).expect(201)
     ).body;
@@ -85,7 +85,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
         payload: {},
       },
     });
-    await t.prisma.order.update({ where: { id: order.id }, data: { status: 'CONFIRMED' } });
+    await t.prisma.order.update({ where: { id: order.id }, data: { status } });
     return { orderId: order.id, paymentId };
   }
   const orderStatus = async (id: string) =>
@@ -187,7 +187,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
   });
 
   it('UC-14.3/AC1 admin bấm hoàn hai lần song song: cổng nhận đúng một lệnh, đơn REFUNDED một lần', async () => {
-    const { orderId, paymentId } = await paidOrder();
+    const { orderId, paymentId } = await paidOrder('DELIVERED');
     delayMs = 300;
     const results = await Promise.all([refund(paymentId), refund(paymentId)]);
     expect(results.map((r) => r.status).sort()).toEqual([201, 409]);
@@ -203,7 +203,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
   });
 
   it('UC-14.3/AC2 hoàn một phần hai lần: PARTIALLY_REFUNDED rồi REFUNDED, tổng theo sổ, lần ba 409', async () => {
-    const { orderId, paymentId } = await paidOrder();
+    const { orderId, paymentId } = await paidOrder('DELIVERED');
     await refund(paymentId, { amount: '230000.01' }).expect(409);
     await refund(paymentId, { amount: '100000', reason: 'Thiếu phụ kiện' }).expect(201);
     expect(sent[0]).toMatchObject({ vnp_Amount: '10000000', vnp_TransactionType: '03' });
@@ -221,7 +221,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
   });
 
   it('UC-14.3/AC3 cổng mất kết nối: giữ lệnh chờ đối soát, chặn lệnh mới; chốt FAILED rồi hoàn lại được', async () => {
-    const { orderId, paymentId } = await paidOrder();
+    const { orderId, paymentId } = await paidOrder('DELIVERED');
     mode = 'drop';
     expect((await refund(paymentId).expect(503)).body.code).toBe('REFUND_PENDING');
     const [pending] = await intents('RECEIVED');
@@ -231,14 +231,14 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     expect(sent).toHaveLength(1);
     await resolve(paymentId, 'FAILED').expect(201);
     expect(await intents('FAILED')).toHaveLength(1);
-    expect(await orderStatus(orderId)).toBe('CONFIRMED');
+    expect(await orderStatus(orderId)).toBe('DELIVERED');
     await refund(paymentId).expect(201);
     expect(sent).toHaveLength(2);
     expect(await orderStatus(orderId)).toBe('REFUNDED');
   });
 
   it('UC-14.3/AC4 cổng trả mã lỗi vẫn giữ chờ đối soát; chốt SUCCEEDED ghi sổ mà không gọi cổng lại', async () => {
-    const { orderId, paymentId } = await paidOrder();
+    const { orderId, paymentId } = await paidOrder('DELIVERED');
     mode = 'reject';
     expect((await refund(paymentId).expect(503)).body.code).toBe('REFUND_PENDING');
     await resolve(paymentId, 'SUCCEEDED').expect(201);
@@ -252,7 +252,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
   });
 
   it('UC-14.3/AC5 không chốt được lệnh đang chờ cổng; lệnh treo quá hạn (process sập giữa chừng) thì chốt được', async () => {
-    const { orderId, paymentId } = await paidOrder();
+    const { orderId, paymentId } = await paidOrder('DELIVERED');
     delayMs = 1500;
     const inFlight = refund(paymentId).then((response) => response);
     while (!(await intents('RECEIVED')).length) await new Promise((done) => setTimeout(done, 50));
@@ -261,7 +261,7 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
     expect(await orderStatus(orderId)).toBe('REFUNDED');
     expect(await intents('FAILED')).toHaveLength(0);
 
-    const second = await paidOrder();
+    const second = await paidOrder('DELIVERED');
     await t.prisma.paymentTransaction.create({
       data: {
         paymentId: second.paymentId,
@@ -383,6 +383,36 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       expect(after).toMatchObject({ status: 'REFUNDED', actions: { cancelRefund: false } });
       expect(await stock(variantId)).toBe(10);
       expect(sent[0]).toMatchObject({ vnp_TransactionType: '02' });
+    });
+
+    it('BUG-044 hoàn thẳng qua cổng đơn CONFIRMED: 409, không tạo lệnh, kho không đổi; hủy và hoàn thì hàng về kho, voucher được nhả', async () => {
+      const { orderId, paymentId, variantId } = await soldOrder();
+      const order = await t.prisma.order.findUniqueOrThrow({ where: { id: orderId } });
+      const voucher = await t.prisma.voucher.create({
+        data: {
+          code: 'BUG044',
+          status: 'ACTIVE',
+          discountType: 'FIXED_AMOUNT',
+          discountValue: '10000',
+          usages: { create: { orderId, userId: order.userId!, discountAmount: '10000' } },
+        },
+      });
+      const used = () => t.prisma.voucherUsage.count({ where: { voucherId: voucher.id } });
+      expect((await refund(paymentId).expect(409)).body.message).toContain('Hủy và hoàn tiền');
+      await refund(paymentId, { amount: '100000' }).expect(409);
+      expect(await intents()).toHaveLength(0);
+      expect(sent).toHaveLength(0);
+      expect(await orderStatus(orderId)).toBe('CONFIRMED');
+      expect(await stock(variantId)).toBe(9);
+      expect(await used()).toBe(1);
+      await t.http
+        .post(`/api/admin/orders/${orderId}/cancel-refund`)
+        .set(as(adminToken))
+        .send({ reason: 'Khách gọi báo hủy' })
+        .expect(201);
+      expect(await orderStatus(orderId)).toBe('REFUNDED');
+      expect(await stock(variantId)).toBe(10);
+      expect(await used()).toBe(0);
     });
 
     it('UC-07.4/AC6 shop đã bắt đầu xử lý: khách không tự hủy được nữa', async () => {

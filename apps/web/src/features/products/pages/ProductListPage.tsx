@@ -2,10 +2,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { requestErrorText } from '@/core';
-import { Empty, ErrorNote, layout, Pager, SkeletonGrid } from '@/ui';
+import { Empty, ErrorNote, Pager, SearchIcon, SkeletonGrid } from '@/ui';
 
 import { listProducts, productKeys } from '../api/index.js';
 import { ProductGrid } from '../components/ProductGrid.js';
+import styles from './ProductListPage.module.css';
 
 /**
  * Trang MAU: goi that vao module mau ben may chu.
@@ -27,25 +28,34 @@ export function ProductListPage() {
   const visibleData = isError ? undefined : data;
 
   return (
-    <div className={`${layout.container} ${layout.section}`}>
-      <h1>Sản phẩm</h1>
+    <div className={styles.page}>
+      <header className={styles.head}>
+        <h1 className={styles.title}>Sản phẩm</h1>
+        <p className={styles.count}>{visibleData ? `${visibleData.total} sản phẩm` : '\u00A0'}</p>
+      </header>
 
       <form
-        className="toolbar"
+        className={styles.tools}
+        role="search"
         onSubmit={(event) => {
           event.preventDefault();
           setPage(1);
           setSubmitted(search.trim());
         }}
       >
-        <input
-          type="search"
-          value={search}
-          placeholder="Tìm theo tên sản phẩm"
-          aria-label="Tìm theo tên sản phẩm"
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <button type="submit">Tìm</button>
+        <span className={styles.field}>
+          <SearchIcon />
+          <input
+            type="search"
+            value={search}
+            placeholder="Tìm theo tên sản phẩm"
+            aria-label="Tìm theo tên sản phẩm"
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </span>
+        <button type="submit" className={styles.submit}>
+          Tìm
+        </button>
       </form>
 
       {isPending && <SkeletonGrid count={12} />}

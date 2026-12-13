@@ -1,7 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { CART_ADDED_EVENT } from '@/core';
 
 import { LocationProbe } from '../test-support/LocationProbe.js';
 import { ProductDetailPage } from './ProductDetailPage.js';
@@ -194,10 +196,24 @@ describe('ProductDetailPage (UC-03.4)', () => {
     };
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
-      if (init?.method === 'POST') return response({ cartId: 'c1', items: [] });
+      if (init?.method === 'POST')
+        return response({
+          cartId: 'c1',
+          items: [
+            {
+              variantId: 'v1',
+              name: 'Mẫu thử',
+              variantLabel: 'S / Đen',
+              imageUrl: null,
+              quantity: 2,
+            },
+          ],
+        });
       return response(url.pathname.endsWith('/related') ? [] : stocked);
     });
     vi.stubGlobal('fetch', fetchMock);
+    const announced = vi.fn();
+    window.addEventListener(CART_ADDED_EVENT, announced);
     renderDetail('/san-pham/mau-thu?color=den&size=M');
     await screen.findByRole('heading', { name: 'Mẫu thử' });
     const quantity = screen.getByRole('group', { name: 'Số lượng' });
@@ -224,20 +240,78 @@ describe('ProductDetailPage (UC-03.4)', () => {
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
     expect(String(post?.[0])).toMatch(/\/cart\/items$/);
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ variantId: 'v1', quantity: 2 });
+    // Thong bao noi o khung cua hang nhan dung mon vua them, so luong lan nay.
+    expect(announced).toHaveBeenCalledTimes(1);
+    expect((announced.mock.calls[0]?.[0] as CustomEvent).detail).toEqual({
+      name: 'Mẫu thử',
+      variantLabel: 'S / Đen',
+      imageUrl: null,
+      quantity: 2,
+    });
+    window.removeEventListener(CART_ADDED_EVENT, announced);
   });
 
-  it('mô tả, chất liệu nằm ở mục Chi tiết sản phẩm bên dưới vùng mua', async () => {
+  it('UC-13.4 biến thể hết hàng thay nút mua bằng báo có hàng; chọn cỡ còn hàng thì về nút mua', async () => {
+    const stocked = {
+      ...detail,
+      variants: [
+        { ...detail.variants[0], availableQuantity: 0 },
+        { ...detail.variants[1], availableQuantity: 2 },
+        detail.variants[2],
+      ],
+    };
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = new URL(String(input));
-        return response(url.pathname.endsWith('/related') ? [] : detail);
+        return response(url.pathname.endsWith('/related') ? [] : stocked);
+      }),
+    );
+    renderDetail('/san-pham/mau-thu?color=den&size=S');
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('link', { name: 'Đăng nhập để nhận báo có hàng' })).toHaveAttribute(
+      'href',
+      '/login',
+    );
+    expect(screen.queryByRole('button', { name: /Thêm vào giỏ|Hết hàng/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    expect(screen.getByRole('button', { name: 'Thêm vào giỏ' })).toBeEnabled();
+    expect(screen.queryByRole('link', { name: /báo có hàng/ })).not.toBeInTheDocument();
+  });
+
+  it('mô tả mở sẵn; chất liệu nằm trong mục xếp gập "Chất liệu và thông số", bấm mới mở', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(
+          url.pathname.endsWith('/related') ? [] : { ...detail, description: 'Áo dáng suông.' },
+        );
       }),
     );
     renderDetail();
     await screen.findByRole('heading', { name: 'Mẫu thử' });
-    const about = screen.getByRole('region', { name: 'Chi tiết sản phẩm' });
-    expect(within(about).getByText('Chất liệu: Cotton')).toBeInTheDocument();
+    const description = screen.getByRole('button', { name: 'Mô tả' });
+    expect(description).toHaveAttribute('aria-expanded', 'true');
+    expect(description).toHaveAttribute('aria-controls');
+    expect(
+      within(screen.getByRole('region', { name: 'Mô tả' })).getByText('Áo dáng suông.'),
+    ).toBeVisible();
+    const specs = screen.getByRole('button', { name: 'Chất liệu và thông số' });
+    expect(specs).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Chất liệu và thông số' })).not.toBeInTheDocument();
+    fireEvent.click(specs);
+    expect(specs).toHaveAttribute('aria-expanded', 'true');
+    const panel = screen.getByRole('region', { name: 'Chất liệu và thông số' });
+    expect(panel).toHaveAttribute('id', specs.getAttribute('aria-controls'));
+    expect(within(panel).getByText('Chất liệu')).toBeInTheDocument();
+    expect(within(panel).getByText('Cotton')).toBeInTheDocument();
+    // Khong co bang co trong du lieu thi khong co muc bang co; muc giao hang luon co noi dung that.
+    expect(screen.queryByRole('button', { name: 'Bảng cỡ và gợi ý cỡ' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Giao hàng và đổi trả' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
   });
 
   it('có nút qua ảnh và cho chọn toàn bộ thumbnail', async () => {
@@ -384,5 +458,196 @@ describe('ProductDetailPage (UC-03.4)', () => {
     );
     renderDetail();
     expect(await screen.findByRole('link', { name: 'Về trang chủ' })).toHaveAttribute('href', '/');
+  });
+
+  it('UC-03.4/AC9 khách vãng lai mở trang chi tiết: không gọi /recently-viewed, không có mục Đã xem', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      return response(url.pathname.endsWith('/related') ? [] : detail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    // Cho trang goi xong cac API cong khai cua no roi moi ket luan la khong co loi goi nao khac.
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/related'))).toBe(true),
+    );
+
+    expect(fetchMock.mock.calls.map(([input]) => String(input)).join('\n')).not.toContain(
+      'recently-viewed',
+    );
+    expect(screen.queryByRole('heading', { name: 'ĐÃ XEM GẦN ĐÂY' })).toBeNull();
+  });
+
+  it('UC-03.4 viec 70: chua chon co thi hien nhan "Chon co" va gia "Tu X d" khi co nhieu muc gia', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(
+          url.pathname.endsWith('/related')
+            ? []
+            : {
+                ...detail,
+                price: '199000',
+                hasPriceRange: true,
+                variants: [
+                  { ...detail.variants[0], price: '199000' },
+                  { ...detail.variants[1], price: '249000' },
+                ],
+              },
+        );
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('group', { name: 'Chọn cỡ' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Chọn cỡ' })).toBeDisabled();
+    expect(screen.getByText(/Từ 199\.000/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    expect(screen.getByRole('button', { name: 'Thêm vào giỏ' })).toBeEnabled();
+    expect(screen.getByText(/249\.000/)).toBeInTheDocument();
+  });
+
+  it('UC-03.4/AC1 so hieu No. gan ten, dong "chat lieu · dang" duoi gia, chip "Hop de mac" dan toi tim theo dip', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(
+          url.pathname.endsWith('/related')
+            ? []
+            : {
+                ...detail,
+                styleNumber: 59,
+                material: 'Polyester, Lyocell',
+                fit: 'RELAXED',
+                occasions: [
+                  { code: 'CONG_SO', name: 'Công sở' },
+                  { code: 'HANG_NGAY', name: 'Hằng ngày' },
+                ],
+              },
+        );
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByText('No.059')).toBeInTheDocument();
+    expect(screen.getByText('Polyester, Lyocell · Dáng rộng vừa')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Công sở' })).toHaveAttribute(
+      'href',
+      '/tim-kiem?occasions=cong-so',
+    );
+    expect(screen.getByRole('link', { name: 'Hằng ngày' })).toHaveAttribute(
+      'href',
+      '/tim-kiem?occasions=hang-ngay',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Chất liệu và thông số' }));
+    const panel = screen.getByRole('region', { name: 'Chất liệu và thông số' });
+    expect(within(panel).getByText('Rộng vừa')).toBeInTheDocument();
+  });
+
+  it('UC-03.4 thieu so hieu, dang va dip thi khong ve phan do (khong bia du lieu)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(
+          url.pathname.endsWith('/related')
+            ? []
+            : { ...detail, material: null, styleNumber: null, fit: null, occasions: [] },
+        );
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.queryByText(/^No\./)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Dáng/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Hợp để mặc')).not.toBeInTheDocument();
+  });
+
+  it('ADR-217 khoi "Goi y phoi do" dung truoc "Co the ban se thich", mon dang xem danh dau "Dang xem"', async () => {
+    const card = (id: string, name: string, slug: string) => ({
+      id,
+      name,
+      slug,
+      description: null,
+      price: '199000',
+      listPrice: null,
+      imageUrl: null,
+      brandName: null,
+      categoryName: 'Quần',
+      categorySlug: 'quan',
+      hoverImageUrl: null,
+      colorSwatches: [],
+      colorCount: 0,
+    });
+    const looks = [
+      {
+        id: 'look-1',
+        slug: 'cong-so-nu-01',
+        title: 'Công sở · Nữ 01',
+        note: null,
+        audience: 'nu',
+        occasion: { code: 'CONG_SO', name: 'Công sở' },
+        coverImageUrl: null,
+        items: [
+          {
+            product: card('p1', 'Mẫu thử', 'mau-thu'),
+            colorCode: null,
+            sortOrder: 0,
+            available: true,
+          },
+          {
+            product: card('q1', 'Quần tây nữ', 'quan-tay-nu'),
+            colorCode: 'den',
+            sortOrder: 1,
+            available: true,
+          },
+        ],
+      },
+    ];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/looks')) return response(looks);
+      if (url.pathname.endsWith('/related')) return response([card('r1', 'Áo gợi ý', 'ao-goi-y')]);
+      return response(detail);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    renderDetail();
+    const title = await screen.findByRole('heading', { level: 2, name: 'Gợi ý phối đồ' });
+    const related = await screen.findByRole('heading', { name: 'CÓ THỂ BẠN SẼ THÍCH' });
+    expect(title.compareDocumentPosition(related) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const section = title.closest('section') as HTMLElement;
+    expect(within(section).getByText('Đang xem').closest('[aria-current]')).toHaveTextContent(
+      'Mẫu thử',
+    );
+    expect(within(section).getByRole('link', { name: /Quần tây nữ/ })).toHaveAttribute(
+      'href',
+      '/san-pham/quan-tay-nu?color=den',
+    );
+    const looksCall = fetchMock.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .find((url) => url.pathname.endsWith('/looks'));
+    expect(looksCall?.pathname).toBe('/api/products/mau-thu/looks');
+    expect(looksCall?.searchParams.get('limit')).toBe('2');
+  });
+
+  it('ADR-217 khong co bo phoi nao chua mon nay thi an ca khoi "Goi y phoi do"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(/\/(related|looks)$/.test(url.pathname) ? [] : detail);
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    await waitFor(() =>
+      expect(vi.mocked(fetch).mock.calls.some(([input]) => String(input).includes('/looks'))).toBe(
+        true,
+      ),
+    );
+    expect(screen.queryByText('Gợi ý phối đồ')).not.toBeInTheDocument();
   });
 });

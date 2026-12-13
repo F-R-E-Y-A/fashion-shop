@@ -3,18 +3,24 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { skipOf, toPage } from '../../common/pagination/page.response.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { DEFAULT_LOW_STOCK_THRESHOLD, ShopSettingsService } from '../settings/index.js';
 import {
   AdminAdjustStockDto,
   AdminInventoryDetail,
   AdminInventoryPage,
+  AdminInventoryRow,
   AdminLowStockItem,
   AdminLowStockResponse,
   InventoryPageQuery,
+  type InventorySortOption,
+  type InventoryStockStatus,
+  ListAdminInventoryQuery,
   LowStockQuery,
 } from './dto/admin-inventory.dto.js';
 import { lockStock, normalizeVariantId } from './inventory-operations.js';
@@ -31,7 +37,10 @@ type Variant = Prisma.ProductVariantGetPayload<{ select: typeof selection }>;
 
 @Injectable()
 export class AdminInventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly shopSettings?: ShopSettingsService,
+  ) {}
 
   private async rows(tx: Prisma.TransactionClient, variants: Variant[], asOf: Date) {
     const held = await tx.inventoryReservation.groupBy({
@@ -61,28 +70,154 @@ export class AdminInventoryService {
     });
   }
 
-  list(query: InventoryPageQuery): Promise<AdminInventoryPage> {
+  list(query: ListAdminInventoryQuery): Promise<AdminInventoryPage> {
+    const q = query.q?.trim() || undefined;
+    const stockStatus: InventoryStockStatus = query.stockStatus ?? 'all';
+    const threshold = query.threshold ?? 5;
+    const sort: InventorySortOption = query.sort ?? 'sku_asc';
+
+    if (!q && stockStatus === 'all' && sort === 'sku_asc') {
+      return this.prisma.$transaction(
+        async (tx) => {
+          const asOf = new Date();
+          const variants = await tx.productVariant.findMany({
+            select: selection,
+            orderBy: [{ sku: 'asc' }, { id: 'asc' }],
+            skip: skipOf(query),
+            take: query.pageSize,
+          });
+          const total = await tx.productVariant.count();
+          return {
+            ...toPage(await this.rows(tx, variants, asOf), total, query),
+            asOf: asOf.toISOString(),
+            threshold,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+      );
+    }
+
     return this.prisma.$transaction(
       async (tx) => {
         const asOf = new Date();
-        const variants = await tx.productVariant.findMany({
-          select: selection,
-          orderBy: [{ sku: 'asc' }, { id: 'asc' }],
-          skip: skipOf(query),
-          take: query.pageSize,
-        });
-        const total = await tx.productVariant.count();
+        const conditions: Prisma.Sql[] = [];
+
+        if (q) {
+          const escaped = q.replace(/[\\%_]/g, '\\$&');
+          const like = `%${escaped}%`;
+          conditions.push(
+            Prisma.sql`(
+              pv.sku ILIKE ${like} ESCAPE '\\'
+              OR p.name ILIKE ${like} ESCAPE '\\'
+              OR c.name ILIKE ${like} ESCAPE '\\'
+              OR s.code ILIKE ${like} ESCAPE '\\'
+            )`,
+          );
+        }
+
+        switch (stockStatus) {
+          case 'low_or_out':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) <= ${threshold})`,
+            );
+            break;
+          case 'low_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) > 0 AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) <= ${threshold})`,
+            );
+            break;
+          case 'out_of_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) = 0)`,
+            );
+            break;
+          case 'in_stock':
+            conditions.push(
+              Prisma.sql`(i.quantity_on_hand IS NOT NULL AND GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0)) > ${threshold})`,
+            );
+            break;
+          case 'untracked':
+            conditions.push(Prisma.sql`i.quantity_on_hand IS NULL`);
+            break;
+          case 'all':
+            break;
+        }
+
+        const whereClause =
+          conditions.length > 0
+            ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}`
+            : Prisma.empty;
+
+        const orderByClause =
+          sort === 'available_asc'
+            ? Prisma.sql`ORDER BY "availableQuantity" ASC NULLS LAST, pv.sku ASC, pv.id ASC`
+            : sort === 'available_desc'
+              ? Prisma.sql`ORDER BY "availableQuantity" DESC NULLS LAST, pv.sku ASC, pv.id ASC`
+              : Prisma.sql`ORDER BY pv.sku ASC, pv.id ASC`;
+
+        const items = await tx.$queryRaw<AdminInventoryRow[]>`
+          SELECT
+            pv.id::text AS "id",
+            pv.sku,
+            p.name AS "productName",
+            c.name AS "colorName",
+            s.code AS "sizeCode",
+            i.quantity_on_hand::int AS "quantityOnHand",
+            COALESCE(r.reserved, 0)::int AS "reservedQuantity",
+            CASE
+              WHEN i.quantity_on_hand IS NULL THEN NULL
+              ELSE GREATEST(0, i.quantity_on_hand - COALESCE(r.reserved, 0))::int
+            END AS "availableQuantity"
+          FROM product_variants pv
+          LEFT JOIN inventory i ON i.product_variant_id = pv.id
+          INNER JOIN products p ON p.id = pv.product_id
+          INNER JOIN colors c ON c.id = pv.color_id
+          INNER JOIN sizes s ON s.id = pv.size_id
+          LEFT JOIN (
+            SELECT product_variant_id, SUM(quantity)::int AS reserved
+            FROM inventory_reservations
+            WHERE released_at IS NULL AND expires_at > ${asOf}
+            GROUP BY product_variant_id
+          ) r ON r.product_variant_id = pv.id
+          ${whereClause}
+          ${orderByClause}
+          LIMIT ${query.pageSize}
+          OFFSET ${skipOf(query)}
+        `;
+
+        const countResult = await tx.$queryRaw<Array<{ count: string | number | bigint }>>`
+          SELECT COUNT(*)::text AS count
+          FROM product_variants pv
+          LEFT JOIN inventory i ON i.product_variant_id = pv.id
+          INNER JOIN products p ON p.id = pv.product_id
+          INNER JOIN colors c ON c.id = pv.color_id
+          INNER JOIN sizes s ON s.id = pv.size_id
+          LEFT JOIN (
+            SELECT product_variant_id, SUM(quantity)::int AS reserved
+            FROM inventory_reservations
+            WHERE released_at IS NULL AND expires_at > ${asOf}
+            GROUP BY product_variant_id
+          ) r ON r.product_variant_id = pv.id
+          ${whereClause}
+        `;
+
+        const total = Number(countResult[0]?.count ?? 0);
         return {
-          ...toPage(await this.rows(tx, variants, asOf), total, query),
+          ...toPage(items, total, query),
           asOf: asOf.toISOString(),
+          threshold,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
     );
   }
 
-  lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
-    const threshold = query.threshold ?? 5;
+  async lowStock(query: LowStockQuery): Promise<AdminLowStockResponse> {
+    const threshold =
+      query.threshold ??
+      (this.shopSettings
+        ? await this.shopSettings.getLowStockThreshold()
+        : DEFAULT_LOW_STOCK_THRESHOLD);
     const limit = query.limit ?? 5;
     return this.prisma.$transaction(
       async (tx) => {
@@ -208,12 +343,17 @@ export class AdminInventoryService {
             where: { requestKey },
           });
           if (prior) {
+            // BUG-031: doi chieu theo afterQuantity bat bien (chi roi ve currentQty voi dong cu truoc migration).
+            const adjustmentMatches =
+              prior.afterQuantity !== null && prior.afterQuantity !== undefined
+                ? prior.afterQuantity === dto.quantity
+                : currentQty !== null && currentQty === dto.quantity;
             if (
               prior.productVariantId !== variantId ||
               prior.movementType !== dto.type ||
               prior.reason !== trimmedReason ||
               (dto.type === 'RECEIPT' && prior.quantityDelta !== dto.quantity) ||
-              (dto.type === 'ADJUSTMENT' && currentQty !== null && currentQty !== dto.quantity)
+              (dto.type === 'ADJUSTMENT' && !adjustmentMatches)
             ) {
               throw new ConflictException(
                 'Mã yêu cầu (requestKey) đã được sử dụng cho thao tác điều chỉnh khác.',
@@ -283,10 +423,9 @@ export class AdminInventoryService {
             throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
           }
           afterQty = dto.quantity;
+          // BUG-039: cho phep khoi tao ton 0 cho bien the chua co ban ghi ton (currentQty === null),
+          // van ghi StockMovement ADJUSTMENT (delta=0, afterQuantity=0) de giu idempotency requestKey va dau vet kiem toan.
           delta = afterQty - (currentQty ?? 0);
-          if (delta === 0) {
-            throw new BadRequestException('Số lượng kiểm kê trùng khớp với tồn hiện tại');
-          }
         } else {
           throw new BadRequestException('Loại thao tác không hợp lệ');
         }
@@ -325,6 +464,7 @@ export class AdminInventoryService {
               productVariantId: variantId,
               movementType: dto.type,
               quantityDelta: delta,
+              afterQuantity: afterQty,
               reason: trimmedReason,
               actorUserId: actorUserId ?? null,
               ...(requestKey ? { requestKey } : {}),

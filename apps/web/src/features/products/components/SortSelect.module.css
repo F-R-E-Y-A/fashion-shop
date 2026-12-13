@@ -1,57 +1,38 @@
+/* O sap xep V2.1: nam trong thanh cong cu, khong vien rieng, mui ten ben phai. */
 .control {
-  display: grid;
-  flex: 0 0 auto;
-  gap: 9px;
-  min-width: 204px;
-  cursor: pointer;
-}
-.caption {
-  color: var(--muted);
-  font: 500 0.65rem var(--font-body);
-  letter-spacing: var(--tracking-caps);
-}
-.field {
   position: relative;
-  display: flex;
+  display: inline-flex;
+  /* Co lai duoc tren man hep de ca hang Loc / doi tuong / sap xep nam tren mot dong tu 360px. */
+  flex: 0 1 auto;
   align-items: center;
-  border: 1px solid rgb(30 20 12 / 0.25);
-  background: rgb(255 255 255 / 0.65);
-  transition:
-    border-color 180ms ease,
-    background-color 180ms ease,
-    box-shadow 180ms ease;
+  align-self: stretch;
+  min-width: 96px;
+  min-height: 44px;
 }
-.field:hover {
-  border-color: var(--espresso);
-  background: #fff;
-}
-.field:focus-within {
-  border-color: var(--espresso);
-  box-shadow: 0 0 0 3px rgb(133 92 57 / 0.16);
-}
-.field select {
+.control select {
   -webkit-appearance: none;
   appearance: none;
+  /* Trinh duyet ho tro thi o rong vua bang lua chon dang chon, khong theo lua chon dai nhat. */
+  field-sizing: content;
   width: 100%;
-  min-height: 49px;
-  padding: 0 47px 0 16px;
+  min-width: 0;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 26px 0 10px;
+  text-overflow: ellipsis;
   border: 0;
-  border-radius: 0;
-  outline: 0;
+  border-radius: var(--radius-field);
   background: transparent;
   color: var(--ink);
-  font: 500 0.79rem var(--font-body);
+  font: 400 0.875rem var(--font-body);
   cursor: pointer;
 }
-.field svg {
-  position: absolute;
-  right: 15px;
-  width: 18px;
-  height: 18px;
-  pointer-events: none;
+.control select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .field {
-    transition: none;
-  }
+.control svg {
+  position: absolute;
+  right: 4px;
+  pointer-events: none;
 }

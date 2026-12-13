@@ -30,13 +30,13 @@ export const storefrontProductInclude = {
       id: true,
       listPrice: true,
       salePrice: true,
-      color: { select: { code: true, name: true } },
+      color: { select: { code: true, name: true, hex: true } },
     },
   },
   images: {
     orderBy: { sortOrder: 'asc' },
     take: 12,
-    select: { url: true, color: { select: { name: true } } },
+    select: { url: true, color: { select: { name: true, hex: true } } },
   },
 } satisfies Prisma.ProductInclude;
 
@@ -73,7 +73,7 @@ function listPriceOf(
 interface RowVariant {
   listPrice: Prisma.Decimal;
   salePrice: Prisma.Decimal | null;
-  color?: { code?: string; name: string };
+  color?: { code?: string; name: string; hex?: string | null };
 }
 
 /** Chip mau (ma hex cua ho mau) va so ten mau, tren cac bien the co mau that (khong tinh mac dinh). */
@@ -84,10 +84,16 @@ function colorSummary(variants: RowVariant[]): { swatches: string[]; count: numb
     const color = variant.color;
     if (!color || color.code === DEFAULT_COLOR_CODE) continue;
     names.add(color.name);
-    const hex = FAMILIES[colorFamily(color.name)].hex;
+    const hex = FAMILIES[colorFamily(color.name, color.hex)].hex;
     if (!swatches.includes(hex)) swatches.push(hex);
   }
   return { swatches: swatches.slice(0, MAX_SWATCHES), count: names.size };
+}
+
+function hasPriceRangeOf(variants: RowVariant[]): boolean {
+  if (variants.length <= 1) return false;
+  const prices = variants.map((variant) => variant.salePrice ?? variant.listPrice);
+  return Prisma.Decimal.max(...prices).gt(Prisma.Decimal.min(...prices));
 }
 
 export function toProductResponse(
@@ -95,12 +101,14 @@ export function toProductResponse(
     id: string;
     name: string;
     slug: string;
+    /** Tuy chon cho dong dung tay trong bai kiem thu cu; thieu thi null. */
+    styleNumber?: number | null;
     description: string | null;
     category: { name: string; slug: string };
     brand: { name: string } | null;
     variants: RowVariant[];
     priceFrom: Prisma.Decimal;
-    images: Array<{ url: string; color?: { name: string } | null }>;
+    images: Array<{ url: string; color?: { name: string; hex?: string | null } | null }>;
     /** Tuy chon de cac dong tu dung tay trong bai kiem thu cu van hop kieu; thieu thi 0. */
     ratingAverage?: Prisma.Decimal;
     ratingCount?: number;
@@ -114,7 +122,8 @@ export function toProductResponse(
   // mac dinh nhu cu.
   const familyImages = opts.preferFamily
     ? row.images.filter(
-        (image) => image.color?.name && colorFamily(image.color.name) === opts.preferFamily,
+        (image) =>
+          image.color?.name && colorFamily(image.color.name, image.color.hex) === opts.preferFamily,
       )
     : [];
   const primary = familyImages[0] ?? row.images[0];
@@ -123,9 +132,11 @@ export function toProductResponse(
     id: row.id,
     name: row.name,
     slug: row.slug,
+    styleNumber: row.styleNumber ?? null,
     description: row.description,
     // Decimal -> chuoi, giao dien tu dinh dang. Khong tra Float.
     price: price.toString(),
+    hasPriceRange: hasPriceRangeOf(row.variants),
     imageUrl: primary?.url ?? null,
     hoverImageUrl: hover?.url ?? null,
     categoryName: row.category.name,

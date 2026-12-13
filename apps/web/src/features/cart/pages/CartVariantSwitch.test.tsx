@@ -73,6 +73,7 @@ afterEach(() => {
 function setup(patch: { status: number; body: unknown }) {
   let cart = cartWith(line('v-m', 'Đen / M'));
   const request = vi.fn(async (url: string, options: RequestInit = {}) => {
+    if (String(url).includes('/cart/suggestions')) return new Response('[]');
     if (String(url).includes('/products/ao-thu')) {
       return { ok: true, status: 200, json: async () => product } as Response;
     }

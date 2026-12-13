@@ -10,6 +10,7 @@ import {
   REASON_LABELS,
   REFUND_METHOD_TEXT,
   refundAmountLabel,
+  type ReturnLine,
   type ReturnRequest,
   type ReturnStatus,
   STATUS_LABELS,
@@ -59,6 +60,18 @@ function cancelMessage(error: unknown): string {
   return classifyRequestError(error, 'mutation') === 'conflict'
     ? 'Shop vừa xử lý yêu cầu này nên không huỷ được nữa. Trang đã tải lại.'
     : 'Không huỷ được yêu cầu. Kiểm tra kết nối rồi thử lại.';
+}
+
+/**
+ * Phan giam gia cua don da chia cho mon nay (ADR-208), lam tron dong nhu formatPrice: yeu cau cu con
+ * phan le duoi 0,5 dong thi khong hien dong "Da tru giam gia 0 d".
+ */
+const discountOf = (item: ReturnLine) =>
+  Math.round(Number(item.unitPrice) * item.quantity - Number(item.refundAmount));
+
+function DiscountNote({ discount }: { discount: number }) {
+  if (discount <= 0) return null;
+  return <p className={styles.muted}>Đã trừ giảm giá {formatPrice(String(discount))}</p>;
 }
 
 /** /tai-khoan/tra-hang/:id: tien trinh, san pham, so tien hoan va nut huy khi shop chua duyet. */
@@ -119,7 +132,7 @@ export function ReturnDetailPage() {
                 aria-current={step.state === 'current' ? 'step' : undefined}
               >
                 <span className={styles.stepLabel}>{step.label}</span>
-                {step.at && <span className={styles.muted}>{formatReturnDate(step.at)}</span>}
+                {step.at && <span className={styles.stepDate}>{formatReturnDate(step.at)}</span>}
               </li>
             ))}
           </ol>
@@ -146,6 +159,7 @@ export function ReturnDetailPage() {
                     {item.variantLabel ? `${item.variantLabel} · ` : ''}
                     {formatPrice(item.unitPrice)} × {item.quantity}
                   </p>
+                  <DiscountNote discount={discountOf(item)} />
                 </div>
                 <p className={styles.amount}>{formatPrice(item.refundAmount)}</p>
               </li>
@@ -184,7 +198,7 @@ export function ReturnDetailPage() {
             />
           )}
           <h3 className={styles.sectionTitle}>Lý do</h3>
-          <p>{REASON_LABELS[request.reasonCode]}</p>
+          <p className={styles.reason}>{REASON_LABELS[request.reasonCode]}</p>
           {request.description && <p className={styles.content}>{request.description}</p>}
           {request.media.length > 0 && (
             <ul className={styles.photos} aria-label="Ảnh đã gửi">

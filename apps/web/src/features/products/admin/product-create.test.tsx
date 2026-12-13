@@ -631,7 +631,7 @@ describe('Admin product create', () => {
     });
   });
 
-  it('nhóm màu chuẩn tách khỏi màu mở rộng yody-* và sắp xếp theo tên tiếng Việt', async () => {
+  it('nhóm màu chuẩn theo danh sách mã của seed, còn lại là màu mở rộng, sắp xếp theo tên tiếng Việt', async () => {
     const api = backend();
     api.state.uploadsEnabled = false;
     api.state.override = (r) => {
@@ -639,7 +639,9 @@ describe('Admin product create', () => {
         return reply({
           brands: [{ id: 'brand-1', name: 'Freya Basic', slug: 'freya-basic' }],
           colors: [
-            { id: 'c-yody-be', code: 'yody-be', name: 'Be.', hex: '#d8c8b0' },
+            // Mã nhập từ nguồn sau chuẩn hoá ADR-216 không còn tiền tố `yody-`.
+            { id: 'c-xanh-reu', code: 'xanh-reu', name: 'Xanh rêu.', hex: '#4b5a3a' },
+            { id: 'c-be', code: 'be', name: 'Be', hex: '#d8c8b0' },
             { id: 'c-mac-dinh', code: 'mac-dinh', name: 'Mặc định', hex: null },
             { id: 'c-trang', code: 'trang', name: 'Trắng', hex: '#ffffff' },
             { id: 'c-den', code: 'den', name: 'Đen', hex: '#111111' },
@@ -659,12 +661,13 @@ describe('Admin product create', () => {
     const groups = Array.from(colorSelect.querySelectorAll('optgroup'));
     expect(groups.map((g) => g.label)).toEqual(['Màu chuẩn', 'Màu mở rộng (nguồn nhập)']);
     expect(Array.from(groups[0]!.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
+      'Be (be)',
       'Đen (den)',
       'Trắng (trang)',
       'Mặc định (mac-dinh)',
     ]);
     expect(Array.from(groups[1]!.querySelectorAll('option')).map((o) => o.textContent)).toEqual([
-      'Be (yody-be)',
+      'Xanh rêu (xanh-reu)',
     ]);
   });
 });

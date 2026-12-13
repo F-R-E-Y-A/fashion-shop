@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './http.js';
-import { requestErrorText } from './request-errors.js';
+import { classifyRequestError, requestErrorText } from './request-errors.js';
 
 function apiError(statusCode: number, code: string, message: string) {
   return new ApiError({ statusCode, code, message, path: '/x', timestamp: '2026-11-21T00:00:00Z' });
@@ -61,5 +61,12 @@ describe('requestErrorText: câu báo cho lỗi đường truyền (ADR-115)', (
       'Yêu cầu này cần đăng nhập',
     );
     expect(requestErrorText('lạ', 'detail')).toBe('Đã có lỗi xảy ra.');
+  });
+
+  it('BUG-087 classifyRequestError map HTTP 400 thanh invalid cho mutation va list, giu not-found cho detail', () => {
+    const bad = apiError(400, 'VALIDATION_ERROR', 'Du lieu khong hop le');
+    expect(classifyRequestError(bad, 'mutation')).toBe('invalid');
+    expect(classifyRequestError(bad, 'list')).toBe('invalid');
+    expect(classifyRequestError(bad, 'detail')).toBe('not-found');
   });
 });

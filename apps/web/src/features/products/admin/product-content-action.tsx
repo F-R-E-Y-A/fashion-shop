@@ -11,6 +11,7 @@ import { ApiError, classifyRequestError } from '@/core';
 import {
   adminAccessGeneration,
   SessionChangedError,
+  shouldRetryAdminQuery,
   useAdminForbidden,
   useAuth,
 } from '@/features/account';
@@ -19,8 +20,15 @@ import { ActionFeedback, ConfirmDialog } from '@/ui';
 import {
   type AdminCatalogDetail,
   adminCatalogKeys,
+  type AdminCreateOptionsResponse,
+  type AdminOccasionOption,
+  type AdminProductOccasion,
+  attributeSourceLabel,
   type ChangeProductContentInput,
+  fitLabel,
+  PRODUCT_FIT_OPTIONS,
   type ProductContentResult,
+  type ProductFit,
 } from './admin-catalog.api.js';
 import styles from './AdminCatalog.module.css';
 import { PRODUCT_ACTION_TIMEOUT_MS } from './product-status-action.js';
@@ -37,7 +45,16 @@ const CONTENT_FIELDS: readonly ContentField[] = [
 
 export type ContentTarget = Pick<
   AdminCatalogDetail,
-  'id' | 'name' | 'description' | 'material' | 'careInstructions' | 'contentVersion'
+  | 'id'
+  | 'name'
+  | 'description'
+  | 'material'
+  | 'careInstructions'
+  | 'contentVersion'
+  | 'fit'
+  | 'fitSource'
+  | 'occasions'
+  | 'adminContentFields'
 >;
 
 export interface ContentDraft {
@@ -45,15 +62,63 @@ export interface ContentDraft {
   description: string;
   material: string;
   careInstructions: string;
+  /** '' = Chua dat. */
+  fit: ProductFit | '';
+  occasionCodes: string[];
   expectedVersion: number;
 }
 
 type FieldConflicts = Partial<Record<ContentField, { serverValue: string | null }>>;
+/** Xung dot dang/dip sau khi tai ban moi: gia tri dang co tren may chu. */
+type AttributeConflicts = { fit?: ProductFit | null; occasionCodes?: string[] };
 type ContentNotice = { text: string; error?: boolean; recheck?: boolean };
 
 function normalizeDraftField(field: ContentField, value: string): string | null {
   const trimmed = value.trim();
   return field === 'name' ? trimmed : trimmed || null;
+}
+
+function targetOccasionCodes(target: Pick<ContentTarget, 'occasions'>): string[] {
+  return (target.occasions ?? []).map((occasion) => occasion.code);
+}
+
+function sameCodes(a: readonly string[], b: readonly string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((code) => set.has(code));
+}
+
+/** Danh sach o chon: dip dang bat theo thu tu may chu, them dip da gan nhung nay da tat. */
+function occasionChoices(
+  options: readonly AdminOccasionOption[],
+  assigned: readonly AdminProductOccasion[],
+): { code: string; name: string; inactive: boolean }[] {
+  const known = new Set(options.map((option) => option.code));
+  return [
+    ...options.map((option) => ({ ...option, inactive: false })),
+    ...assigned
+      .filter((occasion) => !known.has(occasion.code))
+      .map((occasion) => ({ code: occasion.code, name: occasion.name, inactive: true })),
+  ];
+}
+
+function occasionNames(
+  codes: readonly string[],
+  choices: readonly { code: string; name: string }[],
+) {
+  if (codes.length === 0) return 'Chưa chọn dịp nào';
+  return codes
+    .map((code) => choices.find((choice) => choice.code === code)?.name ?? code)
+    .join(', ');
+}
+
+/** Nguon cua dang: khi quan tri xoa dang, may chu de fitSource null nhung khoa truong `fit`. */
+export function fitSourceLabel(
+  target: Pick<ContentTarget, 'fitSource' | 'adminContentFields'>,
+): string | null {
+  return (
+    attributeSourceLabel(target.fitSource) ??
+    (target.adminContentFields?.includes('fit') ? 'Quản trị đặt' : null)
+  );
 }
 
 function hasNewerContent(client: QueryClient, actor: string, updated: ProductContentResult) {
@@ -69,7 +134,7 @@ export function useProductContentAction() {
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const actor = user?.id ?? '';
   const epoch = getSessionEpoch();
-  const { markForbidden, guardQuery } = useAdminForbidden(actor, getSessionEpoch);
+  const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actor, getSessionEpoch);
 
   const [target, setTarget] = useState<ContentTarget | null>(null);
   const [draft, setDraft] = useState<ContentDraft | null>(null);
@@ -77,6 +142,20 @@ export function useProductContentAction() {
   const [errors, setErrors] = useState<Partial<Record<ContentField, string>>>({});
   const [conflictError, setConflictError] = useState<string | null>(null);
   const [fieldConflicts, setFieldConflicts] = useState<FieldConflicts>({});
+  const [attrConflicts, setAttrConflicts] = useState<AttributeConflicts>({});
+  const [occasionError, setOccasionError] = useState<string | null>(null);
+
+  // Danh sach dip mac dang bat: chi tai khi mo hop sua, dung chung cache voi trang tao san pham.
+  const optionsQuery = useQuery<AdminCreateOptionsResponse>({
+    queryKey: adminCatalogKeys.createOptions(actor),
+    queryFn: ({ signal }) =>
+      guardQuery(() =>
+        request<AdminCreateOptionsResponse>('/admin/products/create-options', { signal }),
+      ),
+    enabled: Boolean(actor && target) && !forbidden,
+    retry: shouldRetryAdminQuery,
+    staleTime: 60_000,
+  });
   const [notice, setNotice] = useState<(ContentNotice & { key: number; scope: string }) | null>(
     null,
   );
@@ -84,11 +163,12 @@ export function useProductContentAction() {
   const sessionScope = `${actor}:${epoch}`;
   const scopedNotice = notice?.scope === sessionScope ? notice : null;
 
-  const checkKey = [...adminCatalogKeys.all(actor), 'uncertain-content', epoch];
+  const checkKey = ['uncertain', 'admin', 'products', actor, 'content', epoch] as const;
   const check = useQuery<ContentTarget | null>({
     queryKey: checkKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const needsCheck = check.data ?? null;
   const setNeedsCheck = (value: ContentTarget | null) => client.setQueryData(checkKey, value);
@@ -126,6 +206,8 @@ export function useProductContentAction() {
     setErrors({});
     setConflictError(null);
     setFieldConflicts({});
+    setAttrConflicts({});
+    setOccasionError(null);
     setReloading(false);
   };
 
@@ -169,11 +251,16 @@ export function useProductContentAction() {
         PRODUCT_ACTION_TIMEOUT_MS,
       );
       try {
+        // Dang/dip chi gui khi khac ban dang mo: bo trong nghia la giu nguyen (ADR-216).
+        const fit = v.draft.fit || null;
+        const occasionCodes = v.draft.occasionCodes;
         const body: ChangeProductContentInput = {
           name: v.draft.name.trim(),
           description: v.draft.description.trim() || null,
           material: v.draft.material.trim() || null,
           careInstructions: v.draft.careInstructions.trim() || null,
+          ...(fit !== (v.target.fit ?? null) ? { fit } : {}),
+          ...(!sameCodes(occasionCodes, targetOccasionCodes(v.target)) ? { occasionCodes } : {}),
           expectedVersion: v.draft.expectedVersion,
         };
         return await request<ProductContentResult>(
@@ -201,6 +288,9 @@ export function useProductContentAction() {
           description: updated.description,
           material: updated.material,
           careInstructions: updated.careInstructions,
+          ...(updated.fit !== undefined ? { fit: updated.fit } : {}),
+          ...(updated.fitSource !== undefined ? { fitSource: updated.fitSource } : {}),
+          ...(updated.occasions !== undefined ? { occasions: updated.occasions } : {}),
           contentVersion: updated.contentVersion,
           adminContentFields: updated.adminContentFields,
         };
@@ -255,6 +345,20 @@ export function useProductContentAction() {
         });
         return;
       }
+      if (error instanceof ApiError && error.body.code === 'OCCASION_NOT_FOUND') {
+        // Dip vua bi tat/xoa: tai lai danh sach dip, giu ban dang soan de quan tri bo chon dip do.
+        void client.invalidateQueries({ queryKey: adminCatalogKeys.createOptions(actor) });
+        const detail =
+          typeof error.body.message === 'string' && error.body.message.trim()
+            ? error.body.message.trim()
+            : 'Dịp mặc không tồn tại hoặc đang tắt.';
+        if (opened.current) {
+          setOccasionError(`${detail} Bỏ chọn dịp đó rồi lưu lại.`);
+          return;
+        }
+        finish({ error: true, text: `Chưa lưu nội dung sản phẩm. ${detail}` });
+        return;
+      }
       if (kind === 'not-found') {
         await client.cancelQueries({ queryKey: adminCatalogKeys.all(actor) });
         if (!current(v)) return;
@@ -287,7 +391,10 @@ export function useProductContentAction() {
     resetModal();
   };
 
-  const hasUnresolvedConflicts = Boolean(conflictError) || Object.keys(fieldConflicts).length > 0;
+  const hasUnresolvedConflicts =
+    Boolean(conflictError) ||
+    Object.keys(fieldConflicts).length > 0 ||
+    Object.keys(attrConflicts).length > 0;
 
   const confirm = () => {
     if (!target || !draft || busy || needsCheck || reloading || hasUnresolvedConflicts) return;
@@ -348,10 +455,26 @@ export function useProductContentAction() {
           nextConflicts[field] = { serverValue: freshVal };
         }
       }
+      // Dang va dip gop ba chieu nhu truong chu: chua sua thi theo may chu, cung sua khac nhau thi hoi.
+      const nextAttrConflicts: AttributeConflicts = {};
+      const baseFit = base.fit ?? null;
+      const freshFit = fresh.fit ?? null;
+      const draftFit = currentDraft.fit || null;
+      if (draftFit === baseFit) nextDraft.fit = freshFit ?? '';
+      else if (freshFit !== baseFit && draftFit !== freshFit) nextAttrConflicts.fit = freshFit;
+      const baseCodes = targetOccasionCodes(base);
+      const freshCodes = targetOccasionCodes(fresh);
+      if (sameCodes(currentDraft.occasionCodes, baseCodes)) nextDraft.occasionCodes = freshCodes;
+      else if (
+        !sameCodes(freshCodes, baseCodes) &&
+        !sameCodes(currentDraft.occasionCodes, freshCodes)
+      )
+        nextAttrConflicts.occasionCodes = freshCodes;
       draftRef.current = nextDraft;
       setTarget(fresh);
       setDraft(nextDraft);
       setFieldConflicts(nextConflicts);
+      setAttrConflicts(nextAttrConflicts);
       setConflictError(null);
     } catch (error) {
       if (classifyRequestError(error, 'detail') === 'forbidden') {
@@ -426,6 +549,67 @@ export function useProductContentAction() {
     }
   };
 
+  const setDraftFit = (fit: ProductFit | '') => {
+    if (draftRef.current) draftRef.current = { ...draftRef.current, fit };
+    setDraft((d) => (d ? { ...d, fit } : null));
+  };
+
+  const toggleOccasion = (code: string, checked: boolean) => {
+    const base = draftRef.current?.occasionCodes ?? draft?.occasionCodes ?? [];
+    const occasionCodes = checked
+      ? base.includes(code)
+        ? base
+        : [...base, code]
+      : base.filter((item) => item !== code);
+    if (draftRef.current) draftRef.current = { ...draftRef.current, occasionCodes };
+    setDraft((d) => (d ? { ...d, occasionCodes } : null));
+    setOccasionError(null);
+  };
+
+  const resolveAttrConflict = (field: keyof AttributeConflicts, mode: 'server' | 'draft') => {
+    if (!(field in attrConflicts)) return;
+    if (mode === 'server') {
+      if (field === 'fit') setDraftFit(attrConflicts.fit ?? '');
+      else {
+        const occasionCodes = attrConflicts.occasionCodes ?? [];
+        if (draftRef.current) draftRef.current = { ...draftRef.current, occasionCodes };
+        setDraft((d) => (d ? { ...d, occasionCodes } : null));
+      }
+    }
+    setAttrConflicts((prev) => {
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  };
+
+  const renderAttrConflict = (field: keyof AttributeConflicts, serverText: string) => {
+    if (!(field in attrConflicts)) return null;
+    return (
+      <div role="alert" className={styles.conflictAlert}>
+        <p>
+          Giá trị mới trên máy chủ: <strong>{serverText}</strong>
+        </p>
+        <div className={styles.actionGroup}>
+          <button
+            type="button"
+            className={styles.statusButton}
+            onClick={() => resolveAttrConflict(field, 'server')}
+          >
+            Dùng bản máy chủ
+          </button>
+          <button
+            type="button"
+            className={styles.statusButton}
+            onClick={() => resolveAttrConflict(field, 'draft')}
+          >
+            Giữ bản đang soạn
+          </button>
+        </div>
+      </div>
+    );
+  };
+
   const resolveFieldConflict = (field: ContentField, mode: 'server' | 'draft') => {
     const conflict = fieldConflicts[field];
     if (!conflict) return;
@@ -481,6 +665,8 @@ export function useProductContentAction() {
       description: product.description ?? '',
       material: product.material ?? '',
       careInstructions: product.careInstructions ?? '',
+      fit: product.fit ?? '',
+      occasionCodes: targetOccasionCodes(product),
       expectedVersion: product.contentVersion,
     };
     draftRef.current = initialDraft;
@@ -488,7 +674,15 @@ export function useProductContentAction() {
     setErrors({});
     setConflictError(null);
     setFieldConflicts({});
+    setAttrConflicts({});
+    setOccasionError(null);
   };
+
+  const choices = target
+    ? occasionChoices(optionsQuery.data?.occasions ?? [], target.occasions ?? [])
+    : [];
+  const sourceByCode = new Map((target?.occasions ?? []).map((o) => [o.code, o.source]));
+  const currentFitSource = target ? fitSourceLabel(target) : null;
 
   const dialogProps: ComponentProps<typeof ConfirmDialog> = {
     open: Boolean(target && draft),
@@ -597,6 +791,78 @@ export function useProductContentAction() {
           )}
           {renderFieldConflict('careInstructions')}
         </label>
+        <label className={styles.field}>
+          <span>Dáng</span>
+          <select
+            value={draft.fit}
+            aria-describedby="content-fit-source"
+            onChange={(e) => setDraftFit(e.target.value as ProductFit | '')}
+          >
+            <option value="">Chưa đặt</option>
+            {PRODUCT_FIT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <span id="content-fit-source" className={styles.sourceLine}>
+            Đang lưu: {fitLabel(target?.fit)}
+            {currentFitSource && (
+              <span className={styles.badge} data-tone="muted">
+                {currentFitSource}
+              </span>
+            )}
+          </span>
+          {renderAttrConflict('fit', fitLabel(attrConflicts.fit))}
+        </label>
+        <fieldset className={styles.choiceGroup} aria-describedby="content-occasion-hint">
+          <legend>Dịp mặc</legend>
+          <p id="content-occasion-hint" className={styles.hint}>
+            Chọn nhiều dịp. Dịp quản trị chọn sẽ không bị luật hay lần nhập dữ liệu sau ghi đè.
+          </p>
+          {optionsQuery.isPending && choices.length === 0 && (
+            <p role="status" className={styles.hint}>
+              Đang tải danh sách dịp mặc…
+            </p>
+          )}
+          {optionsQuery.isError && (
+            <p role="alert" className={styles.fieldError}>
+              Chưa tải được danh sách dịp mặc. Đóng hộp rồi mở lại để thử lại.
+            </p>
+          )}
+          <div className={styles.choiceList}>
+            {choices.map((choice) => {
+              const source = attributeSourceLabel(sourceByCode.get(choice.code));
+              return (
+                <label key={choice.code} className={styles.checkboxField}>
+                  <input
+                    type="checkbox"
+                    checked={draft.occasionCodes.includes(choice.code)}
+                    onChange={(e) => toggleOccasion(choice.code, e.target.checked)}
+                  />
+                  <span>
+                    {choice.name}
+                    {choice.inactive && ' (đang tắt)'}
+                  </span>
+                  {source && (
+                    <span className={styles.badge} data-tone="muted">
+                      {source}
+                    </span>
+                  )}
+                </label>
+              );
+            })}
+          </div>
+          {occasionError && (
+            <p role="alert" className={styles.fieldError}>
+              {occasionError}
+            </p>
+          )}
+          {renderAttrConflict(
+            'occasionCodes',
+            occasionNames(attrConflicts.occasionCodes ?? [], choices),
+          )}
+        </fieldset>
       </div>
     ) : null,
   };

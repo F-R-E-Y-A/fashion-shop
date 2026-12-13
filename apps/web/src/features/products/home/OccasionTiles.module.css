@@ -1,76 +1,102 @@
-.grid {
+/* Man hep: hang cuon ngang, moi o 64vw; tu 1024px: bon cot sat nhau. */
+.row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: 64vw;
+  gap: 2px;
   margin: 0;
   padding: 0;
+  overflow-x: auto;
   list-style: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.row::-webkit-scrollbar {
+  display: none;
+}
+.row > * {
+  min-width: 0;
+  scroll-snap-align: start;
 }
 .tile {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-height: 320px;
-  height: 100%;
-  padding: 22px;
-  border-radius: var(--radius);
-  background: var(--surface);
+  display: block;
   color: var(--ink);
-  transition: background-color 0.3s;
 }
-.tile:hover {
-  background: var(--stone);
+.tile:focus-visible {
+  outline-offset: -3px;
 }
-.query {
-  color: var(--accent);
-  font:
-    0.76rem ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
-}
-.title {
-  font: 400 var(--s3) / 1.1 var(--font-display);
-}
-.line {
-  color: var(--ink-2);
-  font-size: var(--s-1);
-}
-.thumbs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: auto;
-}
-.thumb {
+.pic {
+  display: block;
   aspect-ratio: 3 / 4;
   overflow: hidden;
-  background: var(--stone);
+  background: var(--placeholder);
 }
-.thumb img {
+.pic img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  transition: transform 0.9s var(--ease);
+}
+.text {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'index title'
+    'index line'
+    'index count';
+  gap: 2px 12px;
+  padding: 12px var(--gutter) 28px;
+}
+/* Cho chu khi dang tai, de khoi khong nhay chieu cao luc co du lieu. */
+.textLoading {
+  display: block;
+  height: 118px;
+}
+.index {
+  grid-area: index;
+  padding-top: 8px;
+  color: var(--muted);
+  font: 400 0.7rem var(--font-mono);
+}
+.title {
+  grid-area: title;
+  padding-top: var(--display-pad);
+  font: var(--display-weight) 34px/1 var(--font-display);
+  text-transform: var(--display-case);
+}
+.line {
+  grid-area: line;
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 .count {
-  display: flex;
-  justify-content: space-between;
-  font-size: var(--s-1);
-  font-weight: 500;
+  grid-area: count;
+  color: var(--accent);
+  font: 400 0.75rem var(--font-mono);
 }
-@media (max-width: 1000px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (hover: hover) {
+  .tile:hover .pic img {
+    transform: scale(1.03);
   }
 }
-@media (max-width: 560px) {
-  .grid {
-    grid-template-columns: 1fr;
+@media (min-width: 768px) {
+  .row {
+    grid-auto-columns: 38vw;
+  }
+}
+@media (min-width: 1024px) {
+  .row {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .text {
+    padding-top: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tile {
+  .pic img {
     transition: none;
   }
 }

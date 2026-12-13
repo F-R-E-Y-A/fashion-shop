@@ -6,11 +6,14 @@ import { useNavigate } from 'react-router-dom';
 import { SearchIcon } from '@/ui';
 
 import { categoryKeys, getCategories } from '../api/index.js';
+import { CloseIcon } from '../components/icons.js';
 import { emptyCatalogParams, writeCatalogParams } from '../lib/catalog-params.js';
 import { buildGroups, type OverlayOption } from './overlay-groups.js';
 import { OverlayList } from './OverlayList.js';
+import { EXAMPLE_QUERIES } from './search-content.js';
 import { readRecentSearches, rememberSearch } from './search-history.js';
 import styles from './SearchOverlay.module.css';
+import { useSearchHints } from './useSearchHints.js';
 import { useSuggestions } from './useSuggestions.js';
 
 const searchUrl = (q: string) =>
@@ -34,14 +37,21 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
   const trimmed = text.trim();
   const categories = useQuery({ queryKey: categoryKeys.tree(), queryFn: getCategories });
   const suggestions = useSuggestions(text);
+  const examples = useSearchHints(EXAMPLE_QUERIES);
 
   const groups = useMemo(
     () =>
       buildGroups(
-        { text: trimmed, recent, categories: categories.data ?? [], suggestion: suggestions.data },
+        {
+          text: trimmed,
+          recent,
+          categories: categories.data ?? [],
+          suggestion: suggestions.data,
+          examples,
+        },
         `${uid}-o`,
       ),
-    [trimmed, recent, categories.data, suggestions.data, uid],
+    [trimmed, recent, categories.data, suggestions.data, examples, uid],
   );
   const options = useMemo(() => groups.flatMap((group) => group.options), [groups]);
   // Vi tri dang chon chi co gia tri voi dung danh sach da tao ra no: danh sach doi thi ve "chua chon".
@@ -132,23 +142,25 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           Tìm kiếm
         </h2>
         <div className={styles.top}>
-          <SearchIcon />
-          <input
-            ref={inputRef}
-            type="text"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls={listId}
-            aria-autocomplete="list"
-            aria-activedescendant={activeId}
-            aria-label="Tìm sản phẩm"
-            autoComplete="off"
-            placeholder="Bạn muốn mặc gì hôm nay?"
-            value={text}
-            maxLength={120}
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={onInputKeyDown}
-          />
+          <div className={styles.field}>
+            <SearchIcon />
+            <input
+              ref={inputRef}
+              type="text"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeId}
+              aria-label="Tìm sản phẩm"
+              autoComplete="off"
+              placeholder="Bạn muốn mặc gì hôm nay?"
+              value={text}
+              maxLength={120}
+              onChange={(event) => setText(event.target.value)}
+              onKeyDown={onInputKeyDown}
+            />
+          </div>
           <button
             ref={closeRef}
             type="button"
@@ -156,8 +168,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
             aria-label="Đóng tìm kiếm"
             onClick={onClose}
           >
-            <span className={styles.escLabel}>Esc</span>
-            <span className={styles.closeLabel}>Đóng</span>
+            <CloseIcon />
           </button>
         </div>
         <div

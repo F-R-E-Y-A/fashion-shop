@@ -4,7 +4,13 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '@/core';
 
 import { forgotPassword, resetPassword, verifyPasswordResetOtp } from '../api/index.js';
-import { OTP_ERROR_MESSAGES, passwordRequirements, validatePassword } from '../auth-form.js';
+import {
+  authErrorMessage,
+  OTP_ERROR_MESSAGES,
+  passwordRequirements,
+  validatePassword,
+} from '../auth-form.js';
+import styles from '../components/AuthForm.module.css';
 
 interface ResetPasswordLocationState {
   email?: string;
@@ -143,10 +149,16 @@ export function ResetPasswordPage() {
     } catch (submitError) {
       if (requestGenRef.current !== gen || activeEmailRef.current !== trimmedEmail) return;
       const errCode = submitError instanceof ApiError ? submitError.body.code : undefined;
-      setError(
-        (errCode && OTP_ERROR_MESSAGES[errCode]) ??
-          'Mã xác thực không đúng. Hãy kiểm tra lại email và mã.',
-      );
+      if (errCode && Object.hasOwn(OTP_ERROR_MESSAGES, errCode)) {
+        setError(OTP_ERROR_MESSAGES[errCode]!);
+      } else {
+        setError(
+          authErrorMessage(
+            submitError,
+            'Mã xác thực không đúng hoặc đã hết hạn. Hãy kiểm tra lại email và mã, hoặc bấm gửi lại mã mới.',
+          ),
+        );
+      }
     } finally {
       if (requestGenRef.current === gen && activeEmailRef.current === trimmedEmail) {
         setIsSubmitting(false);
@@ -196,8 +208,18 @@ export function ResetPasswordPage() {
         setResetToken(null);
         setStep('otp');
         syncLocationStep('otp');
+      } else if (errCode === 'RESET_GRANT_INVALID') {
+        setError('Phiên đặt lại mật khẩu không hợp lệ. Vui lòng yêu cầu mã mới.');
+        setResetToken(null);
+        setStep('otp');
+        syncLocationStep('otp');
       } else {
-        setError('Không thể đặt lại mật khẩu. Hãy kiểm tra lại thông tin và thử lại.');
+        setError(
+          authErrorMessage(
+            submitError,
+            'Không thể đặt lại mật khẩu. Hãy kiểm tra lại thông tin và thử lại.',
+          ),
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -206,10 +228,16 @@ export function ResetPasswordPage() {
 
   if (isReset) {
     return (
-      <section className="auth-page">
+      <section className={styles.page}>
         <h1>Đặt lại mật khẩu</h1>
-        <p role="status">Mật khẩu đã được đặt lại thành công. Hãy đăng nhập bằng mật khẩu mới.</p>
-        <button type="button" onClick={() => navigate('/login', { state: { email } })}>
+        <p className={styles.status} role="status">
+          Mật khẩu đã được đặt lại thành công. Hãy đăng nhập bằng mật khẩu mới.
+        </p>
+        <button
+          type="button"
+          className={styles.primary}
+          onClick={() => navigate('/login', { state: { email } })}
+        >
           Đăng nhập ngay
         </button>
       </section>
@@ -219,13 +247,14 @@ export function ResetPasswordPage() {
   // Step 3 with lost grant (page reload / F5)
   if (step === 'password' && !resetToken) {
     return (
-      <section className="auth-page">
+      <section className={styles.page}>
         <h1>Đặt lại mật khẩu</h1>
-        <p className="state state--error" role="alert">
+        <p className={`${styles.notice} ${styles.errorNotice}`} role="alert">
           Phiên làm việc đã hết hạn hoặc trang đã được tải lại. Vui lòng yêu cầu mã mới.
         </p>
         <button
           type="button"
+          className={`${styles.primary} ${styles.spaced}`}
           disabled={isResending || isSubmitting || remainingSeconds > 0 || !email.trim()}
           onClick={async () => {
             await onResend();
@@ -239,7 +268,7 @@ export function ResetPasswordPage() {
               ? `Gửi lại sau ${remainingSeconds}s`
               : 'Yêu cầu mã mới'}
         </button>
-        <p style={{ marginTop: '1rem' }}>
+        <p className={styles.navigation}>
           <Link to="/quen-mat-khau">Quay lại trang quên mật khẩu</Link>
         </p>
       </section>
@@ -249,25 +278,26 @@ export function ResetPasswordPage() {
   // Step 3: Enter new password
   if (step === 'password') {
     return (
-      <section className="auth-page">
+      <section className={styles.page}>
         <h1>Đặt lại mật khẩu</h1>
-        <p className="auth-form__subtitle">
+        <p className={styles.intro}>
           Nhập mật khẩu mới cho tài khoản <strong>{email}</strong>
         </p>
-        <form className="auth-form" onSubmit={onResetPassword}>
-          <label>
+        <form className={styles.form} onSubmit={onResetPassword}>
+          <label className={styles.wrapLabel}>
             Mật khẩu mới
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className={styles.inputRow}>
               <input
+                className={`${styles.input} ${styles.withAction}`}
                 type={showPassword ? 'text' : 'password'}
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
                 autoComplete="new-password"
                 required
-                style={{ flex: 1 }}
               />
               <button
                 type="button"
+                className={styles.toggle}
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
               >
@@ -276,14 +306,11 @@ export function ResetPasswordPage() {
             </div>
           </label>
 
-          <div style={{ fontSize: '0.875rem', marginTop: '0.25rem' }}>
-            <p className="auth-form__hint">Mật khẩu cần đáp ứng:</p>
-            <ul style={{ paddingLeft: '1.25rem', marginTop: '0.25rem' }}>
+          <div className={`${styles.requirements} ${styles.requirementsFlush}`}>
+            <p>Mật khẩu cần đáp ứng:</p>
+            <ul>
               {passwordRequirements(newPassword).map(({ label, met }) => (
-                <li
-                  key={label}
-                  style={{ color: met ? 'var(--color-success, #2e7d32)' : 'inherit' }}
-                >
+                <li key={label} data-met={met}>
                   <span aria-hidden="true">{met ? '✓ ' : '○ '}</span>
                   {label}
                 </li>
@@ -291,19 +318,20 @@ export function ResetPasswordPage() {
             </ul>
           </div>
 
-          <label>
+          <label className={styles.wrapLabel}>
             Xác nhận mật khẩu mới
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className={styles.inputRow}>
               <input
+                className={`${styles.input} ${styles.withAction}`}
                 type={showConfirmPassword ? 'text' : 'password'}
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 autoComplete="new-password"
                 required
-                style={{ flex: 1 }}
               />
               <button
                 type="button"
+                className={styles.toggle}
                 onClick={() => setShowConfirmPassword((prev) => !prev)}
                 aria-label={showConfirmPassword ? 'Ẩn xác nhận mật khẩu' : 'Hiện xác nhận mật khẩu'}
               >
@@ -313,12 +341,16 @@ export function ResetPasswordPage() {
           </label>
 
           {error && (
-            <p className="state state--error" role="alert">
+            <p className={styles.error} role="alert">
               {error}
             </p>
           )}
 
-          <button type="submit" disabled={isSubmitting || !newPassword || !confirmPassword}>
+          <button
+            type="submit"
+            className={styles.primary}
+            disabled={isSubmitting || !newPassword || !confirmPassword}
+          >
             {isSubmitting ? 'Đang đặt lại…' : 'Đặt lại mật khẩu'}
           </button>
         </form>
@@ -328,39 +360,47 @@ export function ResetPasswordPage() {
 
   // Step 2: Verify OTP
   return (
-    <section className="auth-page">
+    <section className={styles.page}>
       <h1>Xác thực mã đặt lại mật khẩu</h1>
 
-      {statusMessage && <p role="status">{statusMessage}</p>}
+      {statusMessage && (
+        <p className={styles.status} role="status">
+          {statusMessage}
+        </p>
+      )}
 
-      <form className="auth-form" onSubmit={onVerifyOtp}>
+      <form className={styles.form} onSubmit={onVerifyOtp}>
         {isEditingEmail ? (
-          <label>
+          <label className={styles.wrapLabel}>
             Email
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <div className={styles.splitRow}>
               <input
+                className={styles.input}
                 type="email"
                 value={email}
                 onChange={(event) => handleEmailChange(event.target.value)}
                 autoComplete="email"
                 required
-                style={{ flex: 1 }}
               />
               {email && (
-                <button type="button" onClick={() => setIsEditingEmail(false)}>
+                <button
+                  type="button"
+                  className={styles.inlineButton}
+                  onClick={() => setIsEditingEmail(false)}
+                >
                   Xong
                 </button>
               )}
             </div>
           </label>
         ) : (
-          <div style={{ marginBottom: '1rem' }}>
+          <div className={styles.emailRow}>
             <span>
               Email: <strong>{email}</strong>
             </span>{' '}
             <button
               type="button"
-              style={{ fontSize: '0.85rem', marginLeft: '0.5rem' }}
+              className={styles.inlineButton}
               onClick={() => setIsEditingEmail(true)}
             >
               Đổi email
@@ -368,9 +408,10 @@ export function ResetPasswordPage() {
           </div>
         )}
 
-        <label>
+        <label className={styles.wrapLabel}>
           Mã đặt lại mật khẩu
           <input
+            className={`${styles.input} ${styles.otp}`}
             type="text"
             inputMode="numeric"
             pattern="\d{6}"
@@ -384,20 +425,25 @@ export function ResetPasswordPage() {
         </label>
 
         {error && (
-          <p className="state state--error" role="alert">
+          <p className={styles.error} role="alert">
             {error}
           </p>
         )}
 
-        <button type="submit" disabled={isSubmitting || isResending || code.length !== 6 || !email}>
+        <button
+          type="submit"
+          className={styles.primary}
+          disabled={isSubmitting || isResending || code.length !== 6 || !email}
+        >
           {isSubmitting ? 'Đang xác thực…' : 'Xác thực mã'}
         </button>
       </form>
 
-      <div style={{ marginTop: '1.5rem' }}>
+      <div className={styles.resend}>
         <p>Chưa nhận được mã? Kiểm tra thư rác hoặc gửi lại yêu cầu.</p>
         <button
           type="button"
+          className={styles.secondary}
           disabled={isResending || isSubmitting || remainingSeconds > 0 || !email}
           onClick={onResend}
         >
@@ -409,7 +455,7 @@ export function ResetPasswordPage() {
         </button>
       </div>
 
-      <p style={{ marginTop: '1rem' }}>
+      <p className={styles.navigation}>
         <Link to="/quen-mat-khau">Quay lại trang quên mật khẩu</Link>
       </p>
     </section>

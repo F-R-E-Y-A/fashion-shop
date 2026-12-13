@@ -32,8 +32,8 @@ export function classifyRequestError(error: unknown, target: RequestTarget): Req
     if (status === 401) return 'unauthenticated';
     if (status === 403) return 'forbidden';
     if (status === 404) return 'not-found';
-    // Id sai dang UUID tra 400: voi chi tiet, nguoi dung chi can biet "khong tim thay".
-    if (status === 400) return target === 'list' ? 'invalid' : 'not-found';
+    // Id sai dang UUID tra 400: voi chi tiet, nguoi dung chi can biet "khong tim thay"; list/mutation la du lieu khong hop le (BUG-087).
+    if (status === 400) return target === 'detail' ? 'not-found' : 'invalid';
     if (status === 409) return 'conflict';
     if (status >= 400 && status < 500) return 'rejected';
     // 5xx sau mot POST (502/504 qua proxy) khong chung minh may chu chua ghi.

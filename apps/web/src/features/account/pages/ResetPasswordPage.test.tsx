@@ -301,4 +301,49 @@ describe('ResetPasswordPage 3-step UI', () => {
     expect(await screen.findByLabelText('Mật khẩu mới')).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
+
+  it('BUG-024 handles RESET_GRANT_INVALID in Step 3 by returning to OTP step and maps 429 in Step 2 via authErrorMessage', async () => {
+    mockFetch(
+      mockResponse(
+        {
+          statusCode: 429,
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many requests',
+          path: '/auth/verify-password-reset-otp',
+          timestamp: new Date().toISOString(),
+        },
+        429,
+      ),
+      mockResponse({ resetToken: 'grant-1' }, 200),
+      mockResponse(
+        {
+          statusCode: 400,
+          code: 'RESET_GRANT_INVALID',
+          message: 'Invalid grant',
+          path: '/auth/reset-password',
+          timestamp: new Date().toISOString(),
+        },
+        400,
+      ),
+    );
+    const user = userEvent.setup();
+
+    renderPage({ email: 'user@example.com' });
+    await user.type(screen.getByLabelText('Mã đặt lại mật khẩu'), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác thực mã' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau.',
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Xác thực mã' }));
+    await user.type(await screen.findByLabelText('Mật khẩu mới'), 'NewPassword123');
+    await user.type(screen.getByLabelText('Xác nhận mật khẩu mới'), 'NewPassword123');
+    await user.click(screen.getByRole('button', { name: 'Đặt lại mật khẩu' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Phiên đặt lại mật khẩu không hợp lệ. Vui lòng yêu cầu mã mới.',
+    );
+    expect(screen.getByLabelText('Mã đặt lại mật khẩu')).toBeInTheDocument();
+  });
 });

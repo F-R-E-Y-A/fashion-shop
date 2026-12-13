@@ -26,7 +26,6 @@ import { PromotionsService } from './promotions.service.js';
 
 @ApiTags('promotions')
 @Controller('promotions')
-@UseGuards(OptionalAuthGuard)
 export class PromotionsController {
   constructor(
     private readonly promotionsService: PromotionsService,
@@ -34,6 +33,7 @@ export class PromotionsController {
   ) {}
 
   @Post('evaluate')
+  @UseGuards(OptionalAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Đánh giá các chương trình khuyến mãi tự động cho giỏ hàng',
@@ -49,6 +49,7 @@ export class PromotionsController {
   }
 
   @Post('vouchers/apply')
+  @UseGuards(OptionalAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary: 'Kiểm tra và áp dụng mã giảm giá cho giỏ hàng / đơn hàng (UC-07.2)',
@@ -75,6 +76,7 @@ export class PromotionsController {
   }
 
   @Post('vouchers/available')
+  @UseGuards(OptionalAuthGuard)
   @HttpCode(HttpStatus.OK)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Tính voucher và khuyến mãi theo các món đang chọn trong giỏ' })

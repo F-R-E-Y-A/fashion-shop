@@ -109,15 +109,31 @@ export function AdminPromotionsPage() {
 
       {data && data.items.length === 0 && (
         <div className={styles.emptyState}>
-          <h2 className={styles.emptyTitle}>Chưa có chiến dịch nào</h2>
-          <p>Tạo chiến dịch khuyến mãi đầu tiên để thu hút khách hàng.</p>
+          <h2 className={styles.emptyTitle}>
+            {page > 1 ? 'Trang hiện tại không có dữ liệu' : 'Chưa có chiến dịch nào'}
+          </h2>
+          <p>
+            {page > 1
+              ? 'Số trang bạn mở vượt quá danh sách hiện có.'
+              : 'Tạo chiến dịch khuyến mãi đầu tiên để thu hút khách hàng.'}
+          </p>
           <div style={{ marginTop: '1rem' }}>
-            <Link
-              to={`/admin/promotions/new${returnToParam}`}
-              className={`${styles.btn} ${styles.btnPrimary}`}
-            >
-              Tạo chiến dịch mới
-            </Link>
+            {page > 1 ? (
+              <button
+                type="button"
+                className={`${styles.btn} ${styles.btnSecondary}`}
+                onClick={() => setPage(1)}
+              >
+                Về trang 1
+              </button>
+            ) : (
+              <Link
+                to={`/admin/promotions/new${returnToParam}`}
+                className={`${styles.btn} ${styles.btnPrimary}`}
+              >
+                Tạo chiến dịch mới
+              </Link>
+            )}
           </div>
         </div>
       )}

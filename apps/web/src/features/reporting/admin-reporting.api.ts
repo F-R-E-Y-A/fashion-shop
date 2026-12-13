@@ -20,6 +20,8 @@ export interface AdminReportSummaryTotals {
   totalRefundedAmount: string;
   netRevenueAmount: string;
   totalOrdersInCohort: number;
+  paidOrderCount?: number;
+  averageOrderValue?: string;
 }
 
 export interface AdminReportDailyMoney {
@@ -27,6 +29,12 @@ export interface AdminReportDailyMoney {
   collectedAmount: string;
   refundedAmount: string;
   netAmount: string;
+  orderCount?: number;
+}
+
+export function exportReportPath(from: string, to: string): string {
+  const params = new URLSearchParams({ from, to });
+  return `/admin/reports/export?${params.toString()}`;
 }
 
 export interface AdminReportOrdersByStatus {

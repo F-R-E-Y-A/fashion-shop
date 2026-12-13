@@ -103,6 +103,9 @@ describe('UC-04.2 admin product content HTTP PostgreSQL', () => {
         'description',
         'material',
         'careInstructions',
+        'fit',
+        'fitSource',
+        'occasions',
         'contentVersion',
         'adminContentFields',
       ].sort(),
@@ -188,6 +191,78 @@ describe('UC-04.2 admin product content HTTP PostgreSQL', () => {
       careInstructions: 'x'.repeat(5000),
       expectedVersion: 1,
     }).expect(200);
+  });
+  it('ADR-216 sua dang va dip: nguon ADMIN, nap lai khong ghi de, ma la tra 422, cua hang khong thay nguon', async () => {
+    const events = t.app.get(CatalogEventsService);
+    const revBefore = await events.revision();
+    const saved = await save({ fit: 'RELAXED', occasionCodes: ['THE_THAO', 'CONG_SO'] }).expect(
+      200,
+    );
+    expect(saved.body).toMatchObject({
+      fit: 'RELAXED',
+      fitSource: 'ADMIN',
+      contentVersion: 1,
+      adminContentFields: ['fit', 'occasions'],
+    });
+    // Thu tu theo sort_order cua bang occasions, khong theo thu tu gui len.
+    expect(saved.body.occasions).toEqual([
+      { code: 'CONG_SO', name: 'Công sở', source: 'ADMIN' },
+      { code: 'THE_THAO', name: 'Thể thao', source: 'ADMIN' },
+    ]);
+    expect(await events.revision()).not.toBe(revBefore);
+    const detail = await t.http.get(`/api/admin/products/${id}`).set(auth()).expect(200);
+    expect(detail.body).toMatchObject({
+      styleNumber: 1,
+      fit: 'RELAXED',
+      fitSource: 'ADMIN',
+      occasions: saved.body.occasions,
+    });
+
+    // Gui lai dung gia tri cu cung ten moi: chi danh dau ten.
+    await save({
+      name: 'Tên mới',
+      fit: 'RELAXED',
+      occasionCodes: ['CONG_SO', 'THE_THAO'],
+      expectedVersion: 1,
+    }).expect(200);
+    expect(await state()).toMatchObject({
+      contentVersion: 2,
+      adminContentFields: ['name', 'fit', 'occasions'],
+    });
+
+    // Nap lai voi attributes khac: dang va dip quan tri giu nguyen.
+    await importer().importProducts([
+      { ...row, attributes: { fit: 'SLIM', occasions: ['DU_LICH'] } },
+    ]);
+    const after = await t.prisma.product.findUniqueOrThrow({
+      where: { id },
+      include: { occasions: { include: { occasion: true } } },
+    });
+    expect(after).toMatchObject({ fit: 'RELAXED', fitSource: 'ADMIN' });
+    expect(after.occasions.map((o) => o.occasion.code).sort()).toEqual(['CONG_SO', 'THE_THAO']);
+
+    const publicDetail = await t.http.get(`/api/products/${after.slug}`).expect(200);
+    expect(publicDetail.body).toMatchObject({
+      fit: 'RELAXED',
+      occasions: [
+        { code: 'CONG_SO', name: 'Công sở' },
+        { code: 'THE_THAO', name: 'Thể thao' },
+      ],
+    });
+    expect(publicDetail.body).not.toHaveProperty('fitSource');
+
+    await save({ occasionCodes: ['KHONG_CO'], expectedVersion: 2 }).expect(422);
+    await t.prisma.occasion.update({ where: { code: 'DU_LICH' }, data: { isActive: false } });
+    await save({ occasionCodes: ['DU_LICH'], expectedVersion: 2 }).expect(422);
+    await save({ fit: 'loose', expectedVersion: 2 }).expect(400);
+    // Xoa: fit null va dip rong van la quyet dinh cua quan tri.
+    const cleared = await save({
+      name: 'Tên mới',
+      fit: null,
+      occasionCodes: [],
+      expectedVersion: 2,
+    }).expect(200);
+    expect(cleared.body).toMatchObject({ fit: null, fitSource: null, occasions: [] });
   });
   it('UC-04.2/AC21 no-op giu version timestamp revision va bao ve; ABA khong chap nhan', async () => {
     const before = await state();

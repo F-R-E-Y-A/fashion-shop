@@ -29,27 +29,32 @@ export function OverlayList({
       {groups.map((group) => (
         <div key={group.id} className={styles.group} role="group" aria-labelledby={group.id}>
           <h3 id={group.id}>{group.title}</h3>
-          {group.options.map((option) => (
-            <div
-              key={option.id}
-              id={option.id}
-              className={styles.option}
-              role="option"
-              aria-selected={option.id === activeId}
-              onClick={() => onPick(option)}
-            >
-              {option.product && (
-                <span className={styles.thumb}>
-                  {option.product.imageUrl && <img src={option.product.imageUrl} alt="" />}
+          <div className={group.layout === 'chips' ? styles.chips : styles.rows}>
+            {group.options.map((option) => (
+              <div
+                key={option.id}
+                id={option.id}
+                className={styles.option}
+                role="option"
+                aria-selected={option.id === activeId}
+                onClick={() => onPick(option)}
+              >
+                {option.product && (
+                  <span className={styles.thumb}>
+                    {option.product.imageUrl && <img src={option.product.imageUrl} alt="" />}
+                  </span>
+                )}
+                <span className={styles.text}>
+                  <HighlightedText
+                    text={option.primary}
+                    terms={option.product ? terms : undefined}
+                  />
+                  {option.secondary && <small>{option.secondary}</small>}
                 </span>
-              )}
-              <span className={styles.text}>
-                <HighlightedText text={option.primary} terms={option.product ? terms : undefined} />
-                {option.secondary && <small>{option.secondary}</small>}
-              </span>
-              {option.trailing && <span className={styles.trailing}>{option.trailing}</span>}
-            </div>
-          ))}
+                {option.trailing && <span className={styles.trailing}>{option.trailing}</span>}
+              </div>
+            ))}
+          </div>
         </div>
       ))}
     </div>

@@ -1,0 +1,40 @@
+.block {
+  padding-top: clamp(56px, 8vw, 88px);
+}
+/* Luoi V2.1: anh canh thang, sat nhau cach 2px, tran het be ngang. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ghost {
+  aspect-ratio: 3 / 4;
+  background: var(--placeholder);
+}
+/* Hang cuoi thieu the thi an ca hang (khi luoi co tu hai hang), de luoi sat nhau khong ho o trong. */
+@media (max-width: 767px) {
+  .grid > :nth-child(2n + 1):last-child:not(:first-child) {
+    display: none;
+  }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .grid > :nth-child(3n + 1):nth-last-child(-n + 2):not(:first-child),
+  .grid > :nth-child(3n + 1):nth-last-child(-n + 2):not(:first-child) ~ * {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .grid > :nth-child(4n + 1):nth-last-child(-n + 3):not(:first-child),
+  .grid > :nth-child(4n + 1):nth-last-child(-n + 3):not(:first-child) ~ * {
+    display: none;
+  }
+}

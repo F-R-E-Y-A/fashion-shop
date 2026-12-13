@@ -7,8 +7,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AdminLayout } from './AdminLayout.js';
 
-vi.mock('@/features/account', () => ({
-  useAuth: () => ({ user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] } }),
+const mockUserState = {
+  user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
+};
+
+vi.mock('@/features/account', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/account')>()),
+  useAuth: () => ({ user: mockUserState.user }),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -24,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.documentElement.style.overflow = '';
+  mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
   const listeners = new Set<() => void>();
@@ -60,6 +66,7 @@ function mount(path = '/admin/users') {
               <Route path="users" element={<h1>Danh sách hiện có</h1>} />
               <Route path="products" element={<h1>Danh sách sản phẩm</h1>} />
               <Route path="products/:id" element={<h1>Chi tiết sản phẩm</h1>} />
+              <Route path="looks" element={<h1>Danh sách bộ phối</h1>} />
               <Route path="size-charts" element={<h1>Bảng cỡ</h1>} />
               <Route path="promotions" element={<h1>Danh sách khuyến mãi</h1>} />
               <Route path="vouchers" element={<h1>Danh sách mã giảm giá</h1>} />
@@ -70,6 +77,7 @@ function mount(path = '/admin/users') {
               <Route path="returns" element={<h1>Duyệt trả hàng</h1>} />
               <Route path="notifications" element={<h1>Hộp thông báo</h1>} />
               <Route path="cod-reconciliation" element={<h1>Đối soát thu hộ GHN</h1>} />
+              <Route path="settings" element={<h1>Cài đặt cửa hàng</h1>} />
             </Route>
             <Route path="/" element={<h1>Cửa hàng hiện có</h1>} />
           </Routes>
@@ -178,10 +186,12 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
   );
   it.each([
     ['/admin/reports', 'Báo cáo', 'Báo cáo bán hàng'],
+    ['/admin/looks', 'Bộ phối', 'Danh sách bộ phối'],
     ['/admin/size-charts', 'Bảng cỡ', 'Bảng cỡ'],
     ['/admin/reviews', 'Đánh giá', 'Kiểm duyệt đánh giá'],
     ['/admin/returns', 'Trả hàng', 'Duyệt trả hàng'],
     ['/admin/cod-reconciliation', 'Đối soát COD', 'Đối soát thu hộ GHN'],
+    ['/admin/settings', 'Cài đặt', 'Cài đặt cửa hàng'],
   ])('UC-02.1/AC9 tích hợp %s giữ route, menu active và breadcrumb', (path, label, heading) => {
     media();
     mount(path);
@@ -205,6 +215,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/inventory',
       '/admin/categories',
       '/admin/products',
+      '/admin/looks',
       '/admin/size-charts',
       '/admin/promotions',
       '/admin/vouchers',
@@ -214,9 +225,28 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/returns',
       '/admin/refunds',
       '/admin/cod-reconciliation',
+      '/admin/audit-logs',
+      '/admin/settings',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
+  });
+  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký)', () => {
+    media();
+    mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
+    mount('/admin/orders');
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    const hrefs = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toContain('/admin/orders');
+    expect(hrefs).toContain('/admin/products');
+    expect(hrefs).not.toContain('/admin/users');
+    expect(hrefs).not.toContain('/admin/returns');
+    expect(hrefs).not.toContain('/admin/refunds');
+    expect(hrefs).not.toContain('/admin/settings');
+    expect(hrefs).not.toContain('/admin/audit-logs');
+    expect(screen.getByText('Nhân viên')).toBeInTheDocument();
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();

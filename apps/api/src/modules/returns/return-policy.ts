@@ -57,25 +57,51 @@ export interface ReturnedLine {
 }
 
 /**
- * Tien hoan (UC-14.2/BR1): don gia luc mua x so luong tra, tru phan giam gia chia theo ti le tien
- * hang; phi giao goc chi hoan khi tra CA don vi loi cua shop. Moi dong lam tron 2 so le.
+ * Tien khach thuc tra cho tung dong don (ADR-208): giam gia chia theo ti le tien hang, tron dong. Cac
+ * dong con thieu duoc bu 1 dong theo phan le lon nhat nen tong luon dung bang giam gia cua don. Phan le
+ * bang nhau thi xet theo id, de ket qua khong phu thuoc thu tu dong doc tu DB. Giam gia kep trong
+ * [0, tien hang] va phan bu khong vuot phan con lai cua dong, nen khong dong nao am.
+ */
+function paidPerLine(order: OrderAmounts): Map<string, Decimal> {
+  const subtotal = new Decimal(order.subtotalAmount);
+  const discount = Decimal.max(0, Decimal.min(subtotal, order.discountAmount));
+  const lines = order.items.map((item) => {
+    const gross = new Decimal(item.unitPrice).times(item.quantity);
+    const exact = subtotal.gt(0) ? discount.times(gross).div(subtotal) : new Decimal(0);
+    return { id: item.id, gross, share: exact.floor(), fraction: exact.minus(exact.floor()) };
+  });
+  let left = lines.reduce((rest, line) => rest.minus(line.share), discount);
+  lines.sort((a, b) => b.fraction.cmp(a.fraction) || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1));
+  return new Map(
+    lines.map((line) => {
+      const extra = Decimal.max(0, Decimal.min(1, left, line.gross.minus(line.share)));
+      left = left.minus(extra);
+      return [line.id, line.gross.minus(line.share).minus(extra)];
+    }),
+  );
+}
+
+/**
+ * Tien hoan (UC-14.2/BR1): phan khach thuc tra cua mon tra; tra mot phan so luong thi chia deu, tron
+ * dong. Phi giao goc chi hoan khi tra CA don vi loi cua shop.
  */
 export function refundBreakdown(
   order: OrderAmounts,
   lines: ReturnedLine[],
   reason: ReturnReasonCode,
 ) {
-  const subtotal = new Decimal(order.subtotalAmount);
-  const discount = new Decimal(order.discountAmount);
+  const paid = paidPerLine(order);
   const items = lines.map((line) => {
     const item = order.items.find((row) => row.id === line.orderItemId);
     if (!item) throw new Error(`Dong don ${line.orderItemId} khong thuoc don`);
-    const gross = new Decimal(item.unitPrice).times(line.quantity);
-    const share = subtotal.gt(0) ? discount.times(gross).div(subtotal) : new Decimal(0);
+    const whole = paid.get(item.id)!;
     return {
       orderItemId: line.orderItemId,
       quantity: line.quantity,
-      amount: gross.minus(share).toDecimalPlaces(2, Decimal.ROUND_HALF_UP),
+      amount:
+        line.quantity === item.quantity
+          ? whole
+          : Decimal.min(whole, whole.times(line.quantity).div(item.quantity).round()),
     };
   });
   const wholeOrder = order.items.every(

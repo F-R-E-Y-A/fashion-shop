@@ -67,6 +67,10 @@ describe('UC-04.2 admin catalog chỉ đọc', () => {
       id: 'p',
       name: 'Áo',
       slug: 'ao',
+      styleNumber: 12,
+      fit: 'SLIM',
+      fitSource: 'RULE',
+      occasions: [{ source: 'CRAWL', occasion: { code: 'CONG_SO', name: 'Công sở' } }],
       priceFrom: { toString: () => '100000' },
       isActive: false,
       category: { id: 'c', name: 'Áo', slug: 'ao', isActive: false },
@@ -94,6 +98,10 @@ describe('UC-04.2 admin catalog chỉ đọc', () => {
     });
     const result = await service.findById('p');
     expect(result).toMatchObject({
+      styleNumber: 12,
+      fit: 'SLIM',
+      fitSource: 'RULE',
+      occasions: [{ code: 'CONG_SO', name: 'Công sở', source: 'CRAWL' }],
       priceFrom: '100000',
       isActive: false,
       imageUrl: null,

@@ -1,4 +1,4 @@
-import { apiGet, apiRequest } from '@/core';
+import { apiOptionalAuthRequest } from '@/core';
 
 export interface Voucher {
   id: string;
@@ -76,21 +76,21 @@ export interface CartOffers {
 export const promotionKeys = {
   all: ['promotions'] as const,
   availableVouchers: () => [...promotionKeys.all, 'vouchers', 'available'] as const,
-  evaluate: (subtotal: string, count: number, itemsSignature = '') =>
-    [...promotionKeys.all, 'evaluate', subtotal, count, itemsSignature] as const,
+  evaluate: (subtotal: string, count: number, itemsSignature = '', actor = 'guest', epoch = 0) =>
+    [...promotionKeys.all, 'evaluate', actor, epoch, subtotal, count, itemsSignature] as const,
   activePromotions: () => [...promotionKeys.all, 'active'] as const,
 };
 
 export const getAvailableVouchers = ({ signal }: { signal?: AbortSignal } = {}): Promise<
   Voucher[]
-> => apiGet<Voucher[]>('/promotions/vouchers/available', undefined, { signal });
+> => apiOptionalAuthRequest<Voucher[]>('/promotions/vouchers/available', { signal });
 
 export const applyVoucher = (
   code: string,
   subtotal: string,
   signal?: AbortSignal,
 ): Promise<VoucherApplyResult> =>
-  apiRequest<VoucherApplyResult>('/promotions/vouchers/apply', {
+  apiOptionalAuthRequest<VoucherApplyResult>('/promotions/vouchers/apply', {
     method: 'POST',
     body: { code, subtotal },
     signal,
@@ -101,7 +101,7 @@ export const evaluateCart = (
   items?: { variantId: string; categorySlug?: string; price: string; quantity: number }[],
   signal?: AbortSignal,
 ): Promise<EvaluatePromotionsResponse> =>
-  apiRequest<EvaluatePromotionsResponse>('/promotions/evaluate', {
+  apiOptionalAuthRequest<EvaluatePromotionsResponse>('/promotions/evaluate', {
     method: 'POST',
     body: { subtotal, items },
     signal,

@@ -1,6 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNotEmpty, IsString, Matches } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
+
+import { IsBoundedMoneyString } from '../promotion-conditions.validator.js';
 
 export class ValidateVoucherDto {
   @ApiProperty({
@@ -18,7 +20,7 @@ export class ValidateVoucherDto {
     description: 'Tạm tính tiền hàng (trước giảm giá và phí vận chuyển), đơn vị VNĐ',
     example: '500000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Tạm tính tiền hàng phải là số không âm' })
+  @IsBoundedMoneyString({ message: 'Tạm tính tiền hàng phải là số không âm hợp lệ' })
   @IsNotEmpty({ message: 'Tạm tính tiền hàng không được để trống' })
   subtotal!: string;
 }

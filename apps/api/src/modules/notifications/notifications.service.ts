@@ -14,7 +14,9 @@ import {
   type NotificationListResponse,
   type NotificationResponse,
 } from './dto/notification.dto.js';
+import { escapeHtml } from './email-html.js';
 import { EmailOutboxService } from './email-outbox.service.js';
+import { formatVnd } from './format.js';
 import { NotificationBus } from './notification-bus.service.js';
 import { toNotificationResponse } from './notification-response.js';
 
@@ -80,6 +82,12 @@ const STATUS_NOTIFICATION_TYPE: Record<OrderStatus, NotificationType> = {
   REFUNDED: NotificationType.REFUND_PROCESSED,
 };
 
+const ADMIN_ONLY_NOTIFICATION_TYPES = new Set<NotificationType>([
+  NotificationType.RETURN_REQUESTED,
+  NotificationType.PAYMENT_REVIEW,
+  NotificationType.REFUND_PROCESSED,
+]);
+
 @Injectable()
 export class NotificationsService {
   constructor(
@@ -114,12 +122,25 @@ export class NotificationsService {
       userId && !forAdmin ? [userId] : [],
     );
     const broadcasts = items.some(({ userId, forAdmin }) => forAdmin && !userId);
-    const admins = broadcasts
+    const adminCandidates = broadcasts
       ? await db.user.findMany({
-          where: { status: 'ACTIVE', userRoles: { some: { role: { code: RoleCode.ADMIN } } } },
-          select: { id: true },
+          where: {
+            status: 'ACTIVE',
+            userRoles: { some: { role: { code: { in: [RoleCode.ADMIN, RoleCode.STAFF] } } } },
+          },
+          select: {
+            id: true,
+            userRoles: { select: { role: { select: { code: true } } } },
+          },
         })
       : [];
+    const allAdminIds = adminCandidates.map(({ id }) => id);
+    const adminOnlyIds = adminCandidates
+      .filter(
+        ({ userRoles }) =>
+          !Array.isArray(userRoles) || userRoles.some(({ role }) => role.code === RoleCode.ADMIN),
+      )
+      .map(({ id }) => id);
     const preferences = customerIds.length
       ? await db.notificationPreference.findMany({ where: { userId: { in: customerIds } } })
       : [];
@@ -127,7 +148,13 @@ export class NotificationsService {
     const data = items.flatMap(
       ({ userId, forAdmin = false, type = NotificationType.ORDER_STATUS_CHANGED, ...fields }) => {
         if (userId && !forAdmin && muted.has(`${userId}:${type}`)) return [];
-        const userIds = userId ? [userId] : forAdmin ? admins.map(({ id }) => id) : [];
+        const userIds = userId
+          ? [userId]
+          : forAdmin
+            ? ADMIN_ONLY_NOTIFICATION_TYPES.has(type)
+              ? adminOnlyIds
+              : allAdminIds
+            : [];
         const link = fields.link ?? (forAdmin ? '/admin/notifications' : '/thong-bao');
         return userIds.map((id) => ({ ...fields, userId: id, forAdmin, type, link }));
       },
@@ -432,7 +459,8 @@ export class NotificationsService {
     return false;
   }
 
-  private publicWebBaseUrl(): string {
+  /** Goc URL cua web cho lien ket tuyet doi trong email; email bao co hang cung dung. */
+  publicWebBaseUrl(): string {
     const cors = this.config?.get('CORS_ORIGINS', { infer: true }) ?? 'http://localhost:5174';
     const webUrl = this.config?.get('WEB_PUBLIC_URL', { infer: true });
     return webPublicOrigin(cors, webUrl);
@@ -618,26 +646,8 @@ function describeCancellation(
   }
 }
 
-function formatVnd(amount?: string | number | Prisma.Decimal): string | null {
-  if (amount === undefined || amount === null || amount === '') return null;
-  const num = Number(
-    typeof amount === 'object' && 'toString' in amount ? amount.toString() : amount,
-  );
-  if (!Number.isFinite(num) || num <= 0) return null;
-  return `${new Intl.NumberFormat('vi-VN').format(Math.round(num))}đ`;
-}
-
 function formatDateVi(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   return date.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' });
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
 }

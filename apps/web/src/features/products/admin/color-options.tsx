@@ -1,5 +1,19 @@
 import type { AdminVariantColorOption } from './admin-catalog.api.js';
 
+/**
+ * Ma mau chuan, chep tu hang `COLORS` trong apps/api/prisma/seed/catalog.seed.ts (web khong import
+ * ma API). Sau chuan hoa ADR-216 ma mau nhap tu nguon khong con tien to `yody-`, nen nhom "Mau mo
+ * rong" la moi mau ngoai danh sach nay. Seed them mau chuan thi cap nhat ca hai noi.
+ */
+const STANDARD_COLOR_CODES: ReadonlySet<string> = new Set([
+  'den',
+  'trang',
+  'be',
+  'xanh-navy',
+  'xam',
+  'mac-dinh',
+]);
+
 function cleanColorName(name: string): string {
   return name.trim().replace(/\.+$/u, '');
 }
@@ -14,7 +28,7 @@ function compareVietnamese(a: AdminVariantColorOption, b: AdminVariantColorOptio
 }
 
 function isExtendedColor(color: AdminVariantColorOption): boolean {
-  return color.code.startsWith('yody-') || color.code.endsWith('.');
+  return !STANDARD_COLOR_CODES.has(color.code);
 }
 
 function ColorOption({ color }: { color: AdminVariantColorOption }) {
@@ -26,8 +40,8 @@ function ColorOption({ color }: { color: AdminVariantColorOption }) {
 }
 
 /**
- * Sap xep bang mau tieng Viet ro rang, tach mau chuan khoi nhom mau mo rong (VD: `yody-*`, `be.`)
- * de admin tim nhanh mau chuan khi tao/sua bien the.
+ * Sap xep bang mau tieng Viet ro rang, tach mau chuan (STANDARD_COLOR_CODES) khoi nhom mau mo rong
+ * nhap tu nguon de admin tim nhanh mau chuan khi tao/sua bien the.
  */
 export function ColorSelectOptions({ colors }: { colors: readonly AdminVariantColorOption[] }) {
   const standard = colors.filter((c) => !isExtendedColor(c)).sort(compareVietnamese);

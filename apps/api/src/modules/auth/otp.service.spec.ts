@@ -152,7 +152,12 @@ describe('OtpService.verify', () => {
       }),
     ).resolves.toEqual({ status: 'VERIFIED' });
     expect(client.otpCode.updateMany).toHaveBeenCalledWith({
-      where: { id: 'otp-1', consumedAt: null },
+      where: {
+        id: 'otp-1',
+        consumedAt: null,
+        attemptCount: { lt: OTP_MAX_ATTEMPTS },
+        expiresAt: { gt: expect.any(Date) },
+      },
       data: { consumedAt: expect.any(Date) },
     });
   });

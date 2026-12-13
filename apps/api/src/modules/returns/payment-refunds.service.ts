@@ -11,8 +11,19 @@ import {
 import { UploadsService } from '../uploads/index.js';
 import type { FallbackChoiceDto, RefundReturnRequest } from './dto/return-input.dto.js';
 import { eraseDate, RefundAccountService, wipeAccount } from './refund-account.service.js';
-import { refundAccountRequired, refundAwaitingGateway, wrongReturnState } from './return-errors.js';
-import { paymentOf, refundOf, returnInclude, wipeRefundAccount } from './return-rows.js';
+import {
+  nothingToRefund,
+  refundAccountRequired,
+  refundAwaitingGateway,
+  wrongReturnState,
+} from './return-errors.js';
+import {
+  paymentOf,
+  refundItemRows,
+  refundOf,
+  returnInclude,
+  wipeRefundAccount,
+} from './return-rows.js';
 import { vietQrBanks } from './vietqr-banks.js';
 
 @Injectable()
@@ -26,6 +37,8 @@ export class PaymentRefundsService {
   async adminRefund(paymentId: string, actor: string, input: RefundDto) {
     const { receiptKey, transferReference, ...rest } = input;
     if (!transferReference) return this.checkout.refundPayment(paymentId, actor, rest);
+    // Lenh chac chan bi tu choi thi bao 409 truoc, khong ton luot hoi kho anh (review #220).
+    await this.checkout.assertManualRefundable(paymentId);
     if (receiptKey) await this.uploads.resolveMedia(actor, 'return', [receiptKey]);
     return this.checkout.refundManually(
       paymentId,
@@ -145,6 +158,9 @@ export class PaymentRefundsService {
       include: { payment: { select: { orderId: true, order: { select: { userId: true } } } } },
     });
     if (!r?.payment.order.userId) throw new NotFoundException();
+    // Bam lai sau khi da hoan van la 409 nhu truoc, khong thanh 422 INVALID_MEDIA vi bien lai da dung.
+    if (r.status !== 'PENDING' || r.channel === 'ORIGINAL')
+      throw wrongReturnState('Khoản hoàn đã được xử lý.');
     const keys = input.receiptKey ? [input.receiptKey] : [];
     if (r.channel === 'BANK_TRANSFER' && !this.accounts.enabled)
       throw wrongReturnState('Kênh chuyển khoản đang tắt.');
@@ -203,19 +219,14 @@ export class PaymentRefundsService {
       if (!p) throw wrongReturnState('Đơn chưa thu tiền.');
       if (!refund) {
         const breakdown = refundOf(row);
+        if (breakdown.total.lte(0)) throw nothingToRefund();
         refund = await tx.refund.create({
           data: {
             returnId: id,
             paymentId: p.id,
             idempotencyKey: 'return:' + id,
             amount: breakdown.total.toFixed(2),
-            items: {
-              create: breakdown.items.map((line) => ({
-                returnItemId: row.items.find((i) => i.orderItemId === line.orderItemId)!.id,
-                amount: line.amount.toFixed(2),
-                quantity: line.quantity,
-              })),
-            },
+            items: { create: refundItemRows(row.items, breakdown.items) },
           },
         });
       }

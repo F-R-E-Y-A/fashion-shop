@@ -17,13 +17,14 @@ export function ProductGrid({
 }) {
   return (
     <ul className={styles.grid}>
-      {products.map((product) => (
+      {products.map((product, index) => (
         <ProductCard
           key={product.id}
           product={product}
           showBrand={showBrand}
           terms={terms}
           variantQuery={variantQuery}
+          imageLoading={index < 2 ? 'high' : index < 4 ? 'eager' : 'lazy'}
         />
       ))}
     </ul>

@@ -2,14 +2,27 @@ import type { Audience, FacetPrice, SearchInterpretation } from '../api/index.js
 import { type CatalogParams, patchCatalogParams } from '../lib/catalog-params.js';
 import { removeTokens } from '../lib/remove-tokens.js';
 
-export type FacetDimension = 'audience' | 'category' | 'color' | 'size' | 'price';
+export type AttributeDimension = 'material' | 'fit' | 'occasion' | 'style';
+export type FacetDimension =
+  'audience' | 'category' | 'color' | 'size' | 'price' | AttributeDimension;
 
-const LISTS = { category: 'categories', color: 'colors', size: 'sizes' } as const;
+const LISTS = {
+  category: 'categories',
+  color: 'colors',
+  size: 'sizes',
+  material: 'materials',
+  fit: 'fits',
+  occasion: 'occasions',
+  style: 'styles',
+} as const;
 const FROM_QUERY = {
   category: (i: SearchInterpretation) => i.categorySlugs,
   color: (i: SearchInterpretation) => i.colorFamilies,
   size: (i: SearchInterpretation) => i.sizes,
 } as const;
+/** Thuoc tinh chi la tham so tuong minh, cau tim khong sinh y cho chung. */
+const fromQuery = (dimension: FacetDimension, i: SearchInterpretation): string[] =>
+  dimension in FROM_QUERY ? FROM_QUERY[dimension as keyof typeof FROM_QUERY](i) : [];
 
 /** Cau tim sau khi bo cac y cung loai (va cung gia tri, neu co) do bo hieu truy van sinh ra. */
 function withoutChips(
@@ -71,7 +84,7 @@ export function toggleFacet(
   if (params[key].includes(chosen)) {
     return patchCatalogParams(params, { [key]: params[key].filter((v) => v !== chosen) });
   }
-  if (interpretation && FROM_QUERY[dimension](interpretation).includes(chosen)) {
+  if (interpretation && fromQuery(dimension, interpretation).includes(chosen)) {
     return patchCatalogParams(params, {
       q: withoutChips(params.q, interpretation, dimension, chosen),
     });

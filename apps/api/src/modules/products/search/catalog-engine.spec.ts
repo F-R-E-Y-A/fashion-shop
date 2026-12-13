@@ -361,3 +361,84 @@ describe('search: gop hang luat va ngu nghia (ADR-048)', () => {
     expect(ids(r)[0]).toBe('hit');
   });
 });
+
+describe('PH-01 Issue #192: BUG-030 (ND-14 loc co ton kho + mau x co) va viec 73 (sort ban chay/danh gia)', () => {
+  it('UC-03.3/AC3 BUG-030: loc co loai bien the het hang va khong khop cheo mau x co', () => {
+    const stockCatalog = prepareProducts([
+      row({
+        id: 'cross',
+        name: 'Áo Chéo Biến Thể',
+        colors: ['Đỏ', 'Xanh dương'],
+        sizes: ['S', 'M'],
+        variants: [
+          { id: 'v1', colorFamily: 'do', size: 'S', inStock: true },
+          { id: 'v2', colorFamily: 'xanh-duong', size: 'M', inStock: true },
+        ],
+      }),
+      row({
+        id: 'oos-m',
+        name: 'Áo Hết Cỡ M',
+        colors: ['Đỏ'],
+        sizes: ['S', 'M'],
+        variants: [
+          { id: 'v3', colorFamily: 'do', size: 'S', inStock: true },
+          { id: 'v4', colorFamily: 'do', size: 'M', inStock: false },
+        ],
+      }),
+      row({
+        id: 'exact',
+        name: 'Áo Đỏ Cỡ M Còn Hàng',
+        colors: ['Đỏ'],
+        sizes: ['M'],
+        variants: [{ id: 'v5', colorFamily: 'do', size: 'M', inStock: true }],
+      }),
+    ]);
+
+    const onlyM = search(stockCatalog, { filters: { sizes: ['M'] } });
+    expect(ids(onlyM)).toEqual(['cross', 'exact']);
+    expect(onlyM.facets.size.get('M')).toBe(2);
+    expect(onlyM.facets.color.get('do')).toBe(1);
+    expect(onlyM.facets.color.get('xanh-duong')).toBe(1);
+
+    const redM = search(stockCatalog, { filters: { colors: ['do'], sizes: ['M'] } });
+    expect(ids(redM)).toEqual(['exact']);
+    expect(redM.facets.size.get('M')).toBe(1);
+    expect(redM.facets.size.get('S')).toBe(2);
+  });
+
+  it('UC-03.1 viec 73: sap xep theo ban chay (bestselling) va danh gia co trong so (rating)', () => {
+    const ranked = prepareProducts([
+      row({ id: 'a', name: 'Áo A', soldCount: 2, ratingAverage: 4.9, ratingCount: 12 }),
+      row({ id: 'b', name: 'Áo B', soldCount: 25, ratingAverage: 4.1, ratingCount: 5 }),
+      row({ id: 'c', name: 'Áo C', soldCount: 10, ratingAverage: 4.9, ratingCount: 30 }),
+      row({ id: 'one5', name: 'Áo 1 lượt 5 sao', soldCount: 1, ratingAverage: 5, ratingCount: 1 }),
+      row({
+        id: 'many48',
+        name: 'Áo 120 lượt 4.8 sao',
+        soldCount: 8,
+        ratingAverage: 4.8,
+        ratingCount: 120,
+      }),
+      row({ id: 'unrated', name: 'Áo chưa có đánh giá', soldCount: 0 }),
+    ]);
+
+    expect(ids(search(ranked, { sort: 'bestselling' }))).toEqual([
+      'b',
+      'c',
+      'many48',
+      'a',
+      'one5',
+      'unrated',
+    ]);
+    // 120 luot 4.8 sao (4.748) > 30 luot 4.9 sao (4.700) > 12 luot 4.9 sao (4.488)
+    // > 5 luot 4.1 sao (3.800) > 1 luot 5.0 sao (3.750) > chua co danh gia (0).
+    expect(ids(search(ranked, { sort: 'rating' }))).toEqual([
+      'many48',
+      'c',
+      'a',
+      'b',
+      'one5',
+      'unrated',
+    ]);
+  });
+});

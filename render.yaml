@@ -1,4 +1,5 @@
-# render.yaml — Blueprint moi truong thu TAM THOI (S1–S2) cho may chu API. Chuyen sang Azure o S3.
+# render.yaml — Blueprint moi truong thu TAM THOI (S1–S2) cho may chu API va Redis; Postgres tao tay
+# ngoai Blueprint (ADR-220).
 # Cach dung, bien can dien va cach noi voi GitHub Actions: docs/features/platform/staging.md.
 # CI xanh tren develop se kich hoat deploy hook qua cd-staging.yml. Khong bat auto-deploy
 # tren Render de tranh hai luot deploy cho cung mot commit.
@@ -26,6 +27,9 @@ services:
       # Tim kiem ngu nghia can ~500 MB RAM, Render Free chi 512 MB: giu off (ADR-048, ND-17).
       - key: SEARCH_SEMANTIC
         value: 'off'
+      # Bat worker tong hop snapshot bao cao ngay khi khoi dong de /admin/reports san sang tren staging (BUG-088).
+      - key: REPORTING_WORKER_ENABLED
+        value: 'true'
       # sandbox.vnpayment.vn chi nhan ket noi tu IP Viet Nam (do 20/11, staging.md): tu Singapore moi
       # lan goi merchant_webapi treo du 8 s. VNPAY hoan tay bang ma chuyen khoan, MoMo van hoan qua
       # API (ADR-111, de xuat); worker va reconcile khong goi QueryDR, VNPAY chot bang return co chu
@@ -40,10 +44,13 @@ services:
         generateValue: true
       - key: RATE_LIMIT_PEPPER
         generateValue: true
+      # Tu 13/12: Render Postgres Free "freya-staging-db" (PG 17, Singapore), tao tay ngoai Blueprint,
+      # het han sau 30 ngay (ADR-220, de xuat; thay Neon cua ADR-209, Neon giu lam du phong). Dien
+      # Internal Database URL; ten DB that co duoi Render tu them (fashion_shop_txrf), khong phai
+      # fashion_shop. Neu quay lai Neon: URL ket noi TRUC TIEP (khong "-pooler"), vi migrate can ket noi
+      # truc tiep va connection.ts gan options=-c timezone=UTC. Dien tren dashboard, khong ghi vao repo.
       - key: DATABASE_URL
-        fromDatabase:
-          name: fashion-shop-db
-          property: connectionString
+        sync: false
       - key: REDIS_URL
         fromService:
           name: fashion-shop-redis
@@ -62,6 +69,24 @@ services:
       # Kho anh danh gia (ADR-055): cloudinary://<key>:<secret>@<cloud>. De trong thi tat tai anh.
       - key: CLOUDINARY_URL
         sync: false
+      # Giao Hang Nhanh (GHN) Sandbox va webhook trang thai van don (Issue #195, ADR-070).
+      # Chi khai bao trong Blueprint; gia tri bi mat dien thu cong tren Render dashboard.
+      # Bo trong GHN_TOKEN/GHN_SHOP_ID thi API van khoi dong va dung che do mo phong; bo trong
+      # SHIPPING_WEBHOOK_SECRET thi webhook tra 401.
+      - key: GHN_API_URL
+        value: https://dev-online-gateway.ghn.vn/shiip/public-api
+      - key: GHN_TOKEN
+        sync: false
+      - key: GHN_SHOP_ID
+        sync: false
+      - key: SHIPPING_WEBHOOK_SECRET
+        sync: false
+      # Diem lay hang GHN cho bao gia phi/thoi gian giao (ADR-203): thieu thi GHN tra 400 va roi ve 30k.
+      # Dien gia tri tren dashboard Render sau khi chot kho lay hang.
+      - key: GHN_FROM_DISTRICT_ID
+        sync: false
+      - key: GHN_FROM_WARD_CODE
+        sync: false
       # Doi soat thu ho GHN (viec 146, ADR-204). De trong thi dung mac dinh 24 va 6 gio (env.ts).
       - key: COD_RECORDED_GRACE_HOURS
         sync: false
@@ -74,11 +99,6 @@ services:
     region: singapore
     plan: free
     ipAllowList: []
-
-databases:
-  - name: fashion-shop-db
-    region: singapore
-    plan: free
-    databaseName: fashion_shop
-    user: fashion
-    postgresMajorVersion: '17'
+# Khong con khai bao Postgres o day: DB staging o Neon (ADR-209). fashion-shop-db cu (Render Free)
+# het han va bi khoa 09/12, Render xoa sau 14 ngay. Bo khoi Blueprint de Blueprint khong tao lai
+# DB Free khi DB cu bi xoa (suy luan; kiem lai sau lan dong bo Blueprint dau tien).

@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-11-22
+updated: 2026-12-13
 status: đang làm
 owner: Bảo
 ---
@@ -43,7 +43,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 | Kiểm thử đơn vị cho service, kiểm thử HTTP cho đường dẫn mới | [testing.md](../../shared/testing.md) | Phải có |
 | `importProducts` cho Tài nạp dữ liệu thật cuối tuần | Issue #6 | Phải có |
 | Trang chi tiết đầy đủ: thư viện ảnh, chọn biến thể, giá đổi theo biến thể | UC-03.4/AC1, AC2, AC5 | Có thể trượt S3 |
-| Sản phẩm liên quan; đã xem gần đây (lưu ở trình duyệt) | UC-03.4 | Có thể trượt S3 |
+| Sản phẩm liên quan; đã xem gần đây (kế hoạch S2 ghi "lưu ở trình duyệt"; nay đề xuất lưu ở máy chủ, [ADR-117](LOG.md#adr-117)) | UC-03.4 | Có thể trượt S3 |
 | Tìm kiếm hiểu câu tiếng Việt, bộ lọc giá, màu, cỡ, đối tượng, danh mục, ô tìm kiếm toàn cục, trang chủ mới | UC-03.2, UC-03.3 | **Xong** ở đợt 2 (`feature/ph-01-search-discovery`) |
 | Bảng cỡ và gợi ý cỡ | UC-03.5 | [Đợt fs-dot1](../sizing/README.md) |
 | Hiện tồn kho còn, sắp hết, hết | UC-03.4/BR1–BR3, AC3, AC4 | Ngoài S2, chờ tồn kho của Duy |
@@ -52,7 +52,7 @@ Bảng dưới giữ kế hoạch của S2; trạng thái tích hợp hiện t�
 
 Sơ đồ, từng cột, ràng buộc và chỉ mục ở [erd.md](erd.md); lý do ở [ADR-007](LOG.md#adr-007). Tóm tắt: **biến thể là đơn vị bán**, mỗi biến thể một màu, một cỡ, một mã hàng, một giá; màu, cỡ, thương hiệu là bảng tra cứu; ảnh gắn với sản phẩm, có thể gắn với một màu; `products.price_from` giữ giá thấp nhất để sắp xếp theo giá. Giỏ hàng và tồn kho của Duy trỏ khoá ngoại vào `product_variants.id`.
 
-`prisma/seed/catalog.seed.ts#L51` chỉ upsert danh mục, thương hiệu, màu và cỡ; sản phẩm giả dành cho kiểm thử nằm trong `apps/api/test/fixtures/catalog-products.ts` và `apps/web/src/features/products/test-support/catalog-fixtures.ts`. Dữ liệu thật đi qua staging và `importProducts`, theo mục bên dưới. Không coi `npm run setup` là bước nạp sản phẩm.
+[Catalog seed](../../../apps/api/prisma/seed/catalog.seed.ts#L210) nạp danh mục, thương hiệu, màu và cỡ. Sản phẩm giả dành cho fixture của API và web. Để nạp sản phẩm đã chọn cho đồ án, chạy lệnh riêng ở mục bên dưới.
 
 ## API
 
@@ -69,6 +69,12 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 - Kiểm thử HTTP: `apps/api/test/catalog-search.http.spec.ts`.
 
 ## Nạp dữ liệu thật trên máy mới
+
+### Catalog FREYA cho đồ án (#92)
+
+300 sản phẩm đã biên tập, nạp vào DB local hoặc staging bằng `catalog:curated`; dữ liệu không nằm trong Git. Cách nạp và giới hạn: [catalog-freya.md](catalog-freya.md).
+
+### Quy trình staging HT-03 trước đây
 
 `npm run setup` chỉ seed danh mục và các bảng tra cứu, nên bạn cùng nhóm clone về sẽ thấy cửa hàng **trống**. Muốn có 90 sản phẩm thật (87 hiển thị) như máy của Bảo, chạy từ thư mục gốc, theo thứ tự:
 
@@ -104,18 +110,22 @@ Chữ ký thật và trạng thái ở [README của module](../../../apps/api/s
 
 | Đường dẫn trang | Trang | Gọi | Mức |
 |---|---|---|---|
-| `/` | `HomePage` (Giờ Hổ Phách): hero có ô tìm kiếm câu nói, dải chữ, ba lối vào danh mục, hàng mới về, dịp mặc, Nàng/Chàng, câu chuyện chất liệu, nổi bật | `products?sort=newest&pageSize=10`, `categories`, `products?search=&pageSize=3&log=false` (dịp mặc, chất liệu), `products?audience=&facets=true&pageSize=1`, `products?featured=true&pageSize=8` | Phải có |
-| `/tim-kiem` | `SearchPage`: ô nhập lớn, chip "Đã hiểu" bỏ được, bộ lọc có số đếm, sắp xếp, phân trang; trạng thái nằm trên URL (`q`, `audience`, `categories`, `colors`, `sizes`, `minPrice`, `maxPrice`, `sort`, `page`) | `products?search=&facets=true&…` | Phải có |
-| `/danh-muc/:slug` | `CategoryPage`: đường dẫn phân cấp, bộ lọc dùng chung, sắp xếp, lưới, phân trang | `categories/:slug`, `products?categorySlug=&facets=true&…` | Phải có |
-| `/san-pham/:slug` | `ProductDetailPage`: thư viện ảnh (khung lớn cộng dải ảnh cong kéo được, khép vòng từ 3 ảnh; desktop dải dọc cạnh khung cao vừa màn hình; [ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127) đề xuất), chọn màu rồi cỡ, số lượng, giá; mô tả, chất liệu, bảo quản ở mục "Chi tiết sản phẩm" bên dưới; liên quan | `products/:slug`, `products/:slug/related` | Có thể trượt |
+| `/` | `HomePage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): hero nền Ivory với biểu tượng thương hiệu (video giới thiệu lặp, nghỉ ở biểu tượng giữa hai vòng, có nút tạm dừng, [ADR-221](LOG.md#adr-221), đề xuất) và ô tìm câu nói, ô dịp mặc, hàng mới về, dải bộ phối "Mặc cùng nhau", ô danh mục, các khối sản phẩm còn lại; công tắc `visibility` và khối rỗng thì ẩn. Thứ tự và luật ẩn: [storefront-v21.md](storefront-v21.md) | `home` (một lời gọi, [ADR-218](../../LOG.md#adr-218)), `search/hints` | Phải có |
+| `/tim-kiem` | `SearchPage`: thanh công cụ dính gồm nút Lọc, ô tìm, lối tắt Nữ/Nam, sắp xếp (không còn ô nhập lớn riêng); chip "Đã hiểu" bỏ được, bộ lọc có số đếm mở thành lớp nổi, phân trang; trạng thái nằm trên URL (`q`, `audience`, `categories`, `colors`, `sizes`, `minPrice`, `maxPrice`, `sort`, `page`) | `products?search=&facets=true&…` | Phải có |
+| `/danh-muc/:slug` | `CategoryPage`: đường dẫn phân cấp, cùng thanh công cụ với `/tim-kiem`; ô "Tìm trong <danh mục>" lọc tại chỗ, giữ `q` trên URL của trang danh mục và hiện chip "Đã hiểu" khi API trả `interpretation`; chip danh mục con ghi số món (`children[].productCount`, ô "Tất cả" lấy từ cây danh mục); chip bộ lọc gỡ được, lưới, phân trang | `categories`, `categories/:slug`, `products?categorySlug=&search=&facets=true&…` | Phải có |
+| `/san-pham/:slug` | `ProductDetailPage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): bộ ảnh `detail/ProductGallery` dính bên trái từ 768px (thêm cột ảnh thu nhỏ từ 1280px, vuốt ngang trên điện thoại, phóng to bằng `Lightbox`), cột thông tin có số hiệu `No.NNN`, chọn màu rồi cỡ, số lượng, giá, dòng "chất liệu · dáng" và chip "Hợp để mặc" dẫn tới `/tim-kiem?occasions=<mã>`; các mục gập `detail/Accordion` ("Mô tả" mở sẵn, "Chất liệu và thông số", "Bảng cỡ và gợi ý cỡ", "Giao hàng và đổi trả"); thanh mua dính `detail/BuyBar` có ảnh thu nhỏ và chọn màu; đánh giá; "Gợi ý phối đồ" (tối đa 2 bộ chứa món đang xem, ẩn khi không có, [ADR-217](LOG.md#adr-217)); liên quan. `ArcGallery` ([ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127)) không còn được dùng [TBD — hỏi Bảo: xoá mã cũ] | `products/:slug`, `products/:slug/looks?limit=2`, `products/:slug/related` | Có thể trượt |
 | `/san-pham` | `ProductListPage` hiện có, trang mẫu cho nhóm chép | `products?search=` | Giữ |
 | `*` | Trang không tìm thấy | — | Phải có |
 
-Ô tìm kiếm toàn cục nằm ở header (`SearchTrigger`): phím `/` hoặc `Ctrl/⌘ K` mở hộp thoại combobox ARIA, chờ 300 ms ngừng gõ mới gọi `/api/search/suggest`, có "Tìm gần đây" lưu ở trình duyệt. Header trong suốt trên hero của trang chủ, đặc lại khi cuộn quá 40 px; chiều cao header đo bằng `ResizeObserver` vào biến `--header-h`. Các trang trừ trang chủ tải theo nhu cầu (`React.lazy`), thư viện React tách gói riêng.
+Thẻ sản phẩm (`ProductCard`) ghi số hiệu `No.NNN` khi API có `styleNumber` và có nút tròn "+" ở góc ảnh mở lớp "Thêm nhanh" (`QuickAdd`: lớp nổi trên máy tính, tấm trượt đáy dưới 768px; giữ Tab trong lớp, Esc đóng và trả tiêu điểm). Lớp gọi `products/:slug` khi mở, chọn màu và cỡ như trang chi tiết rồi thêm vào giỏ qua `useAddToCart` của `@/features/cart`; sản phẩm chỉ một biến thể thì thêm luôn khi mở. Hết hàng thì không có nút. Mã ở [`QuickAdd.tsx`](../../../apps/web/src/features/products/components/QuickAdd.tsx).
+
+Ô tìm kiếm toàn cục nằm ở header (`SearchTrigger`): phím `/` hoặc `Ctrl/⌘ K` mở hộp thoại combobox ARIA, chờ 300 ms ngừng gõ mới gọi `/api/search/suggest`, có "Tìm gần đây" lưu ở trình duyệt. Header luôn đặc (chuẩn V2.1); dưới 1024px menu danh mục chuyển xuống thanh điều hướng đáy của `StoreLayout`, nút "Tìm" ở đó mở cùng hộp tìm qua sự kiện `requestOpenSearch` của `@/core`. Chiều cao header đo bằng `ResizeObserver` vào biến `--header-h`. Các trang trừ trang chủ tải theo nhu cầu (`React.lazy`), thư viện React tách gói riêng.
 
 Trạng thái sắp xếp, lọc và trang nằm trên đường dẫn (`?sort=price_asc&page=2`) để chia sẻ được và nút quay lại của trình duyệt đúng. Menu danh mục trên đầu trang đặt trong `StoreLayout`, lấy thành phần `CategoryMenu` xuất từ `@/features/products`.
 
-Ba ô danh mục gốc trên trang chủ (`home/CategoryBento`) dùng ảnh chiến dịch tĩnh `/images/home/category-{ao,quan,phu-kien}.webp` đã tạo theo hero được duyệt; không lấy ảnh ngẫu nhiên từ sản phẩm crawl. Lưới sản phẩm và trang chi tiết vẫn dùng ảnh thật từ Catalog. Bộ sắp xếp ở trang danh mục giữ `<select>` và URL hiện có, với giao diện biên tập riêng và nhãn truy cập `Sắp xếp`.
+Máy chủ có bộ phối công khai và quản trị ([ADR-217](LOG.md#adr-217)), `GET /home` gom dữ liệu trang chủ và ảnh danh mục quản trị đặt được bằng URL hay ảnh tải lên ([ADR-218](../../LOG.md#adr-218)); cả hai đề xuất, nhánh `task/storefront-v21` chưa commit. Giao diện đã nối cả hai; thẻ bộ phối dùng chung `looks/LookCard` và chỗ lệch bản mẫu ở [storefront-v21.md](storefront-v21.md). Trang quản trị bộ phối `/admin/looks` và nút tải ảnh ô danh mục: [admin-looks.md](admin-looks.md).
+
+Ba ô danh mục gốc trên trang chủ (`home/CategoryTiles`) lấy ảnh từ `GET /home`, thay ảnh chiến dịch tĩnh `/images/home/category-*.webp` trước đây (Bảo yêu cầu bỏ ảnh dựng ngày 12/12). Quản trị chưa đặt ảnh thì máy chủ chọn ảnh từ món bán chạy, nên có thể ra ảnh chụp phẳng (ví dụ hộp thắt lưng ở Phụ kiện). Lưới sản phẩm và trang chi tiết vẫn dùng ảnh thật từ Catalog. Bộ sắp xếp ở trang danh mục giữ `<select>` và URL hiện có, với giao diện biên tập riêng và nhãn truy cập `Sắp xếp`.
 
 ```text
 Trang chủ                               Chi tiết sản phẩm
@@ -167,7 +177,10 @@ Tên bài theo `UC-NN.m/ACk` ([testing.md](../../shared/testing.md)). Kiểm th�
 
 ## Tìm kiếm ngữ nghĩa (06/11/2026)
 
-Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`.
+Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`. Bộ đo v2 (việc 100, [ADR-177](LOG.md#adr-177)): `npm run search:eval:v2 -w apps/api [-- --modes=rules,semantic,hybrid --set=dev|test]` in Recall@10, MRR, nDCG@10, p95; 80 câu nhãn nháp ở `apps/api/scripts/search-eval/bo-cau-v2.json`, bản duyệt `duyet-nhan.md` sinh bằng `npm run search:labels -w apps/api`; hiệu chỉnh chỉ trên dev. Chế độ ngữ nghĩa cần mô hình (`SEARCH_MODEL_DIR`).
+
+## Đã xem gần đây
+Trang chi tiết có thêm mục "Đã xem gần đây" cho người đã đăng nhập theo [ADR-117](LOG.md#adr-117) (đề xuất): lượt xem ghi vào bảng `recently_viewed` có sẵn, đọc, ghi và xoá qua `/api/recently-viewed` (hình dạng ở Swagger `/api/docs`). Mỗi khách giữ tối đa 50 lượt xem mới nhất, cắt ngay khi ghi, và tự xoá được lịch sử bằng nút "Xóa lịch sử" sau một bước xác nhận, theo [ADR-193](LOG.md#adr-193) (đề xuất). Mã ở [`recently-viewed.service.ts`](../../../apps/api/src/modules/products/recently-viewed.service.ts) và [`RecentlyViewed.tsx`](../../../apps/web/src/features/products/components/RecentlyViewed.tsx); kiểm thử HTTP ở `apps/api/test/recently-viewed.http.spec.ts`. Khách vãng lai không có mục này. Tiêu chí ở [UC-03.4/AC8–AC12](use-cases.md).
 
 ## Trạng thái hôm nay (04/10/2026)
 
@@ -190,7 +203,7 @@ Kiểm tra: `npm run check` exit 0 (API unit 28/28, web 27/27, crawler 50 pass, 
 | Tìm kiếm dùng `ILIKE` hay `tsvector` (đặc tả, câu 1) | Đã trả lời bằng [ADR-019](LOG.md#adr-019) (đề xuất): luật và từ điển tiếng Việt, lọc trong API | Bảo chốt ADR |
 | "Phổ biến nhất" không có đơn thì lấy gì (câu 2) | Ngoài S2; khi làm thì lấy mới nhất | Bảo |
 | Đối chiếu bảng cỡ tham khảo với số đo thành phẩm | [Đợt fs-dot1](../sizing/README.md) | Tài và Bảo |
-| Có lưu "đã xem gần đây" không (câu 4) | Có, lưu ở trình duyệt, không cần bảng; có thể trượt S3 | Bảo |
+| Có lưu "đã xem gần đây" không (câu 4) | Có. Đề xuất ở [ADR-117](LOG.md#adr-117): lưu ở máy chủ, chỉ cho người đã đăng nhập; thay câu trả lời cũ "lưu ở trình duyệt, không cần bảng" | Bảo chốt ADR |
 | Hiện tồn kho trên trang chi tiết | Chờ Duy công bố hàm đọc tồn kho theo `variantId` | Duy |
 | Hệ màu và thang chữ | Đề xuất ở [ADR-020](LOG.md#adr-020) | Bảo |
 

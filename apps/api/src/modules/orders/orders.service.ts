@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import { ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 
+import { vietnamDayEndExclusive, vietnamDayStart } from '../../common/dates/calendar-date.util.js';
 import { type PageInput, skipOf } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
@@ -44,7 +45,10 @@ export async function runPostCommitHooks(hooks: PostCommitHook[]): Promise<void>
 }
 
 const details = {
-  items: { orderBy: { productVariantId: 'asc' as const } },
+  items: {
+    orderBy: { productVariantId: 'asc' as const },
+    include: { productVariant: { select: { sku: true } } },
+  },
   payments: {
     orderBy: { createdAt: 'desc' as const },
     // So hoan tien (REFUND:*, REFUND-INTENT:*) de trang don hien so da hoan va lenh dang cho.
@@ -59,12 +63,18 @@ const details = {
   shipment: true,
 };
 
-export interface AdminOrderQuery {
+export interface AdminOrderFilter {
   statuses?: OrderStatus[];
   /** Don can shop ra tay: PAYMENT_REVIEW, lenh hoan chua chot, don huy da thu tien chua hoan. */
   attention?: boolean;
   /** Ma don hoac email khach, khong phan biet hoa thuong. */
   q?: string;
+  /** Loc theo ngay tao don (gio VN, YYYY-MM-DD, gom ca hai dau). */
+  from?: string;
+  to?: string;
+}
+
+export interface AdminOrderQuery extends AdminOrderFilter {
   page: number;
   pageSize: number;
 }
@@ -136,6 +146,10 @@ export interface NewOrder {
   /** So tien giam do server tinh (UC-07.2); '0.00' khi khong co uu dai. */
   discount?: string;
   shipping: string;
+  /** Cuoc thuc te tu hang van chuyen (hoac bieu phi du phong) luc dat don de shop doi chieu. */
+  carrierShippingFee?: string | null;
+  shippingFeeSource?: 'GHN' | 'RATE_TABLE' | null;
+  estimatedDeliveryAt?: Date | null;
   total: string;
   items: { variantId: string; quantity: number; price: string; snapshot: Prisma.InputJsonObject }[];
 }
@@ -200,8 +214,7 @@ export class OrdersService {
     return { items, total };
   }
 
-  /** Danh sach cho quan tri: moi khach, loc trang thai va ma don/email, moi nhat truoc. */
-  async adminList(query: AdminOrderQuery) {
+  private buildAdminWhere(query: AdminOrderFilter): Prisma.OrderWhereInput {
     const q = query.q?.trim();
     const attention: Prisma.OrderWhereInput[] = [
       { status: 'PAYMENT_REVIEW' },
@@ -216,9 +229,17 @@ export class OrdersService {
       },
       { status: 'CANCELLED', payments: { some: { status: 'SUCCEEDED' } } },
     ];
-    const where: Prisma.OrderWhereInput = {
+    const createdAt: Prisma.DateTimeFilter | undefined =
+      query.from || query.to
+        ? {
+            ...(query.from ? { gte: vietnamDayStart(query.from) } : {}),
+            ...(query.to ? { lt: vietnamDayEndExclusive(query.to) } : {}),
+          }
+        : undefined;
+    return {
       ...(query.statuses?.length ? { status: { in: query.statuses } } : {}),
       ...(query.attention ? { AND: [{ OR: attention }] } : {}),
+      ...(createdAt ? { createdAt } : {}),
       ...(q
         ? {
             OR: [
@@ -228,6 +249,11 @@ export class OrdersService {
           }
         : {}),
     };
+  }
+
+  /** Danh sach cho quan tri: moi khach, loc trang thai, ngay dat va ma don/email, moi nhat truoc. */
+  async adminList(query: AdminOrderQuery) {
+    const where = this.buildAdminWhere(query);
     const [items, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
@@ -244,13 +270,74 @@ export class OrdersService {
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: skipOf(query),
         take: query.pageSize,
       }),
       this.prisma.order.count({ where }),
     ]);
     return { items, total };
+  }
+
+  /** Xuat danh sach don khop bo loc de tao CSV (chi lay cot can thiet, phat hien cat dong > limit). */
+  async adminExport(query: AdminOrderFilter, limit = 5_000) {
+    const where = this.buildAdminWhere(query);
+    const rows = await this.prisma.order.findMany({
+      where,
+      select: {
+        orderCode: true,
+        createdAt: true,
+        status: true,
+        customerEmail: true,
+        shippingAddressSnapshot: true,
+        subtotalAmount: true,
+        discountAmount: true,
+        shippingFeeAmount: true,
+        totalAmount: true,
+        internalNote: true,
+        items: { select: { quantity: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit + 1,
+    });
+    return {
+      orders: rows.slice(0, limit),
+      truncated: rows.length > limit,
+    };
+  }
+
+  /** Cap nhat ghi chu noi bo don hang (ADMIN/STAFF) va ghi audit log duoi khoa don. */
+  async updateInternalNote(id: string, actorUserId: string, note: string | null) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lock(id, tx);
+      const existing = await tx.order.findUnique({
+        where: { id },
+        select: { id: true, orderCode: true, internalNote: true },
+      });
+      if (!existing) throw new NotFoundException('Không tìm thấy đơn hàng.');
+      if ((existing.internalNote ?? null) === note) {
+        return tx.order.findUniqueOrThrow({ where: { id }, include: details });
+      }
+      const updated = await tx.order.update({
+        where: { id },
+        data: { internalNote: note },
+        include: details,
+      });
+      await tx.auditLog.create({
+        data: {
+          actorUserId,
+          action: 'ORDER_INTERNAL_NOTE_UPDATED',
+          entityType: 'ORDER',
+          entityId: id,
+          metadata: {
+            orderCode: existing.orderCode,
+            previousNote: existing.internalNote,
+            nextNote: note,
+          },
+        },
+      });
+      return updated;
+    });
   }
 
   async create(
@@ -272,6 +359,15 @@ export class OrdersService {
         subtotalAmount: input.subtotal,
         discountAmount: input.discount ?? '0.00',
         shippingFeeAmount: input.shipping,
+        ...(input.carrierShippingFee !== undefined
+          ? { carrierShippingFee: input.carrierShippingFee }
+          : {}),
+        ...(input.shippingFeeSource !== undefined
+          ? { shippingFeeSource: input.shippingFeeSource }
+          : {}),
+        ...(input.estimatedDeliveryAt !== undefined
+          ? { estimatedDeliveryAt: input.estimatedDeliveryAt }
+          : {}),
         totalAmount: input.total,
         items: {
           create: input.items.map((item) => ({
@@ -356,7 +452,7 @@ export class OrdersService {
       } | null;
     } | null = null;
 
-    if (this.notifications && typeof tx.order?.findUnique === 'function') {
+    if (typeof tx.order?.findUnique === 'function') {
       existing = await tx.order.findUnique({
         where: { id },
         select: {
@@ -385,6 +481,29 @@ export class OrdersService {
     if (changed.count !== 1)
       throw new ConflictException(`Đơn không thể chuyển sang ${status} từ trạng thái hiện tại.`);
     await tx.orderStatusHistory.create({ data: { orderId: id, status, actorUserId } });
+
+    // PH-03 (#198 Viec 86): Ghi nhat ky moi luot chuyen trang thai don hang.
+    if (typeof tx.auditLog?.create === 'function') {
+      const validActor =
+        actorUserId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actorUserId)
+          ? actorUserId
+          : null;
+      await tx.auditLog.create({
+        data: {
+          actorUserId: validActor,
+          action: 'ORDER_STATUS_CHANGED',
+          entityType: 'ORDER',
+          entityId: id,
+          metadata: {
+            orderCode: existing?.orderCode ?? null,
+            fromStatus: existing?.status ?? null,
+            toStatus: status,
+            ...(notificationContext?.reason ? { reason: notificationContext.reason } : {}),
+          },
+        },
+      });
+    }
 
     if (existing && this.notifications) {
       const orderPayload = {
@@ -471,6 +590,149 @@ export class OrdersService {
     });
     return new Map(rows.map((row) => [row.id, toPurchasedItem(row)]));
   }
+
+  /** Xuat danh sach don hang cua chinh khach de tai ve JSON (HT-06, viec 90). */
+  async exportUserOrders(userId: string): Promise<UserExportOrder[]> {
+    const rows = await this.prisma.order.findMany({
+      where: { userId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+      select: {
+        orderCode: true,
+        status: true,
+        subtotalAmount: true,
+        discountAmount: true,
+        shippingFeeAmount: true,
+        totalAmount: true,
+        shippingAddressSnapshot: true,
+        createdAt: true,
+        items: {
+          orderBy: { createdAt: 'asc' },
+          select: {
+            quantity: true,
+            unitPrice: true,
+            productSnapshot: true,
+          },
+        },
+      },
+    });
+    return rows.map((row) => ({
+      orderCode: row.orderCode,
+      status: row.status,
+      subtotalAmount: row.subtotalAmount.toFixed(2),
+      discountAmount: row.discountAmount.toFixed(2),
+      shippingFeeAmount: row.shippingFeeAmount.toFixed(2),
+      totalAmount: row.totalAmount.toFixed(2),
+      shippingAddress: row.shippingAddressSnapshot,
+      createdAt: row.createdAt.toISOString(),
+      items: row.items.map((item) => ({
+        quantity: item.quantity,
+        unitPrice: item.unitPrice.toFixed(2),
+        productSnapshot: item.productSnapshot,
+      })),
+    }));
+  }
+
+  /** Dem don dang xu ly/giao/doi thanh toan cua khach: chan tu xoa tai khoan khi don chua chot (HT-06). */
+  countActiveOrdersForUser(userId: string, tx: Prisma.TransactionClient): Promise<number> {
+    return tx.order.count({
+      where: {
+        userId,
+        status: { in: [...ACTIVE_ORDER_STATUSES_FOR_DELETION] },
+      },
+    });
+  }
+
+  /**
+   * Dem don shop con giu tien phai tra khach (review #217): don da huy ma luot thanh toan van
+   * SUCCEEDED (hoan xong thi checkout chuyen don sang REFUNDED/PARTIALLY_REFUNDED), hoac don
+   * PARTIALLY_REFUNDED tung qua PAYMENT_REVIEW (thu thua) chua hoan het. Xoa tai khoan luc nay lam
+   * don mat chu, checkout khong hoan tiep duoc vi refundTarget va withOrder can order.userId.
+   */
+  countOrdersOwingRefundForUser(userId: string, tx: Prisma.TransactionClient): Promise<number> {
+    return tx.order.count({
+      where: {
+        userId,
+        OR: [
+          { status: 'CANCELLED', payments: { some: { status: 'SUCCEEDED' } } },
+          {
+            status: 'PARTIALLY_REFUNDED',
+            statusHistory: { some: { status: 'PAYMENT_REVIEW' } },
+          },
+        ],
+      },
+    });
+  }
+
+  /**
+   * An danh hoa toan bo don cua khach khi tu xoa tai khoan (HT-06, ADR-206): giu nguyen ban ghi don,
+   * dong hang va so tien de bao toan so lieu ke toan/bao cao, nhung go lien ket userId va xoa PII
+   * (email, ten, so dien thoai, dia chi chi tiet).
+   */
+  async anonymizeUserOrders(userId: string, tx: Prisma.TransactionClient): Promise<number> {
+    const rows = await tx.order.findMany({
+      where: { userId },
+      select: { id: true, shippingAddressSnapshot: true },
+    });
+    for (const row of rows) {
+      await tx.order.update({
+        where: { id: row.id },
+        data: {
+          userId: null,
+          customerEmail: ANONYMIZED_ORDER_EMAIL,
+          shippingAddressSnapshot: scrubOrderAddressSnapshot(row.shippingAddressSnapshot),
+        },
+      });
+    }
+    return rows.length;
+  }
+}
+
+export interface UserExportOrder {
+  orderCode: string;
+  status: OrderStatus;
+  subtotalAmount: string;
+  discountAmount: string;
+  shippingFeeAmount: string;
+  totalAmount: string;
+  shippingAddress: Prisma.JsonValue;
+  createdAt: string;
+  items: {
+    quantity: number;
+    unitPrice: string;
+    productSnapshot: Prisma.JsonValue;
+  }[];
+}
+
+const ACTIVE_ORDER_STATUSES_FOR_DELETION: readonly OrderStatus[] = [
+  'PENDING_PAYMENT',
+  'PAYMENT_REVIEW',
+  'PENDING_CONFIRMATION',
+  'CONFIRMED',
+  'PROCESSING',
+  'SHIPPED',
+];
+
+const ANONYMIZED_ORDER_EMAIL = 'anonymized@deleted.local';
+
+function scrubOrderAddressSnapshot(snapshot: Prisma.JsonValue): Prisma.InputJsonValue {
+  const record =
+    snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+      ? (snapshot as Record<string, unknown>)
+      : {};
+  const administrativeAreaId =
+    typeof record.administrativeAreaId === 'string' ? record.administrativeAreaId : undefined;
+  const commune = typeof record.commune === 'string' ? record.commune : undefined;
+  const province = typeof record.province === 'string' ? record.province : undefined;
+  return {
+    ...(administrativeAreaId ? { administrativeAreaId } : {}),
+    ...(commune ? { commune } : {}),
+    ...(province ? { province } : {}),
+    recipientName: 'Khách đã xóa tài khoản',
+    phone: '',
+    detailAddress: '[Đã ẩn danh]',
+    postalCode: null,
+    anonymized: true,
+  };
 }
 
 function buildNotificationContext(

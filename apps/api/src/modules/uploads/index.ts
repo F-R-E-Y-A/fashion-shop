@@ -5,4 +5,9 @@ export {
   UploadTicketResponse,
 } from './dto/upload.dto.js';
 export { UploadsModule } from './uploads.module.js';
-export { PRODUCT_MEDIA_ROOT, type ResolvedMedia, UploadsService } from './uploads.service.js';
+export {
+  HOMEPAGE_MEDIA_ROOT,
+  PRODUCT_MEDIA_ROOT,
+  type ResolvedMedia,
+  UploadsService,
+} from './uploads.service.js';

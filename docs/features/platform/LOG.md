@@ -1,6 +1,6 @@
 ---
 title: Nền tảng — nhật ký quyết định và thay đổi
-updated: 2026-11-17
+updated: 2026-12-09
 status: đang dùng
 owner: Bảo
 ---
@@ -234,3 +234,95 @@ Thực tế: (điền sau lượt CI thật).
 
 ### Điều kiện xem lại
 Một shard chậm gấp rưỡi shard khác qua ba lượt, hoặc commit → staging vẫn > 15 phút ở p75: chia theo thời lượng hoặc thêm máy sau khi đo giới hạn job cùng lúc.
+
+<a id="adr-209"></a>
+## 2026-12-09 · ADR-209 — DB staging chuyển từ Render Postgres Free sang Neon Free vùng Singapore
+
+**Loại:** quyết định · **Phạm vi:** staging (`render.yaml`, dashboard Render, `staging.md`), cả nhóm · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi gộp PR #227)
+
+### Hiện trạng
+- `fashion-shop-db` là Postgres gói Free do Blueprint tạo. Dashboard Render ngày 08/12: "Your database has expired… will be deleted in 14 days"; ngày 09/12: trạng thái **Suspended**, Storage và Credentials "Unavailable until database is ready".
+- 09/12 15:53 UTC: `/api/healthz` 200 nhưng `GET /api/products?pageSize=1` trả 500; ngày 08/12 cùng endpoint trả 200.
+- Khi DB bị khoá, Render không cấp URL kết nối nên không chạy được `tools/db/backup-db.ps1`; dữ liệu staging cũ (sản phẩm đã nạp, tài khoản, đơn thử) coi như mất, trừ khi nâng gói trả phí.
+- Bản API mới khởi động bằng `prisma migrate deploy` (`apps/api/docker-entrypoint.sh`, có `set -e`): DB không kết nối được thì container thoát, CD đỏ, dù lỗi seed đã sửa ở PR #227 (suy luận từ entrypoint).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Nâng `fashion-shop-db` lên gói trả phí của Render | Giữ dữ liệu cũ, không sửa cấu hình | Tốn tiền hằng tháng, cần thẻ | Được, hạ gói sau khi sao lưu |
+| **B. Neon Free, `aws-ap-southeast-1` (chọn)** | Không tốn tiền, không cần thẻ, không hết hạn, cùng vùng Singapore với API | Mất dữ liệu staging cũ; giới hạn 1 GB và 100 CU-giờ/tháng; thêm một nhà cung cấp | Được: `DATABASE_URL` là biến `sync: false`, đổi URL là chuyển |
+| C. Heroku Postgres bằng credit sinh viên | Có credit $13/tháng trong 24 tháng | DB ở Mỹ, API ở Singapore: mỗi truy vấn thêm khoảng 200 ms (suy luận); thẻ bị trừ khi vượt credit | Được |
+| D. Tạo lại DB Free trên Render | Không sửa cấu hình | Lại hết hạn sau 30 ngày | — |
+
+**Chọn B** vì là cách duy nhất vừa miễn phí, vừa không hết hạn, vừa cùng vùng với API. Trade-off chấp nhận: bỏ dữ liệu staging cũ; sản phẩm nạp lại từ catalog của PR #224, tài khoản mẫu tạo lại.
+
+Cài đặt: `render.yaml` đổi `DATABASE_URL` từ `fromDatabase` sang `sync: false` và bỏ khối `databases`; URL điền tay trên dashboard. Dùng URL kết nối **trực tiếp** (host không có `-pooler`): `prisma migrate deploy` cần kết nối trực tiếp, và `prismaConnection` gắn `options=-c timezone=UTC` (`apps/api/src/infra/prisma/connection.ts`), tham số mà kết nối qua bộ gom có thể từ chối (suy luận).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi gộp PR #227 thì CD có chạy được không khi DB Render đã hết hạn, muốn sửa gốc trước | Kiểm lại thấy DB đã Suspended; đổi DB đi cùng PR #227 |
+| AI gợi ý | Claude Code (Opus 5.5, 09/12): Neon Free Singapore; đọc trang giá và vùng của Neon ngày 09/12 (Free vĩnh viễn, không cần thẻ, không tạm dừng dự án vì không dùng, có `aws-ap-southeast-1`) | giữ |
+
+**Kết luận:** DB staging dùng Neon Free vùng Singapore, URL kết nối trực tiếp điền tay trên Render.
+**Bằng chứng:** dashboard Render `fashion-shop-db` ngày 09/12 (Suspended) · `curl …/api/products?pageSize=1` → 500 · trang neon.com/pricing (cập nhật 08/12/2026) và neon.com/docs/introduction/regions.
+Chạy thử 09/12 trên máy với dự án Neon PostgreSQL 17.12, vùng `aws-ap-southeast-1`, URL trực tiếp: image API dựng từ nhánh PR #227, DB trống → `prisma migrate deploy` áp 39 migration, seed nạp 10 danh mục, healthz 200 sau khoảng 50 s, `GET /api/products` 200; phiên kết nối nhận `options=-c timezone=UTC` (`current_setting('TimeZone')` = `UTC`); `pg_dump` 17.11 từ `postgres:17-alpine` dump được (khoảng 438 KB). Dự án Neon đầu tiên tạo nhầm PostgreSQL 18.7 (mặc định của form), bỏ để khớp local, CI và script sao lưu dùng bản 17.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp PR #227 và điền URL Neon, CD xanh, `/api/healthz` trả commit gộp, `GET /api/products` 200 (mảng rỗng tới khi nạp lại catalog).
+Thực tế: (điền sau lượt CD thật).
+
+### Điều kiện xem lại
+Hết 100 CU-giờ trong tháng, hoặc dữ liệu vượt 1 GB, hoặc chuyển máy chủ khỏi Singapore.
+
+<a id="adr-220"></a>
+## 2026-12-13 · ADR-220 — DB staging quay lại Render Postgres Free, tạo DB mới trước mỗi lần hết hạn 30 ngày; Neon giữ làm dự phòng
+
+**Loại:** quyết định · **Phạm vi:** staging (dashboard Render, chú thích `render.yaml`, `staging.md`), cả nhóm · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi gộp)
+
+### Hiện trạng
+- Neon ([ADR-209](#adr-209)) bị dùng liên tục. Dashboard Neon ngày 13/12 ghi 20,47 CU-giờ kể từ khi tạo nhánh (09/12 23:40), khoảng 5,5 CU-giờ mỗi ngày, và biểu đồ 24 giờ không có quãng ngủ nào. Với hạn mức 100 CU-giờ/tháng, ước hết vào khoảng 28/12; sau đó kết nối lỗi và API trả 500 tới đầu kỳ sau. Nguyên nhân DB không ngủ (suy luận): các worker nền của API hỏi DB đều đặn, ví dụ worker báo cáo chạy 5 phút một lần (log Render "Chu ky cap nhat: 300000ms").
+- Render vẫn cho tạo một Postgres Free mới khi DB cũ `fashion-shop-db` đang Suspended. Ngày 13/12, mẫu tạo DB ghi Compute Free, tổng $0/tháng, kèm dòng "Free databases expire after 30 days and are intended for testing and prototyping". DB `freya-staging-db` tạo xong báo hết hạn 12/01/2027.
+- Workspace Render chưa có thẻ ("No card on file"), nên không chọn được gói trả phí.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ Neon, sửa worker để DB được ngủ khi không ai dùng | Không hết hạn, không phải chuyển DB | Sửa nhiều vòng lặp nền, chưa chắc đủ để nằm trong 100 CU-giờ | Được |
+| **B. Render Postgres Free mới, chuyển sang DB Free mới trước mỗi lần hết hạn; Neon dự phòng (chọn)** | Không giới hạn giờ máy, chung mạng nội bộ Render với API, $0 | Mỗi 30 ngày phải chuyển DB (staging tắt khoảng 15 phút); quên thì DB bị khoá và mất dữ liệu như 09/12; phụ thuộc chính sách Free của Render | Được: `DATABASE_URL` là biến `sync: false` |
+| C. Render Postgres trả phí | Không hết hạn, có PITR | Mẫu tạo DB mặc định $10,50/tháng; workspace chưa có thẻ | Được |
+| Không làm gì | Không tốn công | Staging trả 500 từ khoảng 28/12 tới đầu kỳ Neon sau | — |
+
+**Chọn B** vì là cách duy nhất miễn phí mà không vướng giới hạn giờ máy trong đợt S3, và staging đúng là môi trường thử nghiệm như Render ghi. Trade-off chấp nhận: phải nhớ chuyển DB trước 12/01/2027 và sau đó mỗi 30 ngày; chuyển theo thủ tục trong [staging.md](staging.md#sao-lưu-và-khôi-phục-bằng-script).
+
+Cách làm ngày 13/12:
+1. Tạo `freya-staging-db` trên dashboard (không qua Blueprint): Singapore, PostgreSQL 17, Free, DB `fashion_shop`, user `fashion_shop`. Render mặc định chọn PostgreSQL 18; phải chọn 17 vì `pg_dump` 17 không sao lưu được máy chủ 18. Render tự đổi tên DB thành `fashion_shop_txrf`.
+2. Ghi `gitSha` từ `/api/healthz` (`cd1b6d7`, trùng `develop`) rồi Suspend `fashion-shop-api` lúc 20:49.
+3. Sao lưu Neon và nạp vào Render bằng `pg_dump`/`pg_restore` 17.12 của Homebrew. Máy Mac không có `pwsh` nên không chạy được `tools/db/*.ps1`; dùng script bash tạm ngoài kho, đọc URL từ Keychain, không in URL. Nạp bằng `--no-owner --no-acl --single-transaction --exit-on-error`.
+4. Bảo dán Internal Database URL vào `DATABASE_URL` ("Save only"). Resume lúc 21:00, rồi Manual Deploy `cd1b6d7`; bản mới live lúc 21:02.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi tạo DB Free mới mỗi 30 ngày có phải lách chính sách của Render không | Render ghi rõ Free dành cho thử nghiệm và hiện vẫn cho tạo mới; staging dùng đúng mục đích đó. Chính sách có thể đổi, ghi ở điều kiện xem lại |
+| AI gợi ý | Claude Code (Opus 5.5, 13/12): giữ Neon làm dự phòng thay vì xoá; chọn PostgreSQL 17 thay vì 18 mặc định | giữ |
+| AI sai | Claude Code: script tạm chỉ sao lưu schema `public`, thiếu `reporting` và `staging` mà migration gốc tạo (`20260924184146_ht02_final_baseline`). Lần nạp đầu còn lỗi `schema "public" already exists` vì dump `--schema=public` có lệnh `CREATE SCHEMA`; lỗi này đã rollback cả lượt | Bắt bằng log Render: worker báo cáo lỗi `relation "reporting.daily_revenue" does not exist`. Sửa bằng chép bổ sung hai schema lúc 21:03; script chính thức `pg-backup.psm1` vốn sao lưu đủ ba schema. Chưa cấp mã `H-NN` |
+| AI sai | Claude Code: kế hoạch "Resume rồi deploy lại" không lường trước rằng Resume bật lại bản deploy cũ với biến cũ | Log Render: bản cũ nối Neon từ 21:01:40 tới khoảng 21:02:53, chạy seed và ghi snapshot báo cáo 981 vào Neon. Đã so dữ liệu, không mất gì (mục Bằng chứng). `staging.md` nay ghi Manual Deploy ngay sau Resume |
+
+**Kết luận:** staging chạy trên Render Postgres Free `freya-staging-db` tới 12/01/2027; Neon giữ nguyên dữ liệu ngày 13/12 làm dự phòng.
+**Bằng chứng (13/12, script và kết quả ngoài kho, chạy từ máy Bảo):**
+- Bản sao lưu ở `../work/backups/staging-db/`:
+  - `neon-staging-20261213-204941.dump`: 1 329 831 byte, SHA-256 `c6895908…`, 414 mục.
+  - `neon-staging-reporting-staging-20261213-210351.dump`: 13 616 byte, SHA-256 `9448d74e…`.
+- Số dòng mọi bảng và giá trị sequence của ba schema: 66 mục ở `public` cộng 7 bảng ở `reporting`/`staging`, khớp hai bên. Trong đó `products=300`, `product_variants=3515`, `users=4`, `orders=2`, `_prisma_migrations=39`.
+- Khung DB (bảng, chỉ mục, ràng buộc, hàm, trigger, enum, extension): 504 đối tượng mỗi bên, `diff` rỗng.
+- Dòng ghi sau lúc sao lưu: mỗi bên chỉ có phần seed khởi động tự ghi (thông báo chào quản trị cùng `event_key`, `updated_at` của brands/colors/sizes).
+- Log deploy: `Datasource "db": PostgreSQL database "fashion_shop_txrf"`. Worker báo cáo tạo snapshot 982 thành công lúc 21:07:52.
+- `GET /api/products` → 200, `total=300`. `pg_stat_activity`: Neon 0 kết nối khác, Render 9.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: lượt CD kế tiếp trên `develop` xanh với DB mới; trước 12/01/2027 chuyển sang một DB Free mới, sao lưu trước ngày hết hạn.
+Thực tế: (điền sau lượt CD kế tiếp và lần chuyển DB đầu tiên).
+
+### Điều kiện xem lại
+Render chặn tạo DB Free mới hoặc rút ngắn hạn; nhóm có thẻ hoặc ngân sách cho DB trả phí; chuyển máy chủ sang Azure (ND-07); worker được sửa để Neon nằm trong hạn mức. Nếu chốt mục này thì Bảo đổi dòng `Trạng thái` của ADR-209 thành `thay thế bởi ADR-220`.

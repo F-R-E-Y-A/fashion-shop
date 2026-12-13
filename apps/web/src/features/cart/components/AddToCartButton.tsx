@@ -1,4 +1,4 @@
-import { requestErrorText } from '@/core';
+import { announceCartAdded, requestErrorText } from '@/core';
 
 import { addToCart } from '../api/cart.api.js';
 import { useCartMutation } from '../api/useCartMutation.js';
@@ -23,13 +23,33 @@ export function AddToCartButton({
         className={className}
         disabled={!variantId || availableQuantity === 0 || mutation.isPending}
         onClick={() => {
-          if (variantId) mutation.mutate(variantId);
+          if (!variantId) return;
+          mutation.mutate(variantId, {
+            // Thong bao noi lay ten, phan loai, anh tu chinh dong gio vua ghi, khong tu dung lai o day.
+            onSuccess: (cart) => {
+              const item =
+                'items' in cart ? cart.items.find((i) => i.variantId === variantId) : null;
+              if (item)
+                announceCartAdded({
+                  name: item.name,
+                  variantLabel: item.variantLabel,
+                  imageUrl: item.imageUrl,
+                  quantity,
+                });
+            },
+          });
         }}
       >
-        {availableQuantity === 0 ? 'Hết hàng' : mutation.isPending ? 'Đang thêm…' : 'Thêm vào giỏ'}
+        {availableQuantity === 0
+          ? 'Hết hàng'
+          : !variantId
+            ? 'Chọn cỡ'
+            : mutation.isPending
+              ? 'Đang thêm…'
+              : 'Thêm vào giỏ'}
       </button>
       <div style={{ minHeight: '2.4em' }}>
-        {!variantId && <small>Chọn phân loại để thêm vào giỏ.</small>}
+        {!variantId && <small>Chọn cỡ để thêm vào giỏ.</small>}
         {variantId && (availableQuantity === null || availableQuantity === undefined) && (
           <small>Chưa cập nhật tồn kho. Thêm vào giỏ chưa giữ hàng.</small>
         )}
@@ -38,7 +58,7 @@ export function AddToCartButton({
             Đã thêm vào giỏ.
           </p>
         )}
-        {mutation.error && (
+        {mutation.error && mutation.variables === variantId && (
           <p role="alert" style={{ margin: '4px 0 0' }}>
             {requestErrorText(mutation.error, 'mutation')}
           </p>

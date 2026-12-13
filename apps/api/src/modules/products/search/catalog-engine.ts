@@ -9,12 +9,32 @@ import {
   type TermGroup,
 } from './parse-query.js';
 import { PRICE_BUCKETS } from './price-buckets.js';
+import {
+  type AttrCounts,
+  type AttrDim,
+  type AttrFilters,
+  copyAttrFilters,
+  countAttrFacets,
+  emptyAttrFilters,
+  hasAttrFilters,
+  passesAttrs,
+  type ProductAttrs,
+} from './product-attributes.js';
 
 /**
  * Bo may loc va xep hang tren danh sach san pham da nap vao bo nho. Ham thuan, khong doc DB:
  * CatalogSearchService nap hang, engine loc, xep, dem facet. Voi vai tram san pham thi nap het roi
  * loc trong tien trinh la du nhanh (do p95 o cong nghiem thu); nguong nang cap ghi o ADR-019.
  */
+
+/** Bien the dang ban cua san pham, giu cap (ho mau, co, ton) de loc khong cheo bien the (BUG-030). */
+export interface CatalogVariant {
+  id: string;
+  colorFamily: ColorFamily | null;
+  size: string;
+  /** true khi con ton hoac chua theo doi ton; false khi availableQuantity === 0. */
+  inStock: boolean;
+}
 
 /** Mot san pham hien thi duoc, da rut gon de tim kiem. */
 export interface CatalogRow {
@@ -29,8 +49,22 @@ export interface CatalogRow {
   audience: Audience | null;
   /** Ten mau nguon cua cac bien the dang ban. */
   colors: string[];
+  colorFamilies?: ColorFamily[];
+  /** Chat lieu, phom, dip mac, kieu dang (product-attributes.ts). */
+  attrs?: ProductAttrs;
+  /** Dong chu cho van ban nhung (product-attributes.ts); khong dung de loc. */
+  attrText?: string[];
+  /** Chat lieu va phom, dua vao van ban cho luat khop tu. */
+  attrWords?: string;
   /** Ma co cua cac bien the dang ban. */
   sizes: string[];
+  /** Danh sach bien the theo tung to hop mau x co x ton kho (BUG-030 / ND-14). */
+  variants?: CatalogVariant[];
+  /** Tong so luong ban rong (SALE - RETURN) de sap xep ban chay nhat. */
+  soldCount?: number;
+  /** Diem danh gia trung binh va so luot danh gia da duyet. */
+  ratingAverage?: number;
+  ratingCount?: number;
   featured: boolean;
   description: string | null;
 }
@@ -58,6 +92,7 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       row.rootName,
       audienceWord,
       row.colors.join(' '),
+      row.attrWords ?? '',
       row.description ?? '',
     ].join(' ');
     const textAsc = ascii(text).replace(/[^a-z0-9]+/g, ' ');
@@ -65,7 +100,7 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       ...row,
       i,
       name,
-      families: [...new Set(row.colors.map(colorFamily))],
+      families: [...new Set(row.colorFamilies ?? row.colors.map((name) => colorFamily(name)))],
       nameLow: pad(lower(name).replace(/[^\p{L}\p{N}]/gu, ' ')),
       nameAsc: pad(ascii(name).replace(/[^a-z0-9]/g, ' ')),
       textLow: pad(lower(text).replace(/[^\p{L}\p{N}]+/gu, ' ')),
@@ -115,6 +150,8 @@ export interface EngineFilters {
   minPrice: number | null;
   maxPrice: number | null;
   featured: boolean;
+  /** Chat lieu, phom, dip mac, kieu dang: HOAC trong nhom, VA giua cac nhom. */
+  attrs: AttrFilters;
 }
 
 export const emptyFilters = (): EngineFilters => ({
@@ -125,11 +162,38 @@ export const emptyFilters = (): EngineFilters => ({
   minPrice: null,
   maxPrice: null,
   featured: false,
+  attrs: emptyAttrFilters(),
 });
 
 const uniq = <T>(a: T[]): T[] => [...new Set(a)];
 
-type Skip = 'category' | 'audience' | 'color' | 'size' | 'price' | null;
+type Skip = 'category' | 'audience' | 'color' | 'size' | 'price' | AttrDim | null;
+
+function matchesColorAndSize(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
+  const wantColor = skip !== 'color' && f.colors.length > 0;
+  const wantSize = skip !== 'size' && f.sizes.length > 0;
+  if (!wantColor && !wantSize) return true;
+
+  if (p.variants) {
+    if (wantColor && wantSize) {
+      return p.variants.some(
+        (v) =>
+          v.inStock &&
+          v.colorFamily !== null &&
+          f.colors.includes(v.colorFamily) &&
+          f.sizes.includes(v.size),
+      );
+    }
+    if (wantSize) {
+      return p.variants.some((v) => v.inStock && f.sizes.includes(v.size));
+    }
+    return p.variants.some((v) => v.colorFamily !== null && f.colors.includes(v.colorFamily));
+  }
+
+  if (wantColor && !p.families.some((c) => f.colors.includes(c))) return false;
+  if (wantSize && !p.sizes.some((s) => f.sizes.includes(s))) return false;
+  return true;
+}
 
 function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
   if (f.featured && !p.featured) return false;
@@ -141,12 +205,8 @@ function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
     return false;
   }
   if (skip !== 'audience' && f.audience && p.audience !== f.audience) return false;
-  if (skip !== 'color' && f.colors.length && !p.families.some((c) => f.colors.includes(c))) {
-    return false;
-  }
-  if (skip !== 'size' && f.sizes.length && !p.sizes.some((s) => f.sizes.includes(s))) {
-    return false;
-  }
+  if (!matchesColorAndSize(p, f, skip)) return false;
+  if (!passesAttrs(p.attrs, f.attrs, skip)) return false;
   if (skip !== 'price') {
     if (f.minPrice !== null && p.price < f.minPrice) return false;
     if (f.maxPrice !== null && p.price > f.maxPrice) return false;
@@ -161,10 +221,12 @@ function scoreAll(products: PreparedProduct[], groups: TermGroup[]): Array<numbe
   return products.map((p) => {
     let s = 0;
     for (const g of groups) {
-      let best = 0;
+      // Dip trong cau ("do cong so") khop thang dip da gan cho san pham (product_occasions, ADR-216),
+      // ke ca khi ten va mo ta khong chua tu nao cua nhom.
+      let best = g.kind === 'occasion' && p.attrs?.occasions.includes(g.value) ? 1.5 : 0;
       for (const t of g.terms) {
-        best = Math.max(best, matchTerm(p, t));
         if (best >= 3) break;
+        best = Math.max(best, matchTerm(p, t));
       }
       if (!best) return null;
       s += g.kind === 'occasion' ? Math.min(best, 1.5) : best;
@@ -181,6 +243,8 @@ export interface FacetCounts {
   size: Map<string, number>;
   /** Theo id cua PRICE_BUCKETS. */
   price: Map<string, number>;
+  /** Chat lieu, phom, dip mac, kieu dang. */
+  attrs: AttrCounts;
 }
 
 function countFacets(
@@ -201,21 +265,58 @@ function countFacets(
   return {
     audience: count(pick('audience'), (p) => (p.audience ? [p.audience] : [])),
     category: count(pick('category'), (p) => uniq([p.cat, p.root])),
-    color: count(pick('color'), (p) => p.families),
-    size: count(pick('size'), (p) => p.sizes),
+    color: count(pick('color'), (p) => {
+      if (p.variants && f.sizes.length > 0) {
+        return uniq(
+          p.variants
+            .filter((v) => v.inStock && f.sizes.includes(v.size) && v.colorFamily !== null)
+            .map((v) => v.colorFamily as string),
+        );
+      }
+      return p.families;
+    }),
+    size: count(pick('size'), (p) => {
+      if (p.variants) {
+        return uniq(
+          p.variants
+            .filter(
+              (v) =>
+                v.inStock &&
+                (f.colors.length === 0 ||
+                  (v.colorFamily !== null && f.colors.includes(v.colorFamily))),
+            )
+            .map((v) => v.size),
+        );
+      }
+      return p.sizes;
+    }),
     price: count(pick('price'), (p) =>
       PRICE_BUCKETS.filter(
         (b) => (b.min === null || p.price >= b.min) && (b.max === null || p.price <= b.max),
       ).map((b) => b.id),
     ),
+    attrs: countAttrFacets(pick),
   };
 }
 
-export type SortKey = 'relevance' | 'newest' | 'price_asc' | 'price_desc';
+export type SortKey =
+  'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'bestselling' | 'rating';
 
 interface Hit {
   p: PreparedProduct;
   s: number;
+}
+
+// Diem danh gia co trong so Bayesian (m = 5, prior = 3.5) de tranh san pham 1 danh gia 5 sao
+// xep tren san pham co hang tram danh gia 4.8 sao; san pham chua co danh gia (count = 0) dung cuoi.
+const RATING_PRIOR_COUNT = 5;
+const RATING_PRIOR_MEAN = 3.5;
+
+function weightedRating(p: PreparedProduct): number {
+  const count = p.ratingCount ?? 0;
+  if (count <= 0) return 0;
+  const average = p.ratingAverage ?? 0;
+  return (count * average + RATING_PRIOR_COUNT * RATING_PRIOR_MEAN) / (count + RATING_PRIOR_COUNT);
 }
 
 // Sap theo gia thi hoa theo thu tu nap (khong theo diem) de khop duong liet ke cu.
@@ -224,6 +325,14 @@ const SORTS: Record<SortKey, (a: Hit, b: Hit) => number> = {
   newest: (a, b) => a.p.i - b.p.i,
   price_asc: (a, b) => a.p.price - b.p.price || a.p.i - b.p.i,
   price_desc: (a, b) => b.p.price - a.p.price || a.p.i - b.p.i,
+  bestselling: (a, b) =>
+    (b.p.soldCount ?? 0) - (a.p.soldCount ?? 0) ||
+    Number(b.p.featured) - Number(a.p.featured) ||
+    a.p.i - b.p.i,
+  rating: (a, b) =>
+    weightedRating(b.p) - weightedRating(a.p) ||
+    (b.p.ratingCount ?? 0) - (a.p.ratingCount ?? 0) ||
+    a.p.i - b.p.i,
 };
 
 export interface SearchState {
@@ -325,6 +434,7 @@ export function search(
     minPrice: given.minPrice ?? null,
     maxPrice: given.maxPrice ?? null,
     featured: given.featured ?? false,
+    attrs: given.attrs ?? emptyAttrFilters(),
   };
   const explicitPrice = ex.minPrice !== null || ex.maxPrice !== null;
   const asked: EngineFilters = {
@@ -335,12 +445,14 @@ export function search(
     minPrice: explicitPrice ? ex.minPrice : intent.minPrice,
     maxPrice: explicitPrice ? ex.maxPrice : intent.maxPrice,
     featured: Boolean(ex.featured),
+    attrs: ex.attrs,
   };
   const f: EngineFilters = {
     ...asked,
     categories: [...asked.categories],
     colors: [...asked.colors],
     sizes: [...asked.sizes],
+    attrs: copyAttrFilters(asked.attrs),
   };
   let groups = intent.groups;
   let scores = scoreAll(products, groups);
@@ -360,7 +472,8 @@ export function search(
     Boolean(f.audience) ||
     f.minPrice !== null ||
     f.maxPrice !== null ||
-    f.featured;
+    f.featured ||
+    hasAttrFilters(f.attrs);
 
   // Khong co ket qua thi noi dan va noi ro da noi gi. Chi noi khi co cau hoi, va chi bo phan
   // hieu tu cau hoi: mau, co, gia khach tu bam (ex) giu nguyen. Noi toi luc khong con rang buoc
@@ -429,6 +542,7 @@ export function search(
       categories: [...asked.categories],
       colors: [...asked.colors],
       sizes: [...asked.sizes],
+      attrs: copyAttrFilters(asked.attrs),
     });
     scores = scoreAll(products, groups);
   }

@@ -441,3 +441,59 @@ Tài yêu cầu chốt Draft để bắt đầu review tổng thể. Câu giữ 
 quy trình; mở Ready cho người khác duyệt, không tick thay review hoặc AC9. Zoom 200% thật vẫn chưa kiểm,
 CI phải đúng head cuối và người khác duyệt trước merge. Không đổi các AC, runtime, quyền hoặc DB.
 Mục Draft phía trên là trạng thái ở lần công bố trước, được hiệu đính tại đây theo luật append-only.
+
+<a id="adr-205"></a>
+## 2026-12-03 · ADR-205 — Cấm khóa mọi tài khoản có vai `ADMIN` qua API quản trị
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/users`, `apps/web/src/features/account/admin`, `docs/features/users` · **Trạng thái:** đề xuất · **Người quyết:** Tài · **Commit:** [09a20d1](https://github.com/F-R-E-Y-A/fashion-shop/commit/09a20d1)
+
+### Hiện trạng
+
+- Trước PR #213, `AdminUsersService.lock()` chỉ chặn tự khóa chính mình (`CANNOT_LOCK_SELF`), cho phép một tài khoản `ADMIN` khóa tài khoản `ADMIN` khác (kể cả hai quản trị viên khóa lẫn nhau cùng lúc làm hệ thống không còn quản trị viên nào hoạt động).
+- Giao diện quản trị người dùng đã ẩn nút khóa đối với mọi tài khoản mang vai `ADMIN` (`apps/web/src/features/account/admin/user-labels.ts:38`).
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ chặn khóa "quản trị viên hoạt động cuối cùng" | Cho phép khóa admin khác khi còn >= 2 admin | Phải khóa bảng `user_roles`/`users` chống race giữa hai admin khóa lẫn nhau; phức tạp hơn nhu cầu giai đoạn hiện tại | Có |
+| **B. Cấm khóa mọi tài khoản mang vai `ADMIN` qua API (`422 CANNOT_LOCK_ADMIN`) (chọn)** | Khớp hoàn toàn với giao diện hiện có, triệt tiêu hoàn toàn nguy cơ mất quyền quản trị do khóa chéo, xử lý đơn giản trong transaction đã khóa dòng | Khi một tài khoản `ADMIN` bị lộ mật khẩu không thể tự khóa bằng API quản trị web | Có, có thể nới sang phương án A hoặc bổ sung vai `SUPER_ADMIN` sau |
+
+**Chọn B** cho đợt hiện tại để đồng bộ giữa API và giao diện, đồng thời đóng dứt điểm lỗi khóa chéo quản trị viên (`BUG-014`). Trade-off chấp nhận: nếu một tài khoản `ADMIN` bị lộ mật khẩu, quản trị hạ tầng xử lý trực tiếp bằng CSDL hoặc script vận hành (đặt `status = 'LOCKED'`, tăng `auth_version = auth_version + 1` và đặt `revoked_at = NOW()` cho các `refresh_tokens` còn hiệu lực của tài khoản đó, sau đó đặt lại mật khẩu trước khi mở khóa).
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `POST /api/admin/users/:id/lock` với tài khoản có vai `ADMIN` trả `422 CANNOT_LOCK_ADMIN`; giao diện ánh xạ đúng mã lỗi `CANNOT_LOCK_ADMIN`.
+Thực tế: 03/12/2026 · PR #213 (`09a20d1`) đã gộp, `admin-users-lock.http.spec.ts` xanh 100%; tài liệu và ánh xạ UI bổ sung cùng PR #215.
+
+### Điều kiện xem lại
+
+Mở lại quyết định khi hệ thống phân tầng vai `SUPER_ADMIN` / `STAFF` hoặc có yêu cầu đình chỉ tài khoản quản trị trực tiếp từ giao diện web.
+
+
+<a id="adr-210"></a>
+
+## 2026-12-04 · ADR-210 — Nhật ký thao tác đầy đủ, phân quyền vai `STAFF` và công cụ sản phẩm hàng loạt / nhập CSV
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/prisma/schema/identity.prisma`, `apps/api/src/modules/audit`, `apps/api/src/modules/auth`, `apps/api/src/modules/users`, `apps/api/src/modules/products`, `apps/api/src/modules/orders`, `apps/api/src/modules/checkout`, `apps/api/src/modules/returns`, `apps/web/src/features/audit`, `apps/web/src/features/account`, `apps/web/src/features/products/admin`, `apps/web/src/app` · **Trạng thái:** đề xuất · **Người quyết:** Tài · **Issue:** #198
+
+### Hiện trạng
+
+- `audit_logs` trước đây chỉ ghi khóa/mở khóa tài khoản và lần xem tài khoản ngân hàng hoàn tiền (`VIEW_REFUND_ACCOUNT`), chưa ghi đổi giá biến thể, đổi trạng thái đơn hàng, hoàn tiền, cấp/gỡ vai `STAFF`, sửa sản phẩm hàng loạt hay nhập CSV; chưa có API/màn hình xem nhật ký.
+- Hệ thống chỉ có hai vai `ADMIN` và `CUSTOMER`; nhân viên vận hành không có vai riêng tách biệt khỏi các thao tác tài chính nhạy cảm (hoàn tiền, trả hàng, cài đặt hệ thống, quản trị người dùng, nhật ký).
+
+### Quyết định
+
+1. **Migration dữ liệu vai `STAFF` và chỉ mục `audit_logs`** (`20261204110000_ph03_staff_role_and_audit_indexes`): nạp vai `STAFF` bằng migration (giữ đúng bất biến ADR-018) và thêm 5 chỉ mục lọc theo thời gian, hành động, đối tượng và người thao tác.
+2. **Audit log đầy đủ & không lộ PII:**
+   - Giữ nguyên mã `VIEW_REFUND_ACCOUNT` (được `payment-refunds.service.ts` truy vấn) và bổ sung metadata không chứa số tài khoản đầy đủ (`orderCode`, `returnId`, `bankBin`, `accountLast4`).
+   - Ghi bổ sung: `VARIANT_PRICE_UPDATED`, `ORDER_STATUS_CHANGED`, `REFUND_COMPLETED`, `REFUND_FAILED`, `GRANT_STAFF_ROLE`, `REVOKE_STAFF_ROLE`, `PRODUCT_BULK_UPDATED`, `PRODUCTS_CSV_IMPORTED`.
+   - Cung cấp `GET /api/admin/audit-logs` (`ADMIN`-only) và màn `/admin/audit-logs` có lọc theo hành động, đối tượng, ngày (+07:00) và từ khóa.
+3. **Phân quyền `STAFF` chặt hai lớp (API + Router):**
+   - `ADMIN` cấp/gỡ vai `STAFF` qua `POST /api/admin/users/:id/grant-staff` và `revoke-staff`.
+   - `STAFF` truy cập được khu vận hành (sản phẩm, danh mục, bảng cỡ, tồn kho, đơn hàng & vận đơn, khuyến mãi, mã giảm giá, đánh giá, báo cáo, thông báo).
+   - `ADMIN`-only bắt buộc ở máy chủ và chặn ngay tại React Router (`<RequireAdmin allowedRoles={['ADMIN']} inline />`) để tránh 403 khóa phiên toàn cục ở UI: hoàn tiền (`/admin/refunds`, `/admin/payments/*`, `/admin/orders/:id/cancel-refund`), trả hàng (`/admin/returns/*`), người dùng (`/admin/users/*`), nhật ký (`/admin/audit-logs`), và cài đặt (`/admin/settings`).
+   - Trên `/admin` (Tổng quan), vô hiệu hóa query `/admin/users` cho `STAFF` để không kích hoạt 403.
+4. **Sửa sản phẩm hàng loạt & nhập CSV không thêm thư viện ngoài:**
+   - `PATCH /api/admin/products/bulk` hỗ trợ bật/tắt bán, chuyển danh mục lá và điều chỉnh giá theo `%` hoặc `VND`, tự tính lại `priceFrom` và ghi audit log từng biến thể đổi giá.
+   - `POST /api/admin/products/import-csv` dùng bộ phân tích RFC-4180 nội bộ (`csv-parser.ts`), hỗ trợ `dryRun` xem trước không ghi DB và báo lỗi từng dòng.

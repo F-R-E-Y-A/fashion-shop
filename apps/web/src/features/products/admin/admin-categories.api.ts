@@ -37,6 +37,7 @@ export interface AdminCategoryChildSummary {
 }
 
 export interface AdminCategoryDetail {
+  searchAliases?: string[];
   id: string;
   name: string;
   slug: string;
@@ -48,6 +49,9 @@ export interface AdminCategoryDetail {
   productCount: number;
   subtreeProductCount: number;
   updatedAt: string;
+  /** Anh o danh muc o trang chu (ADR-216); may chu cu chua co truong nay. */
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   parent: AdminCategoryParentSummary | null;
   children: AdminCategoryChildSummary[];
 }
@@ -71,11 +75,22 @@ export interface CreateAdminCategoryPayload {
 }
 
 export interface UpdateAdminCategoryPayload {
+  searchAliases?: string[];
   name?: string;
   parentId?: string | null;
   sortOrder?: number;
+  /** null: xoa anh (may chu xoa luon imageAlt). Chi gui khi doi. */
+  imageUrl?: string | null;
+  /** Khoa phieu POST /admin/products/upload-tickets cua anh vua tai (ADR-218); khong gui kem imageUrl. */
+  imageKey?: string;
+  imageAlt?: string | null;
   expectedUpdatedAt: string;
 }
+
+/** Cung luat voi UpdateCategoryDto.imageUrl: URL http(s) hoac duong dan goc bat dau bang "/". */
+export const CATEGORY_IMAGE_URL_REGEX = /^(?:https?:\/\/[^\s/]+(?:\/\S*)?|\/(?!\/)\S*)$/u;
+export const CATEGORY_IMAGE_URL_MAX = 500;
+export const CATEGORY_IMAGE_ALT_MAX = 200;
 
 export interface NormalizedCreateCategoryPayload {
   name: string;
@@ -169,7 +184,11 @@ export function categoryErrorText(error: unknown, target: RequestTarget): string
 export function categoryMutationErrorText(error: unknown): string {
   if (error instanceof ApiError) {
     const status = error.body.statusCode;
-    const msg = typeof error.body.message === 'string' ? error.body.message : '';
+    const msg = Array.isArray(error.body.message)
+      ? error.body.message.filter((item) => typeof item === 'string' && item.trim()).join('. ')
+      : typeof error.body.message === 'string'
+        ? error.body.message
+        : '';
     if (status === 409) {
       return msg || 'Xung đột dữ liệu hoặc phiên bản trên máy chủ. Vui lòng tải lại.';
     }

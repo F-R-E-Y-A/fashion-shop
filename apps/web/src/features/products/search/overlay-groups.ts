@@ -20,6 +20,8 @@ export interface OverlayOption {
 export interface OverlayGroup {
   id: string;
   title: string;
+  /** Cach ve: 'chips' la hang vien thuoc (cau goi y, danh muc), 'rows' la tung dong (san pham). */
+  layout: 'chips' | 'rows';
   options: OverlayOption[];
 }
 
@@ -29,6 +31,8 @@ interface GroupInput {
   recent: readonly string[];
   categories: readonly CategoryNode[];
   suggestion: SuggestResponse | undefined;
+  /** Cac cau goi y lay tu du lieu danh muc that; thieu thi dung EXAMPLE_QUERIES. */
+  examples?: readonly string[];
 }
 
 /** Dong "Da hieu: ..." va phan noi truy van; rong khi khong co y nao duoc hieu. */
@@ -52,8 +56,14 @@ export function buildGroups(input: GroupInput, idPrefix: string): OverlayGroup[]
     id: `${idPrefix}-${next++}`,
   });
   const groups: OverlayGroup[] = [];
-  const add = (title: string, options: OverlayOption[]) => {
-    if (options.length > 0) groups.push({ id: `${idPrefix}-g${groups.length}`, title, options });
+  const add = (
+    title: string,
+    options: OverlayOption[],
+    layout: OverlayGroup['layout'] = 'chips',
+  ) => {
+    if (options.length > 0) {
+      groups.push({ id: `${idPrefix}-g${groups.length}`, title, layout, options });
+    }
   };
   const { text, suggestion } = input;
 
@@ -66,7 +76,9 @@ export function buildGroups(input: GroupInput, idPrefix: string): OverlayGroup[]
     );
     add(
       'Thử hỏi',
-      EXAMPLE_QUERIES.map((q) => option({ action: { type: 'query', value: q }, primary: q })),
+      (input.examples ?? EXAMPLE_QUERIES).map((q) =>
+        option({ action: { type: 'query', value: q }, primary: q }),
+      ),
     );
     add(
       'Danh mục',
@@ -84,14 +96,18 @@ export function buildGroups(input: GroupInput, idPrefix: string): OverlayGroup[]
   }
 
   const understanding = describeUnderstanding(suggestion);
-  add('Tìm kiếm', [
-    option({
-      action: { type: 'query', value: text },
-      primary: `Xem tất cả kết quả cho “${text}”`,
-      secondary: text.length >= MIN_QUERY_LENGTH ? understanding || undefined : undefined,
-      trailing: suggestion ? `${suggestion.total} sp ↵` : '↵',
-    }),
-  ]);
+  add(
+    'Tìm kiếm',
+    [
+      option({
+        action: { type: 'query', value: text },
+        primary: `Xem tất cả kết quả cho “${text}”`,
+        secondary: text.length >= MIN_QUERY_LENGTH ? understanding || undefined : undefined,
+        trailing: suggestion ? `${suggestion.total} sp ↵` : '↵',
+      }),
+    ],
+    'rows',
+  );
   if (!suggestion) return groups;
 
   add(
@@ -125,6 +141,7 @@ export function buildGroups(input: GroupInput, idPrefix: string): OverlayGroup[]
         product: p,
       }),
     ),
+    'rows',
   );
   return groups;
 }

@@ -15,12 +15,22 @@ export class ProductResponse {
   @ApiProperty() id!: string;
   @ApiProperty() name!: string;
   @ApiProperty() slug!: string;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'So hieu cua shop, hien "No.183" (ADR-216); khong doi khi sua hay an san pham',
+  })
+  styleNumber!: number | null;
   @ApiPropertyOptional({ nullable: true }) description!: string | null;
   @ApiProperty({
     description:
       'Gia ban thap nhat trong cac bien the dang ban (products.price_from), don vi dong, dang chuoi',
   })
   price!: string;
+  @ApiPropertyOptional({
+    description: 'true khi cac bien the dang ban co nhieu muc gia khac nhau (hien "Tu X d")',
+  })
+  hasPriceRange?: boolean;
   @ApiPropertyOptional({
     nullable: true,
     description: 'URL ProductImage dau tien theo sort_order; null neu chua co anh',

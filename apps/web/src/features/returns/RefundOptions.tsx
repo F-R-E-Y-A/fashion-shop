@@ -5,6 +5,7 @@ import { formatPrice } from '@/core';
 import { useAuth } from '@/features/account';
 import { ErrorNote, Loading } from '@/ui';
 
+import styles from './Returns.module.css';
 import { useUploadReturnPhoto } from './use-returns.js';
 
 type Channel = 'BANK_TRANSFER' | 'VOUCHER';
@@ -31,7 +32,8 @@ export function RefundOptions({
   onChange?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  return (
+  // Khach (trang don, trang tra hang) nhan khoi phang V2.1; quan tri giu nguyen giao dien cu.
+  const details = (
     <details onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>{admin ? 'Xử lý kênh hoàn khách đã chọn' : 'Kênh nhận hoàn và voucher'}</summary>
       {open && (
@@ -45,6 +47,7 @@ export function RefundOptions({
       )}
     </details>
   );
+  return admin ? details : <div className={styles.refund}>{details}</div>;
 }
 function OptionsBody({
   orderId,

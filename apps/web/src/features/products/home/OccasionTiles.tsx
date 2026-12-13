@@ -1,64 +1,75 @@
 import { Link } from 'react-router-dom';
 
-import { layout, SkeletonGrid } from '@/ui';
+import { responsiveImageProps } from '@/core';
 
-import { OCCASIONS, searchLink } from './home-content.js';
-import { HomeSectionHeader } from './HomeSectionHeader.js';
+import type { HomeOccasionTile } from '../api/index.js';
+import { occasionParam } from '../lib/product-labels.js';
+import { internalPath, OCCASION_LINES } from './home-content.js';
 import styles from './OccasionTiles.module.css';
-import { useSearchCards } from './useSearchCards.js';
 
-/** Bon dip mac, moi o la mot cau tim dung san: so goi y va ba anh nho do chinh bo tim kiem tra ve. */
-export function OccasionTiles() {
-  const { cards, isPending, allFailed } = useSearchCards(
-    OCCASIONS.map((o) => o.q),
-    3,
-  );
-  // Khoi phu: loi het thi an khoi, khong lam hong ca trang.
-  if (allFailed) return null;
+const TILE_SIZES = '(min-width: 1024px) 25vw, (min-width: 768px) 38vw, 64vw';
+const SKELETON_TILES = 4;
+
+/** May chu dung san `href`; gia tri la (khong phai duong dan noi bo) thi tu dung tu ma dip. */
+const tileHref = (tile: HomeOccasionTile) =>
+  internalPath(tile.href) ?? `/tim-kiem?occasions=${occasionParam(tile.occasion.code)}`;
+
+/**
+ * Bon dip mac sat nhau ngay duoi hero (ban mau V2.1 `H.occ`). O, anh va so mon lay tu GET /home
+ * (`occasionTiles`); bam o thi tim theo dip. Noi goi da bo o khong co mon; khong con o nao thi an.
+ */
+export function OccasionTiles({ tiles }: { tiles: readonly HomeOccasionTile[] }) {
+  if (tiles.length === 0) return null;
   return (
-    <section className={`${layout.container} ${layout.section}`} aria-labelledby="home-occ-title">
-      <HomeSectionHeader
-        eyebrow="Tìm bằng câu nói"
-        title="Mặc cho dịp nào?"
-        titleId="home-occ-title"
-      />
-      {isPending ? (
-        <SkeletonGrid count={4} />
-      ) : (
-        <ul className={styles.grid}>
-          {OCCASIONS.map((occasion, index) => {
-            const card = cards[index];
-            return (
-              <li key={occasion.title}>
-                <Link className={styles.tile} to={searchLink(occasion.q)}>
-                  <span className={styles.query}>“{occasion.q}”</span>
-                  <span className={styles.title}>{occasion.title}</span>
-                  <span className={styles.line}>{occasion.line}</span>
-                  <span className={styles.thumbs}>
-                    {card?.items.slice(0, 3).map((product) => (
-                      <span key={product.id} className={styles.thumb}>
-                        {product.imageUrl && (
-                          <img
-                            src={product.imageUrl}
-                            alt=""
-                            width={300}
-                            height={400}
-                            loading="lazy"
-                          />
-                        )}
-                      </span>
-                    ))}
+    <section aria-labelledby="home-occ-title">
+      <h2 id="home-occ-title" className="sr-only">
+        Khám phá theo dịp mặc
+      </h2>
+      <ul className={styles.row}>
+        {tiles.map((tile, index) => {
+          const line = OCCASION_LINES[tile.occasion.code];
+          return (
+            <li key={tile.id}>
+              <Link className={styles.tile} to={tileHref(tile)}>
+                <span className={styles.pic}>
+                  {tile.imageUrl && (
+                    <img
+                      {...responsiveImageProps(tile.imageUrl, TILE_SIZES, [480, 960])}
+                      alt=""
+                      width={720}
+                      height={960}
+                      loading={index < 2 ? 'eager' : 'lazy'}
+                      decoding="async"
+                    />
+                  )}
+                </span>
+                <span className={styles.text}>
+                  <span className={styles.index} aria-hidden="true">
+                    {String(index + 1).padStart(2, '0')}
                   </span>
-                  <span className={styles.count}>
-                    <span>{card?.total ?? 0} gợi ý</span>
-                    <span aria-hidden="true">→</span>
-                  </span>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                  <b className={styles.title}>{tile.label}</b>
+                  {line && <span className={styles.line}>{line}</span>}
+                  <span className={styles.count}>{tile.count} món</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </section>
+  );
+}
+
+/** Khung xuong cua hang o dip khi trang chu dang tai: giu chieu cao de trang khong nhay. */
+export function OccasionTilesSkeleton() {
+  return (
+    <div className={styles.row} aria-hidden="true">
+      {Array.from({ length: SKELETON_TILES }, (_, index) => (
+        <div key={index} className={styles.tile}>
+          <span className={styles.pic} />
+          <span className={styles.textLoading} />
+        </div>
+      ))}
+    </div>
   );
 }

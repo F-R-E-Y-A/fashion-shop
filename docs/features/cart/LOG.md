@@ -82,3 +82,51 @@ Thực tế: xem báo cáo nghiệm thu lane L11.
 ### Điều kiện xem lại
 
 Khi sản phẩm có nhiều loại giá theo khách hoặc khi quy định xác nhận giá đổi.
+
+<a id="adr-219"></a>
+## 2026-12-13 · ADR-219 — Giỏ gợi ý mua thêm: món cùng bộ phối trước, rồi món danh mục gốc khác cùng đối tượng
+
+**Loại:** quyết định · **Phạm vi:** `cart` (chủ module là Duy, PH-02), đọc `products` qua `index.ts` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bản mẫu V2.1 có khối "mua thêm" trong giỏ; API giỏ chưa có gì tương ứng ([ADR-215](../../LOG.md#adr-215), phần "khác bản mẫu").
+- Chưa có dữ liệu mua kèm đủ để xếp hạng (DB cục bộ 13/12: 16 dòng `order_items`, theo [ADR-216](../../LOG.md#adr-216)); có bộ phối ghép từ dữ liệu thật ([ADR-217](../products/LOG.md#adr-217)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Mua kèm theo lịch sử đơn | Đúng nghĩa "người khác cũng mua" | Không đủ đơn; phải đọc bảng đơn của module khác | Được |
+| **B. Luật: món cùng bộ phối, rồi món ở danh mục gốc giỏ chưa có, cùng đối tượng (chọn)** | Chạy ngay, giải thích được, không ghi gì | Gợi ý đơn giản | Được |
+| Không làm gì | — | Khối trong giỏ trống | — |
+
+**Chọn B.** `GET /cart/suggestions?limit=` (mặc định 4, tối đa 12), nhận diện giỏ như các endpoint giỏ khác (JWT hoặc `x-guest-token`, thiếu thì 400). Luật ([cart-suggestions.ts:49](../../../apps/api/src/modules/cart/cart-suggestions.ts#L49)): (1) món cùng bộ phối với món trong giỏ, theo thứ tự bộ rồi thứ tự món; (2) món ở danh mục gốc giỏ chưa có (giỏ có áo thì quần, phụ kiện), mới nhất trước, xen kẽ từng danh mục gốc; chỉ nhận món cùng đối tượng cụ thể của giỏ (`nu`/`nam`), món `unisex` hay chưa gán đối tượng hợp mọi giỏ, giỏ chỉ có món `unisex` thì không lọc. Cả hai nhóm bỏ món đã trong giỏ, món hết hàng (tồn chưa biết thì giữ) và món lặp. Giỏ trống trả `[]`. Endpoint chỉ đọc, không khoá chủ giỏ, không sửa dòng giỏ. Dữ liệu sản phẩm và bộ phối lấy qua `ProductsService.suggestionContext`, `ProductsService.suggestionPool` và `LooksService.companionsOf`; controller và service mới đặt cạnh, không sửa `cart.controller.ts`, `cart.service.ts`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: nhóm (1) không lọc đối tượng vì bộ phối đã cùng đối tượng lúc ghép; bộ quản trị soạn có thể trộn | Giữ; xem lại nếu quản trị soạn bộ trộn đối tượng |
+| Người phản biện | Duy (chủ `cart`): có muốn giữ endpoint trong `cart` hay chuyển sang `products` | [TBD — hỏi Duy] |
+
+**Kết luận:** giỏ có gợi ý mua thêm từ luật đơn giản, không đụng luồng ghi của giỏ.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12: [cart-suggestions.spec.ts](../../../apps/api/src/modules/cart/cart-suggestions.spec.ts) 7 bài; [cart-suggestions.http.spec.ts](../../../apps/api/test/cart-suggestions.http.spec.ts) 3 bài (400, giỏ trống, thứ tự ưu tiên, lọc đối tượng, giỏ theo JWT) đạt; `cart.http.spec.ts`, `cart-live`, `cart-merge`, `cart-alerts` chạy lại đạt.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: giỏ có áo sơ mi nữ No.37 trên DB cục bộ gợi ý quần trong bộ `cong-so-nu-01` trước, rồi quần nữ khác.
+Thực tế (13/12, `curl` giỏ khách cục bộ): `jeans-cotton-nu-ong-suong-cuc-sau-54e79f` (cùng bộ), rồi ba quần short nữ; không có phụ kiện vì cả 3 phụ kiện đều đồ nam.
+
+### Điều kiện xem lại
+Đủ đơn hàng để xếp theo mua kèm; quản trị muốn ghim gợi ý; Duy muốn dời endpoint.
+
+## 2026-12-13 · Giỏ xếp món mới thêm lên đầu, thêm vào giỏ có thông báo nổi
+
+**Loại:** thay đổi mã · **Phạm vi:** `cart` API (`readCart`) và web (`AddToCartButton`, `CartAddedToast`), `core/ui-events.ts`, khung `StoreLayout` · **Commit:** (chưa commit, nhánh cục bộ `task/storefront-v21`)
+
+Bảo thử tay ngày 13/12 và nêu hai chỗ: giỏ hiện món cũ nhất trên cùng, thêm vào giỏ không có thông báo nào ngoài dòng chữ nhỏ cạnh nút mua. Nguyên nhân thứ nhất: `readCart` gọi `cartItem.findMany` không có `orderBy`, PostgreSQL trả theo thứ tự vật lý, thường là thứ tự chèn. Nay sắp `createdAt` giảm dần, `id` giảm dần làm khoá phụ. Thêm lại món đã có vẫn `upsert` cộng số lượng nên dòng giữ chỗ. Thông báo nổi đặt một lần ở khung cửa hàng và nghe sự kiện từ `core`, để `cart` không phải import `app`. Dòng `role="status"` cạnh nút mua giữ nguyên cho trình đọc màn hình; thông báo nổi không có `role` để khỏi đọc hai lần. Chủ module là Duy: [TBD — hỏi Duy] xem lại thứ tự này có hợp với cách gộp giỏ khách (dòng gộp mang `createdAt` của lúc gộp).
+
+| Chỉ số (đo bằng lệnh nào) | Trước | Sau |
+|---|---|---|
+| Thứ tự `GET /api/cart` sau khi thêm a, b, c (`cart.http.spec.ts`, ca "UC-05.2 mon moi them nam dau gio") | không định nghĩa | `[c, b, a]`; thêm lại a: `[c, b, a×2]` |
+| Thông báo khi thêm ở trang sản phẩm (thử tay, `localhost:5174`) | chỉ dòng chữ cạnh nút | thông báo nổi góc phải dưới header (máy tính), trên thanh đáy (điện thoại) |
+
+Bằng chứng (13/12, chưa commit): `npx vitest run --project http test/cart.http.spec.ts` trong `apps/api` → 19/19 đạt; tám tệp HTTP giỏ và thanh toán khác → 105/105 đạt; web `npx vitest run src/features/cart src/features/products/pages/ProductDetailPage.test.tsx src/app src/features/account` → 342/342 đạt (thêm [CartAddedToast.test.tsx](../../../apps/web/src/features/cart/components/CartAddedToast.test.tsx), 6 bài). Tài liệu đã sửa theo: [README.md](README.md).
+

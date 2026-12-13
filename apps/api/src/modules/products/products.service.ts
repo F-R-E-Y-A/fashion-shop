@@ -8,11 +8,14 @@ import { isUniqueViolationError, lockCategoryBySlug } from './category-visibilit
 import { ListProductsQuery } from './dto/list-products.query.js';
 import { ProductListResponse, ProductResponse } from './dto/product.response.js';
 import { ProductDetailResponse } from './dto/product-detail.response.js';
+import { resolveFit, resolveOccasions } from './enrichment.js';
+import { toShopCodes } from './import/catalog-codes.js';
 import type { ImportProductRow, ImportRowResult } from './import/import.types.js';
 import { ImportRowError } from './import/import-row.error.js';
 import { sourceSlug } from './import/slug.js';
 import { validateRow } from './import/validate-row.js';
 import { importedContent } from './product-content.js';
+import { replaceProductOccasions } from './product-occasions.js';
 import { lockProductStatus, productStatusChange } from './product-status.js';
 import { audienceFrom } from './search/audience.js';
 import { chartInclude, productChart } from './sizing/chart.js';
@@ -23,6 +26,7 @@ import {
   toProductResponse,
   visibleCategory,
 } from './storefront.js';
+import { nextStyleNumber } from './style-number.js';
 
 const detailProductInclude = {
   category: { include: { parent: true, defaultSizeChart: { include: chartInclude } } },
@@ -30,6 +34,12 @@ const detailProductInclude = {
   brand: { select: { name: true } },
   images: { orderBy: { sortOrder: 'asc' }, include: { color: true } },
   variants: { where: { isActive: true }, include: { color: true, size: true } },
+  // Chi dip dang bat, theo thu tu hien thi; nguon (CRAWL/RULE/ADMIN) khong lo ra cua hang.
+  occasions: {
+    where: { occasion: { isActive: true } },
+    orderBy: { occasion: { sortOrder: 'asc' } },
+    select: { occasion: { select: { code: true, name: true } } },
+  },
 } as const;
 
 const cartVariantInclude = {
@@ -60,7 +70,32 @@ export interface VariantForCart {
   productAvailable?: boolean;
 }
 
+/** VariantForCart kem ma mau va ma co de dung lien ket mo dung bien the tren trang san pham. */
+export interface VariantForAlert extends VariantForCart {
+  colorCode: string;
+  sizeCode: string;
+}
+
 type ImportSuccess = Extract<ImportRowResult, { status: 'created' | 'updated' }>;
+
+/** Danh muc goc va doi tuong cua san pham trong gio, cho luat goi y mua them cua Cart (ADR-219). */
+export interface SuggestionContext {
+  productId: string;
+  rootCategorySlug: string;
+  audience: string | null;
+}
+
+/** Ung vien goi y mua them: the san pham (kem stockStatus), danh muc goc va doi tuong. */
+export interface SuggestionCandidate {
+  product: ProductResponse;
+  rootCategorySlug: string;
+  audience: string | null;
+}
+
+const suggestionInclude = {
+  ...storefrontProductInclude,
+  category: { include: { parent: { select: { slug: true } } } },
+} satisfies Prisma.ProductInclude;
 
 /**
  * Tang nghiep vu. Controller khong duoc goi thang Prisma, phai di qua day (ESLint chan).
@@ -100,8 +135,10 @@ export class ProductsService {
 
   private async importOne(
     tx: Prisma.TransactionClient,
-    row: ImportProductRow,
+    sourceRow: ImportProductRow,
   ): Promise<ImportSuccess> {
+    // Ma nguon YODY doi sang ma cua shop ngay o cua nap (ADR-216): lan nap sau khong tao lai yody-.
+    const row = toShopCodes(sourceRow);
     const invalid = validateRow(row);
     if (invalid) throw invalid;
 
@@ -119,6 +156,11 @@ export class ProductsService {
         `Danh mục lá không tồn tại: ${row.categorySlug}`,
       );
     }
+    const rootCategorySlug = category.parentId
+      ? ((
+          await tx.category.findUnique({ where: { id: category.parentId }, select: { slug: true } })
+        )?.slug ?? null)
+      : category.slug;
 
     const sizeCodes = [...new Set(row.variants.map((v) => v.sizeCode ?? 'FREE'))];
     const sizes = await tx.size.findMany({
@@ -225,6 +267,14 @@ export class ProductsService {
             (existingImagesForCompare[idx]?.colorId ?? null) !== img.colorId,
         ));
 
+    // Dang va dip mac suy tu du lieu nguon (ADR-216); quan tri da sua truong nao thi giu nguyen.
+    const managed = status?.adminContentFields ?? [];
+    const enrichmentInput = {
+      name: managed.includes('name') && status ? status.name : row.name,
+      attributes: row.attributes,
+      rootCategorySlug,
+    };
+    const fit = managed.includes('fit') ? undefined : resolveFit(enrichmentInput);
     const productData = {
       categoryId: category.id,
       brandId: brand?.id ?? null,
@@ -237,6 +287,7 @@ export class ProductsService {
       priceFrom,
       // Suy tu slug danh muc nguon luc nap; nap lai thi cap nhat theo nguon (3.2b, ADR-019).
       audience: audienceFrom(row.attributes, row.name),
+      ...(fit === undefined ? {} : { fit: fit?.fit ?? null, fitSource: fit?.source ?? null }),
     };
     const hasImages = row.images.length > 0;
     const product = status
@@ -253,8 +304,12 @@ export class ProductsService {
             ...productData,
             isActive: hasImages,
             slug: sourceSlug(row.name, row.sourceKey),
+            styleNumber: await nextStyleNumber(tx),
           },
         });
+    if (!managed.includes('occasions')) {
+      await replaceProductOccasions(tx, product.id, resolveOccasions(enrichmentInput));
+    }
 
     for (const variant of row.variants) {
       const code = variant.color?.code ?? 'mac-dinh';
@@ -476,6 +531,11 @@ export class ProductsService {
       ...summary,
       material: row.material,
       careInstructions: row.careInstructions,
+      fit: row.fit,
+      occasions: row.occasions.map(({ occasion }) => ({
+        code: occasion.code,
+        name: occasion.name,
+      })),
       breadcrumb: [
         ...(row.category.parent
           ? [{ name: row.category.parent.name, slug: row.category.parent.slug }]
@@ -492,6 +552,7 @@ export class ProductsService {
         url: image.url,
         alt: image.alt,
         colorCode: image.color?.code ?? null,
+        kind: image.kind,
       })),
       variants: variants.map((variant) => ({
         id: variant.id,
@@ -597,6 +658,20 @@ export class ProductsService {
     });
   }
 
+  /** Bao khi co hang (UC-13.4): nhu getVariantsForCart, them ma mau/co; thu tu khong theo dau vao. */
+  async getVariantsForAlert(variantIds: string[]): Promise<VariantForAlert[]> {
+    if (variantIds.length === 0) return [];
+    const variants = await this.prisma.productVariant.findMany({
+      where: { id: { in: variantIds } },
+      include: cartVariantInclude,
+    });
+    return variants.map((variant) => ({
+      ...this.toVariantForCart(variant),
+      colorCode: variant.color.code,
+      sizeCode: variant.size.code,
+    }));
+  }
+
   private toVariantForCart(variant: CartVariant): VariantForCart {
     const images = variant.product.images;
     const image =
@@ -660,6 +735,71 @@ export class ProductsService {
       select: { slug: true },
     });
     return new Set(rows.map((row) => row.slug));
+  }
+
+  /** Danh muc goc va doi tuong cua cac san pham (ke ca dang an), cho goi y mua them (ADR-219). */
+  async suggestionContext(productIds: readonly string[]): Promise<SuggestionContext[]> {
+    if (productIds.length === 0) return [];
+    const rows = await this.prisma.product.findMany({
+      where: { id: { in: [...new Set(productIds)] } },
+      select: {
+        id: true,
+        audience: true,
+        category: { select: { slug: true, parent: { select: { slug: true } } } },
+      },
+    });
+    return rows.map((row) => ({
+      productId: row.id,
+      rootCategorySlug: row.category.parent?.slug ?? row.category.slug,
+      audience: row.audience,
+    }));
+  }
+
+  /**
+   * San pham dang hien de goi y mua them (ADR-219): moi danh muc goc con lai toi da `perRoot` mon moi
+   * nhat, theo thu tu danh muc goc. Luat (bo danh muc goc nao, doi tuong nao) do Cart quyet va truyen
+   * vao; `audiences` rong la khong loc, co thi nhan them mon unisex va mon chua gan doi tuong.
+   */
+  async suggestionPool(opts: {
+    excludeProductIds: readonly string[];
+    excludeRootSlugs: readonly string[];
+    audiences: readonly string[];
+    perRoot: number;
+  }): Promise<SuggestionCandidate[]> {
+    const roots = await this.prisma.category.findMany({
+      where: { parentId: null, isActive: true, slug: { notIn: [...opts.excludeRootSlugs] } },
+      orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    const audienceWhere: Prisma.ProductWhereInput =
+      opts.audiences.length > 0
+        ? { OR: [{ audience: { in: [...opts.audiences, 'unisex'] } }, { audience: null }] }
+        : {};
+    const groups = await Promise.all(
+      roots.map((root) =>
+        this.prisma.product.findMany({
+          where: storefrontProductWhere({
+            id: { notIn: [...opts.excludeProductIds] },
+            category: { AND: [visibleCategory, { OR: [{ id: root.id }, { parentId: root.id }] }] },
+            ...audienceWhere,
+          }),
+          include: suggestionInclude,
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+          take: opts.perRoot,
+        }),
+      ),
+    );
+    const rows = groups.flat();
+    const cards = await withProductStock(
+      rows.map((row) => toProductResponse(row)),
+      rows,
+      this.inventory,
+    );
+    return rows.map((row, index) => ({
+      product: cards[index]!,
+      rootCategorySlug: row.category.parent?.slug ?? row.category.slug,
+      audience: row.audience,
+    }));
   }
 
   /**

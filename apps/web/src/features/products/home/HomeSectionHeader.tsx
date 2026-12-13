@@ -1,28 +1,56 @@
-import type { ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 
-import { layout } from '@/ui';
+import { isExternalHttpUrl } from '@/features/settings';
 
 import styles from './HomeSectionHeader.module.css';
 
-/** Dau khoi trang chu: nhan nho + tieu de (chu thuong kieu bien tap) + hanh dong ben phai. */
+/** Mui ten nho di sau chu cua lien ket "Xem tat ca". */
+export function ArrowIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-hidden="true"
+    >
+      <path d="M4 12h16M14 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+/** Dau khoi trang chu V2.1: nhan mono, tit lon in hoa va mot lien ket ben phai (URL ngoai mo the moi). */
 export function HomeSectionHeader({
   eyebrow,
   title,
   titleId,
-  children,
+  link,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   title: string;
   titleId: string;
-  children?: ReactNode;
+  link?: { label: string; url: string };
 }) {
   return (
     <div className={styles.head}>
-      <div>
-        <p className={`${layout.eyebrow} ${styles.eyebrow}`}>{eyebrow}</p>
-        <h2 id={titleId}>{title}</h2>
-      </div>
-      {children}
+      {eyebrow && <p className={styles.eyebrow}>{eyebrow}</p>}
+      <h2 id={titleId} className={styles.title}>
+        {title}
+      </h2>
+      {link &&
+        (isExternalHttpUrl(link.url) ? (
+          <a className={styles.more} href={link.url} target="_blank" rel="noopener noreferrer">
+            {link.label}
+            <ArrowIcon />
+          </a>
+        ) : (
+          <Link className={styles.more} to={link.url}>
+            {link.label}
+            <ArrowIcon />
+          </Link>
+        ))}
     </div>
   );
 }

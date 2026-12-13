@@ -65,7 +65,7 @@ Người dùng đã đăng nhập; tài khoản `ACTIVE` và có vai `ADMIN`.
 | BR1 | Máy chủ quyết quyền (`RequireRoles(ADMIN)`); giao diện chỉ ẩn hay hiện |
 | BR2 | Chỉ khóa tài khoản `ACTIVE`; chỉ mở khóa tài khoản `LOCKED` |
 | BR3 | Không ai tự khóa chính mình (máy chủ trả 422) |
-| BR4 | Giao diện không đưa nút khóa cho tài khoản có vai `ADMIN`. Máy chủ **chưa** chặn việc này; xem [README.md](README.md#còn-mở) |
+| BR4 | Cả giao diện và máy chủ đều chặn khóa tài khoản có vai `ADMIN` (máy chủ trả `422 CANNOT_LOCK_ADMIN`, xem [LOG#adr-205](LOG.md#adr-205)) |
 | BR5 | Khóa chấm dứt mọi phiên; mở khóa không khôi phục phiên nào |
 | BR6 | Chỉ hiển thị `id`, `email`, `status`, `roles`, `emailVerifiedAt`, `createdAt` |
 | BR7 | Khóa, mở khóa không tự gửi lại; truy vấn không tự thử lại lỗi 4xx |

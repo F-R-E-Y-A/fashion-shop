@@ -1,28 +1,54 @@
+/* Khung cho tai theo luoi V2.1: o sat nhau cach 2px, canh thang, nen --placeholder; 2/3/4 cot nhu luoi san pham. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 24px 20px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
 }
 .card {
   min-width: 0;
+  padding-bottom: 16px;
 }
 .image {
   aspect-ratio: 3 / 4;
-  background: var(--surface);
+  border-radius: var(--radius);
+  background: var(--placeholder);
 }
 .line,
 .short {
   height: 12px;
-  margin-top: 12px;
-  background: var(--surface);
+  margin: 12px 10px 0;
+  border-radius: var(--radius);
+  background: var(--placeholder);
 }
 .short {
-  width: 55%;
+  width: 40%;
+  margin-top: 8px;
 }
 .detail {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 40px;
+}
+.detail .line,
+.detail .short {
+  margin-inline: 0;
+}
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .card {
+    padding-bottom: 20px;
+  }
+  .line,
+  .short {
+    margin-inline: 14px;
+  }
+}
+@media (min-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .image,
@@ -36,7 +62,7 @@
     }
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 767px) {
   .detail {
     grid-template-columns: 1fr;
   }

@@ -2,7 +2,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { pageTitle } from '@/core';
-import { ErrorNote, layout, Pager, SkeletonGrid } from '@/ui';
+import { ErrorNote, Pager, SkeletonGrid } from '@/ui';
 
 import {
   listProducts,
@@ -10,10 +10,11 @@ import {
   productKeys,
   type ProductSort,
 } from '../api/index.js';
-import { Breadcrumb } from '../components/Breadcrumb.js';
+import { ListHead } from '../components/ListHead.js';
 import { ProductGrid } from '../components/ProductGrid.js';
 import { SortSelect } from '../components/SortSelect.js';
 import { activeFilters } from '../filters/active-filters.js';
+import { AudienceShortcuts } from '../filters/AudienceShortcuts.js';
 import { FilteredResults, FilterToggle } from '../filters/FilteredResults.js';
 import { FilterPanel } from '../filters/FilterPanel.js';
 import { useFilterSheet } from '../filters/useFilterSheet.js';
@@ -46,6 +47,10 @@ export function SearchPage() {
       categories: params.categories.length ? params.categories : undefined,
       colors: params.colors.length ? params.colors : undefined,
       sizes: params.sizes.length ? params.sizes : undefined,
+      materials: params.materials.length ? params.materials : undefined,
+      fits: params.fits.length ? params.fits : undefined,
+      occasions: params.occasions.length ? params.occasions : undefined,
+      styles: params.styles.length ? params.styles : undefined,
       minPrice: params.minPrice ?? undefined,
       maxPrice: params.maxPrice ?? undefined,
       sort: params.sort === 'relevance' && !q ? undefined : (params.sort ?? undefined),
@@ -87,36 +92,15 @@ export function SearchPage() {
   }, [params.colors, params.sizes, interpretation]);
 
   return (
-    <div className={`${layout.container} ${styles.page}`}>
+    <div className={styles.page}>
       <title>{pageTitle(q ? `Tìm “${q}”` : 'Tìm kiếm')}</title>
-      <Breadcrumb items={[{ name: 'Trang chủ', to: '/' }, { name: 'Tìm kiếm' }]} />
-      <SearchForm
-        q={params.q}
-        onSubmit={(next) => setParams(patchCatalogParams(params, { q: next }))}
+      <ListHead
+        breadcrumb={[{ name: 'Trang chủ', to: '/' }, { name: 'Tìm kiếm' }]}
+        title={title}
+        count={data ? `${data.total} sản phẩm` : ''}
+        countLive
+        size="page"
       />
-      {params.q.length === 1 && (
-        <p className={styles.hint}>Nhập ít nhất 2 ký tự để tìm theo câu.</p>
-      )}
-      <div className={styles.head}>
-        <h1>{title}</h1>
-        <p className={styles.count} aria-live="polite">
-          {data ? `${data.total} sản phẩm` : ''}
-        </p>
-      </div>
-      <InterpretationChips
-        interpretation={interpretation}
-        filters={filters}
-        params={params}
-        colorHex={(family) => data?.facets?.colors.find((c) => c.family === family)?.hex}
-        onChange={setParams}
-        onClearAll={clearAll}
-      />
-      {data?.relaxed && data.relaxed.length > 0 && (
-        <p className={styles.relaxed}>
-          Không có sản phẩm nào khớp đủ mọi ý của câu. Cửa hàng đã {data.relaxed.join(', ')} và hiện
-          các sản phẩm gần nhất.
-        </p>
-      )}
       <FilteredResults
         panel={
           <FilterPanel
@@ -125,6 +109,7 @@ export function SearchPage() {
             interpretation={interpretation}
             params={params}
             total={data?.total}
+            activeCount={activeCount}
             sheetOpen={sheetOpen}
             onCloseSheet={closeSheet}
             onChange={setParams}
@@ -140,12 +125,47 @@ export function SearchPage() {
             onClick={openSheet}
           />
         }
+        search={
+          <SearchForm
+            q={params.q}
+            onSubmit={(next) => setParams(patchCatalogParams(params, { q: next }))}
+          />
+        }
+        shortcuts={
+          <AudienceShortcuts
+            facets={data?.facets}
+            interpretation={interpretation}
+            params={params}
+            onChange={setParams}
+          />
+        }
         sort={
           <SortSelect
             value={sort}
             withRelevance={Boolean(q)}
             onChange={(next) => setParams(patchCatalogParams(params, { sort: next }))}
           />
+        }
+        notes={
+          <>
+            {params.q.length === 1 && (
+              <p className={styles.hint}>Nhập ít nhất 2 ký tự để tìm theo câu.</p>
+            )}
+            <InterpretationChips
+              interpretation={interpretation}
+              filters={filters}
+              params={params}
+              colorHex={(family) => data?.facets?.colors.find((c) => c.family === family)?.hex}
+              onChange={setParams}
+              onClearAll={clearAll}
+            />
+            {data?.relaxed && data.relaxed.length > 0 && (
+              <p className={styles.relaxed}>
+                Không có sản phẩm nào khớp đủ mọi ý của câu. Cửa hàng đã {data.relaxed.join(', ')}{' '}
+                và hiện các sản phẩm gần nhất.
+              </p>
+            )}
+          </>
         }
       >
         {products.isPending && <SkeletonGrid count={8} />}

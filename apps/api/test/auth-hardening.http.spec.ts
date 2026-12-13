@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { OtpPurpose, UserStatus } from '../src/generated/prisma/client.js';
 import { rateLimitKeyPrefix } from '../src/infra/rate-limit/redis-rate-limiter.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
 import { PasswordHasherService } from '../src/modules/auth/password-hasher.service.js';
 import { authFlows, PASSWORD, refreshCookieValue } from './helpers/auth-flow.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
@@ -522,6 +523,54 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       }
       expect(replayLogged()).toBe(5);
       expect(rejected('REPLAY')).toBe(5);
+    });
+
+    it('BUG-004 (RT-08) replay R0 song song luc R1 dang xoay ra R2 chua commit: R2 phai bi thu hoi, khong song sot', async () => {
+      const authService = t.app.get(AuthService);
+      const session = await flows.activateAndLogin('replay-r0-vs-r1@example.com');
+      const r0 = session.refreshToken;
+      const r1 = refreshCookieValue((await flows.refresh(r0).expect(200)).headers);
+
+      let signalR2Inserted!: () => void;
+      const r2Inserted = new Promise<void>((resolve) => {
+        signalR2Inserted = resolve;
+      });
+      let signalReplayFinished!: () => void;
+      const replayFinished = new Promise<void>((resolve) => {
+        signalReplayFinished = resolve;
+      });
+
+      authService.refreshAfterRotateGateHook = async () => {
+        signalR2Inserted();
+        // Neu thieu khoa family, replay R0 se ket thuc ngay truoc khi R1 commit (bo sot R2);
+        // co khoa family thi replay R0 phai cho den het 150ms va R1 commit xong moi thu hoi ca R2.
+        await Promise.race([
+          replayFinished,
+          new Promise<void>((resolve) => setTimeout(resolve, 150)),
+        ]);
+      };
+
+      try {
+        // Supertest la lazy thenable: goi .then(...) de gui HTTP request ngay lap tuc truoc khi cho r2Inserted.
+        const rotatePromise = flows.refresh(r1).then((res) => res);
+        await r2Inserted;
+        const replayPromise = flows.refresh(r0).then((res) => {
+          signalReplayFinished();
+          return res;
+        });
+
+        const [rotateRes, replayRes] = await Promise.all([rotatePromise, replayPromise]);
+        expect(rotateRes.status).toBe(200);
+        expect(replayRes.status).toBe(401);
+
+        const r2 = refreshCookieValue(rotateRes.headers);
+        const family = await familyTokens(r0);
+        expect(family).toHaveLength(3);
+        expect(family.every((token) => token.revokedAt !== null)).toBe(true);
+        await flows.refresh(r2).expect(401);
+      } finally {
+        authService.refreshAfterRotateGateHook = undefined;
+      }
     });
 
     it("replaying one family does not touch the same user's other family", async () => {

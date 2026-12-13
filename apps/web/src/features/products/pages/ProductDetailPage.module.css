@@ -1,58 +1,61 @@
+/* Trang chi tiet san pham theo chuan V2.1: bo anh tran mep ben trai (dinh duoi header tu 768px),
+   cot thong tin gon ben phai, phan chu dai gap vao cac muc xep gap. */
+.page {
+  min-width: 0;
+}
+/* Trang thai dang tai va loi: khung co le, khong tran mep. */
 .container {
-  /* Chieu cao vung xem san pham: man hinh tru header (useHeaderState do that) va breadcrumb
-     (measureCrumbs do that) cung 24px dem duoi. San 260px: man hinh qua thap thi trang cuon tu
-     nhien, khong ep anh nho hon nua. */
-  --fit-h: clamp(260px, calc(100dvh - var(--header-h, 78px) - var(--crumb-h, 46px) - 24px), 760px);
   max-width: 1200px;
   margin-inline: auto;
-  padding-inline: clamp(16px, 4vw, 56px);
-}
-/* Breadcrumb dung chung co padding 24px moi dau; trang chi tiet can cho cho anh nen thu gon. */
-.crumbs > nav {
-  padding-block: 12px 16px;
+  padding: 24px var(--gutter) 64px;
 }
 .detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  display: block;
 }
 .gallery,
 .info {
   min-width: 0;
 }
+/* Khong dem day: khoang cach toi khoi danh gia do le tren cua khoi do quyet dinh. */
 .info {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
+  padding: 22px var(--gutter) 0;
 }
 .info p {
   margin: 0;
 }
-.head {
-  display: grid;
-  gap: 6px;
-}
-.eyebrow {
-  font-size: 0.7rem;
-  letter-spacing: var(--tracking-caps);
+
+/* ---- dau cot thong tin: duong dan vun mono, ten in hoa, gia ---- */
+.crumbs > nav {
+  padding: 0 0 14px;
   color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-/* Ten dai van xuong dong tu nhien, khong cat: co chu theo be rong man hinh trong khoang 28-40px. */
-.info h1 {
+.crumbs a:hover {
+  color: var(--ink);
+}
+.eyebrow {
+  margin-bottom: 10px;
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+/* Ten dai van xuong dong tu nhien, khong cat. */
+.name {
   margin: 0;
-  font-size: clamp(1.75rem, 1rem + 1.25vw, 2.5rem);
-  line-height: 1.15;
+  font-size: var(--d3);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .rating {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  justify-self: start;
-  min-height: 32px;
+  min-height: 44px;
+  margin-top: 4px;
   color: var(--ink);
-  text-decoration: none;
 }
 .rating > span:last-child {
   color: var(--muted);
@@ -60,120 +63,191 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.priceRow {
+.info .price {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
   align-items: baseline;
-  justify-content: space-between;
-  padding-block: 14px;
-  border-block: 1px solid var(--line);
-}
-.price {
-  font-size: var(--s2);
+  gap: 4px 12px;
+  margin-top: 12px;
+  font-size: 1.5rem;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .price s {
   color: var(--muted);
+  font-size: 1rem;
+  font-weight: 300;
+}
+/* So hieu kieu ngay tren ten: "No.059 / Ao so mi". */
+.info .eyebrow {
+  margin-bottom: 10px;
+}
+.styleNo {
+  font-variant-numeric: tabular-nums;
+}
+/* Dong "chat lieu · dang" ngay duoi gia. */
+.info .facts {
+  margin-top: 8px;
+  color: var(--ink-2);
   font-size: 0.9rem;
-  margin-left: 12px;
 }
-.sku {
-  min-height: 1.4em;
-  margin: 0 0 8px;
-  font-size: 0.75rem;
-  color: var(--muted);
-}
-.stockSlot {
-  min-height: 24px;
-  display: flex;
-  align-items: center;
-}
-/* Nhieu mau, nhieu co thi xuong dong; nhan "Mau", "Co" nam rieng mot dong ben tren. */
-.choices {
+/* "Hop de mac": nhan mono roi hang chip dan toi trang tim kiem theo dip. */
+.occasions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  margin-top: 18px;
+}
+.occasionsLabel {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin-right: 4px;
+}
+.occasion {
+  composes: chip from '../../../ui/StoreKit.module.css';
+}
+@media (pointer: coarse) {
+  .occasions .occasion {
+    min-height: 44px;
+  }
+}
+
+/* ---- chon mau, chon co, so luong, nut mua ---- */
+.order {
+  margin-top: 18px;
+}
+.choice {
   min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: 18px 0;
   border: 0;
+  border-top: 1px solid var(--line);
 }
-.choices legend {
-  margin-bottom: 8px;
-  padding: 0;
+.info .choiceHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: 12px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.choiceHead b {
+  color: var(--ink);
+}
+.choiceNote {
   color: var(--muted);
-  font-size: 0.75rem;
+  font: 400 0.7rem/1.4 var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
 }
-.choices button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  background: var(--bg);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  min-width: 44px;
-  min-height: 40px;
-  padding: 4px 12px;
+/* Kieu cua module nay luon thang kieu lay tu StoreKit (@layer storekit); selector (.info .x) chi
+   de nhom phan ghi de, khong can de thang. */
+.chartLink {
+  composes: link from '@/ui/StoreKit.module.css';
 }
-.choices button:hover:not(:disabled) {
-  border-color: var(--muted);
+.info .chartLink {
+  min-height: 44px;
+  margin-block: -10px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
 }
-.choices button[aria-pressed='true'] {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
+.info .chartLink:hover {
+  color: var(--accent);
 }
-.choices button:disabled {
-  text-decoration: line-through;
+.colors,
+.sizes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
-.colorImage {
+/* O mau: anh thu nho cua mon theo mau do, bo goc; cham mau nam goc duoi phai. */
+.color {
+  position: relative;
   display: block;
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
+  width: 58px;
+  aspect-ratio: 3 / 4;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-field);
+  overflow: hidden;
+  background: var(--placeholder);
+  box-shadow: 0 0 0 1px var(--line);
+  cursor: pointer;
+  transition: box-shadow 0.16s var(--ease);
+}
+.color img {
+  display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
+  object-position: 50% 22%;
 }
-.swatch {
-  display: block;
-  width: 20px;
-  height: 20px;
+.color:hover {
+  box-shadow: 0 0 0 1px var(--muted);
+}
+.color[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.dot {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: var(--swatch);
-  border: 1px solid var(--line);
+  box-shadow: 0 0 0 1.5px var(--bg);
 }
-/* Hang mua: bo chon so luong + nut them vao gio cung mot dong; loi nhan cua nut (chon phan loai,
-   da them, loi) xuong dong rieng ben duoi. */
-.buy {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px 12px;
-  align-items: stretch;
+/* Mau chua co anh rieng: ca o la mau do. */
+.swatch {
+  position: absolute;
+  inset: 0;
+  background: var(--swatch);
 }
-.buy > :not(.quantity, .cart) {
-  grid-column: 1 / -1;
-  margin: 0;
-  font-size: 0.8rem;
+.sizes {
+  gap: 8px;
+}
+.size {
+  composes: chip from '@/ui/StoreKit.module.css';
+}
+.sizes .size {
+  justify-content: center;
+  min-width: 64px;
+  min-height: 48px;
+  padding: 0 18px;
+  font-variant-numeric: tabular-nums;
+}
+.sizes .size:disabled {
+  text-decoration: line-through;
+}
+.quantityRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
 }
 .quantity {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
   background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 .quantity button {
-  width: 40px;
-  min-height: 48px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
+  border-radius: 50%;
   background: none;
   color: var(--ink);
   font-size: 1.1rem;
+  cursor: pointer;
 }
 .quantity button[aria-disabled='true'] {
   opacity: 0.4;
@@ -188,78 +262,186 @@
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
-.cart {
-  min-height: 48px;
-  width: 100%;
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-dark);
-  font-size: 0.95rem;
-  letter-spacing: 0.04em;
-}
-.cart:hover:not(:disabled) {
-  border-color: var(--espresso);
-  background: var(--espresso);
+.stockSlot {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  min-height: 44px;
+  align-content: center;
+  justify-items: end;
+  text-align: right;
 }
 .stock {
+  color: var(--ink-2);
+  font-size: 0.8rem;
+}
+.sku {
+  color: var(--muted);
+  font: 400 0.66rem/1.4 var(--font-mono);
+  overflow-wrap: anywhere;
+}
+/* Nut mua chinh full be ngang; loi nhan cua nut (chon co, da them, loi) nam ngay duoi. */
+.buy {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.cart {
+  composes: btn from '@/ui/StoreKit.module.css';
+}
+.buy .cart {
+  width: 100%;
+  min-height: 58px;
+  font-size: 1rem;
+}
+.buy .cart:disabled {
+  opacity: 1;
+  background: var(--stone);
+  color: var(--ink-2);
+}
+.buy .cart:not(:disabled)::after {
+  content: var(--cart-suffix, none);
+}
+.buy > :not(.cart) {
   color: var(--muted);
   font-size: 0.8rem;
 }
-/* Mo ta, chat lieu, bao quan: noi dung doc ky, xuong duoi vung mua. */
-.about {
-  max-width: 72ch;
-  padding-block: 48px 8px;
+.buy [role='status'] {
+  color: var(--success);
 }
-.about h2 {
-  margin: 0 0 12px;
-  font-size: var(--s2);
+.buy [role='alert'] {
+  color: var(--danger);
 }
-.about p {
-  margin: 0 0 10px;
-  line-height: 1.7;
+.ship {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.ship svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--success);
+}
+
+/* ---- cac muc xep gap ---- */
+.accordions {
+  margin-top: 26px;
+  border-top: 1px solid var(--line-strong);
 }
 .description {
   white-space: pre-line;
 }
-.cart:disabled {
-  opacity: 1;
-  background: var(--stone);
-  border-color: var(--stone);
-  color: var(--ink-2);
+.specs {
+  margin: 0;
 }
-.policyDetails {
-  margin: 18px 0 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--paper);
-  font-size: var(--s-1);
+.specs div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
 }
-.policyDetails summary {
-  cursor: pointer;
-  font-weight: 500;
-  color: var(--ink);
+.specs div:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
-.policyDetails p {
-  margin: 8px 0 0;
+.specs dt {
+  padding-top: 3px;
   color: var(--muted);
-  line-height: 1.6;
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
-.related {
-  padding-block: 88px;
+.specs dd {
+  margin: 0;
 }
-/* Desktop: cot anh rong vua khung 3:4 cao --fit-h cong day doc 72px va khe 12px; cot mua toi da
-   520px; ca hai can giua trong khung 1200px. Khong dinh (sticky): cot mua thap hon cot anh. */
-@media (min-width: 900px) {
+.accordions a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.accordions a:hover {
+  color: var(--accent);
+}
+
+/* ---- cuoi trang: danh gia, goi y, da xem ----
+   Vach ngan giua cac khoi tran mep nhu ban mau; tit va noi dung nam trong le trang, rieng luoi the
+   san pham tran mep. Khoi danh gia la thanh phan cua features/reviews: chi dua le vao trong khoi. */
+.tail {
+  padding-bottom: clamp(48px, 7vw, 88px);
+}
+.reviews > section {
+  padding-inline: var(--gutter);
+}
+.related,
+.recent {
+  margin-top: clamp(48px, 7vw, 96px);
+  padding-top: clamp(24px, 3vw, 40px);
+  border-top: 1px solid var(--line-strong);
+}
+/* Muc "Da xem gan day" do thanh phan khac dung: chi dua phan dau muc va loi nhan vao le trang. */
+.recent > div:first-child,
+.recent > p {
+  padding-inline: var(--gutter);
+}
+.relatedHead {
+  padding-inline: var(--gutter);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: clamp(16px, 2.4vw, 28px);
+}
+.relatedTitle {
+  composes: sectionTitle from '@/ui/StoreKit.module.css';
+}
+.relatedLink {
+  composes: mono from '@/ui/StoreKit.module.css';
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.relatedLink:hover {
+  color: var(--accent);
+}
+
+@media (min-width: 768px) {
   .detail {
-    grid-template-columns:
-      min(calc(var(--fit-h) * 0.75 + 84px), 58%)
-      minmax(0, 520px);
-    justify-content: center;
-    gap: clamp(28px, 4vw, 56px);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 42vw, 540px);
+    column-gap: clamp(24px, 3.4vw, 64px);
     align-items: start;
+    padding-right: var(--gutter);
+  }
+  /* Bo anh dinh duoi header; man con thanh dieu huong day thi tru them phan do. Chieu cao khong doi
+     khi thanh mua hien: bo anh tu day hang dieu khien len tren thanh (ProductGallery doc
+     --float-offset), anh lon va bang anh khong co gian theo. */
+  .gallery {
+    position: sticky;
+    top: var(--header-h);
+    height: calc(100svh - var(--header-h) - var(--bottom-nav-h) - var(--safe-b));
+    min-height: 420px;
   }
   .info {
-    padding-top: 4px;
+    padding: 26px 0 0;
+  }
+}
+@media (min-width: 1024px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr) clamp(400px, 33vw, 540px);
+  }
+  .gallery {
+    height: calc(100svh - var(--header-h));
+    min-height: 460px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .color {
+    transition: none;
   }
 }

@@ -416,6 +416,12 @@ export function OrderPage() {
               <span>Phí vận chuyển</span>
               <span>{formatPrice(order.shippingFeeAmount)}</span>
             </p>
+            {!order.shipment?.expectedDeliveryAt && order.estimatedDeliveryAt && (
+              <p className={styles.row}>
+                <span>Dự kiến giao</span>
+                <span>{formatDateTime(order.estimatedDeliveryAt)}</span>
+              </p>
+            )}
             <p className={styles.total}>
               <span>Tổng thanh toán</span>
               <strong>{formatPrice(order.totalAmount)}</strong>
@@ -433,7 +439,7 @@ export function OrderPage() {
                     <span>
                       {gatewayName(payment.gateway)} · <code>{payment.reference?.slice(-8)}</code>
                     </span>
-                    <span>
+                    <span className={styles.paymentStatus} data-status={payment.status}>
                       {payment.gateway === 'COD' && payment.status === 'PENDING'
                         ? 'Thu khi nhận hàng'
                         : payment.gateway === 'COD' && payment.status === 'FAILED'

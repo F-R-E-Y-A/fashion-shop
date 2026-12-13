@@ -5,6 +5,9 @@
 export const AdminAuditAction = {
   LOCK_USER: 'LOCK_USER',
   UNLOCK_USER: 'UNLOCK_USER',
+  GRANT_STAFF_ROLE: 'GRANT_STAFF_ROLE',
+  REVOKE_STAFF_ROLE: 'REVOKE_STAFF_ROLE',
+  SELF_DELETE_ACCOUNT: 'SELF_DELETE_ACCOUNT',
 } as const;
 
 export type AdminAuditAction = (typeof AdminAuditAction)[keyof typeof AdminAuditAction];

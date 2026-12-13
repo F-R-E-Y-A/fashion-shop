@@ -3,6 +3,7 @@ import { ConfigModule } from '@nestjs/config';
 
 import { validateEnv } from './infra/config/env.js';
 import { PrismaModule } from './infra/prisma/prisma.module.js';
+import { AuditModule } from './modules/audit/index.js';
 import { AuthModule } from './modules/auth/index.js';
 import { CartModule } from './modules/cart/index.js';
 import { CheckoutModule } from './modules/checkout/index.js';
@@ -13,6 +14,7 @@ import { PromotionsModule } from './modules/promotions/index.js';
 import { ReportingModule } from './modules/reporting/index.js';
 import { ReturnsModule } from './modules/returns/index.js';
 import { ReviewsModule } from './modules/reviews/index.js';
+import { SettingsModule } from './modules/settings/index.js';
 import { SizingModule } from './modules/sizing/index.js';
 import { UploadsModule } from './modules/uploads/index.js';
 import { UsersModule } from './modules/users/index.js';
@@ -35,6 +37,7 @@ import { UsersModule } from './modules/users/index.js';
     }),
     PrismaModule,
 
+    AuditModule,
     AuthModule,
     HealthModule,
     CartModule,
@@ -45,6 +48,7 @@ import { UsersModule } from './modules/users/index.js';
     ReportingModule,
     ReturnsModule,
     ReviewsModule,
+    SettingsModule,
     SizingModule,
     UploadsModule,
     UsersModule,

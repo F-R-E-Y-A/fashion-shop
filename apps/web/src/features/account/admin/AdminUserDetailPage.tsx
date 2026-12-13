@@ -1,15 +1,17 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
+import { ApiError } from '@/core';
 import { ConfirmDialog, ErrorNote, Loading } from '@/ui';
 
 import { ADMIN_MESSAGES, classifyAdminError, shouldRetryAdminQuery } from './admin-errors.js';
 import { formatAdminDateTime, useAdminActor, useAdminForbidden } from './admin-hooks.js';
-import { adminUserKeys, getAdminUser } from './admin-users.api.js';
+import { adminUserKeys, changeAdminUserStaffRole, getAdminUser } from './admin-users.api.js';
 import { AdminForbidden } from './AdminForbidden.js';
 import styles from './AdminUsers.module.css';
 import { readListReturn } from './list-query.js';
-import { ACTION_UNAVAILABLE_REASON, userActionFor } from './user-labels.js';
+import { ACTION_UNAVAILABLE_REASON, ADMIN_ROLE, STAFF_ROLE, userActionFor } from './user-labels.js';
 import {
   STATUS_ACTION_COPY,
   StatusActionNotice,
@@ -29,7 +31,42 @@ function AdminUserDetail() {
   const backTo = readListReturn(location.state);
   const { actorId, request, getSessionEpoch } = useAdminActor();
   const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
+  const queryClient = useQueryClient();
   const action = useUserStatusAction({ actorId, markForbidden });
+  const [staffDialog, setStaffDialog] = useState<'grant-staff' | 'revoke-staff' | null>(null);
+  const [staffNotice, setStaffNotice] = useState<{
+    tone: 'ok' | 'error';
+    text: string;
+  } | null>(null);
+
+  const staffMutation = useMutation({
+    mutationFn: (kind: 'grant-staff' | 'revoke-staff') =>
+      changeAdminUserStaffRole(request, id, kind),
+    onSuccess: (updated, kind) => {
+      queryClient.setQueryData(adminUserKeys.detail(actorId, id), updated);
+      void queryClient.invalidateQueries({ queryKey: adminUserKeys.lists(actorId) });
+      setStaffDialog(null);
+      setStaffNotice({
+        tone: 'ok',
+        text:
+          kind === 'grant-staff'
+            ? `Đã cấp vai Nhân viên (STAFF) cho ${updated.email}.`
+            : `Đã gỡ vai Nhân viên (STAFF) khỏi ${updated.email}.`,
+      });
+    },
+    onError: (err) => {
+      setStaffDialog(null);
+      if (err instanceof ApiError && err.body.statusCode === 403) {
+        markForbidden();
+        return;
+      }
+      const message =
+        err instanceof ApiError && err.message
+          ? err.message
+          : 'Không thể cập nhật vai nhân viên lúc này.';
+      setStaffNotice({ tone: 'error', text: message });
+    },
+  });
 
   const detail = useQuery({
     queryKey: adminUserKeys.detail(actorId, id),
@@ -194,9 +231,83 @@ function AdminUserDetail() {
             </>
           )}
         </section>
+
+        {!user.roles.includes(ADMIN_ROLE) && (
+          <section className={styles.panel} aria-labelledby="admin-user-staff">
+            <h2 id="admin-user-staff" className={styles.panelTitle}>
+              Phân quyền nhân viên
+            </h2>
+            {staffNotice && (
+              <p
+                role={staffNotice.tone === 'error' ? 'alert' : 'status'}
+                className={styles.panelText}
+              >
+                {staffNotice.text}
+              </p>
+            )}
+            {user.roles.includes(STAFF_ROLE) ? (
+              <>
+                <p className={styles.panelText}>
+                  Nhân viên được thao tác đơn hàng, sản phẩm, tồn kho, khuyến mãi nhưng không thể
+                  vào hoàn tiền, trả hàng, cài đặt hoặc quản trị người dùng.
+                </p>
+                <button
+                  type="button"
+                  className={styles.dangerButton}
+                  disabled={staffMutation.isPending}
+                  onClick={() => setStaffDialog('revoke-staff')}
+                >
+                  {staffMutation.isPending ? 'Đang cập nhật…' : 'Gỡ vai Nhân viên'}
+                </button>
+              </>
+            ) : user.status === 'ACTIVE' ? (
+              <>
+                <p className={styles.panelText}>
+                  Cấp vai Nhân viên (STAFF) để tài khoản này hỗ trợ vận hành cửa hàng mà không có
+                  quyền hoàn tiền hay cài đặt hệ thống.
+                </p>
+                <button
+                  type="button"
+                  className={styles.primaryButton}
+                  disabled={staffMutation.isPending}
+                  onClick={() => setStaffDialog('grant-staff')}
+                >
+                  {staffMutation.isPending ? 'Đang cập nhật…' : 'Cấp vai Nhân viên'}
+                </button>
+              </>
+            ) : (
+              <p className={styles.panelText}>
+                Chỉ có thể cấp vai Nhân viên cho tài khoản đang hoạt động (ACTIVE).
+              </p>
+            )}
+          </section>
+        )}
       </div>
 
       <ConfirmDialog {...action.dialogProps} />
+      <ConfirmDialog
+        open={staffDialog !== null}
+        title={
+          staffDialog === 'grant-staff' ? 'Cấp vai Nhân viên (STAFF)?' : 'Gỡ vai Nhân viên (STAFF)?'
+        }
+        subject={user.email}
+        impacts={
+          staffDialog === 'grant-staff'
+            ? [
+                'Tài khoản sẽ được truy cập khu vận hành (sản phẩm, tồn kho, đơn hàng, khuyến mãi).',
+                'Tài khoản vẫn bị chặn ở hoàn tiền, trả hàng, cài đặt, người dùng và nhật ký.',
+              ]
+            : ['Tài khoản sẽ mất quyền truy cập khu quản trị ngay ở yêu cầu kế tiếp.']
+        }
+        confirmLabel={staffDialog === 'grant-staff' ? 'Cấp vai Nhân viên' : 'Gỡ vai Nhân viên'}
+        pendingLabel="Đang cập nhật…"
+        tone={staffDialog === 'revoke-staff' ? 'danger' : 'primary'}
+        pending={staffMutation.isPending}
+        onClose={() => setStaffDialog(null)}
+        onConfirm={() => {
+          if (staffDialog) staffMutation.mutate(staffDialog);
+        }}
+      />
     </div>
   );
 }

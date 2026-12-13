@@ -1,9 +1,10 @@
 import type { CatalogFacets, FacetPrice, SearchInterpretation } from '../api/index.js';
 import type { CatalogParams } from '../lib/catalog-params.js';
+import { AttributeFilterGroups } from './AttributeFilterGroups.js';
 import styles from './FilterPanel.module.css';
 import { type FacetDimension, isPriceSelected } from './toggle-facet.js';
 
-const AUDIENCES = [
+export const AUDIENCES = [
   { value: 'nu', label: 'Nữ' },
   { value: 'nam', label: 'Nam' },
 ] as const;
@@ -67,12 +68,12 @@ export function FilterGroups({
       {showCategories && categories.length > 0 && (
         <div className={styles.group}>
           <h3>Danh mục</h3>
-          <div>
+          <div className={styles.options}>
             {categories.map((c) => (
               <button
                 key={c.slug}
                 type="button"
-                className={`${styles.button} ${styles.option} ${c.parentSlug ? styles.child : ''}`}
+                className={`${styles.button} ${styles.option}`}
                 aria-pressed={has(params.categories, interpretation?.categorySlugs, c.slug)}
                 onClick={() => onToggle('category', c.slug)}
               >
@@ -97,7 +98,7 @@ export function FilterGroups({
                 onClick={() => onToggle('color', c.family)}
               >
                 <i style={{ background: c.hex }} />
-                {c.label}
+                <span className={styles.label}>{c.label}</span>
                 <span className={styles.count}>{c.count}</span>
               </button>
             ))}
@@ -128,13 +129,13 @@ export function FilterGroups({
       {prices.length > 0 && (
         <div className={styles.group}>
           <h3>Giá</h3>
-          <div>
+          <div className={styles.options}>
             {priceChip && <p className={styles.note}>Đang theo câu: {priceChip.label}</p>}
             {prices.map((b) => (
               <button
                 key={b.id}
                 type="button"
-                className={`${styles.button} ${styles.option} ${styles.radio}`}
+                className={`${styles.button} ${styles.option}`}
                 aria-pressed={isPriceSelected(params, b)}
                 onClick={() => onToggle('price', b)}
               >
@@ -145,6 +146,8 @@ export function FilterGroups({
           </div>
         </div>
       )}
+
+      <AttributeFilterGroups facets={facets} params={params} onToggle={onToggle} />
     </>
   );
 }

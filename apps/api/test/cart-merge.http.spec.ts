@@ -99,7 +99,7 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
       .expect(401);
   });
 
-  it('gop variants trung va rieng, xoa nguon, retry tuan tu khong cong lai', async () => {
+  it('UC-05.5/AC2 gop variants trung va rieng, xoa nguon, retry tuan tu khong cong lai', async () => {
     const a = await account('merge');
     const source = await guest();
     await t.prisma.cartItem.create({
@@ -243,7 +243,7 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
     }
   });
 
-  it('khong co nguon, nguon rong va thieu header la no-op; token sai 400, chua auth 401', async () => {
+  it('UC-05.5/AC1 khong co nguon, nguon rong va thieu header la no-op; token sai 400, chua auth 401', async () => {
     const a = await account('empty');
     await merge(a, 'absent-token').expect(201);
     await t.prisma.cart.create({ data: { guestToken: 'empty-token' } });

@@ -13,6 +13,7 @@ describe('UploadsService — product upload purpose (UC-04.2/AC41, AC42, AC43)',
   let prisma: {
     mediaUpload: {
       create: ReturnType<typeof vi.fn>;
+      count: ReturnType<typeof vi.fn>;
       deleteMany: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
       createMany: ReturnType<typeof vi.fn>;
@@ -39,6 +40,7 @@ describe('UploadsService — product upload purpose (UC-04.2/AC41, AC42, AC43)',
     prisma = {
       mediaUpload: {
         create: vi.fn().mockResolvedValue({}),
+        count: vi.fn().mockResolvedValue(1),
         deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
         updateMany: vi.fn().mockResolvedValue({ count: 1 }),
         createMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -121,6 +123,14 @@ describe('UploadsService — product upload purpose (UC-04.2/AC41, AC42, AC43)',
     await expect(service.resolveMedia(adminId, 'product', [otherUserKey])).rejects.toThrow(
       UnprocessableEntityException,
     );
+    expect(storage.inspect).not.toHaveBeenCalled();
+  });
+
+  it('BUG-056 khóa không còn phiếu chờ của người này: 422, không hỏi kho ảnh', async () => {
+    prisma.mediaUpload.count.mockResolvedValueOnce(0);
+    await expect(
+      service.resolveMedia(adminId, 'product', [`freya/products/${adminId}/tu-che`]),
+    ).rejects.toThrow(UnprocessableEntityException);
     expect(storage.inspect).not.toHaveBeenCalled();
   });
 

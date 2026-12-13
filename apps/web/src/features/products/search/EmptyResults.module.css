@@ -1,35 +1,44 @@
+/* Trang thai rong cua ket qua tim: tit in hoa, loi di tiep la danh muc goc va cau mau dang chip. */
 .empty {
   display: grid;
-  gap: 14px;
-  max-width: 62ch;
-  padding-block: 28px;
+  justify-items: start;
+  gap: 12px;
+  max-width: 720px;
+  padding: 48px var(--gutter) 72px;
 }
-.empty h2 {
-  margin: 0;
-  font-size: var(--s3);
+.title {
+  composes: pageTitle from '../../../ui/StoreKit.module.css';
 }
-.empty p {
+/* Tit xuong dong: dong 1.04 de dau tieng Viet cua dong duoi khong cham dong tren. */
+.empty .title {
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.lead {
   margin: 0;
   color: var(--muted);
 }
+.actions,
 .row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 8px;
+}
+.actions {
+  margin: 8px 0 12px;
 }
 .pill {
-  padding: 10px 18px;
-  border: 1px solid var(--ink);
-  border-radius: 999px;
-  font-size: 0.86rem;
+  composes: btnLine from '../../../ui/StoreKit.module.css';
 }
-.pill:hover {
-  background: var(--ink);
-  color: var(--bg);
+.kicker {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin: 0;
 }
 .link {
-  color: var(--accent);
-  font-size: var(--s-1);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  composes: chip from '../../../ui/StoreKit.module.css';
+}
+@media (pointer: coarse) {
+  .row .link {
+    min-height: 44px;
+  }
 }

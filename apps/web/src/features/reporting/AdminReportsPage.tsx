@@ -1,8 +1,17 @@
-import { type FormEvent, useState, useTransition } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useRef, useState, useTransition } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 
-import { AdminForbidden, formatAdminDateTime } from '@/features/account';
+import { classifyRequestError, downloadBlob } from '@/core';
+import {
+  adminAccessGeneration,
+  AdminForbidden,
+  formatAdminDateTime,
+  SessionChangedError,
+  useAuth,
+} from '@/features/account';
 
+import { exportReportPath } from './admin-reporting.api';
 import {
   buildReportSearchParams,
   detectActivePreset,
@@ -69,10 +78,34 @@ export function AdminReportsPage() {
     setDraftTop(queryParams.top);
   }
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [refreshingSnapshot, setRefreshingSnapshot] = useState(false);
   const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  const actionAbortRef = useRef<AbortController | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+  const { user, authenticatedRequest, authenticatedBlob, getSessionEpoch } = useAuth();
+  const actorId = user?.id ?? '';
+  const queryClient = useQueryClient();
+
+  useEffect(() => {
+    return () => {
+      actionAbortRef.current?.abort();
+      exportAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Cap nhat dong ho dinh ky de canh bao snapshot cu (isStale) kich hoat khi giu mo trang (BUG-061).
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setCheckedAt(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // Synced with URL
-  const { query, forbidden, data } = useAdminReports(queryParams);
+  const { query, forbidden, markForbidden, data } = useAdminReports(queryParams);
 
   if (forbidden) return <AdminForbidden />;
 
@@ -93,7 +126,8 @@ export function AdminReportsPage() {
       return;
     }
     const diff = getDaysDifference(draftFrom, draftTo);
-    if (diff > 366) {
+    // BE yeu cau tong so ngay bao gom ca 2 dau <= 366 (diffDays + 1 <= 366, BUG-060).
+    if (diff + 1 > 366) {
       setValidationError('Khoảng thời gian tối đa được tra cứu là 366 ngày.');
       return;
     }
@@ -114,6 +148,104 @@ export function AdminReportsPage() {
     void query.refetch();
   };
 
+  const handleRebuildSnapshot = async () => {
+    if (refreshingSnapshot || forbidden) return;
+    const epoch = getSessionEpoch();
+    const access = adminAccessGeneration(queryClient, actorId);
+    actionAbortRef.current?.abort();
+    const controller = new AbortController();
+    actionAbortRef.current = controller;
+    setRefreshingSnapshot(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const response = await authenticatedRequest<{ status?: string }>('/admin/reports/refresh', {
+        method: 'POST',
+        signal: controller.signal,
+      });
+      if (
+        controller.signal.aborted ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      )
+        return;
+      if (response?.status === 'SKIPPED_LOCK') {
+        setActionNotice(
+          'Hệ thống đang có tiến trình tổng hợp báo cáo khác chạy. Vui lòng thử lại sau ít giây.',
+        );
+      }
+      setCheckedAt(Date.now());
+      await query.refetch();
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'mutation') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setActionError('Không thể tổng hợp lại số liệu báo cáo lúc này. Vui lòng thử lại.');
+    } finally {
+      if (actionAbortRef.current === controller) {
+        actionAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setRefreshingSnapshot(false);
+      }
+    }
+  };
+
+  const handleExportCsv = async () => {
+    if (exporting || forbidden) return;
+    const epoch = getSessionEpoch();
+    const access = adminAccessGeneration(queryClient, actorId);
+    exportAbortRef.current?.abort();
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExporting(true);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const { blob, filename } = await authenticatedBlob(
+        exportReportPath(queryParams.from, queryParams.to),
+        { signal: controller.signal },
+      );
+      if (
+        controller.signal.aborted ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      )
+        return;
+      downloadBlob(blob, filename ?? `doanh-thu-${queryParams.from}_${queryParams.to}.csv`);
+    } catch (error) {
+      if (
+        controller.signal.aborted ||
+        error instanceof SessionChangedError ||
+        getSessionEpoch() !== epoch ||
+        adminAccessGeneration(queryClient, actorId) !== access
+      ) {
+        return;
+      }
+      if (classifyRequestError(error, 'list') === 'forbidden') {
+        markForbidden();
+        return;
+      }
+      setActionError('Không xuất được tệp CSV doanh thu. Kiểm tra kết nối rồi thử lại.');
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+      }
+      if (!controller.signal.aborted) {
+        setExporting(false);
+      }
+    }
+  };
+
   const applyPreset = (presetId: ReportPresetId) => {
     const nextRange = getPresetDateRange(presetId);
     setValidationError(null);
@@ -132,9 +264,10 @@ export function AdminReportsPage() {
 
   const activePreset = detectActivePreset(queryParams.from, queryParams.to);
 
+  const referenceNow = Math.max(checkedAt, query.dataUpdatedAt);
   const isStale =
-    data?.metadata?.lastCompletedAt &&
-    checkedAt - new Date(data.metadata.lastCompletedAt).getTime() > 10 * 60 * 1000;
+    Boolean(data?.metadata?.lastCompletedAt) &&
+    referenceNow - new Date(data!.metadata!.lastCompletedAt).getTime() > 10 * 60 * 1000;
 
   const isNetNegative =
     data?.summary?.netRevenueAmount && Number(data.summary.netRevenueAmount) < 0;
@@ -223,6 +356,22 @@ export function AdminReportsPage() {
           >
             {query.isFetching ? 'Đang tải…' : 'Làm mới'}
           </button>
+          <button
+            type="button"
+            className={styles.refreshButton}
+            onClick={() => void handleRebuildSnapshot()}
+            disabled={refreshingSnapshot || query.isFetching}
+          >
+            {refreshingSnapshot ? 'Đang tổng hợp…' : 'Tổng hợp lại'}
+          </button>
+          <button
+            type="button"
+            className={styles.refreshButton}
+            onClick={() => void handleExportCsv()}
+            disabled={exporting}
+          >
+            {exporting ? 'Đang xuất CSV…' : 'Xuất CSV'}
+          </button>
         </div>
       </form>
 
@@ -244,6 +393,18 @@ export function AdminReportsPage() {
       {validationError && (
         <div className={styles.errorBanner} role="alert">
           <span>{validationError}</span>
+        </div>
+      )}
+
+      {actionError && (
+        <div className={styles.errorBanner} role="alert">
+          <span>{actionError}</span>
+        </div>
+      )}
+
+      {actionNotice && (
+        <div className={styles.staleBanner} role="status">
+          <span>{actionNotice}</span>
         </div>
       )}
 
@@ -322,6 +483,18 @@ export function AdminReportsPage() {
               </p>
               <span className={styles.kpiHint}>Tiền đã thu trừ đi tiền đã hoàn</span>
             </div>
+
+            {data.summary?.paidOrderCount !== undefined && (
+              <div className={styles.kpiCard}>
+                <span className={styles.kpiLabel}>Đơn đã thanh toán</span>
+                <p className={styles.kpiValue} data-testid="kpi-paid-orders">
+                  {data.summary.paidOrderCount.toLocaleString('vi-VN')}
+                </p>
+                <span className={styles.kpiHint}>
+                  Giá trị TB/đơn: {formatVnd(data.summary.averageOrderValue ?? '0.00')}
+                </span>
+              </div>
+            )}
           </section>
 
           {/* Section Tables */}
@@ -401,7 +574,7 @@ export function AdminReportsPage() {
                 </div>
               </div>
 
-              {ordersByStatusList.length === 0 ? (
+              {ordersByStatusList.length === 0 || (data.summary?.totalOrdersInCohort ?? 0) === 0 ? (
                 <div className={styles.emptyState}>
                   Chưa có đơn hàng nào được tạo trong khoảng ngày này.
                 </div>

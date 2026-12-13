@@ -2,8 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { isAdminQueryForActor } from '@/core';
-import { useAuth } from '@/features/account';
+import { useAdminForbidden, useAuth } from '@/features/account';
 
 import {
   getNotifications,
@@ -16,7 +15,8 @@ import {
 } from '../api/notifications.api.js';
 import { notifyReadChange, openNotificationChannel } from '../notification-updates.js';
 import { useNotificationRealtime } from '../useNotificationRealtime.js';
-import styles from './NotificationBell.module.css';
+import adminStyles from './NotificationBell.module.css';
+import storeStyles from './NotificationBellStore.module.css';
 
 interface NotificationBellProps {
   isAdmin?: boolean;
@@ -25,16 +25,20 @@ interface NotificationBellProps {
 
 const FOCUSABLE_SELECTOR =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const ZERO_EPOCH = () => 0;
 
 export function NotificationBell({ isAdmin = false, autoFetch = true }: NotificationBellProps) {
+  // Cua hang theo chuan V2.1 (o cua header, lop noi); khu quan tri giu kieu cu cua minh.
+  const styles = isAdmin ? adminStyles : storeStyles;
   const auth = useAuth();
   const user = auth?.user ?? null;
   const request =
     typeof auth?.authenticatedRequest === 'function' ? auth.authenticatedRequest : undefined;
+  const getSessionEpoch =
+    typeof auth?.getSessionEpoch === 'function' ? auth.getSessionEpoch : ZERO_EPOCH;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [forbiddenActorId, setForbiddenActorId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ scope: string; item: NotificationItem } | null>(null);
   const seen = useRef<{ scope: string; ready: boolean; ids: Set<string> } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -42,25 +46,18 @@ export function NotificationBell({ isAdmin = false, autoFetch = true }: Notifica
   const popoverRef = useRef<HTMLDivElement>(null);
 
   const actorId = user?.id ?? '';
-  const forbidden = isAdmin && Boolean(actorId) && forbiddenActorId === actorId;
-
-  const purgeAdminActorQueries = useCallback(() => {
-    if (!actorId) return;
-    const filters = {
-      predicate: (query: Parameters<typeof isAdminQueryForActor>[0]) =>
-        isAdminQueryForActor(query, actorId),
-    };
-    void queryClient.cancelQueries(filters);
-    queryClient.removeQueries(filters);
-  }, [actorId, queryClient]);
+  // BUG-090: noi truc tiep useAdminForbidden de dong bo thu hoi quyen & accessGenerations voi trang admin.
+  const { forbidden: adminRevoked, markForbidden } = useAdminForbidden(
+    isAdmin ? actorId : '',
+    getSessionEpoch,
+  );
+  const forbidden = isAdmin && Boolean(actorId) && adminRevoked;
 
   const handleForbidden = useCallback(() => {
     if (!isAdmin || !actorId) return;
-    setForbiddenActorId(actorId);
     setOpen(false);
-    purgeAdminActorQueries();
-    queueMicrotask(purgeAdminActorQueries);
-  }, [actorId, isAdmin, purgeAdminActorQueries]);
+    markForbidden();
+  }, [actorId, isAdmin, markForbidden]);
 
   const queryKey = useMemo(
     () => notificationListKey(isAdmin, actorId || 'guest'),

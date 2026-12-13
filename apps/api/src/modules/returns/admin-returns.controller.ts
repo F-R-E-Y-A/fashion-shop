@@ -20,6 +20,7 @@ import {
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
 import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../auth/index.js';
@@ -135,6 +136,7 @@ export class AdminReturnsController {
   @ApiOkResponse({ type: AdminReturnResponse })
   @ApiBadRequestResponse({ description: 'TRANSFER_REFERENCE_REQUIRED' })
   @ApiConflictResponse({ description: 'RETURN_STATE_CHANGED, REFUND_PENDING' })
+  @ApiUnprocessableEntityResponse({ description: 'NOTHING_TO_REFUND' })
   @ApiServiceUnavailableResponse({
     description: 'REFUND_PENDING: cong khong tra loi, lenh giu cho doi soat o trang don',
   })

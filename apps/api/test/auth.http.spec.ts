@@ -214,8 +214,15 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/verify-email')
         .send({ email, code })
         .expect(400);
-      expect(response.body).toMatchObject({ code: 'OTP_ATTEMPTS_EXCEEDED' });
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
 
+      const otp = await t.prisma.otpCode.findFirst({ where: { email } });
+      expect(otp?.attemptCount).toBe(5);
+      expect(otp?.consumedAt).toBeNull();
       const user = await t.prisma.user.findUnique({ where: { email } });
       expect(user?.status).toBe(UserStatus.PENDING_VERIFICATION);
     });
@@ -232,7 +239,11 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/verify-email')
         .send({ email, code })
         .expect(400);
-      expect(response.body).toMatchObject({ code: 'OTP_EXPIRED' });
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
     });
 
     it('rejects a code that has already been consumed', async () => {
@@ -407,7 +418,11 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/verify-email')
         .send({ email, code })
         .expect(400);
-      expect(exhausted.body).toMatchObject({ code: 'OTP_ATTEMPTS_EXCEEDED' });
+      expect(exhausted.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
       expect(await stateOf(email)).toEqual(pending);
 
       const expiredEmail = 'evat-expired@example.com';
@@ -420,7 +435,11 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/verify-email')
         .send({ email: expiredEmail, code: expiredCode })
         .expect(400);
-      expect(expired.body).toMatchObject({ code: 'OTP_EXPIRED' });
+      expect(expired.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
       expect(await stateOf(expiredEmail)).toEqual(pending);
 
       const foreignEmail = 'evat-purpose@example.com';
@@ -747,7 +766,11 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/reset-password')
         .send({ email, code, newPassword })
         .expect(400);
-      expect(response.body).toMatchObject({ code: 'OTP_ATTEMPTS_EXCEEDED' });
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
       await t.http.post('/api/auth/login').send({ email, password }).expect(200);
     });
 
@@ -764,7 +787,11 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
         .post('/api/auth/reset-password')
         .send({ email, code, newPassword })
         .expect(400);
-      expect(response.body).toMatchObject({ code: 'OTP_EXPIRED' });
+      expect(response.body).toMatchObject({
+        statusCode: 400,
+        code: 'OTP_INVALID',
+        message: 'Ma xac thuc khong hop le hoac da het han',
+      });
     });
 
     it('rejects an EMAIL_VERIFICATION OTP even when its code value matches', async () => {

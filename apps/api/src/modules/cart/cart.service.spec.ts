@@ -99,7 +99,7 @@ describe('CartService.updateItem', () => {
     };
   }
 
-  it('chặn tăng số lượng quá tồn kho khả dụng', async () => {
+  it('UC-05.2/AC3 chặn tăng số lượng quá tồn kho khả dụng', async () => {
     const { service, mockTx } = setupCartService(2, 3);
     await expect(service.updateItem('var-1', 5, 'u1')).rejects.toThrow(ConflictException);
     expect(mockTx.cartItem.update).not.toHaveBeenCalled();

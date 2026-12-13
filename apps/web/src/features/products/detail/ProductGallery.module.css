@@ -1,0 +1,262 @@
+/* Bo anh trang chi tiet V2.1: anh canh thang, day vuot ngang, hang dieu khien mono duoi anh.
+   Chieu cao tren man rong do trang dat (cot anh dinh duoi header). */
+.gallery {
+  position: relative;
+  min-width: 0;
+}
+.side {
+  display: none;
+}
+.main {
+  position: relative;
+  min-width: 0;
+}
+.run {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline-offset: -2px;
+}
+.run::-webkit-scrollbar {
+  display: none;
+}
+.run[data-zoom='true'] {
+  cursor: zoom-in;
+}
+.item {
+  position: relative;
+  flex: 0 0 100%;
+  aspect-ratio: 3 / 4;
+  margin: 0;
+  overflow: hidden;
+  background: var(--placeholder);
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+  user-select: none;
+}
+.fallback {
+  display: grid;
+  place-items: center;
+  flex: 0 0 100%;
+  height: 100%;
+  min-height: 240px;
+  margin: 0;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+.zoom {
+  composes: iconBtn from '@/ui/StoreKit.module.css';
+  position: absolute;
+  top: 12px;
+  right: 12px;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 48px;
+  padding-left: var(--gutter);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line-strong);
+}
+.counter {
+  composes: mono from '@/ui/StoreKit.module.css';
+  margin: 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.bars {
+  display: flex;
+  flex: 1 1 0;
+  gap: 3px;
+  min-width: 0;
+}
+.bars i {
+  flex: 1 1 0;
+  max-width: 22px;
+  height: 2px;
+  background: var(--line);
+}
+.bars i[data-on='true'] {
+  background: var(--ink);
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+.controls button[aria-disabled='true'] {
+  color: var(--muted);
+  cursor: default;
+}
+.controls button[aria-disabled='true'] svg {
+  opacity: 0.35;
+}
+.controls button:focus-visible {
+  outline-offset: -3px;
+}
+@media (hover: hover) {
+  .controls button:not([aria-disabled='true']):hover {
+    background: var(--ink);
+    color: var(--on-dark);
+  }
+}
+
+@media (min-width: 768px) {
+  .gallery {
+    display: flex;
+    gap: 2px;
+    height: 100%;
+  }
+  /* Thanh mua dinh day dang hien (--float-offset do thanh dat len goc trang): day hang dieu khien len
+     tren thanh bang le duoi, khung anh giu nguyen kich thuoc nen anh lon va bang anh khong nhay.
+     Vien doc ke tren day anh va hang dieu khien (khong tren .main) de phan le do de trong. */
+  .main {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    height: 100%;
+    padding-bottom: var(--float-offset, 0px);
+    transition: padding-bottom 0.24s var(--ease);
+  }
+  .run,
+  .controls {
+    border-right: 1px solid var(--line-strong);
+  }
+  .run {
+    flex: 1;
+    min-height: 0;
+  }
+  .item {
+    aspect-ratio: auto;
+    height: 100%;
+  }
+  .controls {
+    flex: 0 0 48px;
+    border-top-color: var(--line-strong);
+    border-bottom: 0;
+  }
+}
+
+/* Cot phu tu 1280px: bang anh lien hoan (contact sheet) ben trai anh lon. */
+@media (min-width: 1280px) {
+  .side {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+  .sheet {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+    gap: 2px;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .sheet::-webkit-scrollbar {
+    display: none;
+  }
+  .thumb {
+    position: relative;
+    display: block;
+    aspect-ratio: 3 / 4;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
+    background: var(--placeholder);
+    cursor: pointer;
+  }
+  .thumb img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 22%;
+    opacity: 0.62;
+    transition: opacity 0.16s var(--ease);
+  }
+  .thumb span {
+    position: absolute;
+    left: 6px;
+    bottom: 5px;
+    padding: 1px 5px;
+    background: var(--bg);
+    color: var(--ink);
+    font: 400 0.62rem/1.4 var(--font-mono);
+  }
+  .thumb:hover img,
+  .thumb[aria-pressed='true'] img {
+    opacity: 1;
+  }
+  .thumb[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .thumb[aria-pressed='true'] img {
+    padding: 2px;
+  }
+  .thumb[aria-pressed='true'] span {
+    background: var(--ink);
+    color: var(--on-dark);
+  }
+  .thumb:focus-visible {
+    outline-offset: -3px;
+  }
+  .tag {
+    display: grid;
+    gap: 6px;
+    margin: auto 0 0;
+    padding: 18px var(--gutter) 16px;
+    color: var(--muted);
+    font: 400 0.7rem/1.4 var(--font-mono);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+  }
+  .tag strong {
+    padding-top: var(--display-pad);
+    color: var(--ink);
+    font: 900 clamp(44px, 5vw, 96px) / 0.86 var(--font-display);
+    letter-spacing: 0;
+    overflow-wrap: anywhere;
+  }
+  /* Khung anh lon theo ti le cua chieu cao cot (le duoi tinh trong do: box-sizing border-box). */
+  .main {
+    flex: 0 0 auto;
+    aspect-ratio: 3 / 4.24;
+    max-width: calc(100% - 200px);
+  }
+  .run,
+  .controls {
+    border-left: 1px solid var(--line-strong);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .main,
+  .thumb img {
+    transition: none;
+  }
+}

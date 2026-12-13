@@ -1,7 +1,7 @@
 ---
 title: Giỏ hàng — bản đồ PH-02
-updated: 2026-11-25
-status: đã tích hợp, tiếp tục nghiệm thu
+updated: 2026-12-13
+status: đang dùng
 owner: Duy
 ---
 # Giỏ hàng
@@ -17,26 +17,28 @@ owner: Duy
 
 ## Đã cài trong mã
 
-Controller giỏ hỗ trợ đọc giỏ, thêm dòng, sửa số lượng, xoá dòng, xoá toàn giỏ và gộp giỏ khách vào tài khoản (`apps/api/src/modules/cart/cart.controller.ts:31`, `:39`, `:48`, `:58`, `:67`, `:76`). Hình dạng thật xem Swagger `/api/docs`, không chép schema phản hồi vào tài liệu.
+Controller giỏ hỗ trợ đọc giỏ, thêm dòng, sửa số lượng/chọn/đổi phân loại, chọn tất cả, xoá nhiều dòng, xoá một dòng, xoá toàn giỏ và gộp giỏ khách vào tài khoản ([cart.controller.ts:38](../../../apps/api/src/modules/cart/cart.controller.ts#L38), `:47`, `:56`, `:83`, `:92`, `:101`, `:110`, `:119`). Hình dạng thật xem Swagger `/api/docs`, không chép schema phản hồi vào tài liệu.
 
-Người đăng nhập lấy principal từ `CurrentUser`; khách vãng lai dùng `x-guest-token`. Client không tự truyền `user_id` để nhận diện người đăng nhập (`cart.controller.ts:14`, `:27`, `:33`). Route `/gio-hang` đã nối vào app (`apps/web/src/app/routes.tsx:48`).
+Gợi ý mua thêm (`GET /cart/suggestions`, [ADR-219](LOG.md#adr-219), đề xuất, nhánh `task/storefront-v21` chưa commit) đặt ở controller và service riêng ([cart-suggestions.controller.ts](../../../apps/api/src/modules/cart/cart-suggestions.controller.ts)), chỉ đọc, cùng luật nhận diện giỏ; Duy chưa phản biện.
+
+Người đăng nhập lấy principal từ `CurrentUser`; khách vãng lai dùng `x-guest-token`. Client không tự truyền `user_id` để nhận diện người đăng nhập ([cart.controller.ts:34](../../../apps/api/src/modules/cart/cart.controller.ts#L34), `:41`, `:42`). Route `/gio-hang` đã nối vào app ([routes.tsx:146](../../../apps/web/src/app/routes.tsx#L146)).
 
 ## P0 ownership — phạm vi CRUD
 
-Đọc, thêm, sửa và xoá giỏ dùng principal đã xác thực nếu có; token khách không thay đổi chủ tài khoản. Giỏ tài khoản mới luôn có `guestToken: null`. Lookup khách bắt buộc `userId: null`; token phải dài 1–64 ký tự chữ ASCII, số, `_` hoặc `-`, giữ tương thích UUID của frontend và token opaque cũ theo dạng này ([cart-transaction.ts:8](../../../apps/api/src/modules/cart/cart-transaction.ts#L8), [cart.service.ts:81](../../../apps/api/src/modules/cart/cart.service.ts#L81)). Header Authorization có mặt, kể cả rỗng, phải đi qua AuthGuard; thông tin sai không được hạ xuống guest (`apps/api/src/modules/cart/optional-auth.guard.ts:16`).
+Đọc, thêm, sửa và xoá giỏ dùng principal đã xác thực nếu có; token khách không thay đổi chủ tài khoản. Giỏ tài khoản mới luôn có `guestToken: null`. Lookup khách bắt buộc `userId: null`; token phải dài 1–64 ký tự chữ ASCII, số, `_` hoặc `-`, giữ tương thích UUID của frontend và token opaque cũ theo dạng này ([cart-transaction.ts:9](../../../apps/api/src/modules/cart/cart-transaction.ts#L9), [cart.service.ts:202](../../../apps/api/src/modules/cart/cart.service.ts#L202)). Header Authorization có mặt, kể cả rỗng, phải đi qua AuthGuard; thông tin sai không được hạ xuống guest ([optional-auth.guard.ts:16](../../../apps/api/src/modules/cart/optional-auth.guard.ts#L16)).
 
-Giỏ legacy có cả `userId` và `guestToken` vẫn dùng được qua principal chủ tài khoản. Guest CRUD với token đó trả 409 trước khi đọc dòng hàng hoặc ghi; không tự tách token, xoá hay chuyển chủ giỏ. Lỗi unique được retry bằng transaction mới, vẫn chỉ lookup theo cùng ownership; tối đa ba lần thử rồi trả 409 (`apps/api/src/modules/cart/cart-transaction.ts:28`). Không có migration hoặc repair trong bản sửa này.
+Giỏ legacy có cả `userId` và `guestToken` vẫn dùng được qua principal chủ tài khoản. Guest CRUD với token đó trả 409 trước khi đọc dòng hàng hoặc ghi; không tự tách token, xoá hay chuyển chủ giỏ. Lỗi unique được retry bằng transaction mới, vẫn chỉ lookup theo cùng ownership; tối đa ba lần thử rồi trả 409 ([cart-transaction.ts:28](../../../apps/api/src/modules/cart/cart-transaction.ts#L28)). Không có migration hoặc repair trong bản sửa này.
 
 <a id="gộp-giỏ-nguyên-tử--bản-sửa-chờ-review"></a>
 ## Gộp giỏ nguyên tử — đã gộp PR #40
 
-Nguồn merge chỉ được là giỏ có `userId: null`. Token legacy nằm trên giỏ tài khoản trả 409, kể cả khi đó là chính tài khoản đang đăng nhập; không cộng hay xoá giỏ đó. Token sai định dạng hoặc header rỗng trả 400; thiếu header, nguồn đã bị gộp hoặc không tồn tại thì chỉ trả giỏ tài khoản, không tạo lại giỏ guest ([cart.service.ts:248](../../../apps/api/src/modules/cart/cart.service.ts#L248)).
+Nguồn merge chỉ được là giỏ có `userId: null`. Token legacy nằm trên giỏ tài khoản trả 409, kể cả khi đó là chính tài khoản đang đăng nhập; không cộng hay xoá giỏ đó. Token sai định dạng hoặc header rỗng trả 400; thiếu header, nguồn đã bị gộp hoặc không tồn tại thì chỉ trả giỏ tài khoản, không tạo lại giỏ guest ([cart.service.ts:544](../../../apps/api/src/modules/cart/cart.service.ts#L544)).
 
-Mọi thao tác Cart, gồm đọc/tạo giỏ, CRUD và merge, chạy trong transaction với khoá advisory theo chủ sở hữu. Merge khoá cả guest token và user, theo cùng thứ tự ở mọi request; khoá được băm trước khi truyền vào SQL. `ReadCommitted` bảo đảm truy vấn sau khi chờ khoá thấy commit mới nhất. Đọc nguồn, cộng các dòng, xoá nguồn và tạo snapshot phản hồi cùng transaction; lỗi thì rollback toàn bộ ([cart-transaction.ts:20](../../../apps/api/src/modules/cart/cart-transaction.ts#L20), [cart.service.ts:98](../../../apps/api/src/modules/cart/cart.service.ts#L98), [mergeCarts:248](../../../apps/api/src/modules/cart/cart.service.ts#L248)).
+Mọi thao tác Cart, gồm đọc/tạo giỏ, CRUD và merge, chạy trong transaction với khoá advisory theo chủ sở hữu. Merge khoá cả guest token và user, theo cùng thứ tự ở mọi request; khoá được băm trước khi truyền vào SQL. `ReadCommitted` bảo đảm truy vấn sau khi chờ khoá thấy commit mới nhất. Đọc nguồn, cộng các dòng, xoá nguồn và tạo snapshot phản hồi cùng transaction; lỗi thì rollback toàn bộ ([cart-transaction.ts:20](../../../apps/api/src/modules/cart/cart-transaction.ts#L20), [cart.service.ts:218](../../../apps/api/src/modules/cart/cart.service.ts#L218), [mergeCarts:544](../../../apps/api/src/modules/cart/cart.service.ts#L544)).
 
-Hai request cùng nguồn không cộng hai lần; hai nguồn cùng tài khoản không tranh tạo giỏ đích. Các biến thể trùng vẫn cộng số lượng như trước, không áp trần nghiệp vụ mới; tổng vượt `Int` PostgreSQL trả 409 và giữ nguyên hai giỏ. Lỗi P2002/P2034 chỉ được retry sau khi transaction cũ rollback, tối đa ba lần thử ([cart.service.ts:270](../../../apps/api/src/modules/cart/cart.service.ts#L270), [cart-transaction.ts:40](../../../apps/api/src/modules/cart/cart-transaction.ts#L40)).
+Hai request cùng nguồn không cộng hai lần; hai nguồn cùng tài khoản không tranh tạo giỏ đích. Các biến thể trùng vẫn cộng số lượng như trước, không áp trần nghiệp vụ mới; tổng vượt `Int` PostgreSQL trả 409 và giữ nguyên hai giỏ. Lỗi P2002/P2034 chỉ được retry sau khi transaction cũ rollback, tối đa ba lần thử ([cart.service.ts:544](../../../apps/api/src/modules/cart/cart.service.ts#L544), [cart-transaction.ts:45](../../../apps/api/src/modules/cart/cart-transaction.ts#L45)).
 
-Idempotency áp dụng cho nguồn đã tiêu thụ, không phải một idempotency key vĩnh viễn. Nếu một request guest đến sau merge, nó có thể tạo giỏ guest mới dưới token cũ; retry merge sẽ xử lý nguồn mới đó. Client cần bỏ token sau merge thành công và phối hợp các request đang gửi khi đổi phiên. Bản sửa này chưa thay frontend, không khẳng định đã nghiệm thu toàn bộ luồng Auth–Cart trên trình duyệt.
+Idempotency áp dụng cho nguồn đã tiêu thụ, không phải một idempotency key vĩnh viễn. Nếu một request guest đến sau merge, nó có thể tạo giỏ guest mới dưới token cũ; retry merge sẽ xử lý nguồn mới đó. Client cần bỏ token sau merge thành công và phối hợp các request đang gửi khi đổi phiên.
 
 ### Kiểm thử
 
@@ -50,14 +52,18 @@ Idempotency áp dụng cho nguồn đã tiêu thụ, không phải một idempot
 ## Phối hợp và nghiệm thu
 
 - Xác thực qua cửa `auth/index.ts`; sản phẩm công bố hợp đồng biến thể ở [README module products](../../../apps/api/src/modules/products/README.md).
-- Giỏ hàng và [tồn kho](../inventory/README.md) là hai nghiệp vụ khác nhau; PH-11 bổ sung hàm đọc tồn khả dụng, còn lọc cỡ theo tồn vẫn là [ND-14](../../TECH_DEBT.md).
-- Tiếp tục kiểm luồng đăng nhập → gộp giỏ → thay số lượng/xoá, chuẩn bị hợp đồng với checkout. Đây là kế hoạch nghiệm thu, không khẳng định kiểm tay toàn bộ đã hoàn tất.
+- Giỏ hàng và [tồn kho](../inventory/README.md) là hai nghiệp vụ khác nhau; PH-11 bổ sung hàm đọc tồn khả dụng, lọc cỡ theo tồn khả dụng đã hoàn tất ở PR #207 (Issue #192).
+- Luồng đăng nhập → gộp giỏ → đặt COD và hủy đơn đã có E2E tự động tại [customer-flows.spec.ts](../../../apps/web/e2e/customer-flows.spec.ts#L79).
 
 Lịch sử đối chiếu ở [LOG.md](LOG.md).
 
 ## Giỏ tiện lợi L11
 
-- Tiền hàng chỉ tính từ các món đã chọn, đủ tồn và giữ nguyên giá đã xác nhận. Món hết hàng hoặc đổi giá được bỏ chọn và đưa vào nhóm **Món chưa thể mua**. Khách xác nhận giá mới rồi chọn lại. [cart.service.ts:147](../../../apps/api/src/modules/cart/cart.service.ts#L147)
-- **Chọn tất cả** và **Xóa các món đã chọn** ghi trong transaction của đúng chủ giỏ. Khi đổi cỡ, bảng chọn hiện tồn từng cỡ theo màu đang chọn, còn máy chủ kiểm tồn sau khi gộp dòng. [cart.service.ts:300](../../../apps/api/src/modules/cart/cart.service.ts#L300), [cart.service.ts:371](../../../apps/api/src/modules/cart/cart.service.ts#L371), [VariantPicker.tsx:129](../../../apps/web/src/ui/VariantPicker.tsx#L129)
-- Giỏ nhận báo giá từ [Promotions](../promotions/README.md). Khi các món đã chọn thay đổi, giỏ tính lại và báo lý do nếu phải gỡ mã. Mã đang dùng đi cùng checkout, nơi máy chủ kiểm tra lại trước khi tạo đơn. [useCartOffers.ts:33](../../../apps/web/src/features/cart/api/useCartOffers.ts#L33), [checkout.service.ts:239](../../../apps/api/src/modules/checkout/checkout.service.ts#L239)
-- Gợi ý cỡ cá nhân thuộc #94. Giỏ L11 hiển thị tồn theo cỡ đã có trong hợp đồng Catalog.
+- Tiền hàng chỉ tính từ các món đã chọn, đủ tồn và giữ nguyên giá đã xác nhận. Món hết hàng hoặc đổi giá được bỏ chọn và đưa vào nhóm **Món chưa thể mua**. Khách xác nhận giá mới rồi chọn lại. [cart.service.ts:255](../../../apps/api/src/modules/cart/cart.service.ts#L255)
+- **Chọn tất cả** và **Xóa các món đã chọn** ghi trong transaction của đúng chủ giỏ. Khi đổi cỡ, bảng chọn hiện tồn từng cỡ theo màu đang chọn, còn máy chủ kiểm tồn sau khi gộp dòng. [cart.service.ts:511](../../../apps/api/src/modules/cart/cart.service.ts#L511), [cart.service.ts:497](../../../apps/api/src/modules/cart/cart.service.ts#L497), [VariantPicker.tsx:38](../../../apps/web/src/ui/VariantPicker.tsx#L38)
+- Giỏ nhận báo giá từ [Promotions](../promotions/README.md). Khi các món đã chọn thay đổi, giỏ tính lại và báo lý do nếu phải gỡ mã. Mã đang dùng đi cùng checkout, nơi máy chủ kiểm tra lại trước khi tạo đơn. [useCartOffers.ts:25](../../../apps/web/src/features/cart/api/useCartOffers.ts#L25), [checkout.service.ts:256](../../../apps/api/src/modules/checkout/checkout.service.ts#L256)
+- Gợi ý cỡ cá nhân đã triển khai ở phân hệ [sizing](../sizing/README.md); giỏ L11 hiển thị tồn theo cỡ từ hợp đồng Catalog.
+- Khối "Gợi ý mua thêm" nằm dưới danh sách món ([ADR-219](LOG.md#adr-219), đề xuất): gọi `GET /cart/suggestions?limit=4` cùng cách nhận diện như các lời gọi giỏ (khách gửi `x-guest-token`), vẽ bằng `ProductCard` xuất từ `@/features/products` nên có nút thêm nhanh. Khoá truy vấn theo phiên và tập sản phẩm trong giỏ: thêm, bớt món thì tải lại, chọn dòng hay đổi số lượng thì không. Giỏ trống, API trả rỗng hay lỗi thì ẩn cả khối; món đã trong giỏ bị lọc khỏi gợi ý. [CartSuggestions.tsx](../../../apps/web/src/features/cart/components/CartSuggestions.tsx), [useCartSuggestions.ts](../../../apps/web/src/features/cart/api/useCartSuggestions.ts)
+- Thẻ tóm tắt có thanh "còn thiếu bao nhiêu để miễn phí giao" (chuẩn V2.1, [ADR-215](../../LOG.md#adr-215); Bảo quyết giữ ngày 12/12). Ngưỡng là `freeShipThreshold` của cài đặt cửa hàng mà `StoreLayout` đã nạp, giỏ không gọi thêm API; chưa có cài đặt thì không hiện thanh. Thanh so với "Tạm tính sau ưu đãi" đang hiện và chỉ để hiển thị; phí giao thật vẫn do máy chủ tính ở bước thanh toán. [CartPage.tsx:64](../../../apps/web/src/features/cart/pages/CartPage.tsx#L64), [shop-settings.service.ts:32](../../../apps/api/src/modules/settings/shop-settings.service.ts#L32)
+- Món mới thêm đứng đầu giỏ: snapshot giỏ đọc dòng theo `createdAt` giảm dần, `id` làm khoá phụ ([cart.service.ts:263](../../../apps/api/src/modules/cart/cart.service.ts#L263)); thêm lại món đã có chỉ cộng số lượng, dòng giữ chỗ cũ. Bảo yêu cầu ngày 13/12, xem [LOG](LOG.md).
+- Thêm vào giỏ ở trang sản phẩm hiện thông báo nổi (ảnh, tên, phân loại, số lượng, nút "Xem giỏ hàng"), tự ẩn sau 4,5 giây; nút mua phát sự kiện `CART_ADDED_EVENT` ở `core` ([AddToCartButton.tsx:33](../../../apps/web/src/features/cart/components/AddToCartButton.tsx#L33)), khung cửa hàng gắn thông báo một lần ([StoreLayout.tsx:412](../../../apps/web/src/app/StoreLayout.tsx#L412)). Lớp "Thêm nhanh" giữ xác nhận riêng trong lớp nên không phát.

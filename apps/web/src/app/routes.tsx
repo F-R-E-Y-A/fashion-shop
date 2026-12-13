@@ -1,14 +1,16 @@
-import { Suspense } from 'react';
+import { type ComponentType, lazy, Suspense } from 'react';
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
 import {
   AccountLayout,
   AddressPage,
+  ADMIN_ROLE,
   AdminUserDetailPage,
   AdminUsersPage,
   ChangePasswordPage,
   ForgotPasswordPage,
   LoginPage,
+  PrivacyPage,
   ProfilePage,
   RegisterPage,
   RequireAdmin,
@@ -26,45 +28,77 @@ import {
   OrdersPage,
   RefundQueuePage,
 } from '@/features/checkout';
-import { AdminInventoryDetailPage, AdminInventoryPage } from '@/features/inventory';
 import { NotificationPage } from '@/features/notifications';
-import { AdminOverviewPage } from '@/features/overview';
+import {
+  ContactPage,
+  FaqPage,
+  PrivacyPolicyPage,
+  ReturnPolicyPage,
+  ShippingPolicyPage,
+  TermsPage,
+} from '@/features/policy';
 import {
   AdminCatalogDetailPage,
   AdminCatalogPage,
   AdminCategoriesPage,
   AdminCategoryDetailPage,
   AdminCategoryNewPage,
+  AdminLookDetailPage,
+  AdminLookNewPage,
+  AdminLooksPage,
   AdminProductNewPage,
   AdminSizeChartsPage,
   CategoryPage,
   HomePage,
   ProductDetailPage,
-  ProductListPage,
   SearchPage,
 } from '@/features/products';
-import {
-  AdminPromotionDetailPage,
-  AdminPromotionNewPage,
-  AdminPromotionsPage,
-  AdminVoucherDetailPage,
-  AdminVoucherNewPage,
-  AdminVouchersPage,
-} from '@/features/promotions';
-import { AdminReportsPage } from '@/features/reporting';
-import {
-  AdminReturnDetailPage,
-  AdminReturnsPage,
-  MyReturnsPage,
-  ReturnDetailPage,
-} from '@/features/returns';
 import { AdminReviewsPage, MyReviewsPage } from '@/features/reviews';
+import { AdminSettingsPage } from '@/features/settings';
 import { Loading } from '@/ui';
 
-import { AdminLayout } from './AdminLayout.js';
 import { AuthLayout } from './AuthLayout.js';
 import { ScrollManager } from './ScrollManager.js';
 import { StoreLayout } from './StoreLayout.js';
+
+function lazyExport<T extends Record<string, unknown>>(load: () => Promise<T>, name: keyof T) {
+  return lazy(async () => {
+    const mod = await load();
+    const Comp = mod[name] as ComponentType;
+    return {
+      default: function LazyFeatureRoute() {
+        return <Comp />;
+      },
+    };
+  });
+}
+
+const AdminLayout = lazy(() =>
+  import('./AdminLayout.js').then((module) => ({ default: module.AdminLayout })),
+);
+
+const loadInventory = () => import('@/features/inventory');
+const AdminInventoryDetailPage = lazyExport(loadInventory, 'AdminInventoryDetailPage');
+const AdminInventoryPage = lazyExport(loadInventory, 'AdminInventoryPage');
+
+const AdminOverviewPage = lazyExport(() => import('@/features/overview'), 'AdminOverviewPage');
+const AdminAuditLogsPage = lazyExport(() => import('@/features/audit'), 'AdminAuditLogsPage');
+
+const loadPromotions = () => import('@/features/promotions');
+const AdminPromotionDetailPage = lazyExport(loadPromotions, 'AdminPromotionDetailPage');
+const AdminPromotionNewPage = lazyExport(loadPromotions, 'AdminPromotionNewPage');
+const AdminPromotionsPage = lazyExport(loadPromotions, 'AdminPromotionsPage');
+const AdminVoucherDetailPage = lazyExport(loadPromotions, 'AdminVoucherDetailPage');
+const AdminVoucherNewPage = lazyExport(loadPromotions, 'AdminVoucherNewPage');
+const AdminVouchersPage = lazyExport(loadPromotions, 'AdminVouchersPage');
+
+const AdminReportsPage = lazyExport(() => import('@/features/reporting'), 'AdminReportsPage');
+
+const loadReturns = () => import('@/features/returns');
+const AdminReturnDetailPage = lazyExport(loadReturns, 'AdminReturnDetailPage');
+const AdminReturnsPage = lazyExport(loadReturns, 'AdminReturnsPage');
+const MyReturnsPage = lazyExport(loadReturns, 'MyReturnsPage');
+const ReturnDetailPage = lazyExport(loadReturns, 'ReturnDetailPage');
 
 function NotFoundPage() {
   return (
@@ -113,10 +147,16 @@ export function AppRoutes() {
 
             <Route path="danh-muc/:slug" element={<CategoryPage />} />
             <Route path="tim-kiem" element={<SearchPage />} />
-            <Route path="san-pham" element={<ProductListPage />} />
             <Route path="san-pham/:slug" element={<ProductDetailPage />} />
 
             <Route path="gio-hang" element={<CartPage />} />
+
+            <Route path="chinh-sach/tra-hang" element={<ReturnPolicyPage />} />
+            <Route path="chinh-sach/giao-hang" element={<ShippingPolicyPage />} />
+            <Route path="chinh-sach/bao-mat" element={<PrivacyPolicyPage />} />
+            <Route path="chinh-sach/dieu-khoan" element={<TermsPage />} />
+            <Route path="lien-he" element={<ContactPage />} />
+            <Route path="hoi-dap" element={<FaqPage />} />
 
             <Route element={<RequireAuth />}>
               <Route path="thong-bao" element={<NotificationPage />} />
@@ -133,6 +173,7 @@ export function AppRoutes() {
                 <Route path="tra-hang" element={<MyReturnsPage />} />
                 <Route path="tra-hang/:id" element={<ReturnDetailPage />} />
                 <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
+                <Route path="quyen-rieng-tu" element={<PrivacyPage />} />
               </Route>
             </Route>
 
@@ -179,15 +220,24 @@ export function AppRoutes() {
               <Route path="vouchers" element={<AdminVouchersPage />} />
               <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
               <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
-              <Route path="users" element={<AdminUsersPage />} />
-              <Route path="users/:id" element={<AdminUserDetailPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
-              <Route path="refunds" element={<RefundQueuePage />} />
-              <Route path="cod-reconciliation" element={<CodReconciliationPage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
-              <Route path="returns" element={<AdminReturnsPage />} />
-              <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+
+              {/* Khu vuc nhay cam chi danh cho ADMIN: STAFF bi chan ngay tai router, khong goi API 403. */}
+              <Route element={<RequireAdmin allowedRoles={[ADMIN_ROLE]} inline />}>
+                <Route path="users" element={<AdminUsersPage />} />
+                <Route path="users/:id" element={<AdminUserDetailPage />} />
+                <Route path="refunds" element={<RefundQueuePage />} />
+                <Route path="cod-reconciliation" element={<CodReconciliationPage />} />
+                <Route path="returns" element={<AdminReturnsPage />} />
+                <Route path="returns/:id" element={<AdminReturnDetailPage />} />
+                <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+                <Route path="looks" element={<AdminLooksPage />} />
+                <Route path="looks/new" element={<AdminLookNewPage />} />
+                <Route path="looks/:id" element={<AdminLookDetailPage />} />
+                <Route path="settings" element={<AdminSettingsPage />} />
+              </Route>
             </Route>
           </Route>
         </Routes>

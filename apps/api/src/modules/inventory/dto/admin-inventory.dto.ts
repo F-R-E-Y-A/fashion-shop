@@ -21,9 +21,28 @@ const integer = ({ obj, key }: { obj: Record<string, unknown>; key: string }) =>
 
 const optionalInteger = ({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
   const raw = obj[key];
-  if (raw === undefined) return undefined;
+  if (raw === undefined || raw === '') return undefined;
   return typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : NaN;
 };
+
+const trimToUndefined = ({ value }: { value: unknown }) => {
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  return trimmed === '' ? undefined : trimmed;
+};
+
+export const INVENTORY_STOCK_STATUSES = [
+  'all',
+  'in_stock',
+  'low_or_out',
+  'low_stock',
+  'out_of_stock',
+  'untracked',
+] as const;
+export type InventoryStockStatus = (typeof INVENTORY_STOCK_STATUSES)[number];
+
+export const INVENTORY_SORT_OPTIONS = ['sku_asc', 'available_asc', 'available_desc'] as const;
+export type InventorySortOption = (typeof INVENTORY_SORT_OPTIONS)[number];
 
 const quantityNumber = ({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
   const raw = obj[key];
@@ -36,13 +55,17 @@ const lowercaseUuid = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 export class LowStockQuery {
-  @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 100 })
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 100,
+    description: 'Bỏ trống để dùng ngưỡng tồn thấp trong cài đặt shop',
+  })
   @Transform(optionalInteger)
   @IsInt({ message: 'threshold phai la so nguyen' })
   @Min(1, { message: 'threshold nho nhat la 1' })
   @Max(100, { message: 'threshold lon nhat la 100' })
   @IsOptional()
-  threshold = 5;
+  threshold?: number;
 
   @ApiPropertyOptional({ default: 5, minimum: 1, maximum: 10 })
   @Transform(optionalInteger)
@@ -94,6 +117,52 @@ export class InventoryPageQuery extends PageQuery {
   override pageSize = 12;
 }
 
+export class ListAdminInventoryQuery extends InventoryPageQuery {
+  @ApiPropertyOptional({
+    description: 'Tìm theo mã SKU, tên sản phẩm, màu sắc hoặc kích cỡ (không phân biệt hoa thường)',
+    maxLength: 100,
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsString({ message: 'q phải là chuỗi' })
+  @MaxLength(100, { message: 'q tối đa 100 ký tự' })
+  q?: string;
+
+  @ApiPropertyOptional({
+    enum: INVENTORY_STOCK_STATUSES,
+    default: 'all',
+    description:
+      'Lọc trạng thái tồn: all, in_stock (> threshold), low_or_out (<= threshold), low_stock (1..threshold), out_of_stock (= 0), untracked (chưa khởi tạo)',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsIn(INVENTORY_STOCK_STATUSES, { message: 'stockStatus không hợp lệ' })
+  stockStatus?: InventoryStockStatus;
+
+  @ApiPropertyOptional({
+    default: 5,
+    minimum: 1,
+    maximum: 100,
+    description: 'Ngưỡng tồn thấp dùng cho bộ lọc low_or_out / low_stock / in_stock',
+  })
+  @Transform(optionalInteger)
+  @IsOptional()
+  @IsInt({ message: 'threshold phải là số nguyên' })
+  @Min(1, { message: 'threshold nhỏ nhất là 1' })
+  @Max(100, { message: 'threshold lớn nhất là 100' })
+  threshold?: number;
+
+  @ApiPropertyOptional({
+    enum: INVENTORY_SORT_OPTIONS,
+    default: 'sku_asc',
+    description: 'Thứ tự sắp xếp: sku_asc, available_asc, available_desc',
+  })
+  @Transform(trimToUndefined)
+  @IsOptional()
+  @IsIn(INVENTORY_SORT_OPTIONS, { message: 'sort không hợp lệ' })
+  sort?: InventorySortOption;
+}
+
 export class InventoryVariantParam {
   @ApiProperty({ format: 'uuid' })
   @Transform(lowercaseUuid)
@@ -133,6 +202,8 @@ export class AdminInventoryPage {
   totalPages!: number;
   @ApiProperty({ format: 'date-time' })
   asOf!: string;
+  @ApiPropertyOptional({ description: 'Ngưỡng tồn thấp đang áp dụng cho bộ lọc' })
+  threshold?: number;
 }
 
 export class AdminStockMovement {

@@ -86,7 +86,7 @@ function SummaryPanel({
           {formatRating(summary.average)} <small>trên 5</small>
         </p>
         <Stars value={summary.average} size="lg" />
-        <span className={styles.muted}>{summary.count} đánh giá</span>
+        <span className={styles.count}>{summary.count} đánh giá</span>
       </div>
       <ul className={styles.bars} aria-label="Phân bố số sao">
         {summary.distribution.map((bucket) => (
@@ -109,7 +109,7 @@ function SummaryPanel({
       </ul>
       {fit.total > 0 && (
         <div className={styles.fit}>
-          <span className={styles.muted}>Kích cỡ theo {fit.total} người mua</span>
+          <span className={styles.fitLabel}>Kích cỡ theo {fit.total} người mua</span>
           <div className={styles.fitScale}>
             {(
               [
@@ -173,6 +173,7 @@ function ReportDialog({
         <label className={styles.field}>
           <span>Ghi chú thêm (không bắt buộc)</span>
           <textarea
+            className={styles.input}
             value={note}
             maxLength={500}
             onChange={(event) => setNote(event.target.value)}
@@ -317,14 +318,17 @@ export function ProductReviews({ slug }: { slug: string }) {
           )}
         </>
       )}
-      <ReportDialog
-        review={reporting}
-        onClose={() => setReporting(null)}
-        onDone={() => {
-          setReporting(null);
-          setNotice('Đã gửi báo cáo. Cảm ơn bạn đã giúp shop giữ đánh giá trung thực.');
-        }}
-      />
+      {reporting && (
+        <ReportDialog
+          key={reporting.id}
+          review={reporting}
+          onClose={() => setReporting(null)}
+          onDone={() => {
+            setReporting(null);
+            setNotice('Đã gửi báo cáo. Cảm ơn bạn đã giúp shop giữ đánh giá trung thực.');
+          }}
+        />
+      )}
     </section>
   );
 }

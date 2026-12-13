@@ -365,7 +365,8 @@ describe('UC-04.2 admin product status HTTP PostgreSQL', () => {
     expect(await t.prisma.productVariant.count({ where: { id: variantId } })).toBe(1);
     expect(await history()).toEqual(before);
 
-    // Lich su (don, tra hang, danh gia, kho) giu RESTRICT; chi danh sach ca nhan duoc CASCADE.
+    // Lich su (don, tra hang, danh gia, kho) giu RESTRICT; chi danh sach ca nhan duoc CASCADE,
+    // ke ca dang ky bao co hang (ADR-194): bien the mat thi dang ky dang cho khong con nghia.
     const keys = await t.prisma.$queryRaw<{ table: string; rule: string }[]>`
       SELECT conrelid::regclass::text AS table, confdeltype::text AS rule FROM pg_constraint
       WHERE contype = 'f' AND confrelid IN ('products'::regclass, 'product_variants'::regclass)`;
@@ -375,7 +376,7 @@ describe('UC-04.2 admin product status HTTP PostgreSQL', () => {
         .filter((key) => key.rule !== 'r')
         .map((key) => key.table)
         .sort(),
-    ).toEqual(['recently_viewed', 'wishlists']);
+    ).toEqual(['back_in_stock_subscriptions', 'recently_viewed', 'wishlists']);
   });
   it.each(['preview', 'orders'])(
     'UC-04.2/AC14 %s doc catalog truoc ngung ban giu snapshot, lan doc sau bi chan',

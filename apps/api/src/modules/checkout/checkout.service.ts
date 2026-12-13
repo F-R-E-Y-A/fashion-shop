@@ -32,7 +32,13 @@ import {
 } from '../payments/index.js';
 import { ProductsService } from '../products/index.js';
 import { type EvaluatePromotionsDto, PromotionsService } from '../promotions/index.js';
-import { mapGhnStatus, ShippingService } from '../shipping/index.js';
+import {
+  DEFAULT_ITEM_WEIGHT_GRAMS,
+  estimatePackageWeightGrams,
+  mapGhnStatus,
+  type ResolvedCarrierQuote,
+  ShippingService,
+} from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
 import {
   humanizeGatewayError,
@@ -53,7 +59,6 @@ const COD_HOLD_DAYS = 3;
  * (ADR-038); refundPayment van doi payment SUCCEEDED nen don huy chua thu tien khong lot vao.
  */
 export const REFUNDABLE: OrderStatus[] = [
-  'CONFIRMED',
   'PAYMENT_REVIEW',
   'DELIVERED',
   'PARTIALLY_REFUNDED',
@@ -211,6 +216,15 @@ const isSelectionRequired = (error: unknown) =>
 const intentKey = (gateway: string, externalTransactionId: string) => ({
   gateway_externalTransactionId: { gateway, externalTransactionId },
 });
+/** Dieu kien hoan tay doc duoc tu trang thai don va cong: dung cho kiem som va kiem duoi khoa. */
+function assertManualRefundState(status: string, gateway: string) {
+  // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
+  if (gateway === 'COD') throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+  if (status === 'CONFIRMED')
+    throw new ConflictException(
+      'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
+    );
+}
 const pendingRefund = () =>
   new ConflictException({
     error: 'REFUND_PENDING',
@@ -309,11 +323,49 @@ export class CheckoutService {
       : null;
   }
 
+  /**
+   * Goi bao gia GHN ngoai transaction de khong giu khoa DB hay ket noi PostgreSQL khi mang cham.
+   * Chi doc nhe gio (khong sua isSelected) va dia chi; sai lech giua buoc nay va transaction se bi
+   * bo qua an toan de luong trong transaction quyet dinh.
+   */
+  private async prepareCarrierQuote(
+    userId: string,
+    addressId: string,
+  ): Promise<{ areaId: string; weightGrams: number; quote: ResolvedCarrierQuote } | undefined> {
+    if (
+      typeof this.shipping.resolveCarrierQuote !== 'function' ||
+      typeof this.cart.selectedPackageSnapshot !== 'function' ||
+      !this.shipping.getCarrierConfig?.().ghnConfigured
+    ) {
+      return undefined;
+    }
+    try {
+      const [snapshot, address] = await Promise.all([
+        this.cart.selectedPackageSnapshot(userId),
+        this.addresses.get(userId, addressId),
+      ]);
+      if (snapshot.totalQuantity <= 0) return undefined;
+      const weightGrams = Math.max(
+        DEFAULT_ITEM_WEIGHT_GRAMS,
+        snapshot.totalQuantity * DEFAULT_ITEM_WEIGHT_GRAMS,
+      );
+      const quote = await this.shipping.resolveCarrierQuote({
+        areaId: address.administrativeAreaId,
+        weightGrams,
+        insuranceValue: Number(snapshot.estimatedValue),
+      });
+      return { areaId: address.administrativeAreaId, weightGrams, quote };
+    } catch {
+      return undefined;
+    }
+  }
+
   async quote(
     userId: string,
     addressId: string,
     tx: Prisma.TransactionClient,
     discountInput: DiscountInput = {},
+    prefetchedCarrier?: { areaId: string; weightGrams: number; quote: ResolvedCarrierQuote },
   ) {
     const items = (await this.cart.checkoutSelection(userId, tx)).sort((a, b) =>
       a.variantId.localeCompare(b.variantId),
@@ -345,12 +397,37 @@ export class CheckoutService {
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
-    const appliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
-    const discountAmount = appliedDiscount?.amount ?? '0.00';
+    const rawAppliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
+    // BUG-050: kep so tien giam trong [0, subtotal] va chan don tong <= 0 (422) truoc CHECK DB payments_amount_positive_ck.
+    const clampedDiscount = rawAppliedDiscount
+      ? Decimal.min(
+          Decimal.max(new Decimal(rawAppliedDiscount.amount), new Decimal(0)),
+          new Decimal(subtotalAmount),
+        )
+      : new Decimal(0);
+    const discountAmount = clampedDiscount.toFixed(2);
+    const appliedDiscount = rawAppliedDiscount
+      ? { ...rawAppliedDiscount, amount: discountAmount }
+      : null;
     // Mien phi ship tinh theo tien hang SAU giam (docs/features/shipping/README.md).
-    const afterDiscount = new Decimal(subtotalAmount).minus(discountAmount).toFixed(2);
-    const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx);
+    const afterDiscount = new Decimal(subtotalAmount).minus(clampedDiscount).toFixed(2);
+    const weightGrams = estimatePackageWeightGrams(items);
+    const carrierQuote =
+      prefetchedCarrier &&
+      prefetchedCarrier.areaId === address.administrativeAreaId &&
+      prefetchedCarrier.weightGrams === weightGrams
+        ? prefetchedCarrier.quote
+        : undefined;
+    const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx, {
+      carrierQuote,
+    });
     const totalAmount = new Decimal(afterDiscount).plus(shipping.fee).toFixed(2);
+    if (new Decimal(totalAmount).lte(0)) {
+      throw new UnprocessableEntityException({
+        error: 'INVALID_ORDER_TOTAL',
+        message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
+      });
+    }
     const codBlocked = await this.codBlock(userId, totalAmount, tx);
     const fingerprint = createHash('sha256')
       .update(
@@ -363,7 +440,9 @@ export class CheckoutService {
             quantity,
           })),
           subtotalAmount,
-          shipping,
+          // Giu nguyen cau truc { rateId, fee } trong fingerprint: phi doi tra QUOTE_CHANGED,
+          // con lech giay cua ngay giao du kien (ETA) khong lam vo dat hang.
+          shipping: { rateId: shipping.rateId, fee: shipping.fee },
           // Doi ma/uu dai hoac so tien giam la doi fingerprint: create tra QUOTE_CHANGED.
           discount: appliedDiscount
             ? { kind: appliedDiscount.kind, id: appliedDiscount.id, amount: discountAmount }
@@ -380,6 +459,10 @@ export class CheckoutService {
       appliedDiscount,
       shippingFeeAmount: shipping.fee,
       shippingRateId: shipping.rateId,
+      shippingFeeSource: shipping.source,
+      carrierShippingFee: shipping.carrierFee,
+      estimatedDeliveryAt: shipping.expectedDeliveryAt,
+      freeShippingThreshold: shipping.freeShippingThreshold,
       totalAmount,
       paymentConfigured: this.payments.gateways.list().some((gateway) => gateway.configured),
       gateways: this.payments.gateways
@@ -394,13 +477,16 @@ export class CheckoutService {
     };
   }
 
-  preview(userId: string, input: { addressId: string } & DiscountInput) {
+  async preview(userId: string, input: { addressId: string } & DiscountInput) {
+    const addressId = input.addressId.trim().toLowerCase();
+    const prefetchedCarrier = await this.prepareCarrierQuote(userId, addressId);
     return this.prisma.$transaction(async (tx) => {
       const pending = await this.orders.pending(userId, tx);
       try {
-        const quote = await this.quote(userId, input.addressId, tx, input);
+        const quote = await this.quote(userId, addressId, tx, input, prefetchedCarrier);
+        const { carrierShippingFee: _carrierShippingFee, ...customerQuote } = quote;
         return {
-          ...quote,
+          ...customerQuote,
           pendingOrder: pending ? { id: pending.id, orderCode: pending.orderCode } : null,
         };
       } catch (error) {
@@ -409,8 +495,9 @@ export class CheckoutService {
           throw await this.ownHold(userId, pending, error, tx);
         // Don cho dang giu don vi cuoi nen gio thay het hang: chi ra don do, khong bao khach chon lai gio.
         if (!(error instanceof UnprocessableEntityException)) throw error;
-        // Loi uu dai khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
-        if ((error.getResponse() as { error?: string }).error === 'DISCOUNT_INVALID') throw error;
+        // Loi uu dai hoac tong don <= 0 khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
+        const errCode = (error.getResponse() as { error?: string }).error;
+        if (errCode === 'DISCOUNT_INVALID' || errCode === 'INVALID_ORDER_TOTAL') throw error;
         if (pending)
           throw new ConflictException({
             error: 'PENDING_ORDER_EXISTS',
@@ -515,6 +602,7 @@ export class CheckoutService {
       promotionId,
       items: confirmedItems,
     };
+    const prefetchedCarrier = await this.prepareCarrierQuote(user.id, addressId);
     const postCommitHooks: PostCommitHook[] = [];
     let result: ReturnType<CheckoutService['view']>;
     try {
@@ -554,16 +642,20 @@ export class CheckoutService {
               message:
                 'Bạn còn một đơn đang chờ thanh toán. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.',
             });
-          const quote = await this.quote(user.id, addressId, tx, normalizedInput).catch(
-            async (error) => {
-              // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
-              if (isSelectionRequired(error))
-                throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
-              if (error instanceof OutOfStockConflict)
-                throw await this.ownHold(user.id, null, error, tx);
-              throw error;
-            },
-          );
+          const quote = await this.quote(
+            user.id,
+            addressId,
+            tx,
+            normalizedInput,
+            prefetchedCarrier,
+          ).catch(async (error) => {
+            // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
+            if (isSelectionRequired(error))
+              throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
+            if (error instanceof OutOfStockConflict)
+              throw await this.ownHold(user.id, null, error, tx);
+            throw error;
+          });
           if (quote.fingerprint !== input.fingerprint)
             throw (
               (await this.lostLines(user.id, confirmedItems, tx)) ??
@@ -595,6 +687,11 @@ export class CheckoutService {
               subtotal: quote.subtotalAmount,
               discount: quote.discountAmount,
               shipping: quote.shippingFeeAmount,
+              carrierShippingFee: quote.carrierShippingFee,
+              shippingFeeSource: quote.shippingFeeSource,
+              estimatedDeliveryAt: quote.estimatedDeliveryAt
+                ? new Date(quote.estimatedDeliveryAt)
+                : null,
               total: quote.totalAmount,
               items: quote.items.map((item) => ({
                 variantId: item.variantId,
@@ -736,6 +833,9 @@ export class CheckoutService {
       subtotalAmount: order.subtotalAmount.toFixed(2),
       discountAmount: order.discountAmount.toFixed(2),
       shippingFeeAmount: order.shippingFeeAmount.toFixed(2),
+      shippingFeeSource:
+        (order.shippingFeeSource as 'GHN' | 'RATE_TABLE' | null | undefined) ?? null,
+      estimatedDeliveryAt: order.estimatedDeliveryAt?.toISOString() ?? null,
       totalAmount: order.totalAmount.toFixed(2),
       items: order.items.map((item) => ({
         variantId: item.productVariantId,
@@ -917,12 +1017,12 @@ export class CheckoutService {
       include: { shipment: true },
     });
     if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    // Hoan thang don chua roi kho thi hang van ghi da ban, voucher khong tra lai (BUG-044).
+    if (order.status === 'CONFIRMED')
+      throw new ConflictException('Đơn chưa rời kho: dùng Hủy và hoàn tiền.');
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
@@ -1014,6 +1114,19 @@ export class CheckoutService {
   }
 
   /**
+   * Kiem som, ngoai khoa, cac dieu kien chac chan lam refundManually tu choi: lenh hoan tay se bi 409
+   * thi khong ton luot hoi kho anh cho bien lai. refundManually van kiem lai duoi khoa don.
+   */
+  async assertManualRefundable(paymentId: string) {
+    const { order, adapter } = await this.refundTarget(paymentId);
+    assertManualRefundState(order.status, adapter.code);
+    const payment = await this.prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+    const ledger = await this.refundLedger(paymentId, this.prisma);
+    if (payment.amount.minus(ledger.refunded).lte(0))
+      throw new ConflictException('Thanh toán đã được hoàn đủ.');
+  }
+
+  /**
    * Hoan tay don tra truoc (ADR-111): shop da chuyen khoan cho khach, ADMIN nhap ma giao dich. Ghi
    * REFUND:MANUAL:{ma} duoi khoa don nhu COD; con lenh qua cong dang cho thi 409, phai chot truoc.
    * Don CONFIRMED (hang chua roi kho) khong hoan tay o day, giong nut hoan qua cong.
@@ -1025,14 +1138,9 @@ export class CheckoutService {
     recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
     const { order, userId, adapter } = await this.refundTarget(paymentId);
-    // COD hoan tay qua luong tra hang (co dong refunds va tai khoan khach), khong qua day.
-    if (adapter.code === 'COD')
-      throw new ConflictException('Đơn COD hoàn tiền qua yêu cầu trả hàng.');
+    assertManualRefundState(order.status, adapter.code);
     await this.withOrder(order.id, userId, async (current, tx) => {
-      if (current.status === 'CONFIRMED')
-        throw new ConflictException(
-          'Đơn chưa rời kho: dùng Hủy và hoàn tiền thay vì hoàn tay từng phần.',
-        );
+      assertManualRefundState(current.status, adapter.code);
       for (const guard of this.refundGuards) await guard(order.id, tx);
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
       const ledger = await this.refundLedger(paymentId, tx);
@@ -1098,6 +1206,27 @@ export class CheckoutService {
           },
         });
         if (changed.count !== 1) throw new ConflictException('Lệnh hoàn đã được chốt.');
+        if (typeof tx.auditLog?.create === 'function') {
+          const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+            actor,
+          )
+            ? actor
+            : null;
+          await tx.auditLog.create({
+            data: {
+              actorUserId: validActor,
+              action: 'REFUND_FAILED',
+              entityType: 'PAYMENT',
+              entityId: paymentId,
+              metadata: {
+                orderId: order.id,
+                orderCode: order.orderCode,
+                intentId: pending.externalTransactionId,
+                note: input.note,
+              },
+            },
+          });
+        }
         // Lenh treo vua dong co the la thu cuoi cung giu don thu thua o lai PAYMENT_REVIEW (ADR-165).
         await this.balanceReview(await this.orders.get(order.id, undefined, tx), tx, actor);
       });
@@ -1224,6 +1353,30 @@ export class CheckoutService {
         where: { id: intent.id },
         data: { status: 'PROCESSED' },
       });
+      if (typeof tx.auditLog?.create === 'function') {
+        const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          actor,
+        )
+          ? actor
+          : null;
+        await tx.auditLog.create({
+          data: {
+            actorUserId: validActor,
+            action: 'REFUND_COMPLETED',
+            entityType: 'PAYMENT',
+            entityId: intent.paymentId,
+            metadata: {
+              orderId: current.id,
+              orderCode: current.orderCode,
+              gateway,
+              amount: claim.amount,
+              receipt: result.receipt,
+              reason: claim.reason,
+              manual: false,
+            },
+          },
+        });
+      }
       await this.closeRefund(current.id, tx, actor, claim.amount, claim.reason);
       const event = {
         intentId,
@@ -1291,10 +1444,7 @@ export class CheckoutService {
     });
     if (!REFUNDABLE.includes(order.status))
       throw new ConflictException('Đơn không ở trạng thái cho phép hoàn tiền.');
-    if (
-      isShipmentCreatingOrReconciling(order.shipment) ||
-      (order.status === 'CONFIRMED' && order.shipment)
-    )
+    if (isShipmentCreatingOrReconciling(order.shipment))
       throw new ConflictException(
         'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, không thể hoàn tiền lúc này.',
       );
@@ -1329,6 +1479,30 @@ export class CheckoutService {
         },
       },
     });
+    if (typeof tx.auditLog?.create === 'function') {
+      const validActor = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        actor,
+      )
+        ? actor
+        : null;
+      await tx.auditLog.create({
+        data: {
+          actorUserId: validActor,
+          action: 'REFUND_COMPLETED',
+          entityType: 'PAYMENT',
+          entityId: paymentId,
+          metadata: {
+            orderId: order.id,
+            orderCode: order.orderCode,
+            gateway: payment.gateway,
+            amount: amount.toFixed(2),
+            reference: input.reference,
+            reason: input.reason,
+            manual: true,
+          },
+        },
+      });
+    }
     await this.closeRefund(order.id, tx, actor, amount.toFixed(2), input.reason);
     return receipt;
   }

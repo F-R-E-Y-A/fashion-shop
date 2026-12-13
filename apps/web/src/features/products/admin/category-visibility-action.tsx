@@ -49,12 +49,13 @@ export function useCategoryVisibilityAction() {
   const opener = useRef<HTMLElement | null>(null);
   const opened = useRef(false);
 
-  // Lưu marker chưa rõ kết quả theo actor/epoch trong TanStack Query cache để giữ qua điều hướng list/detail
-  const checkKey = [...adminCategoriesKeys.all(actor), 'uncertain-status', epoch];
+  // Lưu marker chưa rõ kết quả theo actor/epoch trong TanStack Query cache để giữ qua điều hướng list/detail (BUG-085)
+  const checkKey = ['uncertain', 'admin', 'categories', actor, 'status', epoch] as const;
   const check = useQuery<CategoryActionTarget | null>({
     queryKey: checkKey,
     queryFn: () => null,
     enabled: false,
+    gcTime: Infinity,
   });
   const needsCheck = check.data ?? null;
   const setNeedsCheck = (value: CategoryActionTarget | null) =>

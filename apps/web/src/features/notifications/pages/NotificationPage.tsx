@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import { formatDateTime } from '@/core';
-import { useAuth } from '@/features/account';
+import { hasAdminRole, useAuth } from '@/features/account';
 import { Empty, ErrorNote, Loading, Pager } from '@/ui';
 
 import {
@@ -16,7 +16,8 @@ import {
   updateNotificationPreference,
 } from '../api/notifications.api.js';
 import { notifyReadChange } from '../notification-updates.js';
-import styles from './NotificationPage.module.css';
+import adminStyles from './NotificationPage.module.css';
+import storeStyles from './NotificationPageStore.module.css';
 
 const TYPE_LABELS: Record<string, string> = {
   ORDER_CREATED: 'Đơn mới',
@@ -27,6 +28,9 @@ const TYPE_LABELS: Record<string, string> = {
   RETURN_APPROVED: 'Trả hàng được duyệt',
   REVIEW_APPROVED: 'Đánh giá được duyệt',
   VOUCHER_EXPIRING: 'Mã giảm giá sắp hết hạn',
+  BACK_IN_STOCK: 'Báo có hàng',
+  CART_PRICE_DROP: 'Món trong giỏ giảm giá',
+  CART_LOW_STOCK: 'Món trong giỏ sắp hết',
   RETURN_REQUESTED: 'Yêu cầu trả hàng',
   LOW_STOCK: 'Tồn kho thấp',
   PAYMENT_REVIEW: 'Đối soát thanh toán',
@@ -40,6 +44,9 @@ const CUSTOMER_TYPES = [
   'RETURN_APPROVED',
   'REVIEW_APPROVED',
   'VOUCHER_EXPIRING',
+  'BACK_IN_STOCK',
+  'CART_PRICE_DROP',
+  'CART_LOW_STOCK',
   'SYSTEM',
 ];
 const ADMIN_TYPES = [
@@ -52,13 +59,20 @@ const ADMIN_TYPES = [
   'REFUND_PROCESSED',
   'SYSTEM',
 ];
+const STAFF_TYPES = [
+  'ORDER_CREATED',
+  'LOW_STOCK',
+  'PAYMENT_RECEIVED',
+  'ORDER_STATUS_CHANGED',
+  'SYSTEM',
+];
 const PAGE_SIZE = 20;
 
 export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
   const { user, authenticatedRequest } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useSearchParams();
-  const types = isAdmin ? ADMIN_TYPES : CUSTOMER_TYPES;
+  const types = isAdmin ? (hasAdminRole(user) ? ADMIN_TYPES : STAFF_TYPES) : CUSTOMER_TYPES;
   const selected = search.get('loai');
   const type = selected && types.includes(selected) ? selected : undefined;
   const requestedPage = Number(search.get('trang'));
@@ -97,14 +111,23 @@ export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
     setSearch(params);
   };
   const totalPages = Math.max(1, Math.ceil((list.data?.total ?? 0) / PAGE_SIZE));
+  // Trang cua khach theo chuan V2.1; trang quan tri giu kieu cu cua minh.
+  const styles = isAdmin ? adminStyles : storeStyles;
 
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>Thông báo</h1>
+        {isAdmin ? (
+          <h1>Thông báo</h1>
+        ) : (
+          <div className={styles.headText}>
+            <h1 className={styles.title}>Thông báo</h1>
+            {list.data && <span className={styles.count}>{list.data.unreadCount} chưa đọc</span>}
+          </div>
+        )}
         <button
           type="button"
-          className="button-secondary"
+          className={isAdmin ? 'button-secondary' : styles.markAll}
           disabled={markAll.isPending || !list.data?.unreadCount}
           onClick={() => markAll.mutate()}
         >
@@ -180,12 +203,14 @@ export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
           onChange={(next) => setFilters(type, Math.min(next, totalPages))}
         />
       )}
-      {!isAdmin && userId && <NotificationPreferences userId={userId} />}
+      {!isAdmin && userId && (
+        <NotificationPreferences userId={userId} className={styles.preferences} />
+      )}
     </section>
   );
 }
 
-function NotificationPreferences({ userId }: { userId: string }) {
+function NotificationPreferences({ userId, className }: { userId: string; className?: string }) {
   const { authenticatedRequest } = useAuth();
   const queryClient = useQueryClient();
   const queryKey = notificationKeys.preferences(userId);
@@ -203,7 +228,7 @@ function NotificationPreferences({ userId }: { userId: string }) {
     },
   });
   return (
-    <details className={styles.preferences}>
+    <details className={className}>
       <summary>Cài đặt thông báo trong ứng dụng</summary>
       {preferences.isLoading && <Loading />}
       {preferences.isError && (

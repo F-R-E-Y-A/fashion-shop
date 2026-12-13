@@ -82,7 +82,7 @@ export const adminVouchersKeys = {
   detail: (actorId: string, id: string) =>
     [...adminVouchersKeys.all(actorId), 'detail', id] as const,
   uncertainMarker: (actorId: string, type: 'create' | 'edit', idOrCode: string) =>
-    [...adminVouchersKeys.all(actorId), 'uncertain', type, idOrCode] as const,
+    ['uncertain', 'admin', 'vouchers', actorId, type, idOrCode] as const,
 };
 
 export function voucherStatusBadge(voucher: {

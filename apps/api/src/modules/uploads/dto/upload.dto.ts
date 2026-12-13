@@ -3,7 +3,7 @@ import { IsIn } from 'class-validator';
 
 export const UPLOAD_PURPOSES = ['review', 'return'] as const;
 export type CustomerUploadPurpose = (typeof UPLOAD_PURPOSES)[number];
-export type UploadPurpose = CustomerUploadPurpose | 'product';
+export type UploadPurpose = CustomerUploadPurpose | 'product' | 'homepage';
 
 export class CreateUploadTicketRequest {
   @ApiProperty({ enum: UPLOAD_PURPOSES, description: 'Anh dung vao dau; quyet dinh thu muc' })

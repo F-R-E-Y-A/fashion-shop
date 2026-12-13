@@ -5,6 +5,7 @@ import type { Env } from '../../infra/config/env.js';
 import { RateLimitModule } from '../../infra/rate-limit/rate-limit.module.js';
 import { AuthModule } from '../auth/index.js';
 import { InventoryModule } from '../inventory/index.js';
+import { SettingsModule } from '../settings/index.js';
 import { UploadsModule } from '../uploads/index.js';
 import { AdminCategoriesController } from './admin-categories.controller.js';
 import { AdminCategoriesService } from './admin-categories.service.js';
@@ -13,8 +14,17 @@ import { AdminProductsService } from './admin-products.service.js';
 import { CatalogEventsService } from './catalog-events.service.js';
 import { CategoriesController } from './categories.controller.js';
 import { CategoriesService } from './categories.service.js';
+import { HomeController } from './home/home.controller.js';
+import { HomeService } from './home/home.service.js';
+import { AdminLooksController } from './looks/admin-looks.controller.js';
+import { AdminLooksService } from './looks/admin-looks.service.js';
+import { LooksController } from './looks/looks.controller.js';
+import { LooksService } from './looks/looks.service.js';
+import { OccasionsService } from './occasions.service.js';
 import { ProductsController } from './products.controller.js';
 import { ProductsService } from './products.service.js';
+import { RecentlyViewedController } from './recently-viewed.controller.js';
+import { RecentlyViewedService } from './recently-viewed.service.js';
 import { CatalogSearchService } from './search/catalog-search.service.js';
 import { SearchController } from './search/search.controller.js';
 import { SearchDictionaryService } from './search/search-dictionary.service.js';
@@ -37,7 +47,8 @@ import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
  * Vi vay exports luon liet ke service, khong bao gio la controller.
  */
 @Module({
-  imports: [RateLimitModule, InventoryModule, AuthModule, UploadsModule],
+  // SettingsModule cho GET /home (ADR-218); settings khong import nguoc products (xem OccasionsService).
+  imports: [RateLimitModule, InventoryModule, AuthModule, UploadsModule, SettingsModule],
   controllers: [
     AdminProductSizeChartController,
     AdminSizeChartsController,
@@ -46,10 +57,15 @@ import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
     ProductsController,
     CategoriesController,
     SearchController,
+    RecentlyViewedController,
+    LooksController,
+    AdminLooksController,
+    HomeController,
   ],
   providers: [
     AdminSizeChartsService,
     ProductsService,
+    RecentlyViewedService,
     AdminCategoriesService,
     AdminProductsService,
     CatalogEventsService,
@@ -58,6 +74,10 @@ import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
     SearchDictionaryService,
     SuggestRateLimitService,
     SemanticIndexService,
+    LooksService,
+    AdminLooksService,
+    OccasionsService,
+    HomeService,
     {
       // SEARCH_SEMANTIC=off thi null: SemanticIndexService tra null, tim theo luat (ADR-048).
       provide: EMBEDDER,
@@ -71,6 +91,6 @@ import { AdminSizeChartsService } from './sizing/admin-size-charts.service.js';
           : null,
     },
   ],
-  exports: [ProductsService],
+  exports: [ProductsService, LooksService],
 })
 export class ProductsModule {}

@@ -4,6 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { adminAccessGeneration, useAdminForbidden } from '@/features/account';
+
 import {
   getNotifications,
   isForbiddenError,
@@ -43,14 +45,18 @@ vi.mock('@/core', async (importOriginal) => {
   };
 });
 
-vi.mock('@/features/account', () => ({
-  useAuth: () => ({
-    user: mockUser,
-    authenticatedRequest: enableRequest ? mockRequest : undefined,
-    authenticatedStream: enableStream ? mockStream : undefined,
-    getSessionEpoch: sessionEpoch,
-  }),
-}));
+vi.mock('@/features/account', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/account')>();
+  return {
+    ...actual,
+    useAuth: () => ({
+      user: mockUser,
+      authenticatedRequest: enableRequest ? mockRequest : undefined,
+      authenticatedStream: enableStream ? mockStream : undefined,
+      getSessionEpoch: sessionEpoch,
+    }),
+  };
+});
 
 function renderWithClient(ui: React.ReactElement) {
   const queryClient = new QueryClient({
@@ -451,7 +457,7 @@ describe('NotificationBell', () => {
     }
   });
 
-  it('gắn khóa cache dưới gốc session và xóa dữ liệu admin của actor khi nhận 403', async () => {
+  it('BUG-090: NotificationBell isAdmin gặp 403 kích hoạt useAdminForbidden (tăng accessGenerations và đồng bộ màn admin)', async () => {
     expect(notificationKeys.userList('u-1')[0]).toBe('session');
     expect(notificationKeys.adminList('u-1').slice(0, 4)).toEqual([
       'session',
@@ -465,10 +471,28 @@ describe('NotificationBell', () => {
       code: 'FORBIDDEN',
     });
 
-    renderWithClient(<NotificationBell isAdmin />);
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+    });
+    function AdminSiblingProbe() {
+      const { forbidden } = useAdminForbidden('u-1', sessionEpoch);
+      return <span data-testid="admin-forbidden-state">{forbidden ? 'revoked' : 'active'}</span>;
+    }
+
+    expect(adminAccessGeneration(queryClient, 'u-1')).toBe(0);
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <NotificationBell isAdmin />
+          <AdminSiblingProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
 
     await waitFor(() => {
       expect(mockApiGet).toHaveBeenCalledTimes(1);
+      expect(adminAccessGeneration(queryClient, 'u-1')).toBeGreaterThan(0);
+      expect(screen.getByTestId('admin-forbidden-state')).toHaveTextContent('revoked');
     });
   });
 

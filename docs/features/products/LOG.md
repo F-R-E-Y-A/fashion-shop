@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — nhật ký quyết định và thay đổi
-updated: 2026-11-22
+updated: 2026-12-05
 status: đang dùng
 owner: Bảo
 ---
@@ -516,8 +516,8 @@ test riêng của Issue77; chưa rollout DB phát triển. Kế hoạch, log và
 
 **Đánh đổi:** Không thêm cột mới hay migration, giảm rủi ro thay đổi schema DB; yêu cầu client gửi đúng định dạng timestamp mili-giây và xử lý 409 bằng cách tải lại trạng thái mới nhất rồi xác nhận lại.
 
-<a id="adr-060"></a>
-## ADR-060 · Tạo, sửa, đổi cha danh mục hai cấp với khóa dùng chung và idempotency client UUID
+<a id="adr-207"></a>
+## ADR-207 · Tạo, sửa, đổi cha danh mục hai cấp với khóa dùng chung và idempotency client UUID
 
 **Trạng thái:** đề xuất · **Ngày:** 2026-11-14 · **Người đề xuất:** Tài (AI hỗ trợ).
 
@@ -808,3 +808,375 @@ Chưa kiểm:
 - Bảo không duyệt giao diện;
 - thêm bảng cỡ hoặc dòng giao hàng làm nút mua rơi khỏi màn hình đầu ở 1280×585;
 - người dùng laptop cảm ứng thấy dải dọc khó kéo.
+
+---
+
+<a id="adr-117"></a>
+## 2026-11-21 · ADR-117 — "Đã xem gần đây" lưu ở máy chủ trong bảng `recently_viewed`, chỉ cho người đã đăng nhập
+
+**Loại:** quyết định · **Phạm vi:** trang chi tiết sản phẩm (web), module `products` (API), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `recently_viewed` có từ migration nền ([migration.sql:215](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/migrations/20260924184146_ht02_final_baseline/migration.sql#L215)), khoá duy nhất `(user_id, product_id)` ở dòng 789 cùng tệp, model ở [catalog.prisma:217](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/prisma/schema/catalog.prisma#L217). Tại `363148c` không có mã nào đọc hay ghi bảng này: `git grep -n -i "recentlyViewed\|recently_viewed" 363148c -- apps/api/src apps/web/src apps/api/test | grep -v src/generated | wc -l` → `0`.
+- Tài liệu trả lời khác: "lưu ở trình duyệt, không cần bảng" ([use-cases.md:239](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/use-cases.md#L239), [README.md:193](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/docs/features/products/README.md#L193)). Câu trả lời đó chưa được cài (lệnh `git grep` trên cũng không thấy mã phía web).
+- `GET /api/products/:slug` là đường công khai, không có guard ([products.controller.ts:59](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/api/src/modules/products/products.controller.ts#L59)). Web coi mọi query là còn mới trong 30 giây ([queryClient.ts:21](https://github.com/F-R-E-Y-A/fashion-shop/blob/363148c/apps/web/src/core/queryClient.ts#L21)), nên mở lại một sản phẩm trong 30 giây không gọi lại đường này.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lưu ở trình duyệt (`localStorage`), câu trả lời cũ | Không thêm API; khách vãng lai cũng có | Không theo tài khoản qua thiết bị; máy dùng chung để lại lịch sử cho người sau; phải lưu bản chụp thẻ sản phẩm (giá và ảnh cũ, sản phẩm đã ẩn vẫn hiện) hoặc thêm một đường đọc theo danh sách slug; bảng có sẵn tiếp tục bỏ không | Có |
+| **B. Lưu ở máy chủ, chỉ người đã đăng nhập; ghi bằng một lời gọi riêng (chọn)** | Dùng bảng và khoá duy nhất có sẵn, không cần migration; theo tài khoản qua thiết bị; danh sách đi qua cùng bộ lọc hiển thị và tồn kho như mọi thẻ sản phẩm | Khách vãng lai không có mục này; mỗi lần mở trang chi tiết thêm hai lời gọi có đăng nhập | Có: gỡ controller và component, không phân hệ nào khác đọc bảng |
+| C. Ghi ngay trong `GET /api/products/:slug` khi có token | Không thêm lời gọi | Đường GET công khai có tác dụng phụ và phải đọc token tuỳ chọn; mở lại trong 30 giây không gọi GET nên sót lượt xem; bot và tải trước cũng thành lượt xem | Có |
+| Không làm gì | Không tốn công | Bảng bỏ không; phần "đã xem gần đây" của UC-03.4 tiếp tục treo | — |
+
+**Chọn B** vì bảng và khoá duy nhất đã có, danh sách luôn theo giá, tồn và trạng thái hiển thị hiện tại, và lượt xem chỉ được ghi khi giao diện thật sự mở trang. Trade-off chấp nhận: khách vãng lai không có mục này; chưa giới hạn tần suất ghi.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Ghi bằng một câu `INSERT … ON CONFLICT (user_id, product_id) DO UPDATE` ([recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts)): nhiều tab cùng mở một sản phẩm vẫn một dòng, không cần khoá hay đọc trước. Sản phẩm ẩn hoặc không có trả 404 qua `storefrontProductId`, không ghi.
+2. Danh sách lọc `storefrontProductWhere()` ngay trong `where`, nên giới hạn đếm trên sản phẩm còn hiện: sản phẩm đã ẩn không chiếm chỗ.
+3. Web ([RecentlyViewed.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.tsx)) ghi xong mới tải danh sách, xin dư một sản phẩm để bù cho sản phẩm đang mở, hiện tối đa 4. Ghi lỗi thì bỏ qua; đang tải, lỗi hoặc rỗng thì không hiện mục. Khoá cache nằm dưới `sessionQueryKeys` nên đổi phiên thì dữ liệu bị xoá cùng dữ liệu riêng khác.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Fable 5.2: đổi câu trả lời cũ sang lưu ở máy chủ; tách lời gọi ghi khỏi GET chi tiết | chờ Bảo |
+| AI sai | Claude Fable 5.2: bài kiểm web bản đầu vẫn xanh 6 trên 6 khi bỏ điều kiện "ghi xong mới tải" (`enabled: true`), vì react-query dùng lại lần tải đang chạy. Chưa có mã `H-NN` | Tự bắt bằng kiểm đỏ; bài AC7 đổi sang lời gọi ghi treo, kiểm đỏ lại ra 1 trượt, 5 đạt |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất lưu "đã xem gần đây" ở máy chủ cho người đã đăng nhập; chờ Bảo chốt vì đổi câu trả lời đã ghi trong đặc tả.
+**Bằng chứng:** [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [recently-viewed.service.spec.ts](../../../apps/api/src/modules/products/recently-viewed.service.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài kiểm UC-03.4/AC8–AC10 xanh và `npm run check` exit 0 trước khi mở pull request; trên staging, người đã đăng nhập mở hai sản phẩm liên tiếp thì thấy sản phẩm trước trong mục "Đã xem gần đây".
+Thực tế: 2026-11-21, chưa commit, đo trên `363148c` cộng thay đổi này. `npm exec -w apps/api -- vitest run --project unit src/modules/products/recently-viewed.service.spec.ts` → `Tests 3 passed (3)`. `npm exec -w apps/api -- vitest run --project http test/recently-viewed.http.spec.ts` trên database kiểm thử riêng → `Tests 7 passed (7)`. `npm exec -w apps/web -- vitest run` trên ba tệp `RecentlyViewed.test.tsx`, `ProductDetailPage.test.tsx`, `ProductDetailPage.recently-viewed.test.tsx` → `Tests 16 passed (16)`. Kiểm đỏ: bỏ bộ lọc hiển thị và đổi sang `DO NOTHING` thì 2 trên 7 bài HTTP trượt; bỏ `<RecentlyViewed>` khỏi trang thì bài của trang trượt (1 trượt, 6 đạt trên hai tệp). `npm run check` → `check exit 0` (API `Tests 760 passed (760)`, web `Tests 826 passed (826)`). `npm exec -w apps/api -- vitest run --project http` toàn bộ trên database kiểm thử riêng → `Test Files 46 passed (46)`, `Tests 720 passed (720)`. Chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+Thực tế: 2026-11-27, áp lên `76e7791` ở nhánh local `task/l4-return-visits`; số tiêu chí dời thành AC8–AC10 vì UC-03.4/AC7 đã có. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run` trên ba tệp kể trên → `Tests 20 passed (20)`.
+
+### Điều kiện xem lại
+- Cần mục này cho khách vãng lai: thêm lưu ở trình duyệt và hợp nhất khi đăng nhập.
+- Chưa giới hạn tần suất `POST /api/recently-viewed`. Mỗi dòng là một cặp người và sản phẩm, nên một tài khoản không tạo được nhiều dòng hơn số sản phẩm của Catalog; nếu log cho thấy bị gọi dồn thì thêm giới hạn như `search/suggest-rate-limit.service.ts`.
+- Không dọn dòng cũ và không có chỉ mục `(user_id, viewed_at)`: xem lại khi Catalog vượt vài nghìn sản phẩm hoặc truy vấn danh sách chậm.
+- Yêu thích (model `Wishlist`) không làm cùng mục này: kế hoạch production 26/11 bỏ trang yêu thích riêng, giỏ đóng vai danh sách lưu món. Làm lại yêu thích thì quyết định riêng.
+
+---
+
+<a id="adr-193"></a>
+## 2026-11-27 · ADR-193 — "Đã xem gần đây" giữ tối đa 50 lượt xem mỗi khách, cắt ngay khi ghi; khách tự xoá được cả lịch sử
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API), mục "Đã xem gần đây" trên trang chi tiết (web), bảng `recently_viewed` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-117](#adr-117), không thay nó: lưu ở máy chủ, chỉ cho người đã đăng nhập vẫn theo ADR-117.
+
+### Hiện trạng
+- Mỗi khách có một dòng cho mỗi sản phẩm từng xem, không có trần và không có đường dọn. Tại `1a4b550`, `record()` chỉ có một câu `INSERT … ON CONFLICT`: `git show 1a4b550:apps/api/src/modules/products/recently-viewed.service.ts | grep -c executeRaw` → `1`. Số dòng của một khách chỉ bị chặn bởi số sản phẩm của Catalog; ADR-117 đã ghi điều này ở "Điều kiện xem lại".
+- Màn hình chỉ cần vài dòng mới nhất: `limit` của `GET /api/recently-viewed` tối đa 12 (`apps/api/src/modules/products/dto/recently-viewed.query.ts:10`), web xin 5 để hiện 4 (`apps/web/src/features/products/components/RecentlyViewed.tsx:75`).
+- Khách không xoá được lịch sử của mình: controller tại `1a4b550` chỉ có `@Get()` (dòng 41) và `@Post()` (dòng 52).
+- Kế hoạch production đợt 2 (Bảo duyệt 27/11) đặt đúng hai việc: giữ tối đa 50 mục mỗi khách, xoá bớt khi ghi; thêm xoá lịch sử xem cả ở API và trên web. Giới hạn tần suất để cho #128 ở đợt 3.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Job dọn định kỳ: xoá dòng ngoài 50 dòng mới nhất, hoặc cũ hơn N ngày | Lượt xem không tốn thêm câu lệnh nào | Thêm một job phải lên lịch và theo dõi; giữa hai lần dọn bảng vẫn phình; giữ theo ngày thì khách xem nhiều trong một ngày vẫn không bị chặn | Có |
+| **B. Cắt khi ghi: sau câu ghi, xoá các dòng của chính khách đó nằm ngoài 50 dòng mới nhất (chọn)** | Không cần job; sau mỗi lần ghi khách còn tối đa 50 dòng; câu xoá chỉ đọc dòng của một khách, đi theo phần đầu `user_id` của khoá duy nhất `(user_id, product_id)` | Mỗi lượt xem thêm một câu `DELETE`; hai lượt ghi cùng lúc của một khách có thể để dư một dòng tới lần ghi sau (suy luận, chưa đo) | Có: bỏ câu thứ hai |
+| Không làm gì | Không tốn công | Bảng tăng theo số khách nhân số sản phẩm đã xem; khách không xoá được lịch sử | — |
+
+**Chọn B** vì trần có hiệu lực ngay ở mỗi lần ghi và không thêm thành phần phải vận hành; 50 dòng hơn bốn lần `limit` lớn nhất API cho đọc (12), đủ chỗ cho dòng của sản phẩm đã ẩn. Trade-off chấp nhận: thêm một câu SQL mỗi lượt xem; không có trang xem toàn bộ lịch sử; chỉ xoá được toàn bộ, chưa xoá từng món.
+
+Cách cài, phần là quyết định chứ không phải hình dạng (hình dạng ở Swagger `/api/docs`):
+1. Câu cắt là câu riêng chạy sau câu ghi, không gộp với câu ghi trong một `WITH`: các câu sửa dữ liệu trong một `WITH` của PostgreSQL dùng chung một snapshot, nên câu xoá sẽ không thấy dòng vừa ghi.
+2. Trần đếm trên bảng, gồm cả dòng của sản phẩm đang ẩn, nên không đổi khi sản phẩm bị ẩn hay mở bán lại. Danh sách vẫn lọc sản phẩm ẩn khi đọc như ADR-117. Hệ quả: khách xem nhiều sản phẩm về sau bị ẩn sẽ thấy ít thẻ hơn.
+3. Xoá lịch sử xoá mọi dòng của người gọi theo `user_id`, kể cả dòng của sản phẩm đang ẩn, để mở bán lại không làm nó hiện lại; lịch sử đã trống vẫn trả 204.
+4. Web: nút "XÓA LỊCH SỬ" nằm cạnh tiêu đề mục (`SectionHeader` thêm chỗ `action`) và mở `ConfirmDialog` trước khi gọi xoá, theo dòng 37 của [shared/design.md](../../shared/design.md): thao tác khó đảo ngược cần xác nhận. Xoá xong thì đặt danh sách rỗng ngay rồi tải lại; xoá lỗi thì giữ mục và báo lỗi tại chỗ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch, chưa xem đề xuất này | chờ |
+| AI gợi ý | Claude Opus 5.5: cắt khi ghi thay cho job dọn; trần đếm cả dòng của sản phẩm đang ẩn; chỉ xoá toàn bộ; hỏi xác nhận trước khi xoá | chờ Bảo |
+| AI sai | Claude Opus 5.5 đếm sản phẩm của fixture bằng `grep -c "slug:"` ra 25 (lệnh đếm cả khai báo kiểu và các dòng `connect: { slug }`; thật ra 20), nên bài HTTP AC11 bản đầu trượt `expected [...] to have a length of 50 but got 45`. Chưa có mã `H-NN` | Tự bắt bằng bài kiểm; số sản phẩm thêm vào nay tính từ `SLUGS.length` |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất giữ tối đa 50 lượt xem mỗi khách bằng cách cắt ngay khi ghi, và cho khách xoá toàn bộ lịch sử sau một bước xác nhận; chờ Bảo chốt.
+**Bằng chứng:** [recently-viewed.service.ts](../../../apps/api/src/modules/products/recently-viewed.service.ts) · [recently-viewed.controller.ts](../../../apps/api/src/modules/products/recently-viewed.controller.ts) · [recently-viewed.http.spec.ts](../../../apps/api/test/recently-viewed.http.spec.ts) · [RecentlyViewed.test.tsx](../../../apps/web/src/features/products/components/RecentlyViewed.test.tsx) · các lệnh ở mục dưới. Nhánh còn ở local, đẩy lên mới đổi sang link theo mã commit.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: các bài UC-03.4/AC11–AC12 (unit, HTTP, web) xanh; `npm run check`, `npm run test:http` và E2E xanh trên `task/dot1-integration` sau khi gộp nhánh L4; trên staging, khách xem quá 50 sản phẩm chỉ còn 50 dòng, bấm "Xóa lịch sử" rồi xác nhận thì mục biến mất và tải lại trang không hiện lại.
+Thực tế: 2026-11-27, đo trước khi commit, trên `1a4b550` cộng thay đổi này ở nhánh local `task/l4-return-visits`. Trong `apps/api`: `npx vitest run src/modules/products/recently-viewed.service.spec.ts` → `Tests 5 passed (5)`; `npx vitest run --project http test/recently-viewed.http.spec.ts` → `Tests 10 passed (10)`. Trong `apps/web`: `npx vitest run src/features/products src/app` → `Test Files 34 passed (34)`, `Tests 393 passed (393)`. Kiểm đỏ: bỏ câu cắt thì bài HTTP AC11 trượt (`expected 51 to be 50`; 1 trượt, 9 đạt); bỏ lần tải lại sau khi xoá thì bài web AC12 trượt (1 trượt, 8 đạt). `npm run typecheck -w apps/api` và `-w apps/web` exit 0; `npx eslint` và `npx prettier --check` trên các tệp đổi không báo gì. Chưa chạy `npm run check` toàn kho, chưa xem trên trình duyệt thật, chưa kiểm trên staging.
+
+### Điều kiện xem lại
+- Cần trang xem toàn bộ lịch sử hoặc gợi ý dựa trên lịch sử dài: nâng con số 50 hoặc chuyển sang giữ theo thời gian.
+- Khách cần bỏ từng món: thêm đường xoá một sản phẩm khỏi lịch sử.
+- Log cho thấy `POST /api/recently-viewed` bị gọi dồn: thêm giới hạn tần suất theo #128 (đợt 3).
+- Danh sách hoặc câu cắt chậm khi đo trên dữ liệu thật: thêm chỉ mục `(user_id, viewed_at)` như ADR-117 đã nêu.
+<a id="adr-155"></a>
+## 2026-11-25 · ADR-155 — Catalog FREYA chọn theo ma trận biến thể và hạn mức
+
+**Loại:** quyết định · **Phạm vi:** Catalog FREYA, dữ liệu cho bảng cỡ và vận chuyển · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền sau khi gộp)
+
+### Hiện trạng
+
+Run YODY có giá gốc và giá bán cùng là 49.000₫ trên nhiều SKU. [Script chọn](../../../tools/crawler/src/curation/select.ts) đọc trạng thái biến thể, loại ma trận thiếu màu × cỡ và kiểm ít nhất hai URL ảnh riêng trên mỗi màu. [Product.attributes](../../../apps/api/prisma/schema/catalog.prisma#L79) lưu được phom, hệ cỡ và cân nặng ước lượng.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| Giữ toàn bộ biến thể nguồn | Nhiều nhóm hàng | Ma trận thiếu và giá demo khó kiểm | Có |
+| **Chọn theo hạn mức và xuất dữ liệu riêng** | Tái lập theo seed, kiểm từng màu và SKU | Số mẫu phụ kiện ít, lệ thuộc danh mục lá hiện có | Có |
+| Chỉ seed hàng giả | Tách hoàn toàn khỏi dữ liệu bên ngoài | Ít đặc trưng thực tế để kiểm tìm kiếm và cỡ | Có |
+
+**Chọn phương án theo hạn mức.** Giữ giá VND hợp lệ. Khi giá hiệu dụng thiếu hoặc dưới sàn, dùng giá demo của danh mục, đánh dấu SKU đã thay và bỏ giá so sánh. Cân nặng lấy theo danh mục. Không suy ra phom hoặc thành phần khi thiếu căn cứ.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: đủ 300 dòng, mỗi màu đủ cỡ và ảnh, lệnh nạp chạy lại giữ SKU. Kiểm bằng bài `UC-03.1/AC6`, `UC-03.4/AC7` và SHA-256 từ [lệnh dựng catalog](../../../tools/crawler/src/curate-cli.ts).
+
+Thực tế: lệnh dựng từ `full-20261120` xuất 300 sản phẩm, 3.515 biến thể và 5.313 URL ảnh. Lệnh `npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop_l9` kiểm lại đủ các bản ghi trên DB lane. Bài HTTP kiểm thêm việc nạp lại giữ ID SKU và ảnh đúng màu.
+
+04/12/2026: nguồn không có số tồn nên lần nạp đầu đặt 20 chiếc mỗi biến thể; không có bước này thì không mua được món nào. Nạp trên DB trống ra 300 sản phẩm, 3.515 biến thể, sản phẩm nào cũng còn hàng. Danh sách có bộ lọc trả lời trung vị 58 ms, p95 109 ms trên máy dev (20 lượt `curl`, `facets=true`), số đo `ND-28` đang chờ. Bản cào gốc `full-20261120` đã mất ngày 28/11, không dựng lại được cùng catalog.
+
+### Điều kiện xem lại
+
+Khi có giá bán đã duyệt, cân nặng đã đo hoặc danh mục FREYA mở rộng.
+
+<a id="adr-156"></a>
+## 2026-11-25 · ADR-156 — Catalog học thuật giữ liên kết ảnh nguồn trong thời gian chờ xác nhận quyền
+
+**Loại:** quyết định · **Phạm vi:** dữ liệu và ảnh Catalog FREYA (#91, #93) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền sau khi gộp)
+
+### Hiện trạng
+
+Tệp biên tập `content.jsonl` chứa tên và mô tả viết lại theo ID. [Lệnh dựng](../../../tools/crawler/src/curate-cli.ts) giữ URL sản phẩm và URL ảnh kèm mã màu. Nhóm chưa có xác nhận quyền sử dụng ảnh, tác phẩm trên sản phẩm hoặc dữ liệu nguồn ngoài phạm vi đồ án.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **Hotlink trong demo học thuật** | Review được màu và ảnh nguồn, chưa cần kho ảnh | CDN có thể đổi hoặc gỡ ảnh, quyền vẫn cần xác nhận | Có |
+| Dùng ảnh do nhóm sở hữu hoặc được cấp phép ngay | Kiểm soát được nguồn và quyền | Cần chuẩn bị ảnh tương ứng từng màu | Có |
+
+**Chọn hotlink cho demo học thuật.** Khi có xác nhận quyền, dùng Cloudinary cho ảnh được phép. Thay các ảnh còn lại bằng ảnh nhóm sở hữu hoặc đã được cấp phép. [ND-29](../../TECH_DEBT.md)
+
+Bảo chốt ngày 03/12/2026: ảnh là link tới YODY kèm nguồn, không lưu ảnh vào repo. Ngày 04/12/2026 Bảo chốt thêm: dữ liệu sản phẩm (`catalog.jsonl`, `content.jsonl`) cũng không vào Git mà nạp thẳng vào DB staging; hàng cũ trên staging chuyển sang ngừng bán.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: mỗi ảnh giữ liên kết đến sản phẩm và màu để Tài đối chiếu. Bảo ghi lại xác nhận quyền hoặc duyệt bộ thay thế trước khi công bố rộng rãi hoặc thương mại hóa.
+
+Thực tế: catalog phát hành cho máy local giữ các URL và mã màu. [Bài kiểm bộ dữ liệu](../../../tools/crawler/test/curation.test.ts) kiểm cấu trúc và nguồn URL offline. Tình trạng cấp quyền còn chờ Bảo.
+
+### Điều kiện xem lại
+
+Khi YODY đổi URL, khi nhóm có quyết định về quyền sử dụng hoặc trước khi mở catalog ra ngoài phạm vi đồ án.
+
+<a id="adr-175"></a>
+## 2026-11-28 · ADR-175 — Từ điển tìm kiếm lấy danh mục từ bảng `categories` và alias admin nhập; màu lạ xếp họ theo mã hex
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, admin danh mục, migration `20261128120000_category_search_aliases`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Bổ sung cho [ADR-019](#adr-019): bộ máy luật và từ điển vẫn chạy trong RAM; chỉ đổi nguồn của hai chiều dữ liệu.
+
+### Hiện trạng
+- Danh mục viết tay trong `dictionary.ts` (10 dòng `add('category', …)`); thêm danh mục ở admin mà không sửa mã thì khách không tìm ra được bằng tên.
+- Màu chỉ xếp họ theo tên (`color-family.ts`): màu tên lạ như "Hoàng hôn" rơi vào `khac` dù biến thể có mã hex.
+
+### Quyết định
+1. Cột `categories.search_aliases TEXT[] NOT NULL DEFAULT '{}'`; migration backfill alias của cây danh mục seed để DB đã chạy không mất cách gọi cũ ("sơ mi", "áo phông", "nón"…). Admin sửa alias ở `PATCH /api/admin/categories/:id` (`searchAliases`, tối đa 32, tối đa 80 ký tự, không trùng không phân biệt hoa thường).
+2. `SearchDictionaryService` đọc danh mục đang hiện (`visibleCategory`) cùng cấu hình `synonyms.v1`; mỗi danh mục sinh cụm từ từ tên, slug và alias. Tên và alias có gạch ngang vào từ điển theo hai cách viết: liền gạch ("t-shirt", một từ như câu khách gõ) và tách rời ("t shirt"); slug chỉ lấy bản tách rời. Bản không dấu bị bỏ khi cùng danh mục đã có bản có dấu của nó, vì mục có dấu khớp cả khi khách gõ không dấu. `DEFAULT_CATEGORY_SEARCH` (`search/default-category-search.ts`) chỉ còn là dữ liệu seed, nguồn backfill và từ điển dự phòng khi DB lỗi.
+3. Nạp lại: controller admin danh mục gọi `invalidate()` sau khi tạo, sửa, ẩn hoặc hiện; thay đổi từ đường khác chờ TTL 60 giây.
+4. Họ màu: `colorFamily(tên, hex)`; tên đã biết thắng hex; tên lạ có hex hợp lệ thì lấy họ có hex đại diện gần nhất (khoảng cách RGB); không hex hợp lệ thì `khac`. Dùng ở lọc, đếm facet và chọn ảnh theo họ màu.
+5. Còn viết tay: kiểu dáng, dịp mặc (sửa qua màn admin của #108).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có; Bảo mới duyệt việc trong kế hoạch | chờ |
+| AI gợi ý | Claude Sonnet 5.5 soát bản nháp Codex: giữ cột alias và hex; chuyển dữ liệu mặc định từ JSON ngoài `src` vào mã, thêm backfill migration, đặt cột NOT NULL, nạp lại từ điển ngay khi admin đổi | chờ Bảo |
+| AI sai | Bản nháp Codex nạp JSON từ `prisma/seed/` vào `dictionary.ts` (đường dẫn ngoài `src`, sẽ gãy khi build) và không backfill nên DB đã chạy mất alias cũ; đã sửa trước khi commit. Chưa có mã `H-NN` | Đã sửa |
+| Người phản biện | Tài (review PR #212, 03/12): alias có gạch ngang ("t-shirt") bị cắt thành hai từ trong khi câu khách gõ giữ gạch, nên gõ "t-shirt" không còn ra `ao-thun` như trên `develop`; alias có dấu bị loại khi bản không dấu đứng trước ("somi" trước "sơmi", hoặc admin nhập cả "ao gio" lẫn "áo gió") nên gõ có dấu không ra; ô alias ở màn sửa danh mục không đánh dấu bản nháp nên dữ liệu nền làm mới thì mất chữ đang gõ | nhận cả ba. [dictionary.ts:289](../../../apps/api/src/modules/products/search/dictionary.ts#L289): tên và alias vào từ điển theo cả hai cách viết; [dictionary.ts:298](../../../apps/api/src/modules/products/search/dictionary.ts#L298): chỉ bỏ bản không dấu khi có bản có dấu. [AdminCategoryDetailPage.tsx:677](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L677) đánh dấu bản nháp khi gõ alias; ô alias khoá khi lần lưu chưa rõ kết quả ([AdminCategoryDetailPage.tsx:674](../../../apps/web/src/features/products/admin/AdminCategoryDetailPage.tsx#L674)), cùng điều kiện PR #214 đổi cho các ô còn lại. Trước khi sửa, các ca mới đều đỏ: `dictionary.spec.ts` (`expected [] to deeply equal [ 'ao-thun' ]`, `[ 'ao-so-mi' ]`, `[ 'ao-khoac' ]`), `catalog-search.http.spec.ts` (`wind-breaker: expected []`), `admin-categories.test.tsx` (ô alias bị ghi đè). Hai ghi chú nhỏ cũng đã làm: lỗi của `searchAliases` báo bằng tiếng Việt ([update-category.dto.ts:20](../../../apps/api/src/modules/products/dto/update-category.dto.ts#L20)); khoá thuộc tính trên URL dài quá 40 ký tự bị bỏ như API ([catalog-params.ts:42](../../../apps/web/src/features/products/lib/catalog-params.ts#L42)) |
+
+**Kết luận:** Đề xuất lấy danh mục và alias từ DB, xếp màu lạ theo hex, nạp lại từ điển khi admin đổi danh mục; chờ Bảo chốt.
+**Bằng chứng:** [dictionary.ts](../../../apps/api/src/modules/products/search/dictionary.ts) · [search-dictionary.service.ts](../../../apps/api/src/modules/products/search/search-dictionary.service.ts) · [color-family.ts](../../../apps/api/src/modules/products/search/color-family.ts) · [dictionary.spec.ts](../../../apps/api/src/modules/products/search/dictionary.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC11, AC12). Ngày 03/12, sau khi gộp nhánh của PR #211 (đã có `develop`) và sửa theo review (DB `fs_pr212_test`): `npm run test:http -w apps/api -- catalog-search admin-categories` → `Test Files 2 passed (2)`, `Tests 73 passed (73)` · `npm run check` → API `Tests 900 passed (900)`, web `Tests 982 passed (982)`; `npm run build` và `npm run db:drift -w apps/api` thoát 0.
+
+### Điều kiện xem lại
+- Alias cần phân loại theo ngữ cảnh hoặc đa ngôn ngữ: chuyển sang bảng alias riêng.
+- Tên danh mục đổi thường xuyên từ nhiều tiến trình API: thay TTL bằng sự kiện (Redis pub/sub).
+
+<a id="adr-176"></a>
+## 2026-11-28 · ADR-176 — Facet và văn bản nhúng thêm chất liệu, phom, dịp mặc, kiểu dáng từ dữ liệu có sẵn
+
+**Loại:** quyết định · **Phạm vi:** module `products` (API tìm kiếm, bộ lọc web; không migration) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM, hàm thuần, không dùng LLM.
+
+### Hiện trạng
+`Product.attributes` (JSONB, #92) đã có `materials`, `fit`, `occasions`, `style` cho catalog curated nhưng tìm kiếm không đọc; cột `Product.material` do admin nhập cũng không vào facet hay văn bản nhúng (`semantic-index.service.ts`).
+
+### Quyết định
+1. `search/product-attributes.ts` gom bốn nhóm: chất liệu = tách `material` (theo `, ; / +`, bỏ phần trăm) hợp `attributes.materials`; phom = `fit`; dịp mặc = `occasions`; kiểu dáng = `style` (chưa lấy `styleDetails`). Khoá viết thường, không dấu, nối bằng gạch ngang; dữ liệu sai kiểu thì bỏ qua từng trường.
+2. Tham số mới `materials`, `fits`, `occasions`, `styles` (CSV, mỗi khoá `^[a-z0-9-]+$`, tối đa 15); facet trả mảng `{value, label, count}` cùng tên, rỗng khi không có dữ liệu.
+3. Văn bản nhúng thêm bốn dòng "Chất liệu / Phom / Dịp mặc / Kiểu dáng"; chất liệu và phom thêm vào văn bản của bộ luật. Vector cache theo hash nên chỉ sản phẩm có thuộc tính bị nhúng lại.
+4. Web thêm `AttributeFilterGroups` dưới các nhóm cũ, chip bộ lọc và URL mang bốn tham số mới; nhóm rỗng không vẽ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ dùng dữ liệu đã chuẩn hoá và cột admin nhập, không suy luận thêm | chờ Bảo |
+| AI sai | Chưa có. Lưu ý khi viết test: "denim" là từ khoá kiểu dáng trong từ điển nên "áo denim" hiểu thành danh mục jeans, không khớp theo chất liệu | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất đưa bốn thuộc tính có sẵn vào lọc, facet và nhúng; chờ Bảo chốt.
+**Bằng chứng:** [product-attributes.ts](../../../apps/api/src/modules/products/search/product-attributes.ts) · [product-attributes.spec.ts](../../../apps/api/src/modules/products/search/product-attributes.spec.ts) · [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) (UC-03.2/AC13).
+
+### Điều kiện xem lại
+- Admin cần nhập phom, dịp mặc, kiểu dáng riêng: thêm vào màn sửa sản phẩm (#108) và đọc ở `toAttrs`.
+- Cần lọc theo `styleDetails` (tay dài, họa tiết): thêm nhóm thứ năm.
+- Nhãn chất liệu trùng nghĩa khác chính tả ("Cotton", "Coton"): thêm bảng chuẩn hoá.
+
+<a id="adr-177"></a>
+## 2026-11-29 · ADR-177 — Đo chất lượng tìm kiếm bằng bộ 80 câu nhãn theo slug, tách dev/test; nhãn nháp tới khi Bảo duyệt
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/scripts/search-eval/` và `apps/api/src/modules/products/search/eval/` (công cụ đo, không đổi hành vi lúc chạy) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bộ cũ `apps/api/scripts/search-eval/cases.json` chỉ có hạng kỳ vọng thô, không tính được Recall, MRR, nDCG và không tách bộ hiệu chỉnh khỏi bộ báo cáo (suy luận từ `run.ts`).
+- Chế độ lai hiện là luật rồi xếp lại bằng ngữ nghĩa; `ranking` trả `hybrid` khi ngữ nghĩa thực sự gộp ([ADR-048](#adr-048)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Mở rộng `cases.json` | Một bộ | Trộn dev/test, nhãn không có mức 1/2 | Được |
+| **B. Bộ mới `bo-cau-v2.json` (50 dev, 30 test), nhãn 0–2 theo slug, lệnh `search:eval:v2`** | Ba chỉ số chuẩn, ba chế độ, p95; lệnh cũ giữ nguyên | Nhãn nháp cần người duyệt | Được |
+| Không làm gì | Không tốn công | Không có số để chỉnh ngưỡng | — |
+
+**Chọn B.** Nhãn sinh bằng luật từ dữ liệu có cấu trúc (danh mục, đối tượng, giá, màu biến thể), độc lập với engine tìm kiếm, mọi câu `status: "nhap"`. Trade-off chấp nhận: nhãn nháp có thể lệch ý Bảo; nhãn rộng (tới 63 sản phẩm một câu) nên Recall@10 chia cho min(liên quan, 10).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Chưa có | chờ |
+| AI gợi ý | Claude Sonnet 5.5: chỉ chỉnh trên dev, test chỉ để báo | giữ |
+| AI sai | Chưa có | — |
+| Người phản biện | Chưa có | — |
+
+**Kết luận:** Đề xuất dùng bộ v2 làm thước đo; chờ Bảo duyệt `duyet-nhan.md`.
+**Bằng chứng:** `npm run search:eval:v2 -w apps/api` → số liệu trong thân commit của việc 100; [scoring.spec.ts](../../../apps/api/src/modules/products/search/eval/scoring.spec.ts) 9 test xanh.
+
+<a id="adr-217"></a>
+## 2026-12-13 · ADR-217 — Bộ phối là dữ liệu của products, ghép ban đầu bằng luật (`RULE`) để quản trị soạn lại; xoá là tắt mềm
+
+**Loại:** quyết định · **Phạm vi:** `products` (bộ phối công khai và quản trị, script ghép); `cart` đọc bạn đồng bộ qua `index.ts` ([ADR-219](../cart/LOG.md#adr-219)) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `looks`, `look_items` có từ [ADR-216](../../LOG.md#adr-216) (`catalog.prisma`, cột `source`, `CHECK` cho `audience`), chưa có service hay endpoint; DB cục bộ ngày 13/12 có 0 bộ.
+- Catalog thật không có dữ liệu "phối cùng": nguồn YODY không ghi món nào đi với món nào (suy luận từ `products.attributes`, không có khoá tương ứng). Bộ phối ban đầu chỉ có thể suy ra từ danh mục gốc, đối tượng và dịp mặc.
+- DB cục bộ 13/12: 300 món (nữ 148, nam 152); mọi cặp dịp × đối tượng có ít nhất một áo và một quần; phụ kiện chỉ 3 món, đều đồ nam.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ quản trị tạo tay | Không có bộ máy ghép | Trang chủ và trang sản phẩm trống tới khi có người soạn | Được |
+| **B. Script ghép theo luật tạo tối đa 8 bộ `source = RULE`; quản trị sửa thì bộ thành `ADMIN` và script không đụng nữa (chọn)** | Có dữ liệu thật ngay, mọi bộ đều truy được về luật | Bộ do máy ghép chưa đẹp, cần người soạn lại | Được: xoá bộ `RULE` |
+| C. Ghép lúc đọc, không lưu | Không cần bảng | Không sửa được, không ổn định giữa các lần gọi | Được |
+
+**Chọn B.** Luật ([look-seed.ts:56](../../../apps/api/src/modules/products/looks/look-seed.ts#L56)): mỗi bộ một áo + một quần (+ một phụ kiện nếu có), cùng đối tượng (`nu`/`nam`) và cùng dịp của bộ; lần lượt từng cặp dịp (thứ tự bảng `occasions`) × đối tượng, mỗi vòng một bộ; ưu tiên món còn hàng rồi số hiệu nhỏ; mỗi món chỉ vào một bộ. Tên bộ chỉ là dịp + đối tượng + số (`Công sở · Nữ 01`), không có câu chuyện, ghi chú hay ảnh bìa. **Bộ do luật ghép chỉ là điểm khởi đầu; quản trị nên soạn lại.** Script `npm run looks:seed -w apps/api` ([seed-looks.ts](../../../apps/api/scripts/seed-looks.ts)) chạy thử mặc định, ghi cần `--apply --confirm-db <tên DB>`, chặn DB ở xa bằng `targetOf` như script nạp catalog; chạy lại được: tạo bộ chưa có, cập nhật bộ `RULE` lệch kế hoạch, bỏ qua bộ `ADMIN`, xoá bộ `RULE` không còn trong kế hoạch.
+
+Đọc công khai ([looks.service.ts:61](../../../apps/api/src/modules/products/looks/looks.service.ts#L61)): chỉ bộ đang bật mà **mọi** món còn bán (sản phẩm hiện, danh mục hiện); món hết hàng vẫn hiện với `available = false` (màu của bộ hết hàng thì cũng `false`; tồn chưa biết coi là còn, cùng luật bộ lọc tìm kiếm). Lọc `audience` nhận cả bộ `unisex` và bộ chưa gán đối tượng; `occasion` nhận `CONG_SO` hay `cong-so`. Ảnh bìa trống thì lấy ảnh món đầu.
+
+Quản trị dùng chung quyền `ADMIN` của catalog; sửa có `expectedUpdatedAt` (409 `LOOK_CONFLICT`), gửi `items` là thay cả danh sách. **Xoá là tắt mềm** (`isActive = false`, nguồn `ADMIN`) vì kho chưa xoá cứng danh mục hay sản phẩm nào, và dòng còn lại chặn script tạo lại bộ quản trị đã bỏ ([admin-looks.service.ts:164](../../../apps/api/src/modules/products/looks/admin-looks.service.ts#L164)).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: phụ kiện chỉ có đồ nam nên bộ nữ không có phụ kiện; không ghép món `unisex` vào bộ để giữ đúng "cùng đối tượng" | Giữ; xem lại khi có phụ kiện nữ |
+| Người phản biện | Chưa có | [TBD — hỏi Bảo] |
+
+**Kết luận:** bộ phối có dữ liệu thật ngay từ luật, ghi rõ nguồn, và quản trị giành quyền ngay khi sửa.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12: [look-seed.spec.ts](../../../apps/api/src/modules/products/looks/look-seed.spec.ts) 6 bài; [looks.http.spec.ts](../../../apps/api/test/looks.http.spec.ts) 5 bài (401/403, lọc, `available`, ẩn món, 422/409, tắt mềm) đạt.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: `npm run looks:seed -w apps/api -- --apply --confirm-db fashion_shop` tạo 8 bộ; chạy lại thì mọi bộ `unchanged`.
+Thực tế (13/12, DB cục bộ `fashion_shop`): tạo 8 bộ `cong-so-nu-01`, `cong-so-nam-01`, `hang-ngay-nu-01`, `hang-ngay-nam-01` (kèm mũ No.188), `the-thao-nu-01`, `the-thao-nam-01` (kèm mũ No.187), `du-lich-nu-01`, `du-lich-nam-01`; chạy thử lần hai: 8 `unchanged`, 0 tạo, 0 xoá. Staging chưa chạy.
+
+### Điều kiện xem lại
+Có dữ liệu "phối cùng" từ nguồn hay từ đơn hàng (mua kèm); quản trị cần nhiều hơn 6 món một bộ; nhóm muốn xoá cứng bộ phối.
+
+<a id="adr-221"></a>
+## 2026-12-13 · ADR-221 — Hero lặp video "dải vải kết thành chữ R" phủ đúng ô biểu tượng, nghỉ ở biểu tượng thật giữa hai vòng, có nút tạm dừng
+
+**Loại:** quyết định · **Phạm vi:** `products/home` (hero trang chủ), tệp tĩnh `apps/web/public/videos/hero` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Ô biểu tượng hero là một khối tô `--ink` cắt bằng mask `symbol-espresso.png`, tỉ lệ 879/995 ([ADR-215](../../LOG.md#adr-215)). Bảo muốn hero kể nghĩa biểu tượng: hai gương mặt nhìn về hai phía, nối bằng một dải vải, thành chữ R.
+- Video Bảo tạo bằng AI, `FREYA-1440x1440.mp4`, đo bằng `ffprobe`: H.264 1440×1440, 24 hình/giây, 192 khung, 8,0 s, không tiếng, 7,1 MB.
+- Đo độ sáng góc khung (`ffmpeg … crop,scale=1:1,format=gray`): khung 0–43 là cảnh trời tối (độ sáng 11/255), khung 44–66 chuyển dần, từ khung 67 trở đi nền ngà sáng (252), từ khung 104 trắng hẳn (255).
+- Đo sai khác giữa hai khung liền nhau: biểu tượng đứng yên từ khung 146, rồi giật ở khung 158–160.
+- So khung bao biểu tượng ở khung 152 với `endframe-1x1-trang.png`: video lệch phải 28,5 px và nhỏ hơn 0,8% (1009×1143 so với 1018×1152).
+- Khung đầu của đoạn đã cắt là dải vải vàng uốn ngang tràn hai mép; khung cuối là biểu tượng nâu đậm. Lặp nối thẳng (`loop`) thì mỗi vòng hình nhảy từ chữ R sang dải vải (xem tấm ghép khung 0, 6, 12, 24, 48, 101 của `hero-v1-720.mp4`).
+- Nguồn video (công cụ, gói, điều khoản dùng thương mại): [TBD — Bảo điền].
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ cả 8 s, kể cả cảnh trời tối | Đủ ý tưởng gốc | Lộ ô vuông tối giữa hero nền ngà; muốn giữ phải làm lại hero nền tối toàn khổ | Được |
+| B. Cắt khung 67–156, chạy một lần mỗi phiên rồi đứng yên | Ít xao nhãng nhất | Bảo bác (13/12): người vào trang sau lần đầu chỉ thấy hình tĩnh, hero mất điểm nhấn | Được |
+| C. Cắt như B, lặp nối thẳng bằng thuộc tính `loop` | Đơn giản nhất | Mỗi 4,25 s hình nhảy từ chữ R sang dải vải; chuyển động không ngừng qua 5 s mà không có cách dừng thì trượt WCAG 2.2.2 | Được |
+| **D. Cắt như B, lặp có nhịp: phát hết, hoà tan sang biểu tượng thật, nghỉ 3 s rồi hoà tan vào vòng mới; nút tạm dừng nhớ lựa chọn (chọn)** | Hero luôn sống; chỗ nối giấu trong hai lần hoà tan; mỗi vòng biểu tượng thật đứng yên đủ lâu để đọc ra thương hiệu; người cần yên tĩnh dừng được | Thêm một nút nhỏ trên hero; máy vẫn giải mã video khoảng 60% thời gian hero hiện trên màn | Được: bỏ thành phần là về biểu tượng tĩnh |
+| E. Lottie hoặc ảnh động | Không cần thẻ `<video>` | Lottie phải dựng lại hoạt hình bằng tay và thêm thư viện; ảnh động nặng hơn nhiều so với VP9 (suy luận) | Được |
+
+**Chọn D.** Tệp được xử lý thế này (lệnh ở cuối mục):
+1. Cắt khung 67–156.
+2. Kéo điểm trắng 0,96 về 1 để nền thành trắng tuyệt đối.
+3. Phóng 1452 px, đệm trắng rồi cắt 1440 tại (35, 5), cho biểu tượng cao 80% khung và nằm giữa như khung kết.
+4. Giữ khung cuối thêm 0,5 s.
+
+Kết quả: 4,25 s, ra 4 tệp `hero-v1-{1080,720}.{webm,mp4}`.
+
+Cách gắn ([HeroEmblem.tsx](../../../apps/web/src/features/products/home/HeroEmblem.tsx), dùng ở [HeroSearch.tsx:67](../../../apps/web/src/features/products/home/HeroSearch.tsx#L67)):
+- Ô `.emblem` chỉ còn giữ chỗ. Lớp tô mask, video và nút nằm bên trong. Video vuông, cao bằng 125% ô (bằng ô chia 0,8), đặt giữa, `mix-blend-mode: multiply`, mép mờ dần 7%.
+- `.cover` có `isolation: isolate` và nền `--bg`, để phép hoà luôn tính trên đúng màu nền.
+- Chỉ chạy khi quản trị chưa đặt ảnh hero, trình duyệt có `matchMedia`, không bật giảm chuyển động, không tiết kiệm dữ liệu và mạng không phải `2g`. Không thoả thì không có video lẫn nút.
+- Màn từ 768 px dùng bản 1080, hẹp hơn dùng bản 720; WebM trước, MP4 sau.
+- Một vòng: `playing` (video phủ biểu tượng) → `ended` → `resting` (video mờ đi 600 ms, biểu tượng thật hiện lên) → sau `HERO_VIDEO_REST_MS` = 3000 ms đặt `currentTime = 0` và phát lại. Một vòng khoảng 7,25 s.
+- Nút tròn 36 px (44 px trên màn cảm ứng), kiểu nút về đầu trang, đặt ngang mép dưới bên phải khung biểu tượng. Nhãn "Tạm dừng chuyển động biểu tượng" / "Phát chuyển động biểu tượng". Bấm dừng thì ghi `localStorage` `freya:hero-motion-paused`; lần vào sau không tải trước video (`preload="none"`).
+- Tab ẩn, hoặc hero cuộn khuất (`IntersectionObserver`): tạm ngưng ở biểu tượng thật; hiện lại thì chạy từ đầu.
+- Lần phát đầu quá 1200 ms chưa chạy, lỗi tệp, trình duyệt từ chối phát, hoặc đứng hình quá 2 s: bỏ hẳn video và nút, hiện biểu tượng tĩnh. `AbortError` do tạm dừng giữa lúc `play()` chưa xong thì không tính là lỗi.
+- Trình đọc màn hình nghe như cũ (`role="img"` và chữ thay thế giữ nguyên), video `aria-hidden`.
+- Tệp chỉ xuất component và hằng số; xuất thêm hàm thường làm Fast Refresh của Vite nạp lại cả cây, có lần làm trang dev có hai bản `AuthProvider` (lỗi "useAuth phai duoc dung ben trong AuthProvider", 13/12).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude Code (Opus 5.5, 13/12): cắt cảnh trời tối và cú giật vì hero nền ngà; giữ cảnh tối thì phải đổi hero sang nền tối toàn khổ | Chờ Bảo xác nhận |
+| Bảo | "Video hero thì phải lặp lại liên tục chứ sao có mỗi lần đầu mở web vậy" (13/12), bác phương án B | Nhận: chuyển sang lặp |
+| AI nêu | Không lặp nối thẳng: chỗ nhảy hình lộ rõ; thêm nhịp nghỉ để biểu tượng thật được nhìn thấy, và nút tạm dừng vì chuyển động tự chạy quá 5 s cần cách dừng (WCAG 2.2.2) | Bảo chọn "Giữ 3 giây" (13/12) cho nhịp nghỉ; vị trí nút chưa xác nhận |
+| Người phản biện | Chưa có | [TBD — hỏi Bảo] |
+
+**Kết luận:** hero lặp video liền với nền, mỗi vòng kết đúng vào biểu tượng thật và nghỉ ở đó; người xem dừng được; mọi trường hợp không chạy được đều về biểu tượng tĩnh như trước.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12:
+- [HeroEmblem.test.tsx](../../../apps/web/src/features/products/home/HeroEmblem.test.tsx): 12 bài, cộng `HomePage.test.tsx` 18 bài, xanh (`npx vitest run …`).
+- [home-hero.spec.ts](../../../apps/web/e2e/home-hero.spec.ts): 1 bài Playwright xanh (21,0 s): thấy `playing → resting → playing`, bấm dừng thì video `paused`, tải lại vẫn dừng, bấm phát thì chạy; bật giảm chuyển động thì không có video và nút.
+- Đo trên trình duyệt (dev, 1440×900, `MutationObserver` trên `data-phase`): `playing` 5292 ms → `resting` 9547 ms → `playing` 12550 ms, tức phát 4,25 s, nghỉ 3,0 s.
+- Sau 36,5 s (khoảng 5 vòng), `performance.getEntriesByType('resource')` chỉ có một lần tải `hero-v1-720.webm`, 323 KB: vòng sau phát lại từ bộ nhớ, không tải thêm.
+- Màn 375 px: đáy nút cách đỉnh tít 20 px.
+- Khung bao biểu tượng ở khung cuối bản 1080 và ở khung kết thu về 1080 đều là `[158, 108, 920, 971]`. Trên trang (1440×900), chồng khung cuối lên biểu tượng thật ở độ mờ 50% không thấy viền lệch.
+- Nền 8 điểm của các khung đầu đo được 253–255.
+
+| Chỉ số (đo bằng lệnh nào) | Trước | Sau |
+|---|---|---|
+| Tệp video tải ở trang chủ (`ls -l public/videos/hero`) | 0 | 1 tệp: 331 KB (720 WebM) hoặc 566 KB (1080 WebM); MP4 830/412 KB |
+| Phần tử LCP ở máy dev, màn 403 px (`PerformanceObserver largest-contentful-paint`, đo với bản chạy một lần) | chữ tiêu đề, 184 ms | video, 200 ms |
+
+Lệnh: `ffmpeg -i FREYA-1440x1440.mp4 -an -vf "trim=start_frame=67:end_frame=157,setpts=PTS-STARTPTS,colorlevels=rimax=0.96:gimax=0.96:bimax=0.96,scale=1452:1452:flags=lanczos,pad=1520:1520:0:0:white,crop=1440:1440:35:5,tpad=stop_mode=clone:stop_duration=0.5,scale=S:S:flags=lanczos,format=yuv420p"`, sau đó:
+- MP4: `-c:v libx264 -preset slow -crf 21 -profile:v high -movflags +faststart`
+- WebM: `-c:v libvpx-vp9 -b:v 0 -crf 32 -row-mt 1 -deadline good -cpu-used 2`
+
+`S` là 1080 hoặc 720. Tệp gốc giữ ngoài kho.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp, Lighthouse di động trên staging cho LCP tăng không quá 200 ms so với bản trước; trang chủ chỉ tải một tệp video dù lặp bao nhiêu vòng.
+Thực tế: (điền sau khi đo trên staging).
+
+### Điều kiện xem lại
+LCP trên staging tăng quá 200 ms; người dùng phàn nàn xao nhãng hoặc nóng máy; có bản video mới (đổi tên `hero-v2-*`); quản trị cần bật/tắt video; hero đổi bố cục hay đổi màu nền.

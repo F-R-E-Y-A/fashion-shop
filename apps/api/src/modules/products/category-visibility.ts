@@ -12,6 +12,9 @@ export interface CategoryLockedRow {
   parentId: string | null;
   sortOrder: number;
   isActive: boolean;
+  searchAliases?: string[];
+  imageUrl?: string | null;
+  imageAlt?: string | null;
   adminManagedFields: string[];
   updatedAt: Date | string;
 }
@@ -81,8 +84,9 @@ export async function lockCategoriesOrdered(
   const uniqueSorted = [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
   if (uniqueSorted.length === 0) return [];
   return tx.$queryRaw<CategoryLockedRow[]>`
-    SELECT id, name, slug, parent_id AS "parentId", sort_order AS "sortOrder",
+    SELECT id, name, slug, search_aliases AS "searchAliases", parent_id AS "parentId", sort_order AS "sortOrder",
            is_active AS "isActive", admin_managed_fields AS "adminManagedFields",
+           image_url AS "imageUrl", image_alt AS "imageAlt",
            updated_at AS "updatedAt"
     FROM public.categories
     WHERE id = ANY(${uniqueSorted}::uuid[])
@@ -106,8 +110,9 @@ export async function lockCategoryBySlug(
   slug: string,
 ): Promise<CategoryLockedRow | null> {
   const rows = await tx.$queryRaw<CategoryLockedRow[]>`
-    SELECT id, name, slug, parent_id AS "parentId", sort_order AS "sortOrder",
+    SELECT id, name, slug, search_aliases AS "searchAliases", parent_id AS "parentId", sort_order AS "sortOrder",
            is_active AS "isActive", admin_managed_fields AS "adminManagedFields",
+           image_url AS "imageUrl", image_alt AS "imageAlt",
            updated_at AS "updatedAt"
     FROM public.categories
     WHERE slug = ${slug}
@@ -150,6 +155,9 @@ export async function updateCategoryFieldsMonotonic(
     name: string;
     parentId: string | null;
     sortOrder: number;
+    searchAliases?: string[];
+    imageUrl: string | null;
+    imageAlt: string | null;
     adminManagedFields: string[];
   },
   expectedUpdatedAt: string,
@@ -159,6 +167,9 @@ export async function updateCategoryFieldsMonotonic(
     SET name = ${data.name},
         parent_id = ${data.parentId}::uuid,
         sort_order = ${data.sortOrder},
+        search_aliases = COALESCE(${data.searchAliases ?? null}::text[], search_aliases),
+        image_url = ${data.imageUrl},
+        image_alt = ${data.imageAlt},
         admin_managed_fields = ${data.adminManagedFields}::text[],
         updated_at = GREATEST(NOW(), updated_at + INTERVAL '1 millisecond')
     WHERE id = ${id}::uuid AND updated_at = ${expectedUpdatedAt}::timestamptz

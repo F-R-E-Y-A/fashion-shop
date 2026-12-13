@@ -1,4 +1,5 @@
-import { apiDel, apiGet, apiPatch, apiPost, apiRequest, hasAccessToken } from '@/core';
+import { apiOptionalAuthRequest, hasAccessToken } from '@/core';
+import type { Product } from '@/features/products';
 import type { CartOffers } from '@/features/promotions';
 
 export interface CartItem {
@@ -46,38 +47,91 @@ function ensureGuestToken(): void {
 
 export const cartKeys = {
   all: ['cart'] as const,
-  current: () => [...cartKeys.all, 'current'] as const,
+  current: (scope?: string) =>
+    scope
+      ? ([...cartKeys.all, 'current', scope] as const)
+      : ([...cartKeys.all, 'current'] as const),
   offers: (cartId: string | undefined, selectionKey: string, code: string | undefined) =>
     [...cartKeys.all, 'offers', cartId, selectionKey, code] as const,
 };
 
+/**
+ * Goi y mua them nam NGOAI `cartKeys.all`: thao tac gio (chon dong, doi so luong) khong huy hay tai
+ * lai goi y, vi may chu chi xet tap san pham trong gio. Khoa theo phien va tap san pham: gio them
+ * hay bot mon thi khoa doi va goi y tu tai lai.
+ */
+export const cartSuggestionKeys = {
+  all: ['cart-suggestions'] as const,
+  current: (scope: string | undefined, productsKey: string, limit: number) =>
+    [...cartSuggestionKeys.all, scope, productsKey, limit] as const,
+};
+
 export const getCart = ({ signal }: { signal?: AbortSignal } = {}): Promise<Cart> => {
   ensureGuestToken();
-  return apiGet<Cart>('/cart', {}, { headers: cartHeaders(), signal });
+  return apiOptionalAuthRequest<Cart>('/cart', { headers: cartHeaders(), signal });
+};
+
+/**
+ * Goi y mua them theo gio (ADR-219): nhan dien chu gio nhu GET /cart (JWT hoac x-guest-token).
+ * The cung hinh dang GET /products; gio trong thi may chu tra [].
+ */
+export const getCartSuggestions = (
+  limit: number,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<Product[]> => {
+  ensureGuestToken();
+  return apiOptionalAuthRequest<Product[]>(`/cart/suggestions?limit=${limit}`, {
+    headers: cartHeaders(),
+    signal,
+  });
 };
 
 export const addToCart = (variantId: string, quantity = 1): Promise<Cart> => {
   ensureGuestToken();
-  return apiPost<Cart>('/cart/items', { variantId, quantity }, cartHeaders());
+  return apiOptionalAuthRequest<Cart>('/cart/items', {
+    method: 'POST',
+    body: { variantId, quantity },
+    headers: cartHeaders(),
+  });
 };
 
 export const updateCartItem = (variantId: string, quantity: number): Promise<Cart> =>
-  apiPatch<Cart>(`/cart/items/${variantId}`, { quantity }, cartHeaders());
+  apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
+    method: 'PATCH',
+    body: { quantity },
+    headers: cartHeaders(),
+  });
 
 export const selectCartItem = (variantId: string, isSelected: boolean): Promise<Cart> =>
-  apiPatch<Cart>(`/cart/items/${variantId}`, { isSelected }, cartHeaders());
+  apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
+    method: 'PATCH',
+    body: { isSelected },
+    headers: cartHeaders(),
+  });
 
 export const selectAllCartItems = (isSelected: boolean): Promise<Cart> =>
-  apiPatch<Cart>('/cart/selection', { isSelected }, cartHeaders());
+  apiOptionalAuthRequest<Cart>('/cart/selection', {
+    method: 'PATCH',
+    body: { isSelected },
+    headers: cartHeaders(),
+  });
 
 export const acknowledgeCartPrice = (variantId: string, acknowledgePrice: string): Promise<Cart> =>
-  apiPatch<Cart>(`/cart/items/${variantId}`, { acknowledgePrice }, cartHeaders());
+  apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
+    method: 'PATCH',
+    body: { acknowledgePrice },
+    headers: cartHeaders(),
+  });
 
 export const removeCartItems = (variantIds: string[]): Promise<Cart> =>
-  apiPost<Cart>('/cart/items/remove', { variantIds }, cartHeaders());
+  apiOptionalAuthRequest<Cart>('/cart/items/remove', {
+    method: 'POST',
+    body: { variantIds },
+    headers: cartHeaders(),
+  });
 
 export const getCartOffers = (code?: string, signal?: AbortSignal): Promise<CartOffers> =>
-  apiRequest<CartOffers>('/promotions/vouchers/available', {
+  apiOptionalAuthRequest<CartOffers>('/promotions/vouchers/available', {
     method: 'POST',
     body: { code },
     headers: cartHeaders(),
@@ -86,16 +140,29 @@ export const getCartOffers = (code?: string, signal?: AbortSignal): Promise<Cart
 
 /** Doi dong gio sang bien the khac cung san pham; may chu gop dong neu bien the moi da co. */
 export const switchCartItemVariant = (variantId: string, toVariantId: string): Promise<Cart> =>
-  apiPatch<Cart>(`/cart/items/${variantId}`, { toVariantId }, cartHeaders());
+  apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
+    method: 'PATCH',
+    body: { toVariantId },
+    headers: cartHeaders(),
+  });
 
 export const removeCartItem = (variantId: string): Promise<Cart> =>
-  apiDel<Cart>(`/cart/items/${variantId}`, cartHeaders());
+  apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
+    method: 'DELETE',
+    headers: cartHeaders(),
+  });
 
 export const clearCart = (): Promise<{ ok: boolean }> =>
-  apiDel<{ ok: boolean }>('/cart', cartHeaders());
+  apiOptionalAuthRequest<{ ok: boolean }>('/cart', {
+    method: 'DELETE',
+    headers: cartHeaders(),
+  });
 
 export const mergeCart = (guestToken?: string): Promise<Cart | null> => {
   const token = guestToken ?? localStorage.getItem('guestToken');
   if (!token) return Promise.resolve(null);
-  return apiPost<Cart>('/cart/merge', undefined, { 'x-guest-token': token });
+  return apiOptionalAuthRequest<Cart>('/cart/merge', {
+    method: 'POST',
+    headers: { 'x-guest-token': token },
+  });
 };

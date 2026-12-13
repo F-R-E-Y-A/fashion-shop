@@ -98,3 +98,10 @@ describe('toggleFacet: luat dong bo cau va bo loc (UC-03.3)', () => {
     expect(toggleFacet(next, undefined, 'color', 'trang').colors).toEqual([]);
   });
 });
+
+it('UC-03.2/AC13 thuoc tinh chi la tham so: bam them, bam lai bo, ve trang 1', () => {
+  const on = toggleFacet({ ...emptyCatalogParams, page: 3 }, interpretation, 'material', 'cotton');
+  expect(on).toMatchObject({ materials: ['cotton'], page: 1 });
+  expect(toggleFacet(on, interpretation, 'material', 'cotton').materials).toEqual([]);
+  expect(toggleFacet(on, undefined, 'occasion', 'cong-so').occasions).toEqual(['cong-so']);
+});

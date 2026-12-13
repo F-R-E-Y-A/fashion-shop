@@ -1,16 +1,25 @@
+/* Nut tim tren header V2.1: mot o cua hang header, chu nhan mono in hoa, khong vien rieng. */
 .trigger {
   display: flex;
   align-items: center;
   gap: 10px;
   min-width: 0;
-  max-width: 290px;
-  padding: 7px 12px 7px 14px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: var(--trigger-bg, transparent);
+  max-width: 300px;
+  height: 100%;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: inherit;
-  font-size: 0.84rem;
+  font: 400 0.75rem var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
   cursor: pointer;
+  transition: background-color 0.16s var(--ease);
+}
+.trigger:hover {
+  background: var(--surface);
 }
 .trigger svg {
   flex: none;
@@ -26,27 +35,24 @@
 }
 .trigger kbd {
   flex: none;
-  padding: 0 0.4em;
-  border: 1px solid currentColor;
-  border-bottom-width: 2px;
+  padding: 0 0.45em;
+  border: 1px solid var(--line);
   border-radius: 4px;
-  font:
-    0.78em ui-monospace,
-    Menlo,
-    Consolas,
-    monospace;
-  opacity: 0.8;
+  font: 0.9em var(--font-mono);
+  color: var(--muted);
 }
-/* Tu 1280px tro xuong chi con bieu tuong kinh lup: nut co hint rat rong (~244px), de nguyen
-   se ep nhom tai khoan ben phai xuong nhieu hang o man hinh laptop. */
+/* Duoi 1280px chi con bieu tuong kinh lup: chu goi y rong se ep nhom tai khoan xuong hang. */
 @media (max-width: 1280px) {
   .hint,
   .trigger kbd {
     display: none;
   }
+  /* Chi con bieu tuong: giu vung cham 44px, khong de nhom tai khoan ep nho lai. */
   .trigger {
-    padding: 8px;
-    border: 0;
+    flex: none;
+    justify-content: center;
+    min-width: 44px;
+    padding: 0 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

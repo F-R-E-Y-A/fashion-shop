@@ -1,0 +1,123 @@
+/* Thong bao noi "Da them vao gio": may tinh o goc phai duoi header, man hep o day tren thanh dieu huong
+   day va thanh mua dinh cua trang san pham (`--float-offset`). */
+.toast {
+  position: fixed;
+  right: 12px;
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + var(--float-offset, 0px) + 12px);
+  left: 12px;
+  z-index: 60;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px;
+  border-radius: var(--radius-layer);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow:
+    inset 0 0 0 1px var(--line-strong),
+    0 12px 32px rgb(30 20 12 / 0.18);
+  animation: toastIn 0.22s var(--ease);
+}
+@media (min-width: 768px) {
+  .toast {
+    top: calc(var(--header-h) + 12px);
+    right: var(--gutter);
+    bottom: auto;
+    left: auto;
+    width: 360px;
+  }
+}
+.thumb {
+  width: 56px;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: var(--radius-thumb);
+  background: var(--placeholder);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.body {
+  min-width: 0;
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  color: var(--accent);
+  font: 500 0.72rem var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.name {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 500;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.meta {
+  margin: 2px 0 10px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.cta {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--radius-btn);
+  background: var(--ink);
+  color: var(--on-dark);
+  font-size: 0.86rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.16s var(--ease);
+}
+.cta:hover {
+  background: var(--accent);
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin: -6px -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.close:hover {
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .close {
+    width: 44px;
+    height: 44px;
+  }
+}
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+  .cta {
+    transition: none;
+  }
+}

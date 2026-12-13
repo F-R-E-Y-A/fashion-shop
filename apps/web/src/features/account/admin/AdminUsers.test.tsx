@@ -34,6 +34,9 @@ vi.mock('@/features/products', () => ({
   AdminCategoriesPage: () => null,
   AdminCategoryNewPage: () => null,
   AdminCategoryDetailPage: () => null,
+  AdminLooksPage: () => null,
+  AdminLookNewPage: () => null,
+  AdminLookDetailPage: () => null,
   AdminProductsPage: () => <p>Tổng quan sản phẩm của Bảo</p>,
 }));
 vi.mock('@/features/overview', () => ({
@@ -41,6 +44,7 @@ vi.mock('@/features/overview', () => ({
 }));
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
   mergeCart: async () => null,
   CartPage: () => <p>Trang giỏ hàng</p>,
@@ -122,6 +126,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Tồn kho',
       'Danh mục',
       'Sản phẩm',
+      'Bộ phối',
       'Bảng cỡ',
       'Khuyến mãi',
       'Mã giảm giá',
@@ -131,9 +136,41 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Trả hàng',
       'Hoàn tiền',
       'Đối soát COD',
+      'Nhật ký',
+      'Cài đặt',
     ]);
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Cửa hàng' })).toHaveAttribute('href', '/');
+  });
+
+  it('PH-03 #198: vai STAFF bị chặn inline trên /admin/users, /admin/refunds, /admin/returns, /admin/audit-logs, /admin/settings', async () => {
+    const staff = {
+      id: '00000000-0000-4000-8000-000000000099',
+      email: 'staff@example.test',
+      roles: ['STAFF', 'CUSTOMER'],
+    };
+    for (const path of [
+      '/admin/users',
+      '/admin/refunds',
+      '/admin/returns',
+      '/admin/audit-logs',
+      '/admin/settings',
+    ]) {
+      const backend = createAdminBackend({ session: staff });
+      renderAdminApp(path);
+      expect(
+        await screen.findByRole('heading', { name: 'Không đủ quyền truy cập' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Về tổng quan quản trị' })).toHaveAttribute(
+        'href',
+        '/admin',
+      );
+      expect(
+        backend.adminRequests().filter((r) => !r.path.startsWith('/api/admin/notifications')),
+      ).toHaveLength(0);
+      cleanup();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('UC-02.1/AC2 page sai chuẩn hóa về /admin/users bằng replace, không gọi API với page sai', async () => {

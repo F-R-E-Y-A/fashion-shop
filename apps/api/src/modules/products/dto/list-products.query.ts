@@ -21,8 +21,16 @@ import {
 
 import { PageQuery } from '../../../common/pagination/page.query.js';
 import { COLOR_FAMILY_KEYS } from '../search/color-family.js';
+import { ATTR_KEY_PATTERN } from '../search/product-attributes.js';
 
-export const PRODUCT_SORTS = ['newest', 'price_asc', 'price_desc', 'relevance'] as const;
+export const PRODUCT_SORTS = [
+  'newest',
+  'price_asc',
+  'price_desc',
+  'relevance',
+  'bestselling',
+  'rating',
+] as const;
 export type ProductSort = (typeof PRODUCT_SORTS)[number];
 
 export const PRODUCT_AUDIENCES = ['nam', 'nu'] as const;
@@ -40,6 +48,18 @@ const csv = (value: unknown): unknown => {
     return value.flatMap((item: unknown) => (typeof item === 'string' ? split(item) : [item]));
   }
   return value;
+};
+
+/** Ma dang CONG_SO (bang occasions, enum ProductFit) doi sang khoa URL cong-so; gia tri khac giu de Matches bao 400. */
+const attrCodes = (value: unknown): unknown => {
+  const list = csv(value);
+  return Array.isArray(list)
+    ? list.map((item: unknown) =>
+        typeof item === 'string' && /^[A-Z0-9]+(?:_[A-Z0-9]+)*$/.test(item)
+          ? item.toLowerCase().replace(/_/g, '-')
+          : item,
+      )
+    : list;
 };
 
 const upperAll = (value: unknown): unknown =>
@@ -62,7 +82,7 @@ class MaxPriceNotBelowMin implements ValidatorConstraintInterface {
  * Tham so liet ke san pham: phan trang chung (PageQuery) cong cac bo loc rieng.
  * Phan he khac lam DTO liet ke cua minh theo dung mau nay.
  *
- * Co mot trong search, audience, categories, colors, sizes, minPrice, maxPrice, facets hoac
+ * Co mot trong search, audience, categories, colors, sizes, materials, fits, occasions, styles, minPrice, maxPrice, facets hoac
  * sort=relevance thi controller chuyen sang duong tim kiem (search/uses-search-engine.ts);
  * khong co thi giu duong liet ke co ban.
  */
@@ -119,7 +139,8 @@ export class ListProductsQuery extends PageQuery {
   colors?: string[];
 
   @ApiPropertyOptional({
-    description: 'Ma co, cach nhau bang dau phay; nhieu co la HOAC. Chua xet ton kho',
+    description:
+      'Ma co, cach nhau bang dau phay; nhieu co la HOAC. Chi tinh bien the con ton kho (ND-14)',
     example: 'M,L,32',
   })
   @Transform(({ value }: { value: unknown }) => upperAll(csv(value)))
@@ -128,6 +149,57 @@ export class ListProductsQuery extends PageQuery {
   @Matches(/^[A-Z0-9]{1,6}$/, { each: true, message: 'sizes chi gom ma co hop le' })
   @IsOptional()
   sizes?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Chat lieu, cach nhau bang dau phay; nhieu gia tri la HOAC, cac nhom la VA. Lay khoa tu facets',
+    example: 'cotton,denim',
+  })
+  @Transform(({ value }: { value: unknown }) => csv(value))
+  @IsArray()
+  @ArrayMaxSize(15)
+  @Matches(ATTR_KEY_PATTERN, { each: true, message: 'materials chi gom khoa hop le' })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  materials?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Dang mac (products.fit); nhieu gia tri la HOAC, cac nhom la VA. Khoa slim, regular, relaxed, oversize; nhan ca SLIM',
+    example: 'slim,oversize',
+  })
+  @Transform(({ value }: { value: unknown }) => attrCodes(value))
+  @IsArray()
+  @ArrayMaxSize(15)
+  @Matches(ATTR_KEY_PATTERN, { each: true, message: 'fits chi gom khoa hop le' })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  fits?: string[];
+
+  @ApiPropertyOptional({
+    description:
+      'Dip mac (bang occasions, ADR-216); nhieu gia tri la HOAC, cac nhom la VA. Khoa cong-so, hang-ngay, the-thao, du-lich; nhan ca ma CONG_SO',
+    example: 'cong-so',
+  })
+  @Transform(({ value }: { value: unknown }) => attrCodes(value))
+  @IsArray()
+  @ArrayMaxSize(15)
+  @Matches(ATTR_KEY_PATTERN, { each: true, message: 'occasions chi gom khoa hop le' })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  occasions?: string[];
+
+  @ApiPropertyOptional({
+    description: 'Kieu dang; nhieu gia tri la HOAC, cac nhom la VA. Lay khoa tu facets',
+    example: 'polo,so-mi',
+  })
+  @Transform(({ value }: { value: unknown }) => csv(value))
+  @IsArray()
+  @ArrayMaxSize(15)
+  @Matches(ATTR_KEY_PATTERN, { each: true, message: 'styles chi gom khoa hop le' })
+  @MaxLength(40, { each: true })
+  @IsOptional()
+  styles?: string[];
 
   @ApiPropertyOptional({ description: 'Gia thap nhat (dong), theo price_from', minimum: 0 })
   @Type(() => Number)

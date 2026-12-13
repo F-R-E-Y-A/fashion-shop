@@ -264,4 +264,18 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
     await t.prisma.voucher.delete({ where: { code: 'XA100K' } });
     expect((await cartOffers().expect(200)).body.nextOffer).toBeNull();
   });
+
+  it('BUG-050: đơn có tổng thanh toán bằng 0 (giảm 100% + phí ship 0đ) trả 422 INVALID_ORDER_TOTAL thay vì 500 CHECK DB', async () => {
+    await t.prisma.shippingRate.updateMany({ data: { fee: 0 } });
+    await t.prisma.voucher.create({
+      data: {
+        code: 'FREE100',
+        status: VoucherStatus.ACTIVE,
+        discountType: DiscountType.PERCENTAGE,
+        discountValue: 100,
+      },
+    });
+    const res = await preview({ voucherCode: 'FREE100' }).expect(422);
+    expect(res.body.code).toBe('INVALID_ORDER_TOTAL');
+  });
 });

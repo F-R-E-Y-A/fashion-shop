@@ -97,7 +97,7 @@ export function parseReportQueryParams(searchParams: URLSearchParams): ReportQue
   }
 
   const diff = getDaysDifference(from, to);
-  if (diff > 366 || diff < 0) {
+  if (diff + 1 > 366 || diff < 0) {
     from = defaultRange.from;
     to = defaultRange.to;
   }

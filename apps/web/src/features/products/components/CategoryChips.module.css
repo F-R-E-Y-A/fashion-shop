@@ -1,16 +1,32 @@
+/* Hang chip danh muc con: vien thuoc, dang chon nen muc; man hep thi cuon ngang thay vi xuong hang. */
 .chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 24px 0 32px;
+  gap: 6px;
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 2px var(--gutter) 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
-.chips a {
-  padding: 10px 18px;
-  border: 1px solid var(--line);
-  font-size: 0.75rem;
+.chips::-webkit-scrollbar {
+  display: none;
 }
-.chips a[aria-current='page'] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--on-dark);
+.chip {
+  composes: chip from '../../../ui/StoreKit.module.css';
+  flex: none;
+  white-space: nowrap;
+}
+.count {
+  font: 400 0.68rem/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+  font-variant-numeric: tabular-nums;
+}
+.chips .chip:focus-visible {
+  outline-offset: 1px;
+}
+@media (pointer: coarse) {
+  .chips .chip {
+    min-height: 44px;
+    padding-inline: 16px;
+  }
 }

@@ -1,6 +1,6 @@
 ---
 title: Đóng gói và giao vận chuyển — vận đơn GHN
-updated: 2026-12-03
+updated: 2026-12-13
 status: đang dùng
 owner: Duy
 ---
@@ -20,9 +20,9 @@ AC1–AC3 (ghi kết quả giao COD) nằm ở [checkout/use-cases.md](../checko
 - **AC8** (thuận) Vận đơn GHN thật có mã: admin bấm `In nhãn A5`, nhận trang in GHN với token mới; vận đơn mô phỏng trả 409, không gọi GHN ([ADR-200](LOG.md#adr-200))
 - **AC9** (thuận) Poll định kỳ hỏi GHN các vận đơn thật chưa kết thúc và cập nhật trạng thái như đồng bộ tay; GHN lỗi chỉ đếm, không chặn các vận đơn sau; vận đơn mô phỏng và vận đơn GHN đã `cancel` không bị hỏi
 - **AC10** (âm) `NODE_ENV=production`: không tạo vận đơn mô phỏng hay nhập tay mã, `AUTO` không rơi về mô phỏng, không cập nhật mô phỏng (409); nút mô phỏng ẩn
-- **AC11** (thuận/âm) Đơn `PROCESSING` có vận đơn GHN chưa lấy hàng: admin `Huỷ đơn (huỷ vận đơn GHN)` kèm lý do thì GHN huỷ vận đơn, đơn huỷ, tồn cộng lại, COD chưa thu chuyển `CANCELLED` (không tính bom hàng); GHN từ chối thì 409 kèm lý do GHN, không đổi gì ([ADR-201](LOG.md#adr-201))
-- **AC12** (thuận/biên) Đơn trả trước hàng hoàn về shop (`returned`): cộng tồn một lần, trả lượt voucher, đơn `CANCELLED` với tiền vẫn `SUCCEEDED`, hiện ở tab Cần xử lý và còn số hoàn được; đồng bộ lại không cộng tồn lần nữa. Huỷ đơn trả trước theo AC11 cũng vào hàng đợi này
-- **AC13** (thuận/âm) Vận đơn GHN `storing` hoặc `waiting_to_return`: admin yêu cầu giao lại; `delivery_fail`, `storing`, `waiting_to_return`: yêu cầu hoàn về shop. Lệnh không hợp trạng thái GHN hiện tại trả 409 và không gọi GHN
+- **AC11** (thuận, âm) Đơn `PROCESSING` có vận đơn GHN chưa lấy hàng: admin `Huỷ đơn (huỷ vận đơn GHN)` kèm lý do thì GHN huỷ vận đơn, đơn huỷ, tồn cộng lại, COD chưa thu chuyển `CANCELLED` (không tính bom hàng); GHN từ chối thì 409 kèm lý do GHN, không đổi gì ([ADR-201](LOG.md#adr-201))
+- **AC12** (thuận, biên) Đơn trả trước hàng hoàn về shop (`returned`): cộng tồn một lần, trả lượt voucher, đơn `CANCELLED` với tiền vẫn `SUCCEEDED`, hiện ở tab Cần xử lý và còn số hoàn được; đồng bộ lại không cộng tồn lần nữa. Huỷ đơn trả trước theo AC11 cũng vào hàng đợi này
+- **AC13** (thuận, âm) Vận đơn GHN `storing` hoặc `waiting_to_return`: admin yêu cầu giao lại; `delivery_fail`, `storing`, `waiting_to_return`: yêu cầu hoàn về shop. Lệnh không hợp trạng thái GHN hiện tại trả 409 và không gọi GHN
 - **AC14** (thuận, âm) Vận đơn GHN thật đã giao: hệ thống so tiền thu hộ GHN báo với số shop cần thu (COD đang chờ hoặc đã thu; đơn trả trước là 0). Lệch tiền, GHN đã thu mà shop chưa ghi, hoặc shop ghi đã thu quá `COD_RECORDED_GRACE_HOURS` (mặc định 24) mà GHN chưa thu thì vào tab `Đang lệch` kèm lý do; GHN báo đã chuyển tiền thì tính là đã thu dù thiếu cờ đã thu. Admin `Hỏi lại GHN` từng dòng, GHN lỗi thì hiện câu của máy chủ; hỏi lại vận đơn chưa giao, đã hoàn về hoặc của đơn đã huỷ trả 409, không gọi GHN và không ghi dòng ([ADR-204](LOG.md#adr-204))
 - **AC15** (thuận, biên) Khớp tiền: GHN đã chuyển tiền (hoặc thu hộ 0 cho đơn trả trước) là `Đã khớp`, đã thu chưa chuyển là `Chờ GHN chuyển tiền`, chưa thu là `Chờ thu`. Lượt chạy sau mỗi lần poll GHN chỉ hỏi vận đơn chưa có dòng hoặc dòng `Chờ thu`, `Chờ GHN chuyển tiền`, `Đang lệch` đã kiểm cách đây quá `COD_RECHECK_HOURS` (mặc định 6); bỏ vận đơn mô phỏng, đơn đã huỷ, dòng đã khớp hay đã xử lý
 - **AC16** (thuận, âm) Admin `Đánh dấu đã xử lý` dòng đang lệch, ghi chú bắt buộc (cắt khoảng trắng hai đầu; rỗng hoặc toàn khoảng trắng trả 400): chỉ lưu ghi chú, người và lúc xử lý; không đổi tiền, sổ thanh toán hay trạng thái đơn. Admin hỏi lại GHN mà vẫn lệch thì giữ `Đã xử lý`, khớp hẳn thì sang `Đã khớp`; dòng không lệch trả 409. Máy chủ trả 403 khi hỏi lại hoặc đánh dấu (vừa mất vai ADMIN) thì trang đóng khu quản trị

@@ -7,8 +7,10 @@ import {
   Ip,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
 import {
@@ -18,6 +20,7 @@ import {
   ApiTags,
   ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import type { Response } from 'express';
 
 import { PageQuery } from '../../common/pagination/page.query.js';
 import { toPage } from '../../common/pagination/page.response.js';
@@ -36,7 +39,9 @@ import {
   AdminOrderResponse,
   CancelRefundDto,
   DeliveryFailedDto,
+  ExportAdminOrdersQuery,
   ListAdminOrdersQuery,
+  UpdateOrderInternalNoteDto,
 } from './dto/admin-orders.dto.js';
 import {
   CreateCheckoutDto,
@@ -207,11 +212,10 @@ export class AdminPaymentsController {
   }
 }
 
-/** Man quan tri don hang (ADR-038): danh sach moi khach va cac buoc shop bam tay. */
+/** Man quan tri don hang (ADR-038, #198): STAFF van hanh don, rieng cancel-refund tach rieng chi ADMIN. */
 @ApiTags('admin-orders')
 @ApiBearerAuth()
-@UseGuards(AuthGuard)
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @Controller('admin/orders')
 export class AdminOrdersController {
   constructor(private readonly admin: OrderAdminService) {}
@@ -223,15 +227,44 @@ export class AdminOrdersController {
       statuses: query.status,
       attention: query.attention,
       q: query.q,
+      from: query.from,
+      to: query.to,
       page: query.page,
       pageSize: query.pageSize,
     });
+  }
+  @Get('export')
+  @Header('Cache-Control', 'no-store')
+  async exportCsv(
+    @Query() query: ExportAdminOrdersQuery,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { csv, filename } = await this.admin.exportCsv({
+      statuses: query.status,
+      attention: query.attention,
+      q: query.q,
+      from: query.from,
+      to: query.to,
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return csv;
   }
   @ApiOkResponse({ type: AdminOrderResponse })
   @Get(':id')
   @Header('Cache-Control', 'no-store')
   detail(@Param('id', ParseUUIDPipe) id: string) {
     return this.admin.detail(id);
+  }
+  @ApiOkResponse({ type: AdminOrderResponse })
+  @Patch(':id/internal-note')
+  @Header('Cache-Control', 'no-store')
+  updateInternalNote(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateOrderInternalNoteDto,
+  ) {
+    return this.admin.updateInternalNote(id, user.id, input.internalNote);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/confirm-cod')
@@ -244,16 +277,6 @@ export class AdminOrdersController {
   @Header('Cache-Control', 'no-store')
   startProcessing(@CurrentUser() user: CurrentUserType, @Param('id', ParseUUIDPipe) id: string) {
     return this.admin.startProcessing(id, user.id);
-  }
-  @ApiCreatedResponse({ type: AdminOrderResponse })
-  @Post(':id/cancel-refund')
-  @Header('Cache-Control', 'no-store')
-  cancelRefund(
-    @CurrentUser() user: CurrentUserType,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() input: CancelRefundDto,
-  ) {
-    return this.admin.cancelRefund(id, user.id, input.reason);
   }
   @ApiCreatedResponse({ type: AdminOrderResponse })
   @Post(':id/cancel-with-carrier')
@@ -280,5 +303,24 @@ export class AdminOrdersController {
     @Body() input: DeliveryFailedDto,
   ) {
     return this.admin.deliveryFailed(id, user.id, input.reason);
+  }
+}
+
+/** Huy va hoan tien don hang (chi ADMIN, tach controller rieng de tranh fail-open tren AdminOrdersController). */
+@ApiTags('admin-orders')
+@ApiBearerAuth()
+@RequireRoles(RoleCode.ADMIN)
+@Controller('admin/orders')
+export class AdminOrderCancelRefundController {
+  constructor(private readonly admin: OrderAdminService) {}
+  @ApiCreatedResponse({ type: AdminOrderResponse })
+  @Post(':id/cancel-refund')
+  @Header('Cache-Control', 'no-store')
+  cancelRefund(
+    @CurrentUser() user: CurrentUserType,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: CancelRefundDto,
+  ) {
+    return this.admin.cancelRefund(id, user.id, input.reason);
   }
 }

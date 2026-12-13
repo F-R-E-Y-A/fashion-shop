@@ -8,11 +8,13 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
 
+import { IsBoundedMoneyString, MAX_INT32 } from '../promotion-conditions.validator.js';
 import { DiscountType, VoucherStatus } from '../promotions.types.js';
 
 export class CreateVoucherDto {
@@ -50,7 +52,9 @@ export class CreateVoucherDto {
     description: 'Giá trị giảm (ví dụ: 10 cho 10%, hoặc 50000 cho 50.000đ)',
     example: '10',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Giá trị giảm phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Giá trị giảm phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsNotEmpty({ message: 'Giá trị giảm không được để trống' })
   discountValue!: string;
 
@@ -58,7 +62,9 @@ export class CreateVoucherDto {
     description: 'Số tiền giảm tối đa (VNĐ) khi dùng loại PERCENTAGE',
     example: '100000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Mức giảm tối đa phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Mức giảm tối đa phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsOptional()
   maxDiscountAmount?: string;
 
@@ -66,7 +72,9 @@ export class CreateVoucherDto {
     description: 'Giá trị đơn hàng tối thiểu (VNĐ) để áp dụng mã',
     example: '200000',
   })
-  @Matches(/^\d+(\.\d{1,2})?$/, { message: 'Giá trị đơn tối thiểu phải là số không âm' })
+  @IsBoundedMoneyString({
+    message: 'Giá trị đơn tối thiểu phải là số không âm hợp lệ trong giới hạn cho phép',
+  })
   @IsOptional()
   minOrderAmount?: string;
 
@@ -85,6 +93,7 @@ export class CreateVoucherDto {
   })
   @IsInt({ message: 'Giới hạn lượt dùng phải là số nguyên' })
   @Min(1, { message: 'Giới hạn lượt dùng tối thiểu là 1' })
+  @Max(MAX_INT32, { message: 'Giới hạn lượt dùng vượt quá giới hạn cho phép' })
   @IsOptional()
   usageLimit?: number;
 
@@ -94,6 +103,7 @@ export class CreateVoucherDto {
   })
   @IsInt({ message: 'Giới hạn mỗi khách hàng phải là số nguyên' })
   @Min(1, { message: 'Giới hạn mỗi khách hàng tối thiểu là 1' })
+  @Max(MAX_INT32, { message: 'Giới hạn mỗi khách hàng vượt quá giới hạn cho phép' })
   @IsOptional()
   perUserLimit?: number;
 

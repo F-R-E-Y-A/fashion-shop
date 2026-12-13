@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 import { PageQuery } from '../../../common/pagination/page.query.js';
+import { MAX_PAGE } from '../promotion-conditions.validator.js';
 import { VoucherStatus } from '../promotions.types.js';
 
 const strictInteger = ({ obj, key }: { obj: Record<string, unknown>; key: string }) => {
@@ -26,6 +27,7 @@ export class ListVouchersQuery extends PageQuery {
   @Transform(strictInteger)
   @IsInt({ message: 'page phai la so nguyen' })
   @Min(1, { message: 'page nho nhat la 1' })
+  @Max(MAX_PAGE, { message: 'page lon nhat la 100000' })
   @IsOptional()
   override page: number = 1;
 

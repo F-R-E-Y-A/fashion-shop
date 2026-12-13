@@ -9,10 +9,48 @@ export interface Color {
   name: string;
   hex: string | null;
 }
+/** Dang mac, nguon cua thuoc tinh va loai anh theo ADR-216 (Swagger: ProductFit, AttributeSource, ImageKind). */
+export type ProductFit = 'SLIM' | 'REGULAR' | 'RELAXED' | 'OVERSIZE';
+export type AttributeSource = 'CRAWL' | 'RULE' | 'ADMIN';
+export type ImageKind = 'MODEL' | 'FLAT' | 'DETAIL';
+export const PRODUCT_FIT_OPTIONS: readonly { value: ProductFit; label: string }[] = [
+  { value: 'SLIM', label: 'Ôm' },
+  { value: 'REGULAR', label: 'Vừa' },
+  { value: 'RELAXED', label: 'Rộng vừa' },
+  { value: 'OVERSIZE', label: 'Rộng' },
+];
+export const IMAGE_KIND_OPTIONS: readonly { value: ImageKind; label: string }[] = [
+  { value: 'MODEL', label: 'Người mẫu' },
+  { value: 'FLAT', label: 'Chụp phẳng' },
+  { value: 'DETAIL', label: 'Chi tiết' },
+];
+const ATTRIBUTE_SOURCE_LABELS: Record<AttributeSource, string> = {
+  CRAWL: 'Từ nguồn crawl',
+  RULE: 'Theo luật',
+  ADMIN: 'Quản trị đặt',
+};
+export function fitLabel(fit: ProductFit | null | undefined): string {
+  return PRODUCT_FIT_OPTIONS.find((option) => option.value === fit)?.label ?? 'Chưa đặt';
+}
+export function attributeSourceLabel(source: AttributeSource | null | undefined): string | null {
+  return source ? (ATTRIBUTE_SOURCE_LABELS[source] ?? null) : null;
+}
+export function styleNumberLabel(styleNumber: number | null | undefined): string | null {
+  return typeof styleNumber === 'number' ? `No.${styleNumber}` : null;
+}
+export interface AdminOccasionOption {
+  code: string;
+  name: string;
+}
+export interface AdminProductOccasion extends AdminOccasionOption {
+  source: AttributeSource;
+}
 export interface AdminCatalogProduct {
   id: string;
   name: string;
   slug: string;
+  /** So hieu "No." chi doc; null voi san pham chua duoc danh so. */
+  styleNumber?: number | null;
   priceFrom: string;
   isActive: boolean;
   adminDisabled: boolean;
@@ -40,12 +78,16 @@ export interface AdminProductImageItem {
   id: string;
   url: string;
   alt: string | null;
+  kind?: ImageKind | null;
   color: Color | null;
   sortOrder: number;
 }
 export interface AdminCatalogDetail extends AdminCatalogProduct {
   contentVersion: number;
   adminContentFields: string[];
+  fit?: ProductFit | null;
+  fitSource?: AttributeSource | null;
+  occasions?: AdminProductOccasion[];
   imagesVersion?: number;
   imagesManagedByAdmin?: boolean;
   isCustom?: boolean;
@@ -76,6 +118,8 @@ export interface UpdateProductImagesItemPayload {
   id: string;
   key?: string;
   alt: string | null;
+  /** Bo trong: giu loai cu; null: bo phan loai. Chi gui khi quan tri doi loai anh. */
+  kind?: ImageKind | null;
 }
 export interface UpdateProductImagesPayload {
   items: UpdateProductImagesItemPayload[];
@@ -93,6 +137,9 @@ export interface DraftProductImageItem {
   url: string;
   alt: string;
   color: Color | null;
+  /** Loai anh dang soan; `baseKind` la loai tren may chu luc anh vao ban nhap. */
+  kind?: ImageKind | null;
+  baseKind?: ImageKind | null;
   key?: string;
   isNew?: boolean;
 }
@@ -127,6 +174,8 @@ export interface AdminCreateOptionsResponse {
   brands: AdminBrandOption[];
   colors: AdminVariantColorOption[];
   sizes: AdminVariantSizeOption[];
+  /** Dip mac dang bat; may chu cu chua co truong nay. */
+  occasions?: AdminOccasionOption[];
 }
 export interface CreateInitialVariantPayload {
   id: string;
@@ -198,6 +247,9 @@ export interface ProductContentResult {
   description: string | null;
   material: string | null;
   careInstructions: string | null;
+  fit?: ProductFit | null;
+  fitSource?: AttributeSource | null;
+  occasions?: AdminProductOccasion[];
   contentVersion: number;
   adminContentFields: string[];
 }
@@ -206,6 +258,10 @@ export interface ChangeProductContentInput {
   description: string | null;
   material: string | null;
   careInstructions: string | null;
+  /** Bo trong: giu nguyen; null: xoa dang. Chi gui khi quan tri doi. */
+  fit?: ProductFit | null;
+  /** Bo trong: giu nguyen; []: xoa het. Chi gui khi tap ma khac hien trang. */
+  occasionCodes?: string[];
   expectedVersion: number;
 }
 export interface AdminCatalogPage {
@@ -241,9 +297,18 @@ export const adminCatalogKeys = {
   uncertainImagesUpdate: (actorId: string, epoch: number, productId: string) =>
     ['uncertain', 'admin', 'products', actorId, 'images-update', epoch, productId] as const,
   uncertainVariantCreate: (actorId: string, epoch: number, productId: string) =>
-    ['uncertain', 'admin-catalog', 'variant-create', actorId, epoch, productId] as const,
+    ['uncertain', 'admin', 'products', actorId, 'variant-create', epoch, productId] as const,
   uncertainVariantUpdate: (actorId: string, epoch: number, productId: string, variantId: string) =>
-    ['uncertain', 'admin-catalog', 'variant-update', actorId, epoch, productId, variantId] as const,
+    [
+      'uncertain',
+      'admin',
+      'products',
+      actorId,
+      'variant-update',
+      epoch,
+      productId,
+      variantId,
+    ] as const,
 };
 const detailGenerations = new WeakMap<QueryClient, Map<string, number>>();
 function detailGenScopeKey(actorId: string, productId: string): string {
@@ -437,6 +502,14 @@ export function variantMutationErrorText(error: unknown): string {
       case 'NO_ACTIVE_VARIANTS_FOR_ACTIVE_PRODUCT':
         return 'Không thể mở bán sản phẩm khi chưa có ít nhất một biến thể hoạt động.';
     }
+    if (error.body.statusCode === 400) {
+      const msg = Array.isArray(error.body.message)
+        ? error.body.message.filter((item) => typeof item === 'string' && item.trim()).join('. ')
+        : typeof error.body.message === 'string'
+          ? error.body.message.trim()
+          : '';
+      return msg || 'Dữ liệu biến thể không hợp lệ. Vui lòng kiểm tra lại.';
+    }
   }
   return 'Thao tác không thành công. Vui lòng kiểm tra lại kết nối và thử lại.';
 }
@@ -471,4 +544,41 @@ export function imagesMutationErrorText(error: unknown): string {
     }
   }
   return 'Không thể lưu bộ ảnh sản phẩm. Kiểm tra điều kiện rồi thử lại.';
+}
+
+export interface BulkPriceAdjustmentPayload {
+  mode: 'PERCENT' | 'FIXED';
+  value: number;
+  target?: 'LIST_PRICE' | 'SALE_PRICE';
+}
+
+export interface BulkUpdateProductsPayload {
+  productIds: string[];
+  isActive?: boolean;
+  categoryId?: string;
+  priceAdjustment?: BulkPriceAdjustmentPayload;
+}
+
+export interface BulkUpdateProductsResult {
+  updatedCount: number;
+  variantsUpdated: number;
+  skippedIds: string[];
+  errors: Array<{ productId: string; reason: string }>;
+}
+
+export interface ImportProductsCsvRowResult {
+  rowNumber: number;
+  slug: string;
+  sku: string;
+  status: 'created' | 'updated' | 'error';
+  message?: string;
+}
+
+export interface ImportProductsCsvResult {
+  dryRun: boolean;
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  errorCount: number;
+  results: ImportProductsCsvRowResult[];
 }

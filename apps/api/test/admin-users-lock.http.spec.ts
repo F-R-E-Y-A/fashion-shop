@@ -151,6 +151,31 @@ describe('UC-02.1 Quan tri tai khoan, Admin.2: khoa va mo khoa (POST /api/admin/
       expect(await t.prisma.auditLog.count()).toBe(0);
     });
 
+    it('BUG-002 tu khoa chinh minh bang UUID viet hoa: 422 CANNOT_LOCK_SELF', async () => {
+      const admin = await adminSession();
+
+      const response = await lock(admin.id.toUpperCase(), admin.accessToken).expect(422);
+
+      expectCode(response, 422, 'CANNOT_LOCK_SELF');
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(await userState(admin.id)).toEqual({ status: UserStatus.ACTIVE, authVersion: 0 });
+      expect(await t.prisma.auditLog.count()).toBe(0);
+    });
+
+    it('BUG-003 khoa tai khoan ADMIN khac: 422 CANNOT_LOCK_ADMIN, khong doi trang thai va khong ghi nhat ky', async () => {
+      const adminA = await adminSession();
+      const adminB = await flows.activateAndLogin('quan.tri.hai@example.test');
+      expect((await grantAdminRole(t.prisma, 'quan.tri.hai@example.test')).outcome).toBe('GRANTED');
+
+      const response = await lock(adminB.id, adminA.accessToken).expect(422);
+
+      expectCode(response, 422, 'CANNOT_LOCK_ADMIN');
+      expect(response.headers['cache-control']).toBe('no-store');
+      expect(await userState(adminB.id)).toEqual({ status: UserStatus.ACTIVE, authVersion: 0 });
+      expect(await activeRefreshTokens(adminB.id)).toBe(1);
+      expect(await t.prisma.auditLog.count()).toBe(0);
+    });
+
     it('lock tai khoan da LOCKED: 409, authVersion khong tang lan hai, chi mot dong nhat ky', async () => {
       const admin = await adminSession();
       const target = await flows.activateAndLogin(TARGET_EMAIL);
@@ -345,6 +370,25 @@ describe('UC-02.1 Quan tri tai khoan, Admin.2: khoa va mo khoa (POST /api/admin/
           await flows.refresh(refreshCookieValue(refreshed.headers)).expect(401);
         }
       }
+    });
+
+    it('BUG-003 hai admin khoa cheo nhau cung luc: ca hai 422 CANNOT_LOCK_ADMIN va van con admin ACTIVE', async () => {
+      const adminA = await adminSession();
+      const adminB = await flows.activateAndLogin('quan.tri.hai@example.test');
+      expect((await grantAdminRole(t.prisma, 'quan.tri.hai@example.test')).outcome).toBe('GRANTED');
+
+      for (let round = 1; round <= ITERATIONS; round += 1) {
+        const [aLocksB, bLocksA] = await Promise.all([
+          lock(adminB.id, adminA.accessToken),
+          lock(adminA.id, adminB.accessToken),
+        ]);
+
+        expectCode(aLocksB, 422, 'CANNOT_LOCK_ADMIN');
+        expectCode(bLocksA, 422, 'CANNOT_LOCK_ADMIN');
+        expect(await userState(adminA.id)).toEqual({ status: UserStatus.ACTIVE, authVersion: 0 });
+        expect(await userState(adminB.id)).toEqual({ status: UserStatus.ACTIVE, authVersion: 0 });
+      }
+      expect(await t.prisma.auditLog.count()).toBe(0);
     });
   });
 });

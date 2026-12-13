@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { CATEGORIES } from '../prisma/seed/catalog.seed.js';
+import { Prisma } from '../src/generated/prisma/client.js';
 import { SearchDictionaryService } from '../src/modules/products/search/search-dictionary.service.js';
 import { priceFromOf, PRODUCTS } from './fixtures/catalog-products.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
@@ -51,6 +52,162 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
     t.http.get('/api/products').query({ pageSize: 60, ...query });
 
   describe('tim kiem', () => {
+    it('UC-03.2/AC11 ten va alias cua danh muc moi loc dung san pham', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      const added = await t.prisma.category.create({
+        data: { slug: 'ao-du', name: 'Áo dù', searchAliases: ['áo chắn gió'] },
+      });
+      const dictionary = t.app.get(SearchDictionaryService);
+      try {
+        await t.prisma.product.update({ where: { id: old.id }, data: { categoryId: added.id } });
+        dictionary.invalidate();
+        for (const search of ['áo dù', 'ao chan gio']) {
+          expect(slugs((await list({ search }).expect(200)).body.items)).toEqual([old.slug]);
+        }
+      } finally {
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: { categoryId: old.categoryId },
+        });
+        await t.prisma.category.delete({ where: { id: added.id } });
+        dictionary.invalidate();
+      }
+    });
+
+    it('UC-03.2/AC11 alias co gach ngang va alias co dau trung ban khong dau van loc dung san pham', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      const added = await t.prisma.category.create({
+        data: { slug: 'ao-du', name: 'Áo dù', searchAliases: ['wind-breaker', 'ao gio', 'áo gió'] },
+      });
+      const dictionary = t.app.get(SearchDictionaryService);
+      try {
+        await t.prisma.product.update({ where: { id: old.id }, data: { categoryId: added.id } });
+        dictionary.invalidate();
+        for (const search of ['wind-breaker', 'Wind-Breaker', 'wind breaker', 'áo gió', 'ao gio']) {
+          const items = (await list({ search }).expect(200)).body.items as Item[];
+          expect(slugs(items), search).toEqual([old.slug]);
+        }
+      } finally {
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: { categoryId: old.categoryId },
+        });
+        await t.prisma.category.delete({ where: { id: added.id } });
+        dictionary.invalidate();
+      }
+    });
+
+    it('UC-03.2/AC13 facet va bo loc chat lieu, phom, dip mac, kieu dang', async () => {
+      const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      // Phom va dip doc tu cot da chuan hoa (ADR-216), khong con tu attributes.fit/occasions.
+      const congSo = await t.prisma.occasion.findUniqueOrThrow({ where: { code: 'CONG_SO' } });
+      await t.prisma.product.update({
+        where: { id: old.id },
+        data: {
+          material: '95% Lyocell, 5% Elastane',
+          attributes: { style: 'polo' },
+          fit: 'SLIM',
+          fitSource: 'CRAWL',
+          occasions: { create: { occasionId: congSo.id, source: 'CRAWL' } },
+        },
+      });
+      try {
+        const all = await list({ facets: true }).expect(200);
+        const lyocell = all.body.facets.materials.find(
+          (o: { value: string }) => o.value === 'lyocell',
+        );
+        expect(lyocell).toEqual({ value: 'lyocell', label: 'Lyocell', count: 1 });
+        expect(all.body.facets.fits).toEqual([{ value: 'slim', label: 'Slim (ôm)', count: 1 }]);
+        expect(all.body.facets.occasions[0]).toMatchObject({ value: 'cong-so', label: 'Công sở' });
+
+        const byMaterial = await list({ materials: 'lyocell', facets: true }).expect(200);
+        expect(slugs(byMaterial.body.items)).toEqual([old.slug]);
+        const both = await list({ materials: 'lyocell', fits: 'oversize' }).expect(200);
+        expect(both.body.items).toEqual([]);
+        await list({ materials: 'Co Tton!' }).expect(400);
+      } finally {
+        await t.prisma.productOccasion.deleteMany({ where: { productId: old.id } });
+        await t.prisma.product.update({
+          where: { id: old.id },
+          data: {
+            material: old.material,
+            attributes: old.attributes ?? Prisma.DbNull,
+            fit: null,
+            fitSource: null,
+          },
+        });
+      }
+    });
+
+    it('ADR-216 loc occasions nhan ma bang hoac khoa URL, facet theo bang occasions; chi tiet tra dang, dip, so hieu, loai anh', async () => {
+      const [work, sport] = await Promise.all(
+        ['CONG_SO', 'THE_THAO'].map((code) =>
+          t.prisma.occasion.findUniqueOrThrow({ where: { code } }),
+        ),
+      );
+      const office = PRODUCTS.find((p) => p.slug === 'quan-tay-cong-so')!;
+      const gym = PRODUCTS.find((p) => p.slug === 'quan-short-the-thao')!;
+      const [a, b] = await Promise.all(
+        [office, gym].map((p) => t.prisma.product.findUniqueOrThrow({ where: { slug: p.slug } })),
+      );
+      await t.prisma.productOccasion.createMany({
+        data: [
+          { productId: a!.id, occasionId: work!.id, source: 'RULE' },
+          { productId: b!.id, occasionId: sport!.id, source: 'CRAWL' },
+          { productId: b!.id, occasionId: work!.id, source: 'ADMIN' },
+        ],
+      });
+      await t.prisma.product.update({
+        where: { id: a!.id },
+        data: { fit: 'REGULAR', fitSource: 'RULE' },
+      });
+      const image = await t.prisma.productImage.findFirstOrThrow({
+        where: { productId: a!.id },
+        orderBy: { sortOrder: 'asc' },
+      });
+      await t.prisma.productImage.update({ where: { id: image.id }, data: { kind: 'MODEL' } });
+      try {
+        const byCode = await list({ occasions: 'CONG_SO', facets: true }).expect(200);
+        const byKey = await list({ occasions: 'cong-so' }).expect(200);
+        expect(slugs(byCode.body.items)).toEqual([office.slug, gym.slug].sort());
+        expect(slugs(byKey.body.items)).toEqual(slugs(byCode.body.items));
+        expect(slugs((await list({ occasions: 'THE_THAO' }).expect(200)).body.items)).toEqual([
+          gym.slug,
+        ]);
+        expect(byCode.body.facets.occasions).toEqual(
+          expect.arrayContaining([
+            { value: 'cong-so', label: 'Công sở', count: 2 },
+            { value: 'the-thao', label: 'Thể thao', count: 1 },
+          ]),
+        );
+        expect(byCode.body.items[0].styleNumber).toEqual(expect.any(Number));
+
+        const detail = await t.http.get(`/api/products/${office.slug}`).expect(200);
+        expect(detail.body).toMatchObject({
+          styleNumber: PRODUCTS.indexOf(office) + 1,
+          fit: 'REGULAR',
+          occasions: [{ code: 'CONG_SO', name: 'Công sở' }],
+        });
+        expect(detail.body.images[0]).toMatchObject({ kind: 'MODEL' });
+        expect(detail.body.occasions[0]).not.toHaveProperty('source');
+        expect(detail.body).not.toHaveProperty('fitSource');
+        expect(detail.body).not.toHaveProperty('attributes');
+        // Dip dang tat khong hien o cua hang.
+        await t.prisma.occasion.update({ where: { id: work!.id }, data: { isActive: false } });
+        expect(
+          (await t.http.get(`/api/products/${office.slug}`).expect(200)).body.occasions,
+        ).toEqual([]);
+      } finally {
+        await t.prisma.occasion.update({ where: { id: work!.id }, data: { isActive: true } });
+        await t.prisma.productOccasion.deleteMany({ where: { productId: { in: [a!.id, b!.id] } } });
+        await t.prisma.product.update({
+          where: { id: a!.id },
+          data: { fit: null, fitSource: null },
+        });
+        await t.prisma.productImage.update({ where: { id: image.id }, data: { kind: null } });
+      }
+    });
+
     it('UC-03.2/AC1 tim theo danh muc, co dau va khong dau cho cung ket qua', async () => {
       const withAccent = await list({ search: 'sơ mi' }).expect(200);
       const without = await list({ search: 'so mi' }).expect(200);
@@ -503,6 +660,103 @@ describe('GET /api/categories: productCount (UC-03.1)', () => {
         where: { slug: 'mu-luoi-trai-canvas' },
         data: { isActive: true },
       });
+    }
+  });
+
+  it('UC-03.3/AC3 Issue #192: loc co loai bien the het ton kho (BUG-030), tra hints va sort bestselling/rating dung thu tu', async () => {
+    const candidates = await t.prisma.product.findMany({
+      where: { isActive: true, variants: { some: { size: { code: 'M' }, isActive: true } } },
+      include: { variants: { include: { size: true } } },
+      orderBy: { slug: 'asc' },
+      take: 2,
+    });
+    expect(candidates.length).toBe(2);
+    const [firstProduct, secondProduct] = candidates as [
+      (typeof candidates)[number],
+      (typeof candidates)[number],
+    ];
+    const mVariants = firstProduct.variants.filter((v) => v.size.code === 'M');
+    const createdInventoryIds: string[] = [];
+    const createdMovementIds: string[] = [];
+    const savedRatings = candidates.map((p) => ({
+      id: p.id,
+      ratingAverage: p.ratingAverage,
+      ratingCount: p.ratingCount,
+    }));
+    try {
+      for (const variant of mVariants) {
+        const inv = await t.prisma.inventory.upsert({
+          where: { productVariantId: variant.id },
+          update: { quantityOnHand: 0 },
+          create: { productVariantId: variant.id, quantityOnHand: 0 },
+        });
+        createdInventoryIds.push(inv.id);
+      }
+
+      const sizeRes = await t.http.get('/api/products').query({ sizes: 'M' }).expect(200);
+      const slugsM = (sizeRes.body.items as Array<{ slug: string }>).map((item) => item.slug);
+      expect(slugsM).not.toContain(firstProduct.slug);
+
+      const hintsRes = await t.http.get('/api/search/hints').expect(200);
+      expect(Array.isArray(hintsRes.body.hints)).toBe(true);
+      expect(hintsRes.body.hints.length).toBeGreaterThan(0);
+
+      // Chen du lieu ban hang va danh gia that de kiem chung thu tu sort=bestselling va sort=rating.
+      const v1 = firstProduct.variants[0]!;
+      const v2 = secondProduct.variants[0]!;
+      const m1 = await t.prisma.stockMovement.create({
+        data: { productVariantId: v1.id, movementType: 'SALE', quantityDelta: -3 },
+      });
+      const m2 = await t.prisma.stockMovement.create({
+        data: { productVariantId: v2.id, movementType: 'SALE', quantityDelta: -15 },
+      });
+      createdMovementIds.push(m1.id, m2.id);
+
+      await t.prisma.product.update({
+        where: { id: firstProduct.id },
+        data: { ratingAverage: 4.9, ratingCount: 10 },
+      });
+      await t.prisma.product.update({
+        where: { id: secondProduct.id },
+        data: { ratingAverage: 3.5, ratingCount: 2 },
+      });
+      await t.prisma.$executeRaw`SELECT nextval('public.catalog_revision_seq')`;
+
+      const bestRes = await t.http
+        .get('/api/products')
+        .query({ pageSize: 60, sort: 'bestselling' })
+        .expect(200);
+      const bestSlugs = (bestRes.body.items as Array<{ slug: string }>).map((item) => item.slug);
+      expect(bestSlugs[0]).toBe(secondProduct.slug);
+      expect(bestSlugs.indexOf(secondProduct.slug)).toBeLessThan(
+        bestSlugs.indexOf(firstProduct.slug),
+      );
+
+      const ratingRes = await t.http
+        .get('/api/products')
+        .query({ pageSize: 60, sort: 'rating' })
+        .expect(200);
+      const ratingSlugs = (ratingRes.body.items as Array<{ slug: string }>).map(
+        (item) => item.slug,
+      );
+      expect(ratingSlugs[0]).toBe(firstProduct.slug);
+      expect(ratingSlugs.indexOf(firstProduct.slug)).toBeLessThan(
+        ratingSlugs.indexOf(secondProduct.slug),
+      );
+    } finally {
+      if (createdMovementIds.length > 0) {
+        await t.prisma.stockMovement.deleteMany({ where: { id: { in: createdMovementIds } } });
+      }
+      for (const saved of savedRatings) {
+        await t.prisma.product.update({
+          where: { id: saved.id },
+          data: { ratingAverage: saved.ratingAverage, ratingCount: saved.ratingCount },
+        });
+      }
+      if (createdInventoryIds.length > 0) {
+        await t.prisma.inventory.deleteMany({ where: { id: { in: createdInventoryIds } } });
+      }
+      await t.prisma.$executeRaw`SELECT nextval('public.catalog_revision_seq')`;
     }
   });
 });
