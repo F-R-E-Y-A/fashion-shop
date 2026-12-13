@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { seedSizing } from '../prisma/seed/sizing.seed.js';
+import { seedSizing, syncReferenceCharts } from '../prisma/seed/sizing.seed.js';
+import { syncSizeCharts } from '../scripts/sync-size-charts.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
 import { authFlows } from './helpers/auth-flow.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
@@ -135,7 +136,7 @@ describe('Sizing HTTP', () => {
     await grantAdminRole(t.prisma, adminEmail);
     const headers = auth((await flows.loginAgain(adminEmail)).accessToken);
     const list = (await t.http.get(charts).set(headers).expect(200)).body;
-    expect(list.total).toBe(10);
+    expect(list.total).toBe(13);
     const sourceId = (await detail().expect(200)).body.sizeChart.id as string;
     const linked = (await t.http.get(`${charts}/${sourceId}/products`).set(headers).expect(200))
       .body;
@@ -178,5 +179,46 @@ describe('Sizing HTTP', () => {
     await seedSizing(t.prisma);
     expect(await product()).toMatchObject({ sizeChartId: null, sizeChartManagedByAdmin: true });
     expect((await detail().expect(200)).body.sizeChart.id).toBe(sourceId);
+  });
+
+  it('UC-03.5/AC1 và AC3 bù số đo cho cỡ mới bán ở bảng mẫu chưa sửa, giữ bảng admin đã sửa (ADR-222)', async () => {
+    const chartNamed = (name: string) =>
+      t.prisma.sizeChart.findFirstOrThrow({ where: { name }, include: { entries: true } });
+    const tee = await chartNamed('Áo thun nam regular');
+    const shirt = await chartNamed('Áo sơ mi regular');
+    await t.prisma.sizeChart.update({ where: { id: shirt.id }, data: { version: 2 } });
+    await t.prisma.size.createMany({
+      data: [
+        { code: '2XL', sortOrder: 60 },
+        { code: '3XL', sortOrder: 70 },
+        { code: '4XL', sortOrder: 80 },
+      ],
+    });
+
+    const dryRun = await syncSizeCharts(t.prisma, false);
+    expect(dryRun).toMatchObject({ mode: 'dry-run', extended: { 'Áo thun nam regular': 15 } });
+    expect(dryRun.keptAdminEdited).toContain('Áo sơ mi regular');
+    expect(await t.prisma.sizeChartEntry.count({ where: { sizeChartId: tee.id } })).toBe(
+      tee.entries.length,
+    );
+
+    const applied = await syncSizeCharts(t.prisma, true);
+    expect(applied).toMatchObject({ mode: 'apply', extended: dryRun.extended });
+    const after = await chartNamed('Áo thun nam regular');
+    expect(after.entries).toHaveLength(tee.entries.length + 15);
+    expect(after.entries).toEqual(expect.arrayContaining(tee.entries));
+    expect(after.version).toBe(1);
+    expect((await chartNamed('Áo sơ mi regular')).entries).toHaveLength(shirt.entries.length);
+    expect(await syncReferenceCharts(t.prisma)).toMatchObject({ created: [], extended: {} });
+
+    // Quan nu ban theo so eo nhan bang theo so eo thay cho mac dinh quan nam cua danh muc.
+    const office = (await detail('quan-tay-cong-so').expect(200)).body.sizeChart;
+    expect(office.name).toBe('Quần dài nữ theo số eo');
+    expect(office.sizes.map(({ code }: { code: string }) => code)).toEqual([
+      '29',
+      '30',
+      '31',
+      '32',
+    ]);
   });
 });

@@ -12,7 +12,8 @@ owner: Bảo
 
 - `SizeChart` có các dòng số đo cơ thể và thành phẩm. Mỗi dòng có cỡ, loại số đo và khoảng. PostgreSQL kiểm biên ngay khi ghi. `apps/api/prisma/schema/sizing.prisma:50`, `apps/api/prisma/migrations/20261125100000_ph01_size_charts/migration.sql:62`.
 - Sản phẩm ưu tiên bảng gán riêng đang hoạt động, sau đó dùng bảng mặc định của chính danh mục. Trang chi tiết chỉ hiện những cỡ có biến thể đang bán. Bảng thiếu hoặc không có cỡ giao nhau trả kết quả rỗng. `apps/api/src/modules/products/sizing/chart.ts:40`.
-- Sau khi áp migration, chạy `npm run db:seed` trên DB đích theo quy trình nạp dữ liệu của dự án. Sau khi nhập catalog, có thể chạy lại cùng lệnh để gán các sản phẩm mới theo danh mục, đối tượng và từ khoá. Seed giữ bảng đã có, gán riêng đã có và lượt trả về mặc định của admin. **Số đo tham khảo, đối chiếu lại** theo số đo sản phẩm thật. `apps/api/prisma/seed/sizing.seed.ts:7`, `apps/api/prisma/seed/sizing.seed.ts:68`.
+- Sau khi áp migration, chạy `npm run db:seed` trên DB đích theo quy trình nạp dữ liệu của dự án. Sau khi nhập catalog, có thể chạy lại cùng lệnh để gán các sản phẩm mới theo danh mục, đối tượng và từ khoá. Seed giữ gán riêng đã có và lượt trả về mặc định của admin. **Số đo tham khảo, đối chiếu lại** theo số đo sản phẩm thật. `apps/api/prisma/seed/sizing.seed.ts:24`, `apps/api/prisma/seed/sizing.seed.ts:105`.
+- Bảng mẫu phủ tới cỡ đang bán: XS–4XL theo chữ, 25–34 theo số eo. Ba bảng theo số eo gán riêng cho quần nữ và short bán theo số ([ADR-222](LOG.md#adr-222)). DB đã có dữ liệu thì chạy `npm run sizing:sync -w apps/api` (mặc định chạy thử) rồi `-- --apply --confirm-db <tên DB>`; DB ở xa thêm `--remote`. Lệnh chỉ bù dòng cho bảng mẫu admin chưa sửa. `apps/api/scripts/sync-size-charts.ts:100`.
 
 ## Luồng sử dụng
 
