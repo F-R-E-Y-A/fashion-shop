@@ -1,26 +1,48 @@
+/* Thu tu lop tang: `base` (the tran) thua `storekit` (ui/StoreKit.module.css), ca hai thua kieu khong nam
+   trong lop nao (module cua tung trang, phan con lai cua tep nay). */
+@layer base, storekit;
+
 :root {
+  /* Bang mau bo nhan dien F.R.E.Y.A.: Ivory, Sand, Stone, Espresso, Copper. Chu va duong ke manh dung Espresso. */
   --bg: #f8f7f5;
   --surface: #f1ebe3;
-  --ink: #111111;
-  --muted: #6b6a73;
-  --line: #e4e0da;
+  --ink: #1e140c;
+  --muted: #6f655c;
+  --line: #e0d6c9;
+  --line-strong: #1e140c;
   --espresso: #1e140c;
   --on-dark: #f8f7f5;
   --accent: #925d3b;
   --accent-bright: #af7642;
+  --sale: #a23f2a;
   --danger: #b42318;
   --danger-soft: #fdf1f0;
   --success: #2e6b4f;
   --success-soft: #edf5f0;
   --paper: #ffffff;
-  --radius: 2px;
-  --font-display: 'Playfair Display', Georgia, serif;
-  --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
-  --tracking-caps: 0.14em;
+  --placeholder: #ece6dd;
   --amber-glow: #dba36c;
   --stone: #e6ddd1;
   --on-dark-muted: #c9bcae;
   --ink-2: #2b2119;
+  /* Hinh khoi V2.1: anh va the trong luoi canh thang; nut va o chon bo tron; o nhap va lop noi bo goc. */
+  --radius: 0px;
+  --radius-btn: 999px;
+  --radius-field: 12px;
+  --radius-layer: 16px;
+  --radius-thumb: 8px;
+  /* Phong V2.1 (chot 12/12): tit Big Shoulders Display in hoa, chu doc Lexend, nhan va so hieu Space Mono. */
+  --font-display: 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --font-body: 'Lexend', system-ui, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --display-weight: 800;
+  --display-case: uppercase;
+  --display-leading: 0.96;
+  --display-tracking: 0;
+  /* Chu hoa co dau tieng Viet can cho phia tren, neu khong dau bi cat o tit sat mep. */
+  --display-pad: 0.1em;
+  --body-weight: 300;
+  --tracking-caps: 0.06em;
   --s-1: clamp(0.8rem, 0.77rem + 0.12vw, 0.86rem);
   --s0: clamp(0.95rem, 0.91rem + 0.18vw, 1.03rem);
   --s1: clamp(1.1rem, 1.02rem + 0.4vw, 1.3rem);
@@ -28,10 +50,19 @@
   --s3: clamp(1.7rem, 1.3rem + 1.8vw, 2.7rem);
   --s4: clamp(2.1rem, 1.5rem + 3vw, 3.9rem);
   --s5: clamp(2.5rem, 1.5rem + 5.2vw, 5.6rem);
+  /* Thang tit: d1 hero, d2 tit khu vuc, d3 tit trang, d4 tit khoi nho. */
+  --d1: clamp(52px, 12vw, 132px);
+  --d2: clamp(40px, 7vw, 92px);
+  --d3: clamp(34px, 4.6vw, 64px);
+  --d4: clamp(22px, 2.2vw, 28px);
   --gutter: clamp(16px, 4vw, 56px);
   --container: 1200px;
-  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --header-h: 64px;
+  --bottom-nav-h: 0px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   font-family: var(--font-body);
+  font-weight: var(--body-weight);
   color: var(--ink);
   background: var(--bg);
 }
@@ -45,14 +76,36 @@ html {
 body {
   margin: 0;
 }
-a {
-  color: inherit;
-  text-decoration: none;
-}
-h1,
-h2 {
-  font-family: var(--font-display);
-  font-weight: 400;
+@layer base {
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: var(--display-weight);
+    text-transform: var(--display-case);
+    letter-spacing: var(--display-tracking);
+    line-height: var(--display-leading);
+    padding-top: var(--display-pad);
+  }
+  b,
+  strong {
+    font-weight: 500;
+  }
+  /* Mac dinh cua moi <button> chua co lop rieng (vd nut "Thu lai" cua ErrorNote); nut cua cua hang lay
+     kieu tu StoreKit. `--btn-bg` la mau muc o cua hang, khu quan tri dat lai thanh `--accent`. */
+  button {
+    padding: 0.5rem 0.9rem;
+    border: 1px solid var(--btn-bg, var(--espresso));
+    background: var(--btn-bg, var(--espresso));
+    color: #fff;
+    border-radius: var(--radius-btn);
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
 }
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -158,15 +211,6 @@ h2 {
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-button {
-  padding: 0.5rem 0.9rem;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  border-radius: var(--radius);
-  cursor: pointer;
-  font-size: 0.9rem;
-}
 button:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -257,7 +301,7 @@ button:disabled {
 .page-state h1 {
   margin: 0;
   color: var(--ink);
-  font-size: var(--s3);
+  font-size: var(--d3);
 }
 .page-state p {
   margin: 0;
@@ -268,7 +312,7 @@ button:disabled {
   gap: 12px;
 }
 .page-state .eyebrow {
-  font-size: var(--s-1);
+  font: 400 0.7rem var(--font-mono);
   letter-spacing: var(--tracking-caps);
   text-transform: uppercase;
   color: var(--accent);
@@ -281,12 +325,14 @@ button:disabled {
   margin-top: 12px;
 }
 .page-state-actions a {
-  padding: 12px 26px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 26px;
   border: 1px solid var(--espresso);
-  border-radius: var(--radius);
-  font-size: var(--s-1);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  border-radius: var(--radius-btn);
+  font-size: 0.94rem;
+  font-weight: 500;
   transition:
     background-color 0.2s var(--ease),
     color 0.2s var(--ease);
@@ -315,8 +361,8 @@ button:disabled {
   max-width: 420px;
 }
 .auth-page > h1 {
-  margin: 0 0 0.35rem;
-  font-size: var(--s2);
+  margin: 0 0 0.5rem;
+  font-size: clamp(34px, 3.4vw, 48px);
 }
 /* Cau chuyen dan phia duoi tieu de: nho, mau mo, khong dan lai y cua tieu de. */
 .auth-page > p {
@@ -333,15 +379,15 @@ button:disabled {
   display: grid;
   gap: 0.4rem;
   font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
   color: var(--ink-2);
 }
 .auth-form input {
-  padding: 0.72rem 0.85rem;
+  min-height: 48px;
+  padding: 0.72rem 0.95rem;
   border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border-radius: var(--radius-field);
+  background: var(--paper);
   font: inherit;
   transition:
     border-color 0.2s var(--ease),
@@ -355,14 +401,14 @@ button:disabled {
 /* Nut submit cua form xac thuc: nhu nut chinh cua cua hang, nhan amber. */
 .auth-form button[type='submit'] {
   margin-top: 0.35rem;
-  padding: 0.85rem 1.25rem;
+  min-height: 52px;
+  padding: 0 1.6rem;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-btn);
   background: var(--espresso);
   color: var(--on-dark);
   font: inherit;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
   cursor: pointer;
   transition: background-color 0.2s var(--ease);
 }

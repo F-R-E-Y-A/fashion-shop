@@ -41,6 +41,9 @@ import {
   AdminCategoriesPage,
   AdminCategoryDetailPage,
   AdminCategoryNewPage,
+  AdminLookDetailPage,
+  AdminLookNewPage,
+  AdminLooksPage,
   AdminProductNewPage,
   AdminSizeChartsPage,
   CategoryPage,
@@ -207,6 +210,9 @@ export function AppRoutes() {
               <Route path="products" element={<AdminCatalogPage />} />
               <Route path="products/new" element={<AdminProductNewPage />} />
               <Route path="products/:id" element={<AdminCatalogDetailPage />} />
+              <Route path="looks" element={<AdminLooksPage />} />
+              <Route path="looks/new" element={<AdminLookNewPage />} />
+              <Route path="looks/:id" element={<AdminLookDetailPage />} />
               <Route path="size-charts" element={<AdminSizeChartsPage />} />
               <Route path="promotions" element={<AdminPromotionsPage />} />
               <Route path="promotions/new" element={<AdminPromotionNewPage />} />

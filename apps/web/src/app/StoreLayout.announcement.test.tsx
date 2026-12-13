@@ -18,6 +18,7 @@ vi.mock('@/features/account', () => ({
 
 vi.mock('@/features/cart', () => ({
   cartKeys: { all: ['cart'], current: () => ['cart', 'current'] },
+  CartAddedToast: () => null,
   getCart: async () => ({ items: [], itemCount: 0 }),
 }));
 
