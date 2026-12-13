@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -33,8 +33,46 @@ export class TokenService {
     return this.jwt.signAsync({ sub: userId, ver: authVersion }, { expiresIn });
   }
 
-  verifyAccessToken(accessToken: string): Promise<AccessTokenPayload> {
-    return this.jwt.verifyAsync<AccessTokenPayload>(accessToken);
+  async verifyAccessToken(accessToken: string): Promise<AccessTokenPayload> {
+    const decoded = await this.jwt.verifyAsync<AccessTokenPayload & { purpose?: unknown }>(
+      accessToken,
+    );
+    // Phong thu chieu sau: tu choi moi token mang claim `purpose` (challenge 2FA, setup 2FA, OAuth state).
+    if (decoded.purpose !== undefined) {
+      throw new Error('Unexpected purpose claim on access token');
+    }
+    return decoded;
+  }
+
+  private purposeSecret(purpose: string): string {
+    const accessSecret = this.config.get('JWT_ACCESS_SECRET', { infer: true });
+    return createHmac('sha256', accessSecret).update(`purpose:${purpose}`).digest('hex');
+  }
+
+  signPurposeToken<T extends Record<string, unknown>>(
+    purpose: string,
+    payload: T,
+    expiresInSeconds: number,
+  ): Promise<string> {
+    return this.jwt.signAsync(
+      { ...payload, purpose },
+      { secret: this.purposeSecret(purpose), expiresIn: expiresInSeconds },
+    );
+  }
+
+  async verifyPurposeToken<T extends Record<string, unknown>>(
+    purpose: string,
+    token: string,
+  ): Promise<T | null> {
+    try {
+      const decoded = await this.jwt.verifyAsync<T & { purpose?: string }>(token, {
+        secret: this.purposeSecret(purpose),
+      });
+      if (decoded.purpose !== purpose) return null;
+      return decoded;
+    } catch {
+      return null;
+    }
   }
 
   generateRefreshToken(): string {

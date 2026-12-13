@@ -36,6 +36,7 @@ const NAV_ITEMS = [
   { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
   { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
   { path: '/admin/audit-logs', label: 'Nhật ký', icon: 'audit', adminOnly: true },
+  { path: '/admin/security', label: 'Bảo mật 2FA', icon: 'security', adminOnly: true },
   { path: '/admin/settings', label: 'Cài đặt', icon: 'settings', adminOnly: true },
 ] as const;
 

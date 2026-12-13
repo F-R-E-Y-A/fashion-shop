@@ -85,9 +85,12 @@ function mockResponse(body: unknown, status = 200): Response {
 }
 
 function mockFetch(...responses: Response[]) {
-  vi.mocked(fetch).mockImplementation(async () => {
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    if (String(input).endsWith('/auth/oauth/providers')) {
+      return mockResponse({ google: false, zalo: false });
+    }
     const response = responses.shift();
-    if (!response) throw new Error('Unexpected fetch');
+    if (!response) throw new Error(`Unexpected fetch: ${String(input)}`);
     return response;
   });
 }
@@ -701,7 +704,10 @@ describe('Account authentication (PH3)', () => {
       });
 
       expect(await screen.findByRole('heading', { name: 'Đăng nhập' })).toBeInTheDocument();
-      expect(fetch).toHaveBeenCalledTimes(3);
+      const nonOAuthCalls = vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => !String(url).endsWith('/auth/oauth/providers'));
+      expect(nonOAuthCalls).toHaveLength(3);
     });
 
     it('does not keep passwords in web storage or the URL', async () => {
@@ -769,13 +775,23 @@ describe('Account authentication (PH3)', () => {
         'freya_applied_promotion',
         JSON.stringify({ kind: 'VOUCHER', code: 'SALE10' }),
       );
+      const steps: Array<() => Promise<Response>> = [
+        async () => mockResponse(authenticated), // initial mount refresh
+        async () => {
+          throw new TypeError('Failed to fetch');
+        }, // logout network failure
+        async () => mockResponse(undefined, 204), // reload retries logout instead of refresh
+      ];
       vi.stubGlobal(
         'fetch',
-        vi
-          .fn()
-          .mockResolvedValueOnce(mockResponse(authenticated)) // initial mount refresh
-          .mockRejectedValueOnce(new TypeError('Failed to fetch')) // logout network failure
-          .mockResolvedValueOnce(mockResponse(undefined, 204)), // reload retries logout instead of refresh
+        vi.fn(async (input: RequestInfo | URL) => {
+          if (String(input).endsWith('/auth/oauth/providers')) {
+            return mockResponse({ google: false, zalo: false });
+          }
+          const next = steps.shift();
+          if (!next) throw new Error(`Unexpected fetch: ${String(input)}`);
+          return next();
+        }),
       );
       const user = userEvent.setup();
 
@@ -792,7 +808,10 @@ describe('Account authentication (PH3)', () => {
       // Reload (new AuthProvider mount): must call /auth/logout to finish revocation and stay logged out
       renderChangePasswordPage();
       await screen.findByRole('heading', { name: 'Đăng nhập' });
-      expect(vi.mocked(fetch).mock.calls[2]?.[0]).toContain('/auth/logout');
+      const authCalls = vi
+        .mocked(fetch)
+        .mock.calls.filter(([url]) => !String(url).endsWith('/auth/oauth/providers'));
+      expect(authCalls[2]?.[0]).toContain('/auth/logout');
       expect(localStorage.getItem('fashion-shop:auth-pending-logout')).toBeNull();
     });
   });
