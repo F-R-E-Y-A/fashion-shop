@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-06
+updated: 2026-12-13
 status: đang làm
 owner: Bảo
 ---
@@ -110,18 +110,22 @@ Chữ ký thật và trạng thái ở [README của module](../../../apps/api/s
 
 | Đường dẫn trang | Trang | Gọi | Mức |
 |---|---|---|---|
-| `/` | `HomePage` (Giờ Hổ Phách): hero có ô tìm kiếm câu nói, dải chữ, ba lối vào danh mục, hàng mới về, dịp mặc, Nàng/Chàng, câu chuyện chất liệu, nổi bật | `products?sort=newest&pageSize=10`, `categories`, `products?search=&pageSize=3&log=false` (dịp mặc, chất liệu), `products?audience=&facets=true&pageSize=1`, `products?featured=true&pageSize=8` | Phải có |
-| `/tim-kiem` | `SearchPage`: ô nhập lớn, chip "Đã hiểu" bỏ được, bộ lọc có số đếm, sắp xếp, phân trang; trạng thái nằm trên URL (`q`, `audience`, `categories`, `colors`, `sizes`, `minPrice`, `maxPrice`, `sort`, `page`) | `products?search=&facets=true&…` | Phải có |
-| `/danh-muc/:slug` | `CategoryPage`: đường dẫn phân cấp, bộ lọc dùng chung, sắp xếp, lưới, phân trang | `categories/:slug`, `products?categorySlug=&facets=true&…` | Phải có |
-| `/san-pham/:slug` | `ProductDetailPage`: thư viện ảnh (khung lớn cộng dải ảnh cong kéo được, khép vòng từ 3 ảnh; desktop dải dọc cạnh khung cao vừa màn hình; [ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127) đề xuất), chọn màu rồi cỡ, số lượng, giá; mô tả, chất liệu, bảo quản ở mục "Chi tiết sản phẩm" bên dưới; liên quan | `products/:slug`, `products/:slug/related` | Có thể trượt |
+| `/` | `HomePage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): hero nền Ivory với biểu tượng thương hiệu (video giới thiệu lặp, nghỉ ở biểu tượng giữa hai vòng, có nút tạm dừng, [ADR-221](LOG.md#adr-221), đề xuất) và ô tìm câu nói, ô dịp mặc, hàng mới về, dải bộ phối "Mặc cùng nhau", ô danh mục, các khối sản phẩm còn lại; công tắc `visibility` và khối rỗng thì ẩn. Thứ tự và luật ẩn: [storefront-v21.md](storefront-v21.md) | `home` (một lời gọi, [ADR-218](../../LOG.md#adr-218)), `search/hints` | Phải có |
+| `/tim-kiem` | `SearchPage`: thanh công cụ dính gồm nút Lọc, ô tìm, lối tắt Nữ/Nam, sắp xếp (không còn ô nhập lớn riêng); chip "Đã hiểu" bỏ được, bộ lọc có số đếm mở thành lớp nổi, phân trang; trạng thái nằm trên URL (`q`, `audience`, `categories`, `colors`, `sizes`, `minPrice`, `maxPrice`, `sort`, `page`) | `products?search=&facets=true&…` | Phải có |
+| `/danh-muc/:slug` | `CategoryPage`: đường dẫn phân cấp, cùng thanh công cụ với `/tim-kiem`; ô "Tìm trong <danh mục>" lọc tại chỗ, giữ `q` trên URL của trang danh mục và hiện chip "Đã hiểu" khi API trả `interpretation`; chip danh mục con ghi số món (`children[].productCount`, ô "Tất cả" lấy từ cây danh mục); chip bộ lọc gỡ được, lưới, phân trang | `categories`, `categories/:slug`, `products?categorySlug=&search=&facets=true&…` | Phải có |
+| `/san-pham/:slug` | `ProductDetailPage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): bộ ảnh `detail/ProductGallery` dính bên trái từ 768px (thêm cột ảnh thu nhỏ từ 1280px, vuốt ngang trên điện thoại, phóng to bằng `Lightbox`), cột thông tin có số hiệu `No.NNN`, chọn màu rồi cỡ, số lượng, giá, dòng "chất liệu · dáng" và chip "Hợp để mặc" dẫn tới `/tim-kiem?occasions=<mã>`; các mục gập `detail/Accordion` ("Mô tả" mở sẵn, "Chất liệu và thông số", "Bảng cỡ và gợi ý cỡ", "Giao hàng và đổi trả"); thanh mua dính `detail/BuyBar` có ảnh thu nhỏ và chọn màu; đánh giá; "Gợi ý phối đồ" (tối đa 2 bộ chứa món đang xem, ẩn khi không có, [ADR-217](LOG.md#adr-217)); liên quan. `ArcGallery` ([ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127)) không còn được dùng [TBD — hỏi Bảo: xoá mã cũ] | `products/:slug`, `products/:slug/looks?limit=2`, `products/:slug/related` | Có thể trượt |
 | `/san-pham` | `ProductListPage` hiện có, trang mẫu cho nhóm chép | `products?search=` | Giữ |
 | `*` | Trang không tìm thấy | — | Phải có |
 
-Ô tìm kiếm toàn cục nằm ở header (`SearchTrigger`): phím `/` hoặc `Ctrl/⌘ K` mở hộp thoại combobox ARIA, chờ 300 ms ngừng gõ mới gọi `/api/search/suggest`, có "Tìm gần đây" lưu ở trình duyệt. Header trong suốt trên hero của trang chủ, đặc lại khi cuộn quá 40 px; chiều cao header đo bằng `ResizeObserver` vào biến `--header-h`. Các trang trừ trang chủ tải theo nhu cầu (`React.lazy`), thư viện React tách gói riêng.
+Thẻ sản phẩm (`ProductCard`) ghi số hiệu `No.NNN` khi API có `styleNumber` và có nút tròn "+" ở góc ảnh mở lớp "Thêm nhanh" (`QuickAdd`: lớp nổi trên máy tính, tấm trượt đáy dưới 768px; giữ Tab trong lớp, Esc đóng và trả tiêu điểm). Lớp gọi `products/:slug` khi mở, chọn màu và cỡ như trang chi tiết rồi thêm vào giỏ qua `useAddToCart` của `@/features/cart`; sản phẩm chỉ một biến thể thì thêm luôn khi mở. Hết hàng thì không có nút. Mã ở [`QuickAdd.tsx`](../../../apps/web/src/features/products/components/QuickAdd.tsx).
+
+Ô tìm kiếm toàn cục nằm ở header (`SearchTrigger`): phím `/` hoặc `Ctrl/⌘ K` mở hộp thoại combobox ARIA, chờ 300 ms ngừng gõ mới gọi `/api/search/suggest`, có "Tìm gần đây" lưu ở trình duyệt. Header luôn đặc (chuẩn V2.1); dưới 1024px menu danh mục chuyển xuống thanh điều hướng đáy của `StoreLayout`, nút "Tìm" ở đó mở cùng hộp tìm qua sự kiện `requestOpenSearch` của `@/core`. Chiều cao header đo bằng `ResizeObserver` vào biến `--header-h`. Các trang trừ trang chủ tải theo nhu cầu (`React.lazy`), thư viện React tách gói riêng.
 
 Trạng thái sắp xếp, lọc và trang nằm trên đường dẫn (`?sort=price_asc&page=2`) để chia sẻ được và nút quay lại của trình duyệt đúng. Menu danh mục trên đầu trang đặt trong `StoreLayout`, lấy thành phần `CategoryMenu` xuất từ `@/features/products`.
 
-Ba ô danh mục gốc trên trang chủ (`home/CategoryBento`) dùng ảnh chiến dịch tĩnh `/images/home/category-{ao,quan,phu-kien}.webp` đã tạo theo hero được duyệt; không lấy ảnh ngẫu nhiên từ sản phẩm crawl. Lưới sản phẩm và trang chi tiết vẫn dùng ảnh thật từ Catalog. Bộ sắp xếp ở trang danh mục giữ `<select>` và URL hiện có, với giao diện biên tập riêng và nhãn truy cập `Sắp xếp`.
+Máy chủ có bộ phối công khai và quản trị ([ADR-217](LOG.md#adr-217)), `GET /home` gom dữ liệu trang chủ và ảnh danh mục quản trị đặt được bằng URL hay ảnh tải lên ([ADR-218](../../LOG.md#adr-218)); cả hai đề xuất, nhánh `task/storefront-v21` chưa commit. Giao diện đã nối cả hai; thẻ bộ phối dùng chung `looks/LookCard` và chỗ lệch bản mẫu ở [storefront-v21.md](storefront-v21.md). Trang quản trị bộ phối `/admin/looks` và nút tải ảnh ô danh mục: [admin-looks.md](admin-looks.md).
+
+Ba ô danh mục gốc trên trang chủ (`home/CategoryTiles`) lấy ảnh từ `GET /home`, thay ảnh chiến dịch tĩnh `/images/home/category-*.webp` trước đây (Bảo yêu cầu bỏ ảnh dựng ngày 12/12). Quản trị chưa đặt ảnh thì máy chủ chọn ảnh từ món bán chạy, nên có thể ra ảnh chụp phẳng (ví dụ hộp thắt lưng ở Phụ kiện). Lưới sản phẩm và trang chi tiết vẫn dùng ảnh thật từ Catalog. Bộ sắp xếp ở trang danh mục giữ `<select>` và URL hiện có, với giao diện biên tập riêng và nhãn truy cập `Sắp xếp`.
 
 ```text
 Trang chủ                               Chi tiết sản phẩm

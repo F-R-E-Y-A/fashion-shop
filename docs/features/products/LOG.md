@@ -1062,3 +1062,121 @@ Nối tiếp [ADR-175](#adr-175) và [ADR-019](#adr-019): vẫn tính trong RAM,
 
 **Kết luận:** Đề xuất dùng bộ v2 làm thước đo; chờ Bảo duyệt `duyet-nhan.md`.
 **Bằng chứng:** `npm run search:eval:v2 -w apps/api` → số liệu trong thân commit của việc 100; [scoring.spec.ts](../../../apps/api/src/modules/products/search/eval/scoring.spec.ts) 9 test xanh.
+
+<a id="adr-217"></a>
+## 2026-12-13 · ADR-217 — Bộ phối là dữ liệu của products, ghép ban đầu bằng luật (`RULE`) để quản trị soạn lại; xoá là tắt mềm
+
+**Loại:** quyết định · **Phạm vi:** `products` (bộ phối công khai và quản trị, script ghép); `cart` đọc bạn đồng bộ qua `index.ts` ([ADR-219](../cart/LOG.md#adr-219)) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảng `looks`, `look_items` có từ [ADR-216](../../LOG.md#adr-216) (`catalog.prisma`, cột `source`, `CHECK` cho `audience`), chưa có service hay endpoint; DB cục bộ ngày 13/12 có 0 bộ.
+- Catalog thật không có dữ liệu "phối cùng": nguồn YODY không ghi món nào đi với món nào (suy luận từ `products.attributes`, không có khoá tương ứng). Bộ phối ban đầu chỉ có thể suy ra từ danh mục gốc, đối tượng và dịp mặc.
+- DB cục bộ 13/12: 300 món (nữ 148, nam 152); mọi cặp dịp × đối tượng có ít nhất một áo và một quần; phụ kiện chỉ 3 món, đều đồ nam.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ quản trị tạo tay | Không có bộ máy ghép | Trang chủ và trang sản phẩm trống tới khi có người soạn | Được |
+| **B. Script ghép theo luật tạo tối đa 8 bộ `source = RULE`; quản trị sửa thì bộ thành `ADMIN` và script không đụng nữa (chọn)** | Có dữ liệu thật ngay, mọi bộ đều truy được về luật | Bộ do máy ghép chưa đẹp, cần người soạn lại | Được: xoá bộ `RULE` |
+| C. Ghép lúc đọc, không lưu | Không cần bảng | Không sửa được, không ổn định giữa các lần gọi | Được |
+
+**Chọn B.** Luật ([look-seed.ts:56](../../../apps/api/src/modules/products/looks/look-seed.ts#L56)): mỗi bộ một áo + một quần (+ một phụ kiện nếu có), cùng đối tượng (`nu`/`nam`) và cùng dịp của bộ; lần lượt từng cặp dịp (thứ tự bảng `occasions`) × đối tượng, mỗi vòng một bộ; ưu tiên món còn hàng rồi số hiệu nhỏ; mỗi món chỉ vào một bộ. Tên bộ chỉ là dịp + đối tượng + số (`Công sở · Nữ 01`), không có câu chuyện, ghi chú hay ảnh bìa. **Bộ do luật ghép chỉ là điểm khởi đầu; quản trị nên soạn lại.** Script `npm run looks:seed -w apps/api` ([seed-looks.ts](../../../apps/api/scripts/seed-looks.ts)) chạy thử mặc định, ghi cần `--apply --confirm-db <tên DB>`, chặn DB ở xa bằng `targetOf` như script nạp catalog; chạy lại được: tạo bộ chưa có, cập nhật bộ `RULE` lệch kế hoạch, bỏ qua bộ `ADMIN`, xoá bộ `RULE` không còn trong kế hoạch.
+
+Đọc công khai ([looks.service.ts:61](../../../apps/api/src/modules/products/looks/looks.service.ts#L61)): chỉ bộ đang bật mà **mọi** món còn bán (sản phẩm hiện, danh mục hiện); món hết hàng vẫn hiện với `available = false` (màu của bộ hết hàng thì cũng `false`; tồn chưa biết coi là còn, cùng luật bộ lọc tìm kiếm). Lọc `audience` nhận cả bộ `unisex` và bộ chưa gán đối tượng; `occasion` nhận `CONG_SO` hay `cong-so`. Ảnh bìa trống thì lấy ảnh món đầu.
+
+Quản trị dùng chung quyền `ADMIN` của catalog; sửa có `expectedUpdatedAt` (409 `LOOK_CONFLICT`), gửi `items` là thay cả danh sách. **Xoá là tắt mềm** (`isActive = false`, nguồn `ADMIN`) vì kho chưa xoá cứng danh mục hay sản phẩm nào, và dòng còn lại chặn script tạo lại bộ quản trị đã bỏ ([admin-looks.service.ts:164](../../../apps/api/src/modules/products/looks/admin-looks.service.ts#L164)).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: phụ kiện chỉ có đồ nam nên bộ nữ không có phụ kiện; không ghép món `unisex` vào bộ để giữ đúng "cùng đối tượng" | Giữ; xem lại khi có phụ kiện nữ |
+| Người phản biện | Chưa có | [TBD — hỏi Bảo] |
+
+**Kết luận:** bộ phối có dữ liệu thật ngay từ luật, ghi rõ nguồn, và quản trị giành quyền ngay khi sửa.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12: [look-seed.spec.ts](../../../apps/api/src/modules/products/looks/look-seed.spec.ts) 6 bài; [looks.http.spec.ts](../../../apps/api/test/looks.http.spec.ts) 5 bài (401/403, lọc, `available`, ẩn món, 422/409, tắt mềm) đạt.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: `npm run looks:seed -w apps/api -- --apply --confirm-db fashion_shop` tạo 8 bộ; chạy lại thì mọi bộ `unchanged`.
+Thực tế (13/12, DB cục bộ `fashion_shop`): tạo 8 bộ `cong-so-nu-01`, `cong-so-nam-01`, `hang-ngay-nu-01`, `hang-ngay-nam-01` (kèm mũ No.188), `the-thao-nu-01`, `the-thao-nam-01` (kèm mũ No.187), `du-lich-nu-01`, `du-lich-nam-01`; chạy thử lần hai: 8 `unchanged`, 0 tạo, 0 xoá. Staging chưa chạy.
+
+### Điều kiện xem lại
+Có dữ liệu "phối cùng" từ nguồn hay từ đơn hàng (mua kèm); quản trị cần nhiều hơn 6 món một bộ; nhóm muốn xoá cứng bộ phối.
+
+<a id="adr-221"></a>
+## 2026-12-13 · ADR-221 — Hero lặp video "dải vải kết thành chữ R" phủ đúng ô biểu tượng, nghỉ ở biểu tượng thật giữa hai vòng, có nút tạm dừng
+
+**Loại:** quyết định · **Phạm vi:** `products/home` (hero trang chủ), tệp tĩnh `apps/web/public/videos/hero` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Ô biểu tượng hero là một khối tô `--ink` cắt bằng mask `symbol-espresso.png`, tỉ lệ 879/995 ([ADR-215](../../LOG.md#adr-215)). Bảo muốn hero kể nghĩa biểu tượng: hai gương mặt nhìn về hai phía, nối bằng một dải vải, thành chữ R.
+- Video Bảo tạo bằng AI, `FREYA-1440x1440.mp4`, đo bằng `ffprobe`: H.264 1440×1440, 24 hình/giây, 192 khung, 8,0 s, không tiếng, 7,1 MB.
+- Đo độ sáng góc khung (`ffmpeg … crop,scale=1:1,format=gray`): khung 0–43 là cảnh trời tối (độ sáng 11/255), khung 44–66 chuyển dần, từ khung 67 trở đi nền ngà sáng (252), từ khung 104 trắng hẳn (255).
+- Đo sai khác giữa hai khung liền nhau: biểu tượng đứng yên từ khung 146, rồi giật ở khung 158–160.
+- So khung bao biểu tượng ở khung 152 với `endframe-1x1-trang.png`: video lệch phải 28,5 px và nhỏ hơn 0,8% (1009×1143 so với 1018×1152).
+- Khung đầu của đoạn đã cắt là dải vải vàng uốn ngang tràn hai mép; khung cuối là biểu tượng nâu đậm. Lặp nối thẳng (`loop`) thì mỗi vòng hình nhảy từ chữ R sang dải vải (xem tấm ghép khung 0, 6, 12, 24, 48, 101 của `hero-v1-720.mp4`).
+- Nguồn video (công cụ, gói, điều khoản dùng thương mại): [TBD — Bảo điền].
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ cả 8 s, kể cả cảnh trời tối | Đủ ý tưởng gốc | Lộ ô vuông tối giữa hero nền ngà; muốn giữ phải làm lại hero nền tối toàn khổ | Được |
+| B. Cắt khung 67–156, chạy một lần mỗi phiên rồi đứng yên | Ít xao nhãng nhất | Bảo bác (13/12): người vào trang sau lần đầu chỉ thấy hình tĩnh, hero mất điểm nhấn | Được |
+| C. Cắt như B, lặp nối thẳng bằng thuộc tính `loop` | Đơn giản nhất | Mỗi 4,25 s hình nhảy từ chữ R sang dải vải; chuyển động không ngừng qua 5 s mà không có cách dừng thì trượt WCAG 2.2.2 | Được |
+| **D. Cắt như B, lặp có nhịp: phát hết, hoà tan sang biểu tượng thật, nghỉ 3 s rồi hoà tan vào vòng mới; nút tạm dừng nhớ lựa chọn (chọn)** | Hero luôn sống; chỗ nối giấu trong hai lần hoà tan; mỗi vòng biểu tượng thật đứng yên đủ lâu để đọc ra thương hiệu; người cần yên tĩnh dừng được | Thêm một nút nhỏ trên hero; máy vẫn giải mã video khoảng 60% thời gian hero hiện trên màn | Được: bỏ thành phần là về biểu tượng tĩnh |
+| E. Lottie hoặc ảnh động | Không cần thẻ `<video>` | Lottie phải dựng lại hoạt hình bằng tay và thêm thư viện; ảnh động nặng hơn nhiều so với VP9 (suy luận) | Được |
+
+**Chọn D.** Tệp được xử lý thế này (lệnh ở cuối mục):
+1. Cắt khung 67–156.
+2. Kéo điểm trắng 0,96 về 1 để nền thành trắng tuyệt đối.
+3. Phóng 1452 px, đệm trắng rồi cắt 1440 tại (35, 5), cho biểu tượng cao 80% khung và nằm giữa như khung kết.
+4. Giữ khung cuối thêm 0,5 s.
+
+Kết quả: 4,25 s, ra 4 tệp `hero-v1-{1080,720}.{webm,mp4}`.
+
+Cách gắn ([HeroEmblem.tsx](../../../apps/web/src/features/products/home/HeroEmblem.tsx), dùng ở [HeroSearch.tsx:67](../../../apps/web/src/features/products/home/HeroSearch.tsx#L67)):
+- Ô `.emblem` chỉ còn giữ chỗ. Lớp tô mask, video và nút nằm bên trong. Video vuông, cao bằng 125% ô (bằng ô chia 0,8), đặt giữa, `mix-blend-mode: multiply`, mép mờ dần 7%.
+- `.cover` có `isolation: isolate` và nền `--bg`, để phép hoà luôn tính trên đúng màu nền.
+- Chỉ chạy khi quản trị chưa đặt ảnh hero, trình duyệt có `matchMedia`, không bật giảm chuyển động, không tiết kiệm dữ liệu và mạng không phải `2g`. Không thoả thì không có video lẫn nút.
+- Màn từ 768 px dùng bản 1080, hẹp hơn dùng bản 720; WebM trước, MP4 sau.
+- Một vòng: `playing` (video phủ biểu tượng) → `ended` → `resting` (video mờ đi 600 ms, biểu tượng thật hiện lên) → sau `HERO_VIDEO_REST_MS` = 3000 ms đặt `currentTime = 0` và phát lại. Một vòng khoảng 7,25 s.
+- Nút tròn 36 px (44 px trên màn cảm ứng), kiểu nút về đầu trang, đặt ngang mép dưới bên phải khung biểu tượng. Nhãn "Tạm dừng chuyển động biểu tượng" / "Phát chuyển động biểu tượng". Bấm dừng thì ghi `localStorage` `freya:hero-motion-paused`; lần vào sau không tải trước video (`preload="none"`).
+- Tab ẩn, hoặc hero cuộn khuất (`IntersectionObserver`): tạm ngưng ở biểu tượng thật; hiện lại thì chạy từ đầu.
+- Lần phát đầu quá 1200 ms chưa chạy, lỗi tệp, trình duyệt từ chối phát, hoặc đứng hình quá 2 s: bỏ hẳn video và nút, hiện biểu tượng tĩnh. `AbortError` do tạm dừng giữa lúc `play()` chưa xong thì không tính là lỗi.
+- Trình đọc màn hình nghe như cũ (`role="img"` và chữ thay thế giữ nguyên), video `aria-hidden`.
+- Tệp chỉ xuất component và hằng số; xuất thêm hàm thường làm Fast Refresh của Vite nạp lại cả cây, có lần làm trang dev có hai bản `AuthProvider` (lỗi "useAuth phai duoc dung ben trong AuthProvider", 13/12).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude Code (Opus 5.5, 13/12): cắt cảnh trời tối và cú giật vì hero nền ngà; giữ cảnh tối thì phải đổi hero sang nền tối toàn khổ | Chờ Bảo xác nhận |
+| Bảo | "Video hero thì phải lặp lại liên tục chứ sao có mỗi lần đầu mở web vậy" (13/12), bác phương án B | Nhận: chuyển sang lặp |
+| AI nêu | Không lặp nối thẳng: chỗ nhảy hình lộ rõ; thêm nhịp nghỉ để biểu tượng thật được nhìn thấy, và nút tạm dừng vì chuyển động tự chạy quá 5 s cần cách dừng (WCAG 2.2.2) | Bảo chọn "Giữ 3 giây" (13/12) cho nhịp nghỉ; vị trí nút chưa xác nhận |
+| Người phản biện | Chưa có | [TBD — hỏi Bảo] |
+
+**Kết luận:** hero lặp video liền với nền, mỗi vòng kết đúng vào biểu tượng thật và nghỉ ở đó; người xem dừng được; mọi trường hợp không chạy được đều về biểu tượng tĩnh như trước.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12:
+- [HeroEmblem.test.tsx](../../../apps/web/src/features/products/home/HeroEmblem.test.tsx): 12 bài, cộng `HomePage.test.tsx` 18 bài, xanh (`npx vitest run …`).
+- [home-hero.spec.ts](../../../apps/web/e2e/home-hero.spec.ts): 1 bài Playwright xanh (21,0 s): thấy `playing → resting → playing`, bấm dừng thì video `paused`, tải lại vẫn dừng, bấm phát thì chạy; bật giảm chuyển động thì không có video và nút.
+- Đo trên trình duyệt (dev, 1440×900, `MutationObserver` trên `data-phase`): `playing` 5292 ms → `resting` 9547 ms → `playing` 12550 ms, tức phát 4,25 s, nghỉ 3,0 s.
+- Sau 36,5 s (khoảng 5 vòng), `performance.getEntriesByType('resource')` chỉ có một lần tải `hero-v1-720.webm`, 323 KB: vòng sau phát lại từ bộ nhớ, không tải thêm.
+- Màn 375 px: đáy nút cách đỉnh tít 20 px.
+- Khung bao biểu tượng ở khung cuối bản 1080 và ở khung kết thu về 1080 đều là `[158, 108, 920, 971]`. Trên trang (1440×900), chồng khung cuối lên biểu tượng thật ở độ mờ 50% không thấy viền lệch.
+- Nền 8 điểm của các khung đầu đo được 253–255.
+
+| Chỉ số (đo bằng lệnh nào) | Trước | Sau |
+|---|---|---|
+| Tệp video tải ở trang chủ (`ls -l public/videos/hero`) | 0 | 1 tệp: 331 KB (720 WebM) hoặc 566 KB (1080 WebM); MP4 830/412 KB |
+| Phần tử LCP ở máy dev, màn 403 px (`PerformanceObserver largest-contentful-paint`, đo với bản chạy một lần) | chữ tiêu đề, 184 ms | video, 200 ms |
+
+Lệnh: `ffmpeg -i FREYA-1440x1440.mp4 -an -vf "trim=start_frame=67:end_frame=157,setpts=PTS-STARTPTS,colorlevels=rimax=0.96:gimax=0.96:bimax=0.96,scale=1452:1452:flags=lanczos,pad=1520:1520:0:0:white,crop=1440:1440:35:5,tpad=stop_mode=clone:stop_duration=0.5,scale=S:S:flags=lanczos,format=yuv420p"`, sau đó:
+- MP4: `-c:v libx264 -preset slow -crf 21 -profile:v high -movflags +faststart`
+- WebM: `-c:v libvpx-vp9 -b:v 0 -crf 32 -row-mt 1 -deadline good -cpu-used 2`
+
+`S` là 1080 hoặc 720. Tệp gốc giữ ngoài kho.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp, Lighthouse di động trên staging cho LCP tăng không quá 200 ms so với bản trước; trang chủ chỉ tải một tệp video dù lặp bao nhiêu vòng.
+Thực tế: (điền sau khi đo trên staging).
+
+### Điều kiện xem lại
+LCP trên staging tăng quá 200 ms; người dùng phàn nàn xao nhãng hoặc nóng máy; có bản video mới (đổi tên `hero-v2-*`); quản trị cần bật/tắt video; hero đổi bố cục hay đổi màu nền.

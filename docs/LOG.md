@@ -1140,3 +1140,144 @@ Thực tế: [TBD — đo trên staging sau khi gộp].
 
 ### Điều kiện xem lại
 Có tầng biên (Cloudflare hay WAF) cấu hình được; staging đo ra khách chung một IP; người dùng thật báo gặp 429; chuyển sang Azure.
+
+<a id="adr-215"></a>
+## 2026-12-12 · ADR-215 — Cửa hàng dùng chuẩn giao diện V2.1; khu quản trị giữ giao diện cũ
+
+**Loại:** quyết định · **Phạm vi:** mọi trang dưới `StoreLayout` và `AuthLayout`, `styles.css`, `ui/` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bảo duyệt bản mẫu V2.1 ngày 12/12 sau ba vòng (sáu hướng, ba bản hội tụ, một bản chỉnh). Bản mẫu là HTML tĩnh ngoài kho mã, ở `work/freya-redesign-lab/phase2/v2b/`.
+- Trước đợt này token ghi Playfair Display và Be Vietnam Pro, bo góc 2px cho mọi thứ; mỗi feature tự viết nút và ô nhập trong module riêng, không có lớp dùng chung cho cửa hàng (`rg -n "composes:" apps/web/src` chỉ ra `AdminKit`).
+- Khu quản trị đọc chung bộ biến ở `:root` với cửa hàng.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Đổi phông và màu ở `:root`, để từng feature tự sửa nút, ô nhập | Ít tệp mới | Mỗi trang một kiểu nút như hiện nay | Được |
+| **B. Đổi token ở `:root`, thêm `ui/StoreKit.module.css` cho cửa hàng, khu quản trị khai lại biến cũ ở gốc khung (chọn)** | Một nguồn cho nút, ô nhập, nhãn, tít; quản trị không đổi một điểm ảnh nào do token | Thêm một tệp dùng chung phải giữ; hai bộ phông cùng nằm trong một đường nạp | Được: xoá khối biến ở `AdminLayout.module.css` là quản trị theo cửa hàng |
+| C. Đổi cả khu quản trị sang V2.1 | Một giọng cho cả sản phẩm | Tít in hoa hẹp làm bảng quản trị khó đọc; phải chụp kiểm lại 28 trang | Được |
+| Không làm gì | Không tốn công | Bản mẫu đã duyệt không vào sản phẩm | — |
+
+**Chọn B.** Phông cửa hàng: Big Shoulders Display (tít), Lexend (chữ đọc), Space Mono (nhãn). Logo và bảng màu giữ theo bộ nhận diện 04/10. Bảng luật ở [shared/design.md](shared/design.md). Trade-off chấp nhận: phông tít khác bộ nhận diện (Playfair Display); trình duyệt chỉ tải tệp phông nào trang thật sự dùng nên khách cửa hàng không tải Playfair.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: phông V2.1 lệch bộ nhận diện, hỏi giữ hay đổi về Playfair và Be Vietnam Pro | Bảo trả lời 12/12: "Giữ phông V2.1" |
+| AI gợi ý | Claude: dải khẩu hiệu khổ lớn cuối trang chủ | Bảo hỏi lý do tồn tại; bỏ vì lặp chân trang |
+| Người phản biện | Duy, Tài (các trang giỏ, thanh toán, tài khoản đổi hình) | [TBD — hỏi Duy, Tài] |
+
+**Kết luận:** token V2.1 ở `:root`, `StoreKit` cho cửa hàng, quản trị giữ nguyên.
+**Bằng chứng:** trên nhánh cục bộ `task/storefront-v21` (gốc `cd1b6d7`, chưa commit), ngày 12/12: `npm run check` thoát mã 0, gồm 0 lỗi và 16 cảnh báo `no-console` có sẵn ở `apps/api/scripts/`, kiểm thử web 100 tệp / 990 bài, API 93 tệp / 1069 bài; `npm run docs:lint` trên các tệp tài liệu đã sửa đạt.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: mọi trang cửa hàng dùng chung nút, ô nhập, tít; không tràn ngang từ 360px; khu quản trị không đổi.
+Thực tế (12/12, nhánh cục bộ, chưa commit): mọi trang dưới `StoreLayout` và `AuthLayout` đã chuyển. Chụp bằng Playwright ở 360, 390, 768, 1440px (trang chủ, danh mục, tìm kiếm, sản phẩm, giỏ, thanh toán, đơn hàng, năm trang xác thực, tài khoản, thông báo, sáu trang chính sách, đánh giá, trả hàng): không tràn ngang, không ảnh hỏng, không lỗi console ngoài 401 khi chưa đăng nhập và 429 do giới hạn tần suất của API khi chụp dồn. Khu quản trị chụp lại `/admin`, `/admin/reviews`: giữ Playfair, nút `--accent`, bo 2px. Khác bản mẫu vì thiếu dữ liệu thật: không có khối phối đồ, số hiệu "No.", nút thêm nhanh, gợi ý mua thêm trong giỏ; gợi ý cỡ vẫn nhập rồi bấm thay vì thanh kéo. Thêm so với bản mẫu: thanh "còn thiếu bao nhiêu để miễn phí giao" ở giỏ đọc ngưỡng từ cài đặt cửa hàng; Bảo quyết giữ ngày 12/12. Mã không còn dùng: `features/products/detail/ArcGallery.*` (gắn [ADR-126](features/products/LOG.md#adr-126)), ảnh `public/images/home/category-*.webp`, ba công tắc trang chủ trong cài đặt quản trị [TBD — hỏi Bảo: dọn ở lượt riêng].
+
+### Điều kiện xem lại
+Bảo đổi bộ nhận diện; đo thấy phông làm chậm màn hình đầu; nhóm muốn quản trị cùng giọng với cửa hàng.
+
+<a id="adr-216"></a>
+## 2026-12-13 · ADR-216 — Catalog có số hiệu, dáng, dịp mặc, loại ảnh và mã của shop; dữ liệu suy ra ghi rõ nguồn
+
+**Loại:** quyết định · **Phạm vi:** `products` (lược đồ, nạp, tìm kiếm, quản trị); `cart`, `checkout`, `inventory` thấy SKU mới · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Bản mẫu V2.1 ([ADR-215](#adr-215)) cần số hiệu "No.", dáng, dịp mặc, ảnh danh mục, loại ảnh; DB chưa có cột nào. Dáng và dịp chỉ nằm trong `products.attributes` (JSON, chưa lọc theo bảng được).
+- DB cục bộ `fashion_shop` ngày 13/12 trước khi chuẩn hoá: 300 sản phẩm, 3.515 biến thể đều SKU `YODY-`; 252 màu, 246 mã `yody-`; `attributes.fit` có ở 93 món, `attributes.occasions` ở 130 món (đo bằng `scripts/normalize-catalog.ts` chạy thử). Mã nguồn lộ ra URL lọc màu, trang quản trị và SKU khách thấy.
+- `order_items` có 16 dòng, 0 dòng chứa `YODY-` trong `product_snapshot` (truy vấn `product_snapshot::text LIKE '%YODY-%'`); giỏ và tồn kho trỏ `variant_id` nên không gãy khi SKU đổi.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Đọc thẳng `attributes` ở API, không thêm cột | Không migration | Không lọc, không sửa được bằng quản trị; mã YODY vẫn lộ | Được |
+| **B. Cột và bảng mới (`style_number`, `fit` + `fit_source`, `occasions`, `product_occasions` có `source`, `product_images.kind`, ảnh danh mục, `looks`/`look_items`); đổi mã ở cửa nạp và bằng script chuẩn hoá chạy lại được (chọn)** | Lọc, facet, quản trị sửa được; nguồn từng giá trị rõ; tệp nguồn giữ nguyên | Một migration lớn; một script phải giữ đồng bộ với luật | Được: cột mới bỏ được; mã cũ vẫn trong `attributes.originalValues` |
+| C. Đổi mã ngay trong crawler và tệp catalog | Nguồn và DB cùng mã | Mất dấu vết đối chiếu với nguồn; phải cào lại | Khó |
+
+**Chọn B.** Migration `20261213100000_v21_catalog_enrichment` (một tệp): backfill `style_number` theo `created_at, id`; seed 4 dịp; `CHECK` cho `looks.audience`, `style_number > 0`, `fit`/`fit_source` cùng null; mở `products_admin_content_fields_allowed` thêm `fit`, `occasions`; trigger `catalog_revision` cho 4 bảng mới. Bảng `looks` chỉ có lược đồ; service và endpoint thuộc ADR-217 (đã giữ số, chưa viết).
+
+**Không tải ảnh YODY về kho riêng:** ảnh giữ URL hiện tại; `kind` để `null` cho tới khi quản trị gắn, không đoán bằng máy. Quyền dùng ảnh vẫn theo [ADR-156](features/products/LOG.md#adr-156).
+
+**Đổi mã:** SKU `YODY-x` thành `FRY-x`; mã màu bỏ tiền tố `yody-`. Mã đích chưa có thì đổi tên tại chỗ (giữ `id`, khoá ngoại không đổi). Mã đích đã có (`den`, `xam` của seed) thì gộp **theo từng sản phẩm, trọn hoặc không**: biến thể, ảnh, món phối trỏ sang màu sẵn có; một biến thể trùng `(product_id, color_id, size_id)` thì sản phẩm đó giữ mã `yody-…` và script báo `colorConflicts`; hết tham chiếu thì xoá màu nguồn. SKU đích đã có thì giữ SKU cũ và báo `skuConflicts`. `attributes.colors[].code`, `attributes.demoPriceSkus` đổi theo; `attributes.originalValues`, `attributes.source` giữ nguyên. Ghi `products` bằng SQL thô nên `updated_at` không đổi; biến thể đổi SKU thì tăng `updated_at` (token CAS quản trị). Tệp nguồn giữ mã YODY; `toShopCodes` ([catalog-codes.ts](../apps/api/src/modules/products/import/catalog-codes.ts)) đổi ở `importOne`, `import-curated-catalog.ts`, `refresh-approved-catalog.ts`; màu chuẩn của seed giữ tên và hex khi nạp.
+
+**Luật `fit`** ([enrichment.ts](../apps/api/src/modules/products/enrichment.ts)): `attributes.fit` hợp lệ là `CRAWL`; trống thì `RULE` theo cụm từ nguyên từ trong tên, giữ dấu; khớp hai dáng khác nhau hoặc danh mục gốc `phu-kien` thì `null`.
+
+| Dáng | Cụm từ trong tên |
+|---|---|
+| `SLIM` | slim, slimfit, skinny, body fit, ôm |
+| `OVERSIZE` | oversize, oversized, over size |
+| `RELAXED` | baggy, relax, relaxed, ống rộng, dáng rộng, phom rộng, form rộng, rộng rãi |
+| `REGULAR` | regular, suông, ống thẳng, ống đứng, dáng cơ bản, phom vừa, form vừa, dáng vừa, vừa vặn |
+
+"rộng" và "vừa" đứng một mình không tính: tên có "cổ mở rộng", "thắt lưng bản rộng" không nói về dáng.
+
+**Luật dịp mặc:** chép `attributes.occasions` hợp lệ (`CRAWL`); `RULE` chỉ thêm mã CRAWL chưa có.
+
+| Dịp | Luật |
+|---|---|
+| `CONG_SO` | `attributes.style` là `so-mi` hoặc `quan-tay`; tên có "công sở", "văn phòng", "đi làm" |
+| `THE_THAO` | tên có "thể thao", "tập", "tập luyện", "gym", "chạy", "chạy bộ", "yoga", "pickleball", "tennis" ("sưu tập" bỏ trước khi so) |
+| `DU_LICH` | tên có "du lịch", "dã ngoại", "đi biển" |
+| `HANG_NGAY` | tên có "hằng ngày", "hàng ngày", "thường ngày" |
+
+Quản trị sửa `fit` hoặc `occasionCodes` (khác hiện trạng) thì ghi nguồn `ADMIN` và đánh dấu `fit`/`occasions` trong `admin_content_fields`; importer và script bỏ qua trường đó. Món mới (quản trị tạo, importer) nhận `style_number = max + 1` sau khoá tư vấn trong cùng giao dịch ([style-number.ts](../apps/api/src/modules/products/style-number.ts)).
+
+Lệch so với đặc tả đợt 1: thêm cột `fit_source` (đặc tả chỉ ghi `fit`) để luật không ghi đè quản trị và báo cáo được nguồn; facet dịp trả khoá URL `cong-so` như các facet thuộc tính có sẵn, bộ lọc `occasions`/`fits` nhận cả `CONG_SO`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: gửi lại giá trị dáng cũ khi chỉ sửa tên không được khoá thành `ADMIN` | Giữ: chỉ trường khác hiện trạng mới đánh dấu |
+| Người phản biện | Duy (SKU mới trong giỏ, đơn), Tài (nạp lại staging) | [TBD — hỏi Duy, Tài] |
+
+**Kết luận:** catalog có cột và bảng cho V2.1, mã của shop thay mã YODY ở mọi chỗ trừ tệp nguồn và `originalValues`.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12: `npm run db:deploy -w apps/api` áp migration; `npm run db:drift -w apps/api` → "No difference detected."; `npm run test -w apps/api` → 105 tệp, 1.049 bài đạt; `npx vitest run --project http` (trong `apps/api`) → 56/57 tệp, 880/888 bài đạt, 8 bài hỏng đều ở `test/shipping-ghn.http.spec.ts` (webhook trả 401, không chạm catalog; chưa đối chứng trên `develop` sạch); chạy lại `admin-product-create` và `products-import` sau lần sửa cuối → 27/27 đạt.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau `npm run catalog:normalize -w apps/api -- --apply --confirm-db fashion_shop`, không còn SKU `YODY-` hay màu `yody-`; chạy lại thì kế hoạch rỗng.
+Thực tế (13/12, DB cục bộ `fashion_shop`): đổi 3.515 SKU, 0 xung đột; đổi tên 244 màu; gộp `yody-den` vào `den` (98 sản phẩm, 421 biến thể, 688 ảnh) và `yody-xam` vào `xam` (7 sản phẩm, 33 biến thể, 51 ảnh), xoá cả hai màu nguồn, 0 xung đột màu; 300 dòng `attributes` đổi mã. Sau: 0 SKU `YODY-`, 250 màu, 0 mã `yody-`; 300/300 có số hiệu (1–300); `fit` 116 món (CRAWL 93, RULE 23; SLIM 32, REGULAR 63, RELAXED 7, OVERSIZE 14), 184 món `null`; dịp mặc 182 món, 250 dòng (CRAWL 197, RULE 53; CONG_SO 105, HANG_NGAY 71, THE_THAO 65, DU_LICH 9). Chạy thử lần hai: mọi mục thay đổi bằng 0. Staging chưa chạy.
+
+### Điều kiện xem lại
+Có catalog mới không từ YODY; quản trị muốn trả một trường đã sửa về cho luật; đo thấy luật dáng gắn sai trên catalog thật; giao diện cần khoá dịp dạng mã thay vì khoá URL.
+
+<a id="adr-218"></a>
+## 2026-12-13 · ADR-218 — Trang chủ đọc một lời gọi `GET /home`; cấu hình trang chủ lên v2, đọc được dạng cũ nhưng chỉ ghi dạng mới
+
+**Loại:** quyết định · **Phạm vi:** `settings` (cấu hình trang chủ, chủ module là Tài), `products` (`GET /home`, ảnh danh mục quản trị), web trang chủ và quản trị cài đặt · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Trang chủ V2.1 ([ADR-215](#adr-215)) cần ô dịp mặc, bộ phối ([ADR-217](features/products/LOG.md#adr-217)), ô danh mục có ảnh và số liệu thật; web phải gọi cài đặt, cây danh mục, tìm kiếm có facet và từng khối sản phẩm riêng (suy luận từ `apps/web/src/features/home`).
+- Cấu hình cũ trong `shop_settings.homepage_config` có bốn công tắc của giao diện cũ (`showCategoryBento`, `showAudienceDuo`, `showCategoryMarquee`, `showMaterialStory`) và ảnh hero `/images/home/hero.webp`; DB cục bộ 13/12 vẫn lưu dạng này.
+- `inventory` import `settings`, `products` import `inventory`: `settings` không import ngược `products` được (vòng phụ thuộc).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Web tự gom từ các endpoint có sẵn | Không thêm API | 5–7 lời gọi mỗi lần mở trang chủ, luật chọn ảnh nằm ở web | Được |
+| **B. `GET /home` trong `products`, cache bộ nhớ 60 giây; cấu hình v2 đọc chuyển dạng (chọn)** | Một lời gọi, luật ở máy chủ, có kiểm thử | Thêm một endpoint phải giữ khớp cấu hình | Được |
+| C. Migration đổi dữ liệu cấu hình cũ | Không cần đọc chuyển dạng | Thêm migration cho dữ liệu JSON; staging phải chạy đúng lúc | Khó hơn |
+
+**Chọn B.**
+
+**Cấu hình v2** ([settings.defaults.ts:280](../apps/api/src/modules/settings/settings.defaults.ts#L280)): `visibility` gồm `showOccasionTiles`, `showLooks`, `showCategoryTiles`, `showAudienceLinks`; đọc dạng cũ `showCategoryBento` → `showCategoryTiles`, `showAudienceDuo` → `showAudienceLinks` (khoá mới thắng nếu có cả hai), bỏ `showCategoryMarquee`, `showMaterialStory`. `occasionTiles: [{id, occasionCode, label, imageUrl}]` tối đa 8, mặc định 4 dịp; `label` trống là tên dịp. `hero.imageUrl` trống nghĩa là dùng biểu tượng; giá trị cũ `/images/home/hero.webp` đọc thành trống. Chỉ ghi dạng v2; DTO vẫn nhận bốn khoá cũ (đánh dấu deprecated) để màn quản trị cũ không gãy; phản hồi cài đặt kèm bốn khoá cũ suy từ khoá mới ([withLegacyVisibility](../apps/api/src/modules/settings/settings.defaults.ts#L168)). `occasionCode` phải là dịp đang bật: 422 `OCCASION_NOT_FOUND`, trùng dịp 400 `DUPLICATE_OCCASION_TILE`. Để không có vòng phụ thuộc, `products` đăng ký nguồn dịp vào `settings` lúc khởi động (`ShopSettingsService.registerOccasionSource`, [shop-settings.service.ts:91](../apps/api/src/modules/settings/shop-settings.service.ts#L91)); chưa đăng ký mà gửi `occasionTiles` thì 503.
+
+**`GET /home`** ([home.service.ts:92](../apps/api/src/modules/products/home/home.service.ts#L92)), công khai: `hero`, `summary` (tổng món và số món theo đối tượng, cùng số với facet tìm kiếm nên món `unisex` không đếm vào đối tượng nào), `occasionTiles` (ô của dịp tắt hay không có thì bỏ; ảnh cấu hình, không có thì ảnh người mặc `kind = MODEL` của món bán chạy trong dịp, không có nữa thì ảnh món bán chạy; hai ô không dùng cùng một món; `href` là `/tim-kiem?occasions=<khoá>`), `categoryTiles` (danh mục gốc có món; ảnh `categories.image_url`, không có thì ảnh như ô dịp, `imageAlt` chỉ có khi dùng ảnh danh mục), `looks` (tối đa 4), `blocks` (khối đang bật theo `productBlocks`, cùng luật tham số với web cũ; khối không có món vẫn trả `items: []`), `visibility`. Cache khoá theo `catalog_revision_seq` + `updatedAt` của cài đặt, sống 60 giây: sửa bộ phối, ảnh danh mục, sản phẩm (trigger catalog revision) hay cấu hình thì lần gọi sau dựng lại, kể cả khi script khác tiến trình ghi DB; tắt khi `NODE_ENV=test`.
+
+**Ảnh ô danh mục từ quản trị:** `PATCH /admin/categories/:id` nhận thêm `imageKey` từ phiếu `POST /admin/products/upload-tickets` (thư mục `freya/products/<admin>`), kiểm ảnh trên kho trước giao dịch và gắn phiếu trong giao dịch sau CAS, như ảnh sản phẩm ([admin-categories.service.ts:513](../apps/api/src/modules/products/admin-categories.service.ts#L513)); `imageUrl` vẫn dùng được, gửi cả hai thì 400. Ảnh cũ không vào hàng xoá, cùng luật ảnh sản phẩm trong MVP. `seedCatalog` và các script nạp lại không ghi `image_url`/`image_alt` (seed chỉ cập nhật tên, thứ tự, cha), nên không thêm hai trường vào `admin_managed_fields`; [admin-category-image.http.spec.ts](../apps/api/test/admin-category-image.http.spec.ts) chặn hồi quy.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude: không thêm phiếu tải ảnh riêng cho danh mục; dùng chung phiếu quản trị ảnh sản phẩm để không thêm mục đích mới trong `uploads` | Giữ; tách khi cần dọn ảnh danh mục riêng |
+| Người phản biện | Tài (module `settings`, nạp lại staging) | [TBD — hỏi Tài] |
+
+**Kết luận:** trang chủ có một nguồn dữ liệu ở máy chủ; cấu hình cũ vẫn đọc được tới khi quản trị lưu lại.
+**Bằng chứng:** nhánh cục bộ `task/storefront-v21`, chưa commit, 13/12: [settings.defaults.spec.ts](../apps/api/src/modules/settings/settings.defaults.spec.ts) 8 bài đọc dạng cũ; `shop-settings.service.spec.ts` thêm 4 bài ghi v2; HTTP [home.http.spec.ts](../apps/api/test/home.http.spec.ts) 2 bài, `settings.http.spec.ts` thêm 1 bài v2, `admin-category-image.http.spec.ts` 3 bài, đều đạt; `curl http://localhost:3001/api/home` trên DB cục bộ trả 300 món, 4 ô dịp, 3 ô danh mục, 4 bộ phối.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trang chủ web chuyển sang `GET /home`; quản trị lưu cài đặt một lần thì DB chỉ còn dạng v2.
+Thực tế: [TBD — điền sau khi nhóm giao diện nối].
+
+### Điều kiện xem lại
+Trang chủ cần dữ liệu theo người dùng (không cache chung được); cache bộ nhớ không đủ khi chạy nhiều bản API; quản trị cần dọn ảnh danh mục cũ.
