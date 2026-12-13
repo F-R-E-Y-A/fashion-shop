@@ -247,7 +247,7 @@ describe('PH-02 doi soat COD GHN (PostgreSQL)', () => {
     expect(again.body.status).toBe('RESOLVED');
   });
 
-  it('UC-12.2/AC14 + AC15 lượt chạy định kỳ: bắt đơn trả trước mà GHN thu hộ khác 0, bỏ vận đơn mô phỏng, không hỏi lại dòng đã khớp', async () => {
+  it('UC-12.2/AC14,AC15 lượt chạy định kỳ: bắt đơn trả trước mà GHN thu hộ khác 0, bỏ vận đơn mô phỏng, không hỏi lại dòng đã khớp', async () => {
     await addToCart();
     const prepaid = await deliveredOrder('L146PAID');
     await t.prisma.payment.updateMany({
