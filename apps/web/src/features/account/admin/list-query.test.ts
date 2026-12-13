@@ -47,7 +47,7 @@ describe('UC-02.1 Issue #48 — codec điều kiện danh sách', () => {
       '?status=locked',
       '?status=STAFF',
       '?status=ACTIVE&status=LOCKED',
-      '?role=STAFF',
+      '?role=MANAGER',
       '?verified=yes',
       '?verified=true&verified=false',
       '?sort=name',

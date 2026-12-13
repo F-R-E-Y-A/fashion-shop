@@ -5,7 +5,7 @@ import type { AdminUser } from './admin-users.api.js';
  * day, nen ba noi khong the lech nhau. Gia tri sai hay la bi bo (ve mac dinh), khong bao gio den API.
  */
 export const USER_STATUSES = ['ACTIVE', 'LOCKED', 'PENDING_VERIFICATION', 'DISABLED'] as const;
-export const USER_ROLES = ['ADMIN', 'CUSTOMER'] as const;
+export const USER_ROLES = ['ADMIN', 'STAFF', 'CUSTOMER'] as const;
 export const USER_SORTS = ['newest', 'oldest', 'email_asc', 'email_desc'] as const;
 export const USER_PAGE_SIZES = [10, 20, 50] as const;
 

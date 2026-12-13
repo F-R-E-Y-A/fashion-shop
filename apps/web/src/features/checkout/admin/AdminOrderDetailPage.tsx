@@ -6,6 +6,7 @@ import { ApiError, classifyRequestError, formatDateTime, formatPrice } from '@/c
 import {
   adminAccessGeneration,
   AdminForbidden,
+  hasAdminRole,
   SessionChangedError,
   shouldRetryAdminQuery,
   useAdminForbidden,
@@ -63,6 +64,7 @@ function AdminOrderDetail() {
   const listReturn = orderListPath(parseOrderListSearch(useLocation().search).query);
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const actorId = user?.id ?? '';
+  const canRefund = hasAdminRole(user);
   const { forbidden, markForbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
   const client = useQueryClient();
   const key = adminOrderKeys.detail(actorId, id);
@@ -351,15 +353,16 @@ function AdminOrderDetail() {
               {formatDateTime(order.createdAt)}
             </p>
           </header>
-          {(['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
-            Number(order.refundedAmount) > 0) && (
-            <RefundOptions
-              admin
-              key={order.id}
-              orderId={order.id}
-              onChange={() => void result.refetch()}
-            />
-          )}
+          {canRefund &&
+            (['PAYMENT_REVIEW', 'PARTIALLY_REFUNDED', 'CANCELLED'].includes(order.status) ||
+              Number(order.refundedAmount) > 0) && (
+              <RefundOptions
+                admin
+                key={order.id}
+                orderId={order.id}
+                onChange={() => void result.refetch()}
+              />
+            )}
           {notice && (
             <p className={styles.notice} role="status">
               {notice}
@@ -741,7 +744,7 @@ function AdminOrderDetail() {
                       Bắt đầu xử lý
                     </button>
                   )}
-                  {order.actions.cancelRefund && (
+                  {canRefund && order.actions.cancelRefund && (
                     <button
                       type="button"
                       className={styles.dangerButton}
@@ -802,42 +805,43 @@ function AdminOrderDetail() {
                         Giao thất bại
                       </button>
                     )}
-                  {order.ledgers.map((ledger) => (
-                    <span key={ledger.paymentId} className={styles.actions}>
-                      {ledger.refundableAmount && (
-                        <button
-                          type="button"
-                          className={styles.dangerButton}
-                          disabled={action.isPending || needsRecheck}
-                          onClick={() => open({ kind: 'refund', ledger })}
-                        >
-                          Hoàn tiền {gatewayLabel(ledger.gateway)}
-                        </button>
-                      )}
-                      {ledger.pendingRefund?.resolvable && ledger.pendingRefund.checkable && (
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          disabled={action.isPending || needsRecheck}
-                          onClick={() => open({ kind: 'check', ledger })}
-                        >
-                          Kiểm tra trên cổng
-                        </button>
-                      )}
-                      {ledger.pendingRefund?.resolvable && (
-                        <button
-                          type="button"
-                          className={styles.secondary}
-                          disabled={action.isPending || needsRecheck}
-                          onClick={() => open({ kind: 'resolve', ledger })}
-                        >
-                          Chốt lệnh hoàn
-                        </button>
-                      )}
-                    </span>
-                  ))}
+                  {canRefund &&
+                    order.ledgers.map((ledger) => (
+                      <span key={ledger.paymentId} className={styles.actions}>
+                        {ledger.refundableAmount && (
+                          <button
+                            type="button"
+                            className={styles.dangerButton}
+                            disabled={action.isPending || needsRecheck}
+                            onClick={() => open({ kind: 'refund', ledger })}
+                          >
+                            Hoàn tiền {gatewayLabel(ledger.gateway)}
+                          </button>
+                        )}
+                        {ledger.pendingRefund?.resolvable && ledger.pendingRefund.checkable && (
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={action.isPending || needsRecheck}
+                            onClick={() => open({ kind: 'check', ledger })}
+                          >
+                            Kiểm tra trên cổng
+                          </button>
+                        )}
+                        {ledger.pendingRefund?.resolvable && (
+                          <button
+                            type="button"
+                            className={styles.secondary}
+                            disabled={action.isPending || needsRecheck}
+                            onClick={() => open({ kind: 'resolve', ledger })}
+                          >
+                            Chốt lệnh hoàn
+                          </button>
+                        )}
+                      </span>
+                    ))}
                 </div>
-                {!hasAction(order) && (
+                {!hasAction(order, canRefund) && (
                   <p className={styles.muted}>Không có thao tác nào cho trạng thái hiện tại.</p>
                 )}
               </section>
@@ -1020,10 +1024,10 @@ function formatCarrierStatusLabel(carrierStatus: string): string {
   return carrierStatus;
 }
 
-const hasAction = (order: AdminOrder) =>
+const hasAction = (order: AdminOrder, canRefund = true) =>
   order.actions.confirmCod ||
   order.actions.startProcessing ||
-  order.actions.cancelRefund ||
+  (canRefund && order.actions.cancelRefund) ||
   order.actions.cancelWithCarrier ||
   canSwitchGhn(order, 'storing') ||
   canSwitchGhn(order, 'return') ||
@@ -1038,7 +1042,8 @@ const hasAction = (order: AdminOrder) =>
     !['DELIVERED', 'RETURNED'].includes(order.shipment.status) &&
     (order.shipment.isMock !== false || Boolean(order.shipment.trackingNumber)),
   ) ||
-  order.ledgers.some((ledger) => ledger.refundableAmount || ledger.pendingRefund?.resolvable);
+  (canRefund &&
+    order.ledgers.some((ledger) => ledger.refundableAmount || ledger.pendingRefund?.resolvable));
 
 /** Cung dang voi RefundDto.transferReference phia API. */
 const TRANSFER_REFERENCE = /^[A-Za-z0-9._-]{4,64}$/u;
