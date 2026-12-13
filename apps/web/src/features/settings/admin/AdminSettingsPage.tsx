@@ -12,15 +12,23 @@ import {
 } from '@/features/account';
 import { ActionFeedback } from '@/ui';
 
-import { getUploadConfig, settingsKeys, type UploadTicket } from '../settings.api.js';
+import {
+  type ActiveOccasion,
+  getUploadConfig,
+  settingsKeys,
+  type UploadTicket,
+} from '../settings.api.js';
 import {
   type AdminShopSettings,
+  type HomepageOccasionTileConfig,
   type HomepageProductBlockConfig,
   type HomepageSectionSource,
+  type HomepageVisibilityConfig,
   isSafeSettingUrl,
   type UpdateShopSettingsPayload,
 } from '../settings.types.js';
 import styles from './AdminSettingsPage.module.css';
+import { OccasionTilesEditor, validateOccasionTiles } from './OccasionTilesEditor.js';
 
 interface SettingsFormState {
   shopName: string;
@@ -40,11 +48,8 @@ interface SettingsFormState {
   heroCtaLabel: string;
   heroCtaUrl: string;
   productBlocks: HomepageProductBlockConfig[];
-  showCategoryMarquee: boolean;
-  showCategoryBento: boolean;
-  showOccasionTiles: boolean;
-  showAudienceDuo: boolean;
-  showMaterialStory: boolean;
+  visibility: HomepageVisibilityConfig;
+  occasionTiles: HomepageOccasionTileConfig[];
 }
 
 interface DraftState {
@@ -69,6 +74,18 @@ const SOURCE_LABELS: Record<HomepageSectionSource, string> = {
 
 const ACCEPTED_IMAGE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
+/** Bon khoi bat/tat cua trang chu V2.1 (ADR-218), theo thu tu khoi tren trang. */
+const VISIBILITY_LABELS: Record<keyof HomepageVisibilityConfig, string> = {
+  showOccasionTiles: 'Ô dịp mặc dưới banner',
+  showLooks: 'Khối Phối đồ (bộ phối)',
+  showCategoryTiles: 'Ô danh mục',
+  showAudienceLinks: 'Liên kết Đồ nữ / Đồ nam trong khối danh mục',
+};
+
+interface CreateOptionsOccasions {
+  occasions?: ActiveOccasion[];
+}
+
 function toFormState(data: AdminShopSettings): SettingsFormState {
   return {
     shopName: data.shopName,
@@ -88,15 +105,21 @@ function toFormState(data: AdminShopSettings): SettingsFormState {
     heroCtaLabel: data.homepage.hero.ctaLabel,
     heroCtaUrl: data.homepage.hero.ctaUrl,
     productBlocks: data.homepage.productBlocks.map((b) => ({ ...b })),
-    showCategoryMarquee: data.homepage.visibility.showCategoryMarquee,
-    showCategoryBento: data.homepage.visibility.showCategoryBento,
-    showOccasionTiles: data.homepage.visibility.showOccasionTiles,
-    showAudienceDuo: data.homepage.visibility.showAudienceDuo,
-    showMaterialStory: data.homepage.visibility.showMaterialStory,
+    // Chi doc bon khoa v2; khoa cu (showCategoryBento, showAudienceDuo...) may chu tu doi khi doc.
+    visibility: {
+      showOccasionTiles: data.homepage.visibility.showOccasionTiles,
+      showLooks: data.homepage.visibility.showLooks,
+      showCategoryTiles: data.homepage.visibility.showCategoryTiles,
+      showAudienceLinks: data.homepage.visibility.showAudienceLinks,
+    },
+    occasionTiles: (data.homepage.occasionTiles ?? []).map((tile) => ({ ...tile })),
   };
 }
 
-function validateForm(form: SettingsFormState): string | null {
+function validateForm(
+  form: SettingsFormState,
+  activeOccasionCodes: readonly string[] | null,
+): string | null {
   if (!form.shopName.trim()) return 'Tên cửa hàng không được để trống.';
   if (!form.freeShipThreshold.trim()) {
     return 'Ngưỡng miễn phí vận chuyển không được để trống.';
@@ -134,7 +157,7 @@ function validateForm(form: SettingsFormState): string | null {
       return `${label} không hợp lệ. Chỉ chấp nhận URL bắt đầu bằng / hoặc http(s)://.`;
     }
   }
-  return null;
+  return validateOccasionTiles(form.occasionTiles, activeOccasionCodes);
 }
 
 export function AdminSettingsPage() {
@@ -169,6 +192,20 @@ export function AdminSettingsPage() {
     staleTime: 300_000,
     retry: false,
   });
+
+  // Dip dang bat lay tu create-options cua catalog quan tri: settings khong import products (ADR-218).
+  const occasionsQuery = useQuery({
+    queryKey: settingsKeys.occasions(actorId),
+    queryFn: ({ signal }) =>
+      guardQuery(() =>
+        authenticatedRequest<CreateOptionsOccasions>('/admin/products/create-options', { signal }),
+      ),
+    select: (data) => data.occasions ?? [],
+    enabled: !forbidden,
+    staleTime: 300_000,
+    retry: shouldRetryAdminQuery,
+  });
+  const activeOccasions = occasionsQuery.isError ? undefined : occasionsQuery.data;
 
   const baseForm = settingsQuery.data ? toFormState(settingsQuery.data) : null;
   const form = draft?.form ?? baseForm;
@@ -358,7 +395,10 @@ export function AdminSettingsPage() {
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
     if (!form) return;
-    const validationError = validateForm(form);
+    const validationError = validateForm(
+      form,
+      activeOccasions ? activeOccasions.map((occasion) => occasion.code) : null,
+    );
     if (validationError) {
       pushNotice('error', validationError);
       return;
@@ -398,13 +438,13 @@ export function AdminSettingsPage() {
           linkLabel: block.linkLabel.trim(),
           linkUrl: block.linkUrl.trim(),
         })),
-        visibility: {
-          showCategoryMarquee: form.showCategoryMarquee,
-          showCategoryBento: form.showCategoryBento,
-          showOccasionTiles: form.showOccasionTiles,
-          showAudienceDuo: form.showAudienceDuo,
-          showMaterialStory: form.showMaterialStory,
-        },
+        visibility: { ...form.visibility },
+        occasionTiles: form.occasionTiles.map((tile) => ({
+          id: tile.id,
+          occasionCode: tile.occasionCode,
+          label: tile.label.trim(),
+          imageUrl: tile.imageUrl.trim(),
+        })),
       },
     };
     saveMutation.mutate(payload);
@@ -634,11 +674,11 @@ export function AdminSettingsPage() {
               </label>
 
               <label className={styles.field}>
-                <span>Đường dẫn ảnh banner</span>
+                <span>Đường dẫn ảnh banner (tùy chọn)</span>
                 <input
                   type="text"
                   maxLength={500}
-                  placeholder="/images/home/hero.webp hoặc https://..."
+                  placeholder="https://… hoặc /images/…"
                   value={form.heroImageUrl}
                   onChange={(e) => {
                     updateField('heroImageUrl', e.target.value);
@@ -687,9 +727,25 @@ export function AdminSettingsPage() {
                         </button>
                       </>
                     )}
+                    {form.heroImageUrl.trim() && (
+                      <button
+                        type="button"
+                        className={styles.secondary}
+                        disabled={uploadingBanner || saveMutation.isPending}
+                        onClick={() =>
+                          mutateDraft((prev) => ({
+                            ...prev,
+                            heroImageUrl: '',
+                            heroImageUploadKey: '',
+                          }))
+                        }
+                      >
+                        Bỏ ảnh banner
+                      </button>
+                    )}
                     <span className={styles.hint}>
-                      Dùng đường dẫn nội bộ (bắt đầu bằng <code>/</code>) hoặc ảnh{' '}
-                      <code>https://</code>.
+                      Để trống ảnh để dùng khối chữ và biểu tượng F.R.E.Y.A. Có ảnh thì dùng đường
+                      dẫn nội bộ (bắt đầu bằng <code>/</code>) hoặc ảnh <code>https://</code>.
                     </span>
                   </div>
                 </div>
@@ -729,6 +785,14 @@ export function AdminSettingsPage() {
             </div>
           </section>
 
+          <OccasionTilesEditor
+            tiles={form.occasionTiles}
+            occasions={activeOccasions}
+            occasionsFailed={occasionsQuery.isError}
+            disabled={saveMutation.isPending}
+            onChange={(tiles) => updateField('occasionTiles', tiles)}
+          />
+
           <section className={styles.panel} aria-labelledby="settings-blocks-heading">
             <div className={styles.panelHeader}>
               <div>
@@ -736,8 +800,8 @@ export function AdminSettingsPage() {
                   CMS trang chủ — Khối sản phẩm & bố cục
                 </h2>
                 <p className={styles.panelText}>
-                  Bật/tắt các khối cố định và sắp xếp tối đa 6 khối sản phẩm hiển thị ngoài trang
-                  chủ.
+                  Bật/tắt các khối của trang chủ và sắp xếp tối đa 6 khối sản phẩm. Khối sản phẩm
+                  đầu tiên đứng ngay sau ô dịp mặc.
                 </p>
               </div>
               <button
@@ -750,47 +814,27 @@ export function AdminSettingsPage() {
               </button>
             </div>
 
-            <div className={styles.toggleGrid}>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={form.showCategoryMarquee}
-                  onChange={(e) => updateField('showCategoryMarquee', e.target.checked)}
-                />
-                <span>Dải danh mục chạy ngang</span>
-              </label>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={form.showCategoryBento}
-                  onChange={(e) => updateField('showCategoryBento', e.target.checked)}
-                />
-                <span>Lưới 3 danh mục chính</span>
-              </label>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={form.showOccasionTiles}
-                  onChange={(e) => updateField('showOccasionTiles', e.target.checked)}
-                />
-                <span>Gợi ý theo dịp mặc</span>
-              </label>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={form.showAudienceDuo}
-                  onChange={(e) => updateField('showAudienceDuo', e.target.checked)}
-                />
-                <span>Khối Cho nàng & Cho chàng</span>
-              </label>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={form.showMaterialStory}
-                  onChange={(e) => updateField('showMaterialStory', e.target.checked)}
-                />
-                <span>Câu chuyện chất liệu</span>
-              </label>
+            <div
+              className={styles.toggleGrid}
+              role="group"
+              aria-label="Khối hiển thị trên trang chủ"
+            >
+              {(Object.keys(VISIBILITY_LABELS) as (keyof HomepageVisibilityConfig)[]).map((key) => (
+                <label key={key} className={styles.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    checked={form.visibility[key]}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      mutateDraft((prev) => ({
+                        ...prev,
+                        visibility: { ...prev.visibility, [key]: checked },
+                      }));
+                    }}
+                  />
+                  <span>{VISIBILITY_LABELS[key]}</span>
+                </label>
+              ))}
             </div>
 
             <div className={styles.blockList}>

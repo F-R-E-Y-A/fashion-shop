@@ -1,20 +1,28 @@
 .head {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: clamp(20px, 3vw, 36px);
+  gap: 4px 20px;
+  margin-bottom: 24px;
+  padding-inline: var(--gutter);
 }
 .eyebrow {
-  margin: 0 0 10px;
-  color: var(--accent);
-  font-size: var(--s-1);
-  letter-spacing: 0.16em;
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
 }
-.head h2 {
-  margin: 0;
-  font-size: var(--s4);
-  line-height: 1.12;
+.title {
+  composes: sectionTitle from '@/ui/StoreKit.module.css';
+  min-width: 0;
+  overflow-wrap: break-word;
   text-wrap: balance;
+}
+/* Lien ket cua dau khoi: chu gach chan kem mui ten; vung cham du 44px. */
+.more {
+  composes: link from '@/ui/StoreKit.module.css';
+  min-height: 44px;
+  white-space: nowrap;
+}
+.more svg {
+  flex: none;
 }

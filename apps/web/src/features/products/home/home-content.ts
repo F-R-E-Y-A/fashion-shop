@@ -1,13 +1,14 @@
-/** Chu co dinh cua trang chu. Chep dung tu ban mau thiet ke (design/README.md muc 6). */
+/** Chu co dinh cua trang chu theo chuan V2.1 (docs/shared/design.md). */
 
 export const HERO = {
-  sub: 'Thời trang cho nam và nữ, dành cho những lần xuất hiện mang dấu ấn riêng.',
+  /** Tit mac dinh cua hero V2.1; quan tri dat tit rieng thi hien tit do. */
+  titleLines: ['Hôm nay', 'bạn đi đâu?'],
   placeholder: 'polo nữ trắng dưới 100k',
-  imageAlt: 'Người mẫu mặc sơ mi lụa kem và quần tây ống rộng đi trong nắng chiều',
-  /** Kich thuoc that cua hero.webp, de trinh duyet giu cho truoc khi anh tai xong. */
-  width: 1672,
-  height: 941,
+  emblemAlt: 'Biểu tượng F.R.E.Y.A.: hai gương mặt nhìn về hai phía, nối bằng một dải vải',
 } as const;
+
+/** Anh hero mac dinh cu (da bo, ADR-218): cau hinh con giu gia tri nay thi coi nhu chua dat anh. */
+export const LEGACY_HERO_IMAGE = '/images/home/hero.webp';
 
 export const HERO_HINTS = [
   'Sơ mi trắng đi làm',
@@ -16,59 +17,26 @@ export const HERO_HINTS = [
   'Áo khoác nam',
 ] as const;
 
-export const MARQUEE_ITEMS = [
-  'Polo',
-  'Sơ mi',
-  'Quần tây',
-  'Áo thun',
-  'Áo khoác',
-  'Jeans',
-  'Quần short',
-  'Thắt lưng',
-] as const;
-
-/** Anh danh muc goc theo slug; danh muc khac khong co anh thi hien nen espresso. */
-export const CATEGORY_IMAGES: Record<string, { src: string; alt: string }> = {
-  ao: {
-    src: '/images/home/category-ao.webp',
-    alt: 'Chân dung người mẫu mặc sơ mi lụa kem trong ánh chiều',
-  },
-  quan: {
-    src: '/images/home/category-quan.webp',
-    alt: 'Quần tây ống rộng màu than cùng bộ với sơ mi kem',
-  },
-  'phu-kien': {
-    src: '/images/home/category-phu-kien.webp',
-    alt: 'Túi xách da đen đặt cạnh dải lụa hổ phách',
-  },
+/**
+ * Dong mo ta duoi ten dip tren o dip, theo ban mau V2.1. Chi la loi gioi thieu dip mac, khong noi gi
+ * ve san pham; dip moi chua co dong o day thi o chi hien ten va so mon.
+ */
+export const OCCASION_LINES: Readonly<Record<string, string>> = {
+  HANG_NGAY: 'Xuống phố, cà phê, gặp bạn',
+  CONG_SO: 'Đi làm, họp, gặp khách',
+  THE_THAO: 'Tập luyện, vận động',
+  DU_LICH: 'Cuối tuần, chuyến đi xa',
 };
 
-export const OCCASIONS = [
-  { title: 'Công sở', q: 'đồ đi làm công sở', line: 'Sơ mi, quần tây, polo gọn gàng' },
-  { title: 'Ngày hè', q: 'áo mát mẻ mùa hè', line: 'Thoáng khí, thấm hút, tay ngắn' },
-  { title: 'Thể thao', q: 'đồ thể thao', line: 'Airycool, Coolmax, thấm hút' },
-  { title: 'Cuối tuần', q: 'dạo phố cuối tuần', line: 'Áo thun, jeans, dáng baggy' },
-] as const;
-
-/** Mo ta chat lieu bam mo ta that trong Catalog; khong them y nao ngoai do. */
-export const MATERIALS = [
-  {
-    name: 'Cotton',
-    q: 'cotton',
-    line: 'Mềm, thấm hút, thoáng mát. Có cả cotton organic trong Catalog.',
-  },
-  {
-    name: 'Pique mắt chim',
-    q: 'pique',
-    line: 'Mặt vải dệt nổi hạt nhỏ, hay gặp ở áo polo, pha cotton, polyester và spandex.',
-  },
-  {
-    name: 'Airycool',
-    q: 'airycool',
-    line: 'Vải thế hệ mới, thoáng khí và thấm hút tốt cho mùa hè.',
-  },
-  { name: 'Lụa', q: 'lụa', line: 'Mặt vải mịn, sáng bóng nhẹ như lụa; giữ phom, ít nhăn.' },
-] as const;
+/** Nhan doi tuong tren dong meta cua hero va lien ket cuoi khoi danh muc. */
+export const AUDIENCE_LABELS = {
+  nu: { short: 'Nữ', link: 'Đồ nữ' },
+  nam: { short: 'Nam', link: 'Đồ nam' },
+} as const;
 
 /** Duong dan tim kiem cho mot cau. */
 export const searchLink = (q: string) => `/tim-kiem?q=${encodeURIComponent(q)}`;
+
+/** Duong dan noi bo an toan (bat dau bang mot dau `/`); con lai tra null de noi goi dung duong du phong. */
+export const internalPath = (value: string): string | null =>
+  value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\') ? value : null;
