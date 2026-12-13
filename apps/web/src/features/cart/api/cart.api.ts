@@ -1,4 +1,5 @@
 import { apiOptionalAuthRequest, hasAccessToken } from '@/core';
+import type { Product } from '@/features/products';
 import type { CartOffers } from '@/features/promotions';
 
 export interface CartItem {
@@ -54,9 +55,35 @@ export const cartKeys = {
     [...cartKeys.all, 'offers', cartId, selectionKey, code] as const,
 };
 
+/**
+ * Goi y mua them nam NGOAI `cartKeys.all`: thao tac gio (chon dong, doi so luong) khong huy hay tai
+ * lai goi y, vi may chu chi xet tap san pham trong gio. Khoa theo phien va tap san pham: gio them
+ * hay bot mon thi khoa doi va goi y tu tai lai.
+ */
+export const cartSuggestionKeys = {
+  all: ['cart-suggestions'] as const,
+  current: (scope: string | undefined, productsKey: string, limit: number) =>
+    [...cartSuggestionKeys.all, scope, productsKey, limit] as const,
+};
+
 export const getCart = ({ signal }: { signal?: AbortSignal } = {}): Promise<Cart> => {
   ensureGuestToken();
   return apiOptionalAuthRequest<Cart>('/cart', { headers: cartHeaders(), signal });
+};
+
+/**
+ * Goi y mua them theo gio (ADR-219): nhan dien chu gio nhu GET /cart (JWT hoac x-guest-token).
+ * The cung hinh dang GET /products; gio trong thi may chu tra [].
+ */
+export const getCartSuggestions = (
+  limit: number,
+  { signal }: { signal?: AbortSignal } = {},
+): Promise<Product[]> => {
+  ensureGuestToken();
+  return apiOptionalAuthRequest<Product[]>(`/cart/suggestions?limit=${limit}`, {
+    headers: cartHeaders(),
+    signal,
+  });
 };
 
 export const addToCart = (variantId: string, quantity = 1): Promise<Cart> => {

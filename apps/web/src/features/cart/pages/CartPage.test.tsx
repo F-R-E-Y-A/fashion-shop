@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { CartOffers, CartVoucherOffer } from '@/features/promotions';
+import { DEFAULT_PUBLIC_SHOP_SETTINGS, settingsKeys } from '@/features/settings';
 
 import { type Cart, cartKeys } from '../api/cart.api.js';
 import { CartPage } from './CartPage.js';
@@ -113,6 +114,8 @@ function setup(
 ) {
   let cart = initial;
   const request = vi.fn(async (url: string, options: RequestInit) => {
+    // Goi y mua them (khoi phu duoi danh sach): cac bai nay khong kiem no nen tra rong.
+    if (url.includes('/cart/suggestions')) return new Response('[]');
     if (url.endsWith('/promotions/vouchers/available')) {
       const { code } = JSON.parse(options.body as string) as { code?: string };
       return offersResponse(cart, describeOffers(cart, code));
@@ -264,6 +267,24 @@ describe('PH-11 Cart storefront', () => {
     expect(screen.queryByText(/Mua thêm/u)).not.toBeInTheDocument();
   });
 
+  it('thanh miễn phí giao chỉ đọc ngưỡng đã nạp, so với tạm tính sau ưu đãi và không gọi thêm API', async () => {
+    const view = setup(fixture(), () => ({ offers: [offer('NOW30', '30000')] }));
+    const summary = await screen.findByRole('complementary', { name: 'Tóm tắt giỏ hàng' });
+    expect(await within(summary).findByText(/Đã áp mã NOW30/u)).toBeInTheDocument();
+    // Chua co cai dat trong bo nho dem: khong doan nguong, khong ve thanh.
+    expect(within(summary).queryByRole('progressbar')).not.toBeInTheDocument();
+    act(() => {
+      view.client.setQueryData(settingsKeys.public(), {
+        ...DEFAULT_PUBLIC_SHOP_SETTINGS,
+        freeShipThreshold: '1000000.00',
+      });
+    });
+    // 898.000 - 30.000 = 868.000 sau ưu đãi, còn thiếu 132.000 tới 1.000.000.
+    expect(await within(summary).findByText(/132\.000/u)).toBeInTheDocument();
+    expect(within(summary).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '87');
+    expect(view.request.mock.calls.some(([url]) => String(url).includes('/settings'))).toBe(false);
+  });
+
   it('UC-07.2/AC7 giữ mã chọn tay rồi gỡ và báo lý do khi thay món làm mất điều kiện', async () => {
     const manual = offer('MANUAL50', '50000');
     const best = offer('BEST80', '80000');
@@ -349,6 +370,7 @@ describe('PH-11 Cart storefront', () => {
     );
     const cart = fixture();
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.includes('/cart/suggestions')) return new Response('[]');
       if (!url.endsWith('/promotions/vouchers/available'))
         return new Response(JSON.stringify(cart));
       const first =
@@ -401,7 +423,9 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
       vi.fn(async (url: string, options: RequestInit) =>
         url.endsWith('/promotions/vouchers/available')
           ? offersResponse(fixture())
-          : request(url, options),
+          : url.includes('/cart/suggestions')
+            ? new Response('[]')
+            : request(url, options),
       ),
     );
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

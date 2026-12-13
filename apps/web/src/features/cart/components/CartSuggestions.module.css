@@ -1,0 +1,22 @@
+/* Goi y mua them (ban mau V2.1 `.csug`): nhan mono nho, luoi the sat nhau cach 2px;
+   2 cot o dien thoai, 4 cot tu 768px trong cot danh sach mon. */
+.section {
+  padding-top: 28px;
+}
+.title {
+  composes: monoMuted from '@/ui/StoreKit.module.css';
+  margin: 0 0 12px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 768px) {
+  .grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
