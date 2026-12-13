@@ -12,12 +12,14 @@ import {
   catalogStatusLabel,
 } from './admin-catalog.api.js';
 import styles from './AdminCatalog.module.css';
+import { BulkProductBar } from './BulkProductBar.js';
 import {
   catalogListPath,
   type CatalogQuery,
   catalogSearch,
   parseCatalogQuery,
 } from './catalog-query.js';
+import { CsvImportDialog } from './CsvImportDialog.js';
 import {
   ProductStatusButton,
   ProductStatusFeedback,
@@ -38,10 +40,13 @@ function CatalogList() {
   const canonical = catalogSearch(query);
   const needsCanonical = canonical !== location.search;
   const [draft, setDraft] = useState(query.q);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [csvOpen, setCsvOpen] = useState(false);
   const [locationKey, setLocationKey] = useState(location.key);
   if (location.key !== locationKey) {
     setLocationKey(location.key);
     setDraft(query.q);
+    setSelectedIds([]);
   }
   const { result, data, forbidden } = useAdminCatalog<CatalogPage>(
     adminCatalogKeys.list(user?.id ?? '', query),
@@ -64,6 +69,9 @@ function CatalogList() {
           <h1 className={styles.title}>Sản phẩm</h1>
           <div className={styles.headerActions}>
             {data && <p className={styles.count}>{data.total} sản phẩm</p>}
+            <button type="button" className={styles.secondaryBtn} onClick={() => setCsvOpen(true)}>
+              Nhập CSV
+            </button>
             <Link className={styles.primaryLink} to="/admin/products/new">
               + Tạo sản phẩm
             </Link>
@@ -140,6 +148,7 @@ function CatalogList() {
         </div>
       </section>
       <ProductStatusFeedback action={action} />
+      <BulkProductBar selectedIds={selectedIds} onClear={() => setSelectedIds([])} />
       {result.isPending && <Loading label="Đang tải sản phẩm…" />}
       {result.isError && (
         <ErrorNote
@@ -180,6 +189,23 @@ function CatalogList() {
                 <caption className="sr-only">Danh sách sản phẩm quản trị</caption>
                 <thead>
                   <tr>
+                    <th scope="col" className={styles.checkboxCol}>
+                      <input
+                        type="checkbox"
+                        aria-label="Chọn tất cả sản phẩm trên trang"
+                        checked={
+                          data.items.length > 0 &&
+                          data.items.every((p) => selectedIds.includes(p.id))
+                        }
+                        onChange={(event) => {
+                          if (event.target.checked) {
+                            setSelectedIds(data.items.map((p) => p.id));
+                          } else {
+                            setSelectedIds([]);
+                          }
+                        }}
+                      />
+                    </th>
                     <th scope="col">Sản phẩm</th>
                     <th scope="col">Phân loại</th>
                     <th scope="col">Giá tổng hợp</th>
@@ -191,6 +217,20 @@ function CatalogList() {
                 <tbody>
                   {data.items.map((product) => (
                     <tr key={product.id}>
+                      <td className={styles.checkboxCol}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Chọn sản phẩm ${product.name}`}
+                          checked={selectedIds.includes(product.id)}
+                          onChange={(event) => {
+                            setSelectedIds((prev) =>
+                              event.target.checked
+                                ? [...new Set([...prev, product.id])]
+                                : prev.filter((id) => id !== product.id),
+                            );
+                          }}
+                        />
+                      </td>
                       <td data-label="Sản phẩm">
                         <div className={styles.productCell}>
                           {product.imageUrl ? (
@@ -252,6 +292,7 @@ function CatalogList() {
           )}
         </>
       )}
+      <CsvImportDialog open={csvOpen} onClose={() => setCsvOpen(false)} />
     </div>
   );
 }

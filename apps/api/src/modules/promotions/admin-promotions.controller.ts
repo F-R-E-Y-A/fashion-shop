@@ -25,7 +25,7 @@ import { PromotionsService } from './promotions.service.js';
 @ApiTags('admin-promotions')
 @ApiBearerAuth()
 @Controller('admin/promotions')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 export class AdminPromotionsController {
   constructor(private readonly promotionsService: PromotionsService) {}
 

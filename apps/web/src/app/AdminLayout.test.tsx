@@ -7,9 +7,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AdminLayout } from './AdminLayout.js';
 
+const mockUserState = {
+  user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
+};
+
 vi.mock('@/features/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/account')>()),
-  useAuth: () => ({ user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] } }),
+  useAuth: () => ({ user: mockUserState.user }),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -25,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.documentElement.style.overflow = '';
+  mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
   const listeners = new Set<() => void>();
@@ -214,10 +219,28 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/reviews',
       '/admin/returns',
       '/admin/refunds',
+      '/admin/audit-logs',
       '/admin/settings',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
+  });
+  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký)', () => {
+    media();
+    mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
+    mount('/admin/orders');
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    const hrefs = within(nav)
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'));
+    expect(hrefs).toContain('/admin/orders');
+    expect(hrefs).toContain('/admin/products');
+    expect(hrefs).not.toContain('/admin/users');
+    expect(hrefs).not.toContain('/admin/returns');
+    expect(hrefs).not.toContain('/admin/refunds');
+    expect(hrefs).not.toContain('/admin/settings');
+    expect(hrefs).not.toContain('/admin/audit-logs');
+    expect(screen.getByText('Nhân viên')).toBeInTheDocument();
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();

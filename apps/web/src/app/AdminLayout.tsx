@@ -17,6 +17,7 @@ export function AdminLayout() {
   const openerRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const isAdmin = user?.roles.includes('ADMIN') ?? false;
   const section = pathname.startsWith('/admin/reports')
     ? 'Báo cáo'
     : pathname.startsWith('/admin/inventory')
@@ -37,13 +38,17 @@ export function AdminLayout() {
                     ? 'Đánh giá'
                     : pathname.startsWith('/admin/returns')
                       ? 'Trả hàng'
-                      : pathname.startsWith('/admin/notifications')
-                        ? 'Thông báo'
-                        : pathname.startsWith('/admin/settings')
-                          ? 'Cài đặt'
-                          : pathname === '/admin/size-charts'
-                            ? 'Bảng cỡ'
-                            : 'Tổng quan';
+                      : pathname.startsWith('/admin/refunds')
+                        ? 'Hoàn tiền'
+                        : pathname.startsWith('/admin/audit-logs')
+                          ? 'Nhật ký'
+                          : pathname.startsWith('/admin/settings')
+                            ? 'Cài đặt'
+                            : pathname.startsWith('/admin/notifications')
+                              ? 'Thông báo'
+                              : pathname === '/admin/size-charts'
+                                ? 'Bảng cỡ'
+                                : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);
@@ -65,9 +70,9 @@ export function AdminLayout() {
       <aside className={styles.side}>
         <AdminBrand />
         <p className={styles.navLabel}>Quản lý cửa hàng</p>
-        <AdminNavigation />
+        <AdminNavigation isAdmin={isAdmin} />
         <div className={styles.account}>
-          <span>Quản trị viên</span>
+          <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
           {user && <span className={styles.accountEmail}>{user.email}</span>}
         </div>
       </aside>
@@ -106,7 +111,14 @@ export function AdminLayout() {
           <span>{STORE_TAGLINE}</span>
         </footer>
       </div>
-      {menuOpen && <AdminDrawer onClose={closeMenu} returnFocusRef={openerRef} mainRef={mainRef} />}
+      {menuOpen && (
+        <AdminDrawer
+          onClose={closeMenu}
+          returnFocusRef={openerRef}
+          mainRef={mainRef}
+          isAdmin={isAdmin}
+        />
+      )}
     </div>
   );
 }

@@ -1,8 +1,13 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { commitStock, lockStock, type StockItem } from './inventory-operations.js';
+import {
+  commitStock,
+  lockStock,
+  normalizeVariantId,
+  type StockItem,
+} from './inventory-operations.js';
 
 export type StockStatus = 'IN_STOCK' | 'OUT_OF_STOCK' | 'UNKNOWN';
 
@@ -228,6 +233,68 @@ export class InventoryService {
         AND i.quantity_on_hand - COALESCE(holds.quantity, 0) <= ${threshold}
       ORDER BY available, pv.id
     `;
+  }
+
+  /**
+   * Dieu chinh ton kho tu luong nhap CSV san pham trong transaction rieng (tach khoi khoa catalog
+   * theo docs/shared/lock-order.md): khoa ton theo thu tu variantId, kiem tra luong dang giu
+   * (reserved <= quantity), cap nhat inventory va ghi StockMovement (ADJUSTMENT) de khop K3.
+   */
+  async setVariantStockFromImport(
+    variantId: string,
+    quantity: number,
+    actorUserId: string,
+    reason = 'Nhập sản phẩm từ CSV',
+  ): Promise<void> {
+    if (!Number.isSafeInteger(quantity) || quantity < 0 || quantity > 1_000_000) {
+      throw new BadRequestException('Tồn kho (stock) phải là số nguyên trong khoảng 0..1.000.000.');
+    }
+    const normalizedId = normalizeVariantId(variantId);
+    await this.prisma.$transaction(async (tx) => {
+      await lockStock(tx, [{ variantId: normalizedId, quantity: 0 }]);
+      const asOf = new Date();
+      const current = await tx.inventory.findUnique({
+        where: { productVariantId: normalizedId },
+        select: { quantityOnHand: true },
+      });
+      const currentQty = current?.quantityOnHand ?? null;
+      if (currentQty !== null && currentQty === quantity) {
+        return;
+      }
+
+      const held = await tx.inventoryReservation.groupBy({
+        by: ['productVariantId'],
+        where: {
+          productVariantId: normalizedId,
+          releasedAt: null,
+          expiresAt: { gt: asOf },
+        },
+        _sum: { quantity: true },
+      });
+      const reservedQuantity = held[0]?._sum.quantity ?? 0;
+      if (quantity < reservedQuantity) {
+        throw new BadRequestException(
+          `Không thể đặt tồn kho (${quantity}) nhỏ hơn số lượng đang giữ cho đơn hàng (${reservedQuantity}).`,
+        );
+      }
+
+      const delta = quantity - (currentQty ?? 0);
+      await tx.inventory.upsert({
+        where: { productVariantId: normalizedId },
+        create: { productVariantId: normalizedId, quantityOnHand: quantity },
+        update: { quantityOnHand: quantity },
+      });
+      await tx.stockMovement.create({
+        data: {
+          productVariantId: normalizedId,
+          movementType: 'ADJUSTMENT',
+          quantityDelta: delta,
+          afterQuantity: quantity,
+          actorUserId,
+          reason,
+        },
+      });
+    });
   }
 
   /**
