@@ -320,7 +320,7 @@ describe('PH-03 #199: 2FA TOTP cho ADMIN & Dang nhap OAuth Google/Zalo', () => {
         user: { email: 'khach.google@example.test', roles: ['CUSTOMER'] },
       });
       expect(firstLogin.body.accessToken).toBeTruthy();
-      expect(oauthGateway.receivedInputs.at(-1)?.codeVerifier).toBeTruthy();
+      expect(oauthGateway.receivedInputs.at(-1)?.codeVerifier).toMatch(/^[A-Za-z0-9]{43}$/);
 
       // P0 #3: Phat lai cung state + cookie lan 2 -> 400 (one-time state)
       await t.http
@@ -459,6 +459,48 @@ describe('PH-03 #199: 2FA TOTP cho ADMIN & Dang nhap OAuth Google/Zalo', () => {
         .post('/api/auth/oauth/google/callback')
         .send({ code: 'any-code', state: 'invalid-tampered-state' })
         .expect(400);
+    });
+
+    it('gop OAuth song song vao cung CUSTOMER khong gay 25P02 va chan redirect /.//evil.com', async () => {
+      const existing = await flows.activateAndLogin('khach.race@example.test');
+      const [u1, u2] = await Promise.all([
+        t.http.get('/api/auth/oauth/google/url?redirect=/.//evil.com').expect(200),
+        t.http.get('/api/auth/oauth/google/url?redirect=/.//evil.com').expect(200),
+      ]);
+      const c1 = extractCookiePair(u1.headers['set-cookie'], 'oauth_state_binding');
+      const c2 = extractCookiePair(u2.headers['set-cookie'], 'oauth_state_binding');
+      oauthGateway.profiles.set('google:code-race-1', {
+        provider: 'google',
+        providerUserId: 'google-sub-race',
+        email: 'khach.race@example.test',
+        emailVerified: true,
+        fullName: 'Khách Race',
+        avatarUrl: null,
+      });
+      oauthGateway.profiles.set('google:code-race-2', {
+        provider: 'google',
+        providerUserId: 'google-sub-race',
+        email: 'khach.race@example.test',
+        emailVerified: true,
+        fullName: 'Khách Race',
+        avatarUrl: null,
+      });
+      const [r1, r2] = await Promise.all([
+        t.http
+          .post('/api/auth/oauth/google/callback')
+          .set('Cookie', c1)
+          .send({ code: 'code-race-1', state: u1.body.state }),
+        t.http
+          .post('/api/auth/oauth/google/callback')
+          .set('Cookie', c2)
+          .send({ code: 'code-race-2', state: u2.body.state }),
+      ]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      expect(r1.body.user.id).toBe(existing.id);
+      expect(r2.body.user.id).toBe(existing.id);
+      expect(r1.body.redirect).toBeNull();
+      expect(r2.body.redirect).toBeNull();
     });
   });
 });

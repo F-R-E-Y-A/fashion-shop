@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -70,6 +70,17 @@ function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+const PKCE_VERIFIER_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const PKCE_VERIFIER_LENGTH = 43;
+
+function generatePkceCodeVerifier(): string {
+  let verifier = '';
+  for (let i = 0; i < PKCE_VERIFIER_LENGTH; i += 1) {
+    verifier += PKCE_VERIFIER_ALPHABET[randomInt(PKCE_VERIFIER_ALPHABET.length)];
+  }
+  return verifier;
+}
+
 function sanitizeRedirect(raw?: string): string | null {
   if (!raw) return null;
   const trimmed = raw.trim();
@@ -88,6 +99,7 @@ function sanitizeRedirect(raw?: string): string | null {
     }
     const parsed = new URL(trimmed, 'https://store.invalid');
     if (parsed.origin !== 'https://store.invalid') return null;
+    if (parsed.pathname.startsWith('//')) return null;
     if (parsed.pathname.startsWith('/auth/oauth/')) return null;
     return parsed.pathname + parsed.search + parsed.hash;
   } catch {
@@ -128,7 +140,7 @@ export class OAuthService {
     const safeRedirect = sanitizeRedirect(redirect);
     const nonce = randomBytes(16).toString('hex');
     const bindingSecret = randomBytes(24).toString('base64url');
-    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeVerifier = generatePkceCodeVerifier();
     const codeChallenge = createHash('sha256').update(codeVerifier).digest('base64url');
 
     // Gan state nonce voi cookie trinh duyet (chong Login CSRF) va luu PKCE code_verifier mot lan trong Redis.
@@ -427,34 +439,32 @@ export class OAuthService {
             });
           }
 
-          try {
-            await tx.userOAuthAccount.create({
-              data: {
+          const createdLink = await tx.userOAuthAccount.createMany({
+            data: [
+              {
                 userId: existing.id,
                 provider: prismaProvider,
                 providerUserId: profile.providerUserId,
                 email: normalizedEmail,
               },
-            });
-          } catch (error) {
-            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-              const existingLink = await tx.userOAuthAccount.findUnique({
-                where: {
-                  provider_providerUserId: {
-                    provider: prismaProvider,
-                    providerUserId: profile.providerUserId,
-                  },
+            ],
+            skipDuplicates: true,
+          });
+          if (createdLink.count === 0) {
+            const existingLink = await tx.userOAuthAccount.findUnique({
+              where: {
+                provider_providerUserId: {
+                  provider: prismaProvider,
+                  providerUserId: profile.providerUserId,
                 },
-                select: { userId: true },
+              },
+              select: { userId: true },
+            });
+            if (!existingLink || existingLink.userId !== existing.id) {
+              throw new ConflictException({
+                error: 'OAUTH_ACCOUNT_CONFLICT',
+                message: 'Tài khoản OAuth này đã được liên kết với một tài khoản khác.',
               });
-              if (!existingLink || existingLink.userId !== existing.id) {
-                throw new ConflictException({
-                  error: 'OAUTH_ACCOUNT_CONFLICT',
-                  message: 'Tài khoản OAuth này đã được liên kết với một tài khoản khác.',
-                });
-              }
-            } else {
-              throw error;
             }
           }
 
