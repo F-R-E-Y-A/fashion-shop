@@ -3,6 +3,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -17,6 +18,7 @@ import {
 } from 'class-validator';
 
 import { AdminProductImage } from './admin-product.response.js';
+import { IMAGE_KIND_VALUES, type ImageKindValue } from './catalog-enums.js';
 
 const nullableTrim = ({ value }: { value: unknown }) => {
   if (typeof value === 'string') {
@@ -58,6 +60,17 @@ export class ProductImageItemDto {
   @MaxLength(200, { message: 'alt tối đa 200 ký tự' })
   @NotContains('\0')
   alt!: string | null;
+
+  @ApiPropertyOptional({
+    enum: IMAGE_KIND_VALUES,
+    enumName: 'ImageKind',
+    nullable: true,
+    description:
+      'Loại ảnh (ADR-216): MODEL người mặc, FLAT trải phẳng, DETAIL cận cảnh. Bỏ trống: giữ loại cũ (ảnh mới là null); null: bỏ phân loại',
+  })
+  @ValidateIf((_o, v) => v !== null && v !== undefined)
+  @IsIn(IMAGE_KIND_VALUES, { message: 'kind phải là MODEL, FLAT hoặc DETAIL' })
+  kind?: ImageKindValue | null;
 }
 
 export class UpdateProductImagesDto {

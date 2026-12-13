@@ -118,6 +118,12 @@ export class AdminCategoryDetail {
   @ApiProperty()
   slug!: string;
 
+  @ApiProperty({ type: String, nullable: true, description: 'Ảnh danh mục (ADR-216)' })
+  imageUrl!: string | null;
+
+  @ApiProperty({ type: String, nullable: true })
+  imageAlt!: string | null;
+
   @ApiProperty({ type: String, nullable: true })
   parentId!: string | null;
 

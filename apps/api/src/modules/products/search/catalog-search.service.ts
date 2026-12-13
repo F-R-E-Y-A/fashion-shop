@@ -54,6 +54,11 @@ const searchInclude = {
       size: { select: { code: true, sortOrder: true } },
     },
   },
+  // Dip dang bat (ADR-216): nguon loc va facet `occasions`; nguon CRAWL/RULE/ADMIN khong can o day.
+  occasions: {
+    where: { occasion: { isActive: true } },
+    select: { occasion: { select: { code: true, name: true } } },
+  },
 } satisfies Prisma.ProductInclude;
 
 type CatalogProduct = Prisma.ProductGetPayload<{ include: typeof searchInclude }>;
@@ -440,7 +445,14 @@ export class CatalogSearchService implements OnApplicationBootstrap {
 
     const attrLabels = new Map<string, string>();
     const catalogRows = rows.map((p) => {
-      const extracted = toAttrs(p.attributes, p.material);
+      // Dong Prisma luon co `occasions`; dong dung tay (bai kiem thu cu) thieu thi roi ve attributes.
+      const extracted = toAttrs(
+        p.attributes,
+        p.material,
+        p.occasions
+          ? { fit: p.fit ?? null, occasions: p.occasions.map(({ occasion }) => occasion) }
+          : undefined,
+      );
       for (const [key, label] of extracted.labels)
         if (!attrLabels.has(key)) attrLabels.set(key, label);
       return toCatalogRow(p, extracted, soldByVariant);

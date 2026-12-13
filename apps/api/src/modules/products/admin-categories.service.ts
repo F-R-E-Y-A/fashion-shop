@@ -3,11 +3,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { UploadsService } from '../uploads/index.js';
 import {
   ADMIN_MANAGED_CATEGORY_FIELDS,
   CategoryLockSetChangedError,
@@ -35,7 +37,11 @@ import { UpdateCategoryDto } from './dto/update-category.dto.js';
 
 @Injectable()
 export class AdminCategoriesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Chi can cho imageKey (ADR-218); bai unit dung service khong co kho anh.
+    @Optional() private readonly uploads?: UploadsService,
+  ) {}
 
   /**
    * Đọc cây danh mục quản trị:
@@ -197,6 +203,8 @@ export class AdminCategoriesService {
       name: category.name,
       searchAliases: category.searchAliases,
       slug: category.slug,
+      imageUrl: category.imageUrl,
+      imageAlt: category.imageAlt,
       parentId: category.parentId,
       sortOrder: category.sortOrder,
       isActive: category.isActive,
@@ -340,15 +348,23 @@ export class AdminCategoriesService {
   /**
    * Cập nhật tên, thứ tự, danh mục cha với CAS, khóa ordered UUID và bảo vệ adminManagedFields.
    */
-  async update(id: string, input: UpdateCategoryDto): Promise<AdminCategoryDetail> {
+  async update(
+    id: string,
+    input: UpdateCategoryDto,
+    actorId?: string,
+  ): Promise<AdminCategoryDetail> {
     if (
       input.name === undefined &&
       input.parentId === undefined &&
       input.sortOrder === undefined &&
-      input.searchAliases === undefined
+      input.searchAliases === undefined &&
+      input.imageUrl === undefined &&
+      input.imageKey === undefined &&
+      input.imageAlt === undefined
     ) {
       throw new BadRequestException('Phải cung cấp ít nhất một trường cần cập nhật.');
     }
+    const uploaded = await this.resolveImageKey(input, actorId);
 
     return runCategoryTxWithRetry(this.prisma, async (tx) => {
       const hint = await tx.category.findUnique({
@@ -389,6 +405,20 @@ export class AdminCategoriesService {
       const nextName = input.name !== undefined ? input.name.trim() : before.name;
       const nextParentId = input.parentId !== undefined ? input.parentId : before.parentId;
       const nextSortOrder = input.sortOrder !== undefined ? input.sortOrder : before.sortOrder;
+      // Anh danh muc (ADR-216): chuoi rong coi nhu xoa; khong con anh thi khong giu mo ta anh.
+      const beforeImageUrl = before.imageUrl ?? null;
+      const beforeImageAlt = before.imageAlt ?? null;
+      const nextImageUrl = uploaded
+        ? uploaded.url
+        : input.imageUrl !== undefined
+          ? input.imageUrl?.trim() || null
+          : beforeImageUrl;
+      const nextImageAlt =
+        nextImageUrl === null
+          ? null
+          : input.imageAlt !== undefined
+            ? input.imageAlt?.trim() || null
+            : beforeImageAlt;
 
       const changedFields: string[] = [];
       if (
@@ -400,6 +430,8 @@ export class AdminCategoriesService {
       if (nextName !== before.name) changedFields.push('name');
       if (nextParentId !== before.parentId) changedFields.push('parentId');
       if (nextSortOrder !== before.sortOrder) changedFields.push('sortOrder');
+      if (nextImageUrl !== beforeImageUrl) changedFields.push('imageUrl');
+      if (nextImageAlt !== beforeImageAlt) changedFields.push('imageAlt');
 
       // No-op: CAS hợp lệ và không trường nào thay đổi -> không UPDATE, không tăng updatedAt, không thêm adminManagedFields
       if (changedFields.length === 0) {
@@ -444,6 +476,11 @@ export class AdminCategoriesService {
         (field) => before.adminManagedFields.includes(field) || changedFields.includes(field),
       );
 
+      // Gan anh trong cung giao dich, sau CAS: rollback thi phieu van PENDING, gui lai duoc.
+      if (uploaded) {
+        await this.uploads!.attach(uploaded.actorId, [uploaded.key], tx, { purpose: 'product' });
+      }
+
       const updated = await updateCategoryFieldsMonotonic(
         tx,
         id,
@@ -452,6 +489,8 @@ export class AdminCategoriesService {
           name: nextName,
           parentId: nextParentId,
           sortOrder: nextSortOrder,
+          imageUrl: nextImageUrl,
+          imageAlt: nextImageAlt,
           adminManagedFields: nextManagedFields,
         },
         currentIso,
@@ -464,6 +503,27 @@ export class AdminCategoriesService {
 
       return this.buildDetailInTx(tx, id);
     });
+  }
+
+  /**
+   * imageKey (ADR-218): khoa tu phieu anh quan tri (`POST /admin/products/upload-tickets`, thu muc
+   * freya/products/<admin>), kiem anh tren kho TRUOC giao dich nhu anh san pham, tra URL giao anh.
+   * Anh cu khong vao hang xoa, cung luat anh san pham trong MVP.
+   */
+  private async resolveImageKey(
+    input: UpdateCategoryDto,
+    actorId: string | undefined,
+  ): Promise<{ key: string; url: string; actorId: string } | null> {
+    if (input.imageKey === undefined) return null;
+    if (input.imageUrl !== undefined) {
+      throw new BadRequestException('Chỉ gửi một trong hai: imageUrl hoặc imageKey.');
+    }
+    if (!this.uploads || !actorId) {
+      throw new BadRequestException('Chưa kích hoạt dịch vụ tải ảnh cho danh mục.');
+    }
+    const [resolved] = await this.uploads.resolveMedia(actorId, 'product', [input.imageKey]);
+    if (!resolved) throw new BadRequestException('Không xác minh được ảnh vừa tải lên.');
+    return { key: resolved.key, url: resolved.url, actorId };
   }
 
   /**

@@ -7,12 +7,13 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
 
-import { RequireRoles, RoleCode } from '../auth/index.js';
+import { CurrentUser, type CurrentUserType, RequireRoles, RoleCode } from '../auth/index.js';
 import { AdminCategoriesService } from './admin-categories.service.js';
 import { AdminCategoryDetail, AdminCategoryNode } from './dto/admin-category.response.js';
 import {
@@ -78,19 +79,23 @@ export class AdminCategoriesController {
   @Patch(':id')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'Cập nhật tên, thứ tự, danh mục cha với CAS (slug giữ bất biến)',
+    summary:
+      'Cập nhật tên, thứ tự, danh mục cha, ảnh (imageUrl hoặc imageKey từ phiếu tải ảnh quản trị) với CAS (slug giữ bất biến)',
   })
   @ApiOkResponse({ type: AdminCategoryDetail })
   @ApiNotFoundResponse({ description: 'Không tìm thấy danh mục hoặc danh mục cha' })
   @ApiConflictResponse({ description: 'Xung đột phiên bản CAS: tải lại và xác nhận lại' })
   @ApiUnprocessableEntityResponse({
-    description: 'Vi phạm cây 2 cấp, tự làm cha, hoặc cha mục tiêu đang có sản phẩm',
+    description:
+      'Vi phạm cây 2 cấp, tự làm cha, hoặc cha mục tiêu đang có sản phẩm; ảnh imageKey sai, quá hạn hay không thuộc phiên của bạn (INVALID_MEDIA)',
   })
+  @ApiServiceUnavailableResponse({ description: 'Kho ảnh tắt hoặc lỗi khi kiểm imageKey' })
   async update(
     @Param() { id }: AdminCategoryIdParam,
     @Body() input: UpdateCategoryDto,
+    @CurrentUser() user: CurrentUserType,
   ): Promise<AdminCategoryDetail> {
-    const updated = await this.categories.update(id, input);
+    const updated = await this.categories.update(id, input, user.id);
     this.dictionary.invalidate();
     return updated;
   }
