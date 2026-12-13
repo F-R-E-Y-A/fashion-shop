@@ -1,0 +1,97 @@
+/* O bieu tuong hero: lop to mau cat bang mask (bieu tuong that), video lap phu len tren, nut tam dung.
+   Kich thuoc, vi tri va do mo nen khi co anh quan tri do lop .emblem cua HeroSearch quyet dinh.
+   .slot khong duoc tao stacking context (opacity, transform, z-index) de video hoa multiply voi nen. */
+.slot {
+  position: relative;
+}
+/* PNG co le nen cat bang mask theo vung co muc (212 129 879 995 tren canvas 1254, xem
+   rasterLogoViewBox o StoreLayout); o .emblem giu ti le 879/995 dung bang khung bao bieu tuong. */
+.mark {
+  position: absolute;
+  inset: 0;
+  background: var(--ink);
+  -webkit-mask: url('/images/brand/freya/symbol-espresso.png') 56.53% 49.81% / 142.66% 126.03%
+    no-repeat;
+  mask: url('/images/brand/freya/symbol-espresso.png') 56.53% 49.81% / 142.66% 126.03% no-repeat;
+  transition: opacity 300ms ease;
+}
+/* Cho lan phat dau van hien bieu tuong; vao vong thi bieu tuong hoa tan vao dai vai. */
+.slot[data-phase='playing'] > .mark {
+  opacity: 0;
+}
+/* Video vuong, cao = o bieu tuong / 0,8: trong video bieu tuong cao 80% khung va nam giua, nen khung
+   cuoi trung kich thuoc va vi tri bieu tuong that. Nen trang hoa multiply thanh mau nen hero; mep
+   mo dan de dai lua bay ra ngoai khung khong bi cat thang. */
+.video {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: auto;
+  height: 125%;
+  aspect-ratio: 1 / 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  opacity: 0;
+  transition: opacity 400ms ease;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to right, transparent, #000 7%, #000 93%, transparent),
+    linear-gradient(to bottom, transparent, #000 7%, #000 93%, transparent);
+  mask-composite: intersect;
+}
+.slot[data-phase='playing'] > .video {
+  opacity: 1;
+}
+/* Het mot vong, tam dung hay hero khuat: video mo di, bieu tuong that hien len cung luc
+   (600 ms = HERO_VIDEO_FADE_MS). */
+.slot[data-phase='resting'] > .video {
+  opacity: 0;
+  transition-duration: 600ms;
+}
+.slot[data-phase='resting'] > .mark {
+  transition-duration: 600ms;
+}
+/* Nut tam dung: tron nhu nut ve dau trang (BackToTop). Day nut ngang mep duoi khung bao bieu tuong,
+   lo nua than sang phai: chan chu R khong cham goc nen nut khong de bieu tuong, va khong lan xuong
+   tit ben duoi (man hep chi cach 20 px). */
+.toggle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  transform: translateX(50%);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+.toggle:hover {
+  background: var(--ink);
+  color: var(--on-dark);
+}
+@media (pointer: coarse) {
+  .toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mark,
+  .video,
+  .toggle {
+    transition: none;
+  }
+}
