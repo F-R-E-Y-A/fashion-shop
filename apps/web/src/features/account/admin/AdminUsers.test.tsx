@@ -137,13 +137,14 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Hoàn tiền',
       'Đối soát COD',
       'Nhật ký',
+      'Bảo mật 2FA',
       'Cài đặt',
     ]);
     expect(screen.getByRole('link', { name: 'Tổng quan' })).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('link', { name: 'Cửa hàng' })).toHaveAttribute('href', '/');
   });
 
-  it('PH-03 #198: vai STAFF bị chặn inline trên /admin/users, /admin/refunds, /admin/returns, /admin/audit-logs, /admin/settings', async () => {
+  it('PH-03 #198: vai STAFF bị chặn inline trên /admin/users, /admin/refunds, /admin/returns, /admin/audit-logs, /admin/security, /admin/settings', async () => {
     const staff = {
       id: '00000000-0000-4000-8000-000000000099',
       email: 'staff@example.test',
@@ -154,6 +155,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       '/admin/refunds',
       '/admin/returns',
       '/admin/audit-logs',
+      '/admin/security',
       '/admin/settings',
     ]) {
       const backend = createAdminBackend({ session: staff });

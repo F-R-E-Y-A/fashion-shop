@@ -226,12 +226,13 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/refunds',
       '/admin/cod-reconciliation',
       '/admin/audit-logs',
+      '/admin/security',
       '/admin/settings',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
   });
-  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký)', () => {
+  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký, bảo mật 2FA)', () => {
     media();
     mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
     mount('/admin/orders');
@@ -246,6 +247,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     expect(hrefs).not.toContain('/admin/refunds');
     expect(hrefs).not.toContain('/admin/settings');
     expect(hrefs).not.toContain('/admin/audit-logs');
+    expect(hrefs).not.toContain('/admin/security');
     expect(screen.getByText('Nhân viên')).toBeInTheDocument();
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {

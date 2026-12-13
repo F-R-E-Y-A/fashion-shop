@@ -98,6 +98,32 @@ describe('BUG-088 reporting worker environment', () => {
   });
 });
 
+describe('PH-03 #199 OAuth provider pair validation', () => {
+  it('rejects partial Google or Zalo OAuth credentials and accepts empty or complete pairs', () => {
+    expect(envSchema.safeParse(required).success).toBe(true);
+
+    const googleOnlyId = envSchema.safeParse({ ...required, GOOGLE_CLIENT_ID: 'gid' });
+    expect(googleOnlyId.success).toBe(false);
+    expect(googleOnlyId.error?.issues.map((i) => i.path.join('.'))).toContain(
+      'GOOGLE_CLIENT_SECRET',
+    );
+
+    const zaloOnlySecret = envSchema.safeParse({ ...required, ZALO_APP_SECRET: 'zsec' });
+    expect(zaloOnlySecret.success).toBe(false);
+    expect(zaloOnlySecret.error?.issues.map((i) => i.path.join('.'))).toContain('ZALO_APP_ID');
+
+    expect(
+      envSchema.safeParse({
+        ...required,
+        GOOGLE_CLIENT_ID: 'gid',
+        GOOGLE_CLIENT_SECRET: 'gsec',
+        ZALO_APP_ID: 'zid',
+        ZALO_APP_SECRET: 'zsec',
+      }).success,
+    ).toBe(true);
+  });
+});
+
 describe('viec 146 COD_RECORDED_GRACE_HOURS and COD_RECHECK_HOURS', () => {
   it('default to 24 and 6 hours when unset', () => {
     expect(envSchema.parse(required)).toMatchObject({

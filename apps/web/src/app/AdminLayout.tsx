@@ -44,15 +44,17 @@ export function AdminLayout() {
                           ? 'Hoàn tiền'
                           : pathname.startsWith('/admin/audit-logs')
                             ? 'Nhật ký'
-                            : pathname.startsWith('/admin/settings')
-                              ? 'Cài đặt'
-                              : pathname.startsWith('/admin/notifications')
-                                ? 'Thông báo'
-                                : pathname === '/admin/size-charts'
-                                  ? 'Bảng cỡ'
-                                  : pathname.startsWith('/admin/cod-reconciliation')
-                                    ? 'Đối soát COD'
-                                    : 'Tổng quan';
+                            : pathname.startsWith('/admin/security')
+                              ? 'Bảo mật 2FA'
+                              : pathname.startsWith('/admin/settings')
+                                ? 'Cài đặt'
+                                : pathname.startsWith('/admin/notifications')
+                                  ? 'Thông báo'
+                                  : pathname === '/admin/size-charts'
+                                    ? 'Bảng cỡ'
+                                    : pathname.startsWith('/admin/cod-reconciliation')
+                                      ? 'Đối soát COD'
+                                      : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);
