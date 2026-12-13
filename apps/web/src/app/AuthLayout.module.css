@@ -1,147 +1,164 @@
+/* Khung trang xac thuc theo chuan V2.1 (docs/shared/design.md): hai nua tu 1024px,
+   duoi do nua thuong hieu thu thanh mot dai ngan phia tren bieu mau. */
 .shell {
   min-height: 100vh;
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  grid-template-rows: auto 1fr;
+  background: var(--bg);
 }
 
-/* Ben trai: cung art-direction "Gio Ho Phach" cua trang chu — anh am espresso,
-   chu sang, nhan amber. Chi la nen trang xac thuc nen khong chua tuong tac. */
-.panel {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: clamp(28px, 4vw, 64px);
+/* ---- nua thuong hieu: nen Espresso, chu Ivory ---- */
+.brandSide {
+  --on-dark-line: color-mix(in srgb, var(--on-dark) 24%, transparent);
+  display: grid;
+  gap: 12px;
+  padding: 16px var(--gutter) 18px;
+  background: var(--espresso);
   color: var(--on-dark);
-  background:
-    linear-gradient(160deg, rgb(30 20 12 / 0.62), rgb(30 20 12 / 0.88)),
-    url('/images/brand/freya/symbol-espresso.png') center 30% / cover no-repeat,
-    var(--espresso);
-  overflow: hidden;
 }
-/* Vong sang mem o goc duoi, cung cam xuc voi hieu ung amber-glow cua hero. */
-.panel::after {
-  content: '';
-  position: absolute;
-  inset: auto -30% -45% -30%;
-  height: 70%;
-  background: radial-gradient(closest-side, rgb(219 163 108 / 0.28), transparent 70%);
-  z-index: -1;
-}
-
 .brandLink {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  justify-self: start;
+  gap: 12px;
+  min-height: 44px;
+}
+.brandLink:focus-visible {
+  outline-color: var(--amber-glow);
 }
 .brandSymbol {
   display: block;
-  height: 34px;
+  height: 30px;
   width: auto;
 }
 .wordmark {
   display: block;
-  height: 26px;
+  height: 14px;
   width: auto;
 }
-
-.message {
-  max-width: 30ch;
+.symbolSlot {
+  display: none;
 }
-.message .slogan {
-  margin: 18px 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.6rem, 2.6vw, 2.6rem);
-  line-height: 1.25;
-}
-.message .sub {
-  margin: 10px 0 0;
-  color: var(--on-dark-muted);
-  font-size: var(--s0);
-  line-height: 1.6;
-}
-
-/* Ba loi ich hang dau, khong chenep bang icon thu vien: dung dau gach. */
-.perks {
-  display: grid;
-  gap: 10px;
+.slogan {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--s-1);
-  letter-spacing: 0.05em;
-  color: var(--on-dark-muted);
+  padding-top: var(--display-pad);
+  font: var(--display-weight) clamp(28px, 8vw, 40px) / var(--display-leading) var(--font-display);
+  text-transform: var(--display-case);
 }
-.perks li {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-.perks li::before {
-  content: '';
-  width: 18px;
-  height: 1px;
-  background: var(--amber-glow);
-  flex: none;
-  transform: translateY(-3px);
+/* Cau dan va cac dong cam ket chi hien khi nua thuong hieu du cho (tu 1024px). */
+.sub,
+.perks {
+  display: none;
 }
 
-/* Ben phai: nen sang, form canh giua theo mot truc doc. */
+/* ---- nua bieu mau: nen Ivory ---- */
 .formSide {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: clamp(24px, 5vw, 64px) var(--gutter);
+  min-width: 0;
+  padding: clamp(28px, 7vw, 56px) var(--gutter) clamp(40px, 8vw, 72px);
   background: var(--bg);
 }
 .formSide > * {
-  width: min(400px, 100%);
+  width: min(420px, 100%);
 }
 
-/* Man hinh hep: bo panel trai, giu lai wordmark nho tren dinh form. */
-@media (max-width: 880px) {
-  .shell {
-    grid-template-columns: 1fr;
-  }
-  .panel {
-    display: none;
-  }
-  .formSide {
-    position: relative;
-    align-items: flex-start;
-    padding-top: clamp(72px, 14vw, 120px);
-  }
-  .formSide::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: clamp(56px, 10vw, 88px);
-    background: var(--espresso);
-    mask-image: linear-gradient(var(--espresso) 62%, transparent);
-  }
-  .mobileBrand {
-    position: absolute;
-    top: 18px;
-    left: var(--gutter);
-    /* Logo absolute không dùng width 100% của form rồi cộng thêm left gutter. */
-    width: auto;
-    max-width: calc(100% - 2 * var(--gutter));
-    display: inline-flex;
+@media (min-width: 768px) {
+  .brandSide {
+    grid-template-columns: auto 1fr;
     align-items: center;
-    gap: 8px;
-    color: var(--on-dark);
+    gap: 24px;
+    padding-block: 20px;
   }
-  .mobileBrand img {
-    height: 22px;
-    width: auto;
+  .message {
+    justify-self: end;
+  }
+  .slogan {
+    font-size: 32px;
   }
 }
-@media (min-width: 881px) {
-  .mobileBrand {
+
+@media (min-width: 1024px) {
+  .shell {
+    grid-template-rows: none;
+    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
+  }
+  .brandSide {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100dvh;
+    grid-template-columns: none;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    align-items: start;
+    gap: 0;
+    padding: clamp(28px, 3.4vw, 48px) clamp(32px, 4vw, 64px);
+    overflow: hidden;
+  }
+  /* Bieu tuong da hien kho lon ben duoi nen dong thuong hieu chi giu chu. */
+  .brandSymbol {
     display: none;
+  }
+  .wordmark {
+    height: 20px;
+  }
+  /* O giua co gian theo chieu cao man hinh; bieu tuong lap day o nhung khong vuot 440px. */
+  .symbolSlot {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    min-height: 0;
+    padding-block: 28px;
+  }
+  .bigSymbol {
+    display: block;
+    width: auto;
+    height: 100%;
+    max-height: 440px;
+  }
+  .message {
+    justify-self: start;
+    padding-bottom: 28px;
+  }
+  .slogan {
+    max-width: 11ch;
+    font-size: clamp(56px, 6.2vw, 96px);
+  }
+  .sub {
+    display: block;
+    max-width: 44ch;
+    margin: 18px 0 0;
+    color: var(--on-dark-muted);
+    font-size: 0.94rem;
+    line-height: 1.6;
+  }
+  .perks {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    color: var(--on-dark-muted);
+    font: 400 0.7rem/1.4 var(--font-mono);
+    letter-spacing: var(--tracking-caps);
+    text-transform: uppercase;
+  }
+  .perks li {
+    padding: 13px 0;
+    border-top: 1px solid var(--on-dark-line);
+  }
+  .perks li:last-child {
+    padding-bottom: 0;
+  }
+  .formSide {
+    align-items: center;
+    padding: 56px var(--gutter);
+  }
+}
+/* Man thap (laptop 13 inch nam ngang): bo bieu tuong lon de khau hieu va cam ket khong bi cat. */
+@media (min-width: 1024px) and (max-height: 640px) {
+  .symbolSlot {
+    visibility: hidden;
   }
 }

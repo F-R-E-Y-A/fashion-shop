@@ -30,19 +30,40 @@ export interface HomepageProductBlockConfig {
   enabled: boolean;
 }
 
+/** Bon cong tac khoi cua cau hinh trang chu v2 (ADR-218); chi cac khoa nay duoc gui khi luu. */
 export interface HomepageVisibilityConfig {
-  showCategoryMarquee: boolean;
-  showCategoryBento: boolean;
   showOccasionTiles: boolean;
+  showLooks: boolean;
+  showCategoryTiles: boolean;
+  showAudienceLinks: boolean;
+}
+
+/**
+ * Khoa cu may chu van tra kem trong `visibility` (ADR-218) de giao dien cu doc duoc toi khi doi
+ * sang khoa moi; khong gui len khi luu. `showCategoryBento` = `showCategoryTiles`,
+ * `showAudienceDuo` = `showAudienceLinks`, hai khoi da bo luon false.
+ */
+export interface HomepageLegacyVisibility {
+  showCategoryBento: boolean;
   showAudienceDuo: boolean;
+  showCategoryMarquee: boolean;
   showMaterialStory: boolean;
+}
+
+/** Mot o dip mac tren trang chu: `label` rong = ten dip; `imageUrl` rong = trang chu tu chon anh mon. */
+export interface HomepageOccasionTileConfig {
+  id: string;
+  occasionCode: string;
+  label: string;
+  imageUrl: string;
 }
 
 export interface HomepageCmsConfig {
   announcement: HomepageAnnouncementConfig;
   hero: HomepageHeroConfig;
   productBlocks: HomepageProductBlockConfig[];
-  visibility: HomepageVisibilityConfig;
+  visibility: HomepageVisibilityConfig & HomepageLegacyVisibility;
+  occasionTiles: HomepageOccasionTileConfig[];
 }
 
 export interface PublicShopSettings {
@@ -70,6 +91,8 @@ export interface UpdateShopSettingsPayload {
     hero?: HomepageHeroConfig & { imageUploadKey?: string };
     productBlocks?: HomepageProductBlockConfig[];
     visibility?: HomepageVisibilityConfig;
+    /** Thay ca danh sach o dip mac; moi dip mot o, dip phai dang bat. */
+    occasionTiles?: HomepageOccasionTileConfig[];
   };
 }
 
@@ -114,12 +137,22 @@ export const DEFAULT_HOMEPAGE_CMS: HomepageCmsConfig = {
     },
   ],
   visibility: {
-    showCategoryMarquee: true,
-    showCategoryBento: true,
     showOccasionTiles: true,
+    showLooks: true,
+    showCategoryTiles: true,
+    showAudienceLinks: true,
+    showCategoryBento: true,
     showAudienceDuo: true,
-    showMaterialStory: true,
+    showCategoryMarquee: false,
+    showMaterialStory: false,
   },
+  // Bon dip seed san (ADR-216), cung mac dinh cua settings.defaults.ts phia may chu.
+  occasionTiles: [
+    { id: 'cong-so', occasionCode: 'CONG_SO', label: '', imageUrl: '' },
+    { id: 'hang-ngay', occasionCode: 'HANG_NGAY', label: '', imageUrl: '' },
+    { id: 'the-thao', occasionCode: 'THE_THAO', label: '', imageUrl: '' },
+    { id: 'du-lich', occasionCode: 'DU_LICH', label: '', imageUrl: '' },
+  ],
 };
 
 export const DEFAULT_PUBLIC_SHOP_SETTINGS: PublicShopSettings = {

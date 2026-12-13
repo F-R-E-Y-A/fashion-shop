@@ -10,6 +10,9 @@ model Category {
   isActive           Boolean  @default(true) @map("is_active")
   searchAliases      String[] @default([]) @map("search_aliases")
   adminManagedFields String[] @default([]) @map("admin_managed_fields")
+  // Anh o danh muc do quan tri dat (ADR-216); null thi trang chu dung anh mon ban chay.
+  imageUrl           String?  @map("image_url") @db.VarChar
+  imageAlt           String?  @map("image_alt") @db.VarChar
   createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -44,8 +47,9 @@ model Color {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  variants ProductVariant[]
-  images   ProductImage[]
+  variants  ProductVariant[]
+  images    ProductImage[]
+  lookItems LookItem[]
 
   @@map("colors")
   @@schema("public")
@@ -98,6 +102,13 @@ model Product {
   // Doi tuong: "nam" | "nu" | "unisex" | null. Suy ra tu slug danh muc nguon luc nap (ADR-019);
   // CHECK viet tay trong migration ph01_search_audience.
   audience         String?  @db.VarChar(8)
+  // So hieu "No.183" hien tren the (ADR-216): backfill theo created_at, id; mon moi nhan max + 1
+  // trong cung giao dich (style-number.ts). Khong tai su dung so cua mon da an.
+  styleNumber      Int?     @unique @map("style_number")
+  // Dang mac va nguon cua no (CRAWL, RULE, ADMIN). Quan tri sua thi ghi ADMIN va dua "fit" vao
+  // admin_content_fields de script chuan hoa va importer khong ghi de.
+  fit              ProductFit?
+  fitSource        AttributeSource? @map("fit_source")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -106,6 +117,8 @@ model Product {
   brand          Brand?           @relation(fields: [brandId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   variants       ProductVariant[]
   images         ProductImage[]
+  occasions      ProductOccasion[]
+  lookItems      LookItem[]
   reviews        Review[]
   wishlists      Wishlist[]
   recentlyViewed RecentlyViewed[]
@@ -159,6 +172,8 @@ model ProductImage {
   url       String   @db.VarChar
   alt       String?  @db.VarChar
   sortOrder Int      @map("sort_order")
+  // Loai anh do quan tri gan; null la chua phan loai, khong doan bang may (ADR-216).
+  kind      ImageKind?
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -167,6 +182,109 @@ model ProductImage {
 
   @@unique([productId, sortOrder])
   @@map("product_images")
+  @@schema("public")
+}
+
+// Lam giau catalog V2.1 (ADR-216): dip mac la bang tra cuu, gan voi san pham qua bang noi co nguon.
+enum ProductFit {
+  SLIM
+  REGULAR
+  RELAXED
+  OVERSIZE
+
+  @@map("product_fit")
+  @@schema("public")
+}
+
+enum AttributeSource {
+  CRAWL
+  RULE
+  ADMIN
+
+  @@map("attribute_source")
+  @@schema("public")
+}
+
+enum ImageKind {
+  MODEL
+  FLAT
+  DETAIL
+
+  @@map("image_kind")
+  @@schema("public")
+}
+
+model Occasion {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  code      String   @unique @db.VarChar
+  name      String   @db.VarChar
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  products ProductOccasion[]
+  looks    Look[]
+
+  @@map("occasions")
+  @@schema("public")
+}
+
+model ProductOccasion {
+  productId  String          @map("product_id") @db.Uuid
+  occasionId String          @map("occasion_id") @db.Uuid
+  source     AttributeSource
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  occasion Occasion @relation(fields: [occasionId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([productId, occasionId])
+  @@index([occasionId])
+  @@map("product_occasions")
+  @@schema("public")
+}
+
+// Bo phoi (ADR-217 se dat service); dot nay chi co bang. audience co CHECK viet tay nhu products.
+model Look {
+  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  slug          String          @unique @db.VarChar
+  title         String          @db.VarChar
+  note          String?         @db.Text
+  audience      String?         @db.VarChar(8)
+  occasionId    String?         @map("occasion_id") @db.Uuid
+  coverImageUrl String?         @map("cover_image_url") @db.VarChar
+  sortOrder     Int             @default(0) @map("sort_order")
+  isActive      Boolean         @default(true) @map("is_active")
+  source        AttributeSource
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  occasion Occasion?  @relation(fields: [occasionId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  items    LookItem[]
+
+  @@index([occasionId])
+  @@map("looks")
+  @@schema("public")
+}
+
+model LookItem {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  lookId    String   @map("look_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  colorId   String?  @map("color_id") @db.Uuid
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  look    Look    @relation(fields: [lookId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  color   Color?  @relation(fields: [colorId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@unique([lookId, productId])
+  @@index([productId])
+  @@index([colorId])
+  @@map("look_items")
   @@schema("public")
 }
 

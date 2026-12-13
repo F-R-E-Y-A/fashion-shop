@@ -13,7 +13,15 @@ export const settingsKeys = {
   public: () => ['settings', 'public'] as const,
   admin: (actorId: string) => [...sessionQueryKeys.adminResource('settings'), actorId] as const,
   uploadConfig: () => ['uploads', 'config'] as const,
+  /** Dip dang bat cho o dip mac, doc tu create-options cua catalog quan tri. */
+  occasions: (actorId: string) => [...settingsKeys.admin(actorId), 'occasions'] as const,
 };
+
+/** Mot dip dang bat (bang occasions cua products, ADR-216). */
+export interface ActiveOccasion {
+  code: string;
+  name: string;
+}
 
 export interface UploadConfig {
   enabled: boolean;
@@ -54,6 +62,9 @@ export function withPublicShopDefaults(
         ? homepage.productBlocks
         : defaults.homepage.productBlocks,
       visibility: { ...defaults.homepage.visibility, ...homepage.visibility },
+      occasionTiles: Array.isArray(homepage.occasionTiles)
+        ? homepage.occasionTiles
+        : defaults.homepage.occasionTiles,
     },
   };
 }

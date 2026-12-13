@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module products
-updated: 2026-11-27
+updated: 2026-12-13
 status: đang dùng; trạng thái admin chờ review
 owner: Bảo
 ---
@@ -8,7 +8,7 @@ owner: Bảo
 
 **Chức năng:** Giữ cửa công bố và luật import/đọc Catalog cho các phân hệ gọi ProductsService.
 
-**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md); thêm `recently_viewed` (cùng tệp lược đồ, từ điển ở [data-model.md](../../../../../docs/shared/data-model.md)) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
+**Chủ sở hữu:** Bảo · **Dòng việc:** PH-01 (Issue #6) · **Bảng:** `categories`, `brands`, `colors`, `sizes`, `products`, `product_variants`, `product_images`, `occasions`, `product_occasions`, `looks`, `look_items` trong `prisma/schema/catalog.prisma`, mô hình M2 cài ở PR #11, từ điển ở [erd.md](../../../../../docs/features/products/erd.md); thêm `recently_viewed` (cùng tệp lược đồ, từ điển ở [data-model.md](../../../../../docs/shared/data-model.md)) · **Tài liệu feature:** [docs/features/products/](../../../../../docs/features/products/README.md)
 
 Đây là module MẪU. Làm phân hệ mới thì chép cả thư mục này, đổi tên, giữ đúng bốn tầng:
 
@@ -37,6 +37,9 @@ Phân hệ khác lấy dữ liệu sản phẩm bằng cách tiêm `ProductsServ
 | `updateRatingSummary(productId, tx, compute)` | Bảo, đánh giá (`reviews`) | Cài trên nhánh `feature/ph-01-reviews`, chưa commit. Khoá dòng sản phẩm rồi mới gọi `compute`, ghi `rating_average`, `rating_count` bằng SQL thô nên `updated_at` không đổi; trigger vẫn tăng `catalog_revision` ([products.service.ts:690](products.service.ts#L690), [ADR-054](../../../../../docs/features/reviews/LOG.md#adr-054)) |
 | `visibleProductIds(ids)` | Bảo, đánh giá (`reviews`) | Đề xuất trên nhánh `task/ph-03-product-no-hard-delete` ([ADR-123](../../../../../docs/features/reviews/LOG.md#adr-123)). Một truy vấn; trả tập id đang mở trên cửa hàng theo `storefrontProductWhere`, id ẩn hay không có thì vắng |
 | `visibleProductSlugs(slugs)` | Bảo, trang đơn (`checkout`) | Đề xuất trên cùng nhánh. Như trên nhưng theo `slug` (không đổi sau khi tạo), vì dòng đơn chỉ giữ bản chụp |
+| `suggestionContext(productIds)` | Duy, gợi ý mua thêm trong giỏ (`cart`, [ADR-219](../../../../../docs/features/cart/LOG.md#adr-219)) | Đề xuất trên nhánh `task/storefront-v21`, chưa commit. Danh mục gốc và đối tượng của từng sản phẩm, kể cả sản phẩm đang ẩn |
+| `suggestionPool({excludeProductIds, excludeRootSlugs, audiences, perRoot})` | Duy, gợi ý mua thêm (`cart`) | Đề xuất trên cùng nhánh. Mỗi danh mục gốc còn lại tối đa `perRoot` món đang hiện, mới nhất trước, kèm `stockStatus`; `audiences` rỗng là không lọc, có thì nhận thêm món `unisex` và món chưa gán đối tượng. Luật xếp hạng nằm ở Cart |
+| `LooksService.companionsOf(productIds)` | Duy, gợi ý mua thêm (`cart`) | Đề xuất trên cùng nhánh ([ADR-217](../../../../../docs/features/products/LOG.md#adr-217)). Món khác trong các bộ phối đang hiện có chứa sản phẩm đã cho, theo thứ tự bộ rồi thứ tự món, kèm `stockStatus`, danh mục gốc và đối tượng |
 
 ```ts
 /** Du lieu mot bien the de hien trong gio. Hinh dang hen trong Issue #6 va #7, cong them productSlug. */
@@ -112,12 +115,39 @@ Luật của `importProducts`, theo mô hình M2 ([erd.md](../../../../../docs/f
 | 4 | Ảnh ghi theo `(product_id, sort_order)` bằng thứ tự mảng, ảnh thừa bị xoá. `colorCode` không thuộc màu của dòng được lưu thành ảnh chung (`colorId = null`). Khi sản phẩm đã được admin chỉnh sửa bộ ảnh (`imagesManagedByAdmin = true`), import giữ nguyên bộ ảnh và thứ tự của admin (kể cả khi nguồn rỗng) và tính trạng thái bán theo số ảnh thực tế còn lại | Ảnh không ai khác trỏ vào; bảo vệ bộ ảnh đã được admin sắp xếp/tải lên qua các lần nạp lại ([ADR-109](../../../../../docs/features/products/LOG.md#adr-109)) |
 | 5 | Danh mục và cỡ là **danh sách đóng**: không có thì dòng lỗi, không tự tạo. Thương hiệu và màu là **danh sách mở**: chưa có thì tạo, có rồi giữ nguyên tên | Danh mục có cây, cỡ có thứ tự: tự tạo sẽ lệch menu và nút cỡ. Một dòng nạp không được sửa tên màu mà sản phẩm khác đang dùng |
 | 6 | **Mỗi dòng một giao dịch**; dòng lỗi không kéo dòng khác. Hàm không ghi bảng `staging` | Tài đánh dấu `IMPORTED` cho dòng `created`, `updated` trong giao dịch của mình. Nếu chết giữa hai bước thì chạy lại: luật 1 làm lần sau thành cập nhật, không sinh bản trùng |
+| 7 | **Mã của shop ở cửa nạp** ([ADR-216](../../../../../docs/LOG.md#adr-216)): `toShopCodes` đổi SKU `YODY-` thành `FRY-`, mã màu `yody-x` thành `x` trước luật 1. Sản phẩm mới nhận `styleNumber = max + 1`. `fit` và dịp mặc tính theo `enrichment.ts` (CRAWL rồi RULE), trừ trường có danh dấu `fit`/`occasions` trong `admin_content_fields` | Tệp nguồn giữ mã YODY để còn đối chiếu; DB, API và giao diện chỉ thấy mã của shop |
 
 Đổi chữ ký một hàm đã công bố thì báo ở buổi chốt Thứ Tư và ghi một mục vào `docs/features/products/LOG.md`.
 
 PH-11 bổ sung transaction tuỳ chọn cho hai hàm đọc biến thể: Cart truyền transaction đang giữ khoá owner để đọc Catalog, ghi giỏ và dựng phản hồi cùng giao dịch; không truyền thì giữ cách gọi cũ. Lỗi truy vấn được truyền về caller, không tạo sản phẩm hay giá giả. Xem [ADR-031](../../../../../docs/LOG.md#adr-031).
 
 Catalog đọc tồn khả dụng qua cửa `inventory/index.ts`. Danh sách, tìm kiếm, gợi ý, sản phẩm liên quan và chi tiết nhận trạng thái tồn; chi tiết có tồn từng biến thể. Thiếu bản ghi Inventory nghĩa là chưa biết tồn, không đồng nghĩa hết hàng. SSE chỉ gửi revision công khai; Swagger là nguồn hình dạng HTTP.
+
+## Làm giàu catalog V2.1 (ADR-216)
+
+| Tệp | Vai trò |
+|---|---|
+| `enrichment.ts` | Hàm thuần: luật `fit` và dịp mặc, bảng luật trùng [ADR-216](../../../../../docs/LOG.md#adr-216) |
+| `import/catalog-codes.ts` | Hàm thuần: đổi SKU, mã màu, `attributes.colors`, `attributes.demoPriceSkus` sang mã của shop |
+| `import/catalog-normalize.ts` | Hàm thuần: kế hoạch chuẩn hoá trên ảnh chụp DB (đổi mã, gộp màu, số hiệu, dáng, dịp) và thống kê |
+| `style-number.ts` | `nextStyleNumber(tx)`: khoá tư vấn theo giao dịch rồi `max + 1` |
+| `product-occasions.ts` | Thay dịp của một sản phẩm; danh sách dịp đang bật |
+| `../../../scripts/normalize-catalog.ts` | `npm run catalog:normalize -w apps/api` chạy thử; thêm `-- --apply --confirm-db <tên DB>` để ghi trong một giao dịch |
+
+Cửa hàng chỉ thấy `styleNumber`, `fit`, `occasions: {code,name}[]`, `images[].kind`; nguồn (`CRAWL`, `RULE`, `ADMIN`) chỉ lộ ở API quản trị. Bộ lọc `occasions`, `fits` nhận khoá URL (`cong-so`) hoặc mã bảng (`CONG_SO`).
+
+## Bộ phối và trang chủ (ADR-217, ADR-218)
+
+| Tệp | Vai trò |
+|---|---|
+| `looks/look-seed.ts` | Hàm thuần: luật ghép bộ phối từ sản phẩm thật, bảng luật ở [ADR-217](../../../../../docs/features/products/LOG.md#adr-217) |
+| `looks/looks.service.ts` | Đọc công khai (bộ đang bật, mọi món còn bán), `companionsOf` cho Cart |
+| `looks/admin-looks.service.ts` | Quản trị: tạo, sửa có CAS, tắt mềm; sửa là chuyển nguồn sang `ADMIN` |
+| `home/home.service.ts` | `GET /home`: gom cấu hình trang chủ, số liệu, ô dịp, ô danh mục, bộ phối, khối sản phẩm; cache theo `catalog_revision_seq` + `updatedAt` cài đặt, 60 giây |
+| `occasions.service.ts` | Dịp đang bật; đăng ký làm nguồn dịp cho `settings` lúc khởi động để kiểm ô dịp mà `settings` không import ngược `products` |
+| `../../../scripts/seed-looks.ts` | `npm run looks:seed -w apps/api` chạy thử; thêm `-- --apply --confirm-db <tên DB>` để ghi; bỏ qua bộ `ADMIN` |
+
+Ảnh danh mục quản trị nhận `imageUrl` hoặc `imageKey` (phiếu ảnh quản trị của sản phẩm, kiểm qua `uploads`); seed và script nạp lại không ghi hai cột ảnh.
 
 ## Tìm kiếm, lọc và gợi ý (PH-01 đợt 2)
 

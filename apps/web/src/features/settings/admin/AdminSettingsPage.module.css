@@ -82,9 +82,25 @@
   grid-column: 1 / -1;
 }
 
-.hint {
+/* O canh o co goi y cao hon: giu o nhap sat nhan, khong gian dong luoi lam o cao len. */
+.gridTwo > .field,
+.gridTwo > .fieldFull {
+  align-content: start;
+}
+
+.hint,
+.field > .hint,
+.fieldFull > .hint {
   font-size: 0.8rem;
   color: var(--muted);
+  font-weight: 400;
+  line-height: 1.45;
+}
+
+.warningText,
+.field > .warningText {
+  color: var(--danger);
+  font-size: 0.8rem;
   font-weight: 400;
   line-height: 1.45;
 }
@@ -106,7 +122,7 @@
 
 .toggleGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 0.75rem;
   padding: 0.9rem 1rem;
   border: 1px solid var(--line);

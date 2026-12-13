@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { sessionQueryKeys } from '@/core';
@@ -267,5 +267,30 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
     await screen.findByRole('heading', { name: 'Không đủ quyền truy cập' });
     expect(api.adminRequests()).toHaveLength(count);
     expect(screen.queryByText(product.name)).not.toBeInTheDocument();
+  });
+});
+
+describe('ADR-216 số hiệu No. trong danh sách quản trị', () => {
+  it('cột No. ngay sau ô chọn hàng loạt hiện số hiệu chỉ đọc, sản phẩm chưa đánh số hiện gạch ngang', async () => {
+    const api = backend();
+    api.state.total = 2;
+    api.state.products = [
+      { ...product, styleNumber: 183 },
+      {
+        ...product,
+        id: '10000000-0000-4000-8000-000000000002',
+        name: 'Quần mới',
+        styleNumber: null,
+      },
+    ];
+    mountCatalog();
+    await loaded();
+    // Cột đầu là ô chọn hàng loạt (PR #222), không có chữ; số hiệu đứng cột thứ hai.
+    const headers = screen.getAllByRole('columnheader');
+    expect(within(headers[0]!).getByRole('checkbox')).toBeInTheDocument();
+    expect(headers[1]).toHaveTextContent(/^No\.$/);
+    const rows = screen.getAllByRole('row').slice(1);
+    expect(rows[0]?.querySelector('td[data-label="No."]')).toHaveTextContent('No.183');
+    expect(rows[1]?.querySelector('td[data-label="No."]')).toHaveTextContent('—');
   });
 });

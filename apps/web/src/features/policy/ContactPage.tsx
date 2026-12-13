@@ -11,25 +11,38 @@ export function ContactPage() {
       title="Liên hệ với chúng tôi"
       lead={`Đội ngũ ${SHOP_POLICY_INFO.shopName} sẵn sàng hỗ trợ về đơn hàng, tư vấn kích cỡ, giao hàng và hoàn tiền.`}
     >
-      <div className={styles.contactCards}>
-        <div className={styles.contactCard}>
-          <h2>Hotline chăm sóc khách hàng</h2>
-          <p>{SHOP_POLICY_INFO.hotline}</p>
-          <p>{SHOP_POLICY_INFO.workingHours}</p>
+      <dl className={styles.contactRows}>
+        <div className={styles.contactRow}>
+          <dt className={styles.contactLabel}>Hotline chăm sóc khách hàng</dt>
+          <dd>
+            <a
+              className={styles.contactValue}
+              href={`tel:${SHOP_POLICY_INFO.hotline.replace(/\s/g, '')}`}
+            >
+              {SHOP_POLICY_INFO.hotline}
+            </a>
+            <span className={styles.contactNote}>{SHOP_POLICY_INFO.workingHours}</span>
+          </dd>
         </div>
-        <div className={styles.contactCard}>
-          <h2>Email hỗ trợ</h2>
-          <p>{SHOP_POLICY_INFO.supportEmail}</p>
-          <p>Phản hồi trong vòng 24 giờ làm việc.</p>
+        <div className={styles.contactRow}>
+          <dt className={styles.contactLabel}>Email hỗ trợ</dt>
+          <dd>
+            <a className={styles.contactValue} href={`mailto:${SHOP_POLICY_INFO.supportEmail}`}>
+              {SHOP_POLICY_INFO.supportEmail}
+            </a>
+            <span className={styles.contactNote}>Phản hồi trong vòng 24 giờ làm việc.</span>
+          </dd>
         </div>
-        <div className={styles.contactCard}>
-          <h2>Địa chỉ cửa hàng</h2>
-          <p>{SHOP_POLICY_INFO.address}</p>
+        <div className={styles.contactRow}>
+          <dt className={styles.contactLabel}>Địa chỉ cửa hàng</dt>
+          <dd>
+            <span className={styles.contactValue}>{SHOP_POLICY_INFO.address}</span>
+          </dd>
         </div>
-      </div>
+      </dl>
 
       <section>
-        <h2>Tự tra cứu nhanh</h2>
+        <h2 className={styles.sectionTitle}>Tự tra cứu nhanh</h2>
         <ul>
           <li>
             Theo dõi trạng thái đơn hàng và vận đơn tại{' '}

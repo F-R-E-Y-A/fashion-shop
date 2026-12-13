@@ -263,6 +263,7 @@ function ReviewForm({
           <label className={styles.field}>
             <span>Chiều cao (cm)</span>
             <input
+              className={styles.input}
               inputMode="numeric"
               value={height}
               onChange={(event) => setHeight(event.target.value.replace(/\D/g, '').slice(0, 3))}
@@ -271,6 +272,7 @@ function ReviewForm({
           <label className={styles.field}>
             <span>Cân nặng (kg)</span>
             <input
+              className={styles.input}
               inputMode="numeric"
               value={weight}
               onChange={(event) => setWeight(event.target.value.replace(/\D/g, '').slice(0, 3))}
@@ -280,6 +282,7 @@ function ReviewForm({
         <label className={styles.field}>
           <span>Nhận xét</span>
           <textarea
+            className={styles.input}
             value={content}
             maxLength={REVIEW_CONTENT_MAX}
             placeholder="Chất liệu, màu sắc, form dáng có đúng mô tả không?"

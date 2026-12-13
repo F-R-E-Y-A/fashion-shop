@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,10 +10,26 @@ import { type AdminShopSettings, DEFAULT_HOMEPAGE_CMS } from '../settings.types.
 import { AdminSettingsPage } from './AdminSettingsPage.js';
 
 const mockRequest = vi.fn();
+/** Bon dip dang bat cua seed (ADR-216); `create-options` di rieng de khong an mockResolvedValueOnce cua /admin/settings. */
+const MOCK_OCCASIONS = [
+  { code: 'CONG_SO', name: 'Công sở' },
+  { code: 'HANG_NGAY', name: 'Hằng ngày' },
+  { code: 'THE_THAO', name: 'Thể thao' },
+  { code: 'DU_LICH', name: 'Du lịch' },
+];
+const mockOccasionState: { fail: boolean } = { fail: false };
+function mockAuthenticatedRequest(path: string, options?: unknown) {
+  if (path === '/admin/products/create-options') {
+    return mockOccasionState.fail
+      ? Promise.reject(new Error('offline'))
+      : Promise.resolve({ brands: [], colors: [], sizes: [], occasions: MOCK_OCCASIONS });
+  }
+  return mockRequest(path, options);
+}
 vi.mock('@/features/account', () => ({
   useAuth: () => ({
     user: { id: 'admin-1', email: 'admin@example.test', roles: ['ADMIN'] },
-    authenticatedRequest: mockRequest,
+    authenticatedRequest: mockAuthenticatedRequest,
     getSessionEpoch: () => 1,
   }),
   useAdminForbidden: () => ({
@@ -53,8 +69,28 @@ function renderPage() {
 
 afterEach(() => {
   mockRequest.mockReset();
+  mockOccasionState.fail = false;
   vi.unstubAllGlobals();
 });
+
+function stubUploadConfig() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify({ enabled: false, maxBytes: 5242880, formats: ['jpg'] }), {
+          status: 200,
+        }),
+    ),
+  );
+}
+
+function sentPatchBody() {
+  const call = mockRequest.mock.calls.find(
+    ([path, opts]) => path === '/admin/settings' && opts?.method === 'PATCH',
+  );
+  return call?.[1]?.body;
+}
 
 describe('AdminSettingsPage (PH-03)', () => {
   it('hiển thị đầy đủ thông tin shop, ngưỡng freeship, ngưỡng tồn thấp và CMS trang chủ từ API', async () => {
@@ -334,5 +370,147 @@ describe('AdminSettingsPage (PH-03)', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/Không tải được cài đặt/i);
     expect(screen.getByRole('button', { name: 'Thử lại' })).toBeInTheDocument();
+  });
+});
+
+describe('ADR-218 cấu hình trang chủ v2 trong trang cài đặt', () => {
+  const v2Homepage = {
+    ...DEFAULT_HOMEPAGE_CMS,
+    hero: { ...DEFAULT_HOMEPAGE_CMS.hero, imageUrl: 'https://cdn.test/hero.jpg' },
+    visibility: {
+      showOccasionTiles: true,
+      showLooks: true,
+      showCategoryTiles: false,
+      showAudienceLinks: true,
+      showCategoryBento: false,
+      showAudienceDuo: true,
+      showCategoryMarquee: false,
+      showMaterialStory: false,
+    },
+    occasionTiles: [
+      { id: 'cong-so', occasionCode: 'CONG_SO', label: '', imageUrl: '' },
+      { id: 'the-thao', occasionCode: 'THE_THAO', label: 'Vận động', imageUrl: '/images/a.jpg' },
+    ],
+  };
+
+  it('bốn công tắc mới thay khoá cũ; lưu chỉ gửi bốn khoá v2 và danh sách ô dịp đã sắp', async () => {
+    stubUploadConfig();
+    mockRequest
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }))
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }));
+    const user = userEvent.setup();
+    renderPage();
+
+    const looksToggle = await screen.findByRole('checkbox', { name: 'Khối Phối đồ (bộ phối)' });
+    expect(screen.getByRole('checkbox', { name: 'Ô dịp mặc dưới banner' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Ô danh mục' })).not.toBeChecked();
+    expect(
+      screen.getByRole('checkbox', { name: 'Liên kết Đồ nữ / Đồ nam trong khối danh mục' }),
+    ).toBeChecked();
+    for (const legacy of [
+      'Dải danh mục chạy ngang',
+      'Lưới 3 danh mục chính',
+      'Khối Cho nàng & Cho chàng',
+      'Câu chuyện chất liệu',
+    ]) {
+      expect(screen.queryByText(legacy)).not.toBeInTheDocument();
+    }
+
+    await user.click(looksToggle);
+    await user.click(screen.getByRole('checkbox', { name: 'Ô danh mục' }));
+    // Doi thu tu: o The thao len dau, roi them o moi (dip dau tien chua dung: Hang ngay).
+    await user.click(screen.getByRole('button', { name: 'Đưa ô Vận động lên trên' }));
+    await user.click(screen.getByRole('button', { name: '+ Thêm ô dịp' }));
+    const labels = screen.getAllByLabelText(/^Nhãn trên ô/);
+    expect(labels).toHaveLength(3);
+    await user.type(labels[1]!, '  Đi làm ');
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    await waitFor(() => expect(sentPatchBody()).toBeDefined());
+    const body = sentPatchBody();
+    expect(body.homepage.visibility).toEqual({
+      showOccasionTiles: true,
+      showLooks: false,
+      showCategoryTiles: true,
+      showAudienceLinks: true,
+    });
+    expect(body.homepage.occasionTiles).toEqual([
+      { id: 'the-thao', occasionCode: 'THE_THAO', label: 'Vận động', imageUrl: '/images/a.jpg' },
+      { id: 'cong-so', occasionCode: 'CONG_SO', label: 'Đi làm', imageUrl: '' },
+      { id: 'hang-ngay', occasionCode: 'HANG_NGAY', label: '', imageUrl: '' },
+    ]);
+  });
+
+  it('chọn dịp đã có ô khác bị khoá; bỏ ô và đổi dịp gửi đúng mã', async () => {
+    stubUploadConfig();
+    mockRequest
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }))
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }));
+    const user = userEvent.setup();
+    renderPage();
+
+    const selects = await screen.findAllByLabelText(/^Dịp mặc/);
+    await waitFor(() =>
+      expect(within(selects[0]!).getByRole('option', { name: 'Thể thao' })).toBeDisabled(),
+    );
+    await user.selectOptions(selects[0]!, 'DU_LICH');
+    await user.click(screen.getByRole('button', { name: 'Bỏ ô Vận động' }));
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    await waitFor(() => expect(sentPatchBody()).toBeDefined());
+    expect(sentPatchBody().homepage.occasionTiles).toEqual([
+      { id: 'cong-so', occasionCode: 'DU_LICH', label: '', imageUrl: '' },
+    ]);
+  });
+
+  it('ô dùng dịp đang tắt hiện cảnh báo và chặn lưu trên client', async () => {
+    stubUploadConfig();
+    mockRequest.mockResolvedValueOnce(
+      sampleSettings({
+        homepage: {
+          ...v2Homepage,
+          occasionTiles: [{ id: 'le-hoi', occasionCode: 'LE_HOI', label: '', imageUrl: '' }],
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(await screen.findByText(/Dịp này đang tắt/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Hotline/i), '9');
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/dịp đang tắt/);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('không tải được danh sách dịp thì vẫn sửa được ô hiện có, nút thêm ô bị khoá', async () => {
+    stubUploadConfig();
+    mockOccasionState.fail = true;
+    mockRequest.mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }));
+    renderPage();
+
+    expect(await screen.findByText(/Không tải được danh sách dịp đang bật/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Thêm ô dịp' })).toBeDisabled();
+    expect(screen.getAllByLabelText(/^Nhãn trên ô/)).toHaveLength(2);
+  });
+
+  it('hero: gợi ý để trống ảnh dùng biểu tượng; Bỏ ảnh banner gửi imageUrl rỗng', async () => {
+    stubUploadConfig();
+    mockRequest
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }))
+      .mockResolvedValueOnce(sampleSettings({ homepage: v2Homepage }));
+    const user = userEvent.setup();
+    renderPage();
+
+    expect(
+      await screen.findByText(/Để trống ảnh để dùng khối chữ và biểu tượng/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Bỏ ảnh banner' }));
+    expect(screen.getByLabelText(/Đường dẫn ảnh banner/i)).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    await waitFor(() => expect(sentPatchBody()).toBeDefined());
+    expect(sentPatchBody().homepage.hero.imageUrl).toBe('');
+    expect(sentPatchBody().homepage.hero).not.toHaveProperty('imageUploadKey');
   });
 });

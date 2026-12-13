@@ -1,0 +1,29 @@
+.head {
+  padding: 0 var(--gutter) 12px;
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  padding: 4px 0 14px;
+}
+.title h1 {
+  min-width: 0;
+  margin: 0;
+  /* Tit dai xuong dong: dong 1.04 de dau tieng Viet cua dong duoi khong cham dong tren. */
+  line-height: 1.04;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.section {
+  font-size: var(--d2);
+}
+.page {
+  font-size: var(--d3);
+}
+.count {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  min-height: 1.4em;
+  margin: 0;
+}

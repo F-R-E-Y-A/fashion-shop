@@ -275,6 +275,7 @@ describe('UC-04.2 Quản trị Ảnh Sản Phẩm HTTP API (Đợt 3, PostgreSQL
           id: newClientId,
           url: `https://cdn.test/${newKey}.jpg`,
           alt: 'Ảnh đại diện mới tải lên',
+          kind: null,
           sortOrder: 0,
           color: null,
         },
@@ -282,6 +283,7 @@ describe('UC-04.2 Quản trị Ảnh Sản Phẩm HTTP API (Đợt 3, PostgreSQL
           id: coloredImg.id,
           url: coloredImg.url,
           alt: 'Mô tả màu đã chỉnh',
+          kind: null,
           sortOrder: 1,
           color: coloredImg.color,
         },
@@ -498,6 +500,53 @@ describe('UC-04.2 Quản trị Ảnh Sản Phẩm HTTP API (Đợt 3, PostgreSQL
           items: pBefore.images.map((img) => ({ id: img.id, alt: img.alt })),
         })
         .expect(409);
+    });
+
+    it('ADR-216 gắn loại ảnh: bỏ trống giữ loại cũ, null bỏ phân loại, gửi lại y hệt là no-op', async () => {
+      const images = await t.prisma.productImage.findMany({
+        where: { productId },
+        orderBy: { sortOrder: 'asc' },
+      });
+      const put = (items: Array<Record<string, unknown>>, expectedVersion: number) =>
+        t.http
+          .put(`/api/admin/products/${productId}/images`)
+          .set(adminAuth())
+          .send({ expectedVersion, items });
+      const first = images[0]!;
+
+      const tagged = await put(
+        images.map((img, index) => ({
+          id: img.id,
+          alt: img.alt,
+          ...(index === 0 ? { kind: 'MODEL' } : {}),
+        })),
+        0,
+      ).expect(200);
+      expect(tagged.body.imagesVersion).toBe(1);
+      expect(tagged.body.images[0]).toMatchObject({ id: first.id, kind: 'MODEL' });
+
+      // Khong gui kind thi giu MODEL, va khong doi gi nen la no-op.
+      const kept = await put(
+        images.map((img) => ({ id: img.id, alt: img.alt })),
+        1,
+      ).expect(200);
+      expect(kept.body).toMatchObject({ imagesVersion: 1 });
+      expect(kept.body.images[0]).toMatchObject({ kind: 'MODEL' });
+
+      const detail = await t.http
+        .get(`/api/admin/products/${productId}`)
+        .set(adminAuth())
+        .expect(200);
+      expect(detail.body.images[0]).toMatchObject({ kind: 'MODEL' });
+
+      await put([{ id: first.id, alt: first.alt, kind: 'BACK' }], 1).expect(400);
+      const cleared = await put(
+        images.map((img) => ({ id: img.id, alt: img.alt, kind: null })),
+        1,
+      ).expect(200);
+      expect(cleared.body.images.map((img: { kind: string | null }) => img.kind)).toEqual(
+        images.map(() => null),
+      );
     });
   });
 

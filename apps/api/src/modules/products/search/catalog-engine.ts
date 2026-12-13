@@ -221,10 +221,12 @@ function scoreAll(products: PreparedProduct[], groups: TermGroup[]): Array<numbe
   return products.map((p) => {
     let s = 0;
     for (const g of groups) {
-      let best = 0;
+      // Dip trong cau ("do cong so") khop thang dip da gan cho san pham (product_occasions, ADR-216),
+      // ke ca khi ten va mo ta khong chua tu nao cua nhom.
+      let best = g.kind === 'occasion' && p.attrs?.occasions.includes(g.value) ? 1.5 : 0;
       for (const t of g.terms) {
-        best = Math.max(best, matchTerm(p, t));
         if (best >= 3) break;
+        best = Math.max(best, matchTerm(p, t));
       }
       if (!best) return null;
       s += g.kind === 'occasion' ? Math.min(best, 1.5) : best;

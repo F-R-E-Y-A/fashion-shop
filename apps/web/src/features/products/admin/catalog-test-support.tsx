@@ -10,7 +10,17 @@ import {
   type AdminCatalogDetail,
   computeCreateProductRequestHash,
   type CreateProductPayload,
+  type ImageKind,
+  type ProductFit,
 } from './admin-catalog.api.js';
+
+/** Bon dip mac dang bat, cung thu tu seed `OCCASIONS` cua API (ADR-216). */
+export const OCCASION_OPTIONS = [
+  { code: 'CONG_SO', name: 'Công sở' },
+  { code: 'HANG_NGAY', name: 'Hằng ngày' },
+  { code: 'THE_THAO', name: 'Thể thao' },
+  { code: 'DU_LICH', name: 'Du lịch' },
+];
 
 export const actorA: AuthenticatedUser = {
   id: 'a0000000-0000-4000-8000-00000000000a',
@@ -169,6 +179,7 @@ export function backend() {
             { id: 'sz-2', code: 'M', sortOrder: 20 },
             { id: 'sz-3', code: 'L', sortOrder: 30 },
           ],
+          occasions: OCCASION_OPTIONS,
         });
       }
       if (url.pathname === '/api/admin/categories' && r.method === 'GET') {
@@ -306,19 +317,49 @@ export function backend() {
           description: string | null;
           material: string | null;
           careInstructions: string | null;
+          fit?: ProductFit | null;
+          occasionCodes?: string[];
           expectedVersion: number;
         };
         if (body.expectedVersion !== current.contentVersion) return failure(409);
-        const changedFields = (
+        const unknown = (body.occasionCodes ?? []).filter(
+          (code) => !OCCASION_OPTIONS.some((o) => o.code === code),
+        );
+        if (unknown.length) {
+          return reply(
+            {
+              statusCode: 422,
+              code: 'OCCASION_NOT_FOUND',
+              message: `Dịp mặc không tồn tại hoặc đang tắt: ${unknown.join(', ')}`,
+            },
+            422,
+          );
+        }
+        const changedFields: string[] = (
           ['name', 'description', 'material', 'careInstructions'] as const
         ).filter((f) => current[f] !== body[f]);
+        const fitChanged = body.fit !== undefined && body.fit !== (current.fit ?? null);
+        if (fitChanged) changedFields.push('fit');
+        if (body.occasionCodes !== undefined) changedFields.push('occasions');
         const isNoOp = changedFields.length === 0;
-        const updated = {
+        const updated: AdminCatalogDetail = {
           ...current,
           name: body.name,
           description: body.description,
           material: body.material,
           careInstructions: body.careInstructions,
+          ...(fitChanged
+            ? { fit: body.fit ?? null, fitSource: body.fit ? ('ADMIN' as const) : null }
+            : {}),
+          ...(body.occasionCodes !== undefined
+            ? {
+                occasions: body.occasionCodes.map((code) => ({
+                  code,
+                  name: OCCASION_OPTIONS.find((o) => o.code === code)?.name ?? code,
+                  source: 'ADMIN' as const,
+                })),
+              }
+            : {}),
           contentVersion: isNoOp ? current.contentVersion : current.contentVersion + 1,
           adminContentFields: Array.from(
             new Set([...current.adminContentFields, ...changedFields]),
@@ -331,6 +372,8 @@ export function backend() {
           description: updated.description,
           material: updated.material,
           careInstructions: updated.careInstructions,
+          ...(updated.fit !== undefined ? { fit: updated.fit, fitSource: updated.fitSource } : {}),
+          ...(updated.occasions !== undefined ? { occasions: updated.occasions } : {}),
           contentVersion: updated.contentVersion,
           adminContentFields: updated.adminContentFields,
         });
@@ -441,7 +484,7 @@ export function backend() {
         if (!current) return failure(404);
         const body = r.body as {
           expectedVersion: number;
-          items: { id: string; key?: string; alt: string | null }[];
+          items: { id: string; key?: string; alt: string | null; kind?: ImageKind | null }[];
         };
         if (body.expectedVersion !== (current.imagesVersion ?? 0)) {
           return reply(
@@ -481,6 +524,8 @@ export function backend() {
             id: item.id,
             url: item.key ? `https://cdn.test/${item.key}.jpg` : (old?.url ?? ''),
             alt: item.alt,
+            // Bo trong: giu loai cu (anh moi la null); null: bo phan loai (ADR-216).
+            kind: item.kind === undefined ? (old?.kind ?? null) : item.kind,
             sortOrder: idx,
             color: item.key ? null : (old?.color ?? null),
           };
@@ -491,7 +536,8 @@ export function backend() {
           nextImages.every(
             (img, idx) =>
               current.images[idx]?.id === img.id &&
-              (current.images[idx]?.alt ?? null) === (img.alt ?? null),
+              (current.images[idx]?.alt ?? null) === (img.alt ?? null) &&
+              (current.images[idx]?.kind ?? null) === img.kind,
           );
         const nextVersion = isNoOp
           ? (current.imagesVersion ?? 0)

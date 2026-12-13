@@ -31,6 +31,8 @@ import {
   bumpDetailGeneration,
   type DraftProductImageItem,
   getDetailGeneration,
+  IMAGE_KIND_OPTIONS,
+  type ImageKind,
   imagesMutationErrorText,
   type UncertainImagesUpdate,
   type UpdateProductImagesPayload,
@@ -65,6 +67,7 @@ export interface RemovalConflict {
   id: string;
   url: string;
   serverAlt: string | null;
+  serverKind?: ImageKind | null;
   color: DraftProductImageItem['color'];
   serverIndex: number;
   urlChanged: boolean;
@@ -112,7 +115,14 @@ function toDraftItems(product: AdminCatalogDetail): DraftProductImageItem[] {
       url: img.url,
       alt: img.alt ?? '',
       color: img.color,
+      kind: img.kind ?? null,
+      baseKind: img.kind ?? null,
     }));
+}
+
+/** Loai anh chi gui khi quan tri doi so voi luc anh vao ban nhap; bo trong = may chu giu loai cu. */
+function kindChanged(item: DraftProductImageItem): boolean {
+  return (item.kind ?? null) !== (item.baseKind ?? null);
 }
 
 function buildBaseAlts(product: AdminCatalogDetail): Record<string, string | null> {
@@ -146,7 +156,8 @@ function isSameAsServer(product: AdminCatalogDetail, items: DraftProductImageIte
   return items.every(
     (item, index) =>
       serverSorted[index]?.id === item.id &&
-      normalizeAlt(serverSorted[index]?.alt) === normalizeAlt(item.alt),
+      normalizeAlt(serverSorted[index]?.alt) === normalizeAlt(item.alt) &&
+      (serverSorted[index]?.kind ?? null) === (item.kind ?? null),
   );
 }
 
@@ -159,7 +170,11 @@ function matchesExpectedImages(
   return payload.items.every((expected, idx) => {
     const actual = serverSorted[idx];
     if (!actual) return false;
-    return actual.id === expected.id && normalizeAlt(actual.alt) === normalizeAlt(expected.alt);
+    return (
+      actual.id === expected.id &&
+      normalizeAlt(actual.alt) === normalizeAlt(expected.alt) &&
+      (expected.kind === undefined || (actual.kind ?? null) === expected.kind)
+    );
   });
 }
 
@@ -413,6 +428,15 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
     );
   };
 
+  const setImageKind = (id: string, kind: ImageKind | null) => {
+    if (busy || uncertain) return;
+    updateDraftItems(
+      items.map((item) => (item.id === id ? { ...item, kind } : item)),
+      expectedVersion,
+      conflictError,
+    );
+  };
+
   const resolveAltConflict = (id: string, choice: 'server' | 'draft') => {
     if (busy || uncertain) return;
     const conflict = altConflicts[id];
@@ -474,6 +498,8 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
       url: conflict.url,
       alt: conflict.serverAlt ?? '',
       color: conflict.color,
+      kind: conflict.serverKind ?? null,
+      baseKind: conflict.serverKind ?? null,
     };
     const nextItems = items.some((i) => i.id === id) ? [...items] : [...items];
     if (!nextItems.some((i) => i.id === id)) {
@@ -619,6 +645,8 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
             url: createPreviewUrl(file),
             alt: '',
             color: null,
+            kind: null,
+            baseKind: null,
             isNew: true,
           });
         } catch (err) {
@@ -797,6 +825,7 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
         id: item.id,
         ...(item.key ? { key: item.key } : {}),
         alt: normalizeAlt(item.alt),
+        ...(kindChanged(item) ? { kind: item.kind ?? null } : {}),
       })),
     };
     const snapshotDraftItems = items.map((item) => ({ ...item }));
@@ -1039,7 +1068,18 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
               nextAltConflicts[item.id] = { serverAlt, urlChanged: serverReplacedUrl };
             }
 
-            return { ...item, url: srv.url, alt: mergedAlt, color: srv.color };
+            // Loai anh: chua doi thi theo may chu; da doi thi giu lua chon cua quan tri, moc so sanh moi la may chu.
+            const serverKind = srv.kind ?? null;
+            const mergedKind = kindChanged(item) ? (item.kind ?? null) : serverKind;
+
+            return {
+              ...item,
+              url: srv.url,
+              alt: mergedAlt,
+              color: srv.color,
+              kind: mergedKind,
+              baseKind: serverKind,
+            };
           });
 
         const draftKeptIdSet = new Set(keptDraft.map((i) => i.id));
@@ -1062,6 +1102,7 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
               id: baseId,
               url: srv.url,
               serverAlt,
+              serverKind: srv.kind ?? null,
               color: srv.color,
               serverIndex: srvIdx >= 0 ? srvIdx : freshSorted.length,
               urlChanged: serverReplacedUrl,
@@ -1078,6 +1119,8 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
             url: srv.url,
             alt: srv.alt ?? '',
             color: srv.color,
+            kind: srv.kind ?? null,
+            baseKind: srv.kind ?? null,
           }));
 
         // 3. Gộp thứ tự ba chiều (baseline vs bản nháp vs máy chủ)
@@ -1372,6 +1415,7 @@ export function useProductMediaAction(product: AdminCatalogDetail | undefined) {
     sessionScope,
     clearNotice,
     setImageAlt,
+    setImageKind,
     resolveAltConflict,
     resolveOrderConflict,
     resolveRemovalConflict,
@@ -1448,6 +1492,7 @@ export function ProductMediaSection({
     uploadsEnabled,
     uploadErrors,
     setImageAlt,
+    setImageKind,
     resolveAltConflict,
     resolveOrderConflict,
     resolveRemovalConflict,
@@ -1561,6 +1606,9 @@ export function ProductMediaSection({
               : 'Đang theo dữ liệu nguồn'}
             {items.length > MAX_PRODUCT_IMAGES &&
               ` · Bộ ảnh cũ (${items.length} ảnh) vượt giới hạn ${MAX_PRODUCT_IMAGES} ảnh: vẫn sửa mô tả, đổi thứ tự và gỡ được`}
+          </p>
+          <p className={styles.hint}>
+            Ảnh người mẫu được ưu tiên làm ảnh ô danh mục và ô dịp ở trang chủ.
           </p>
         </div>
 
@@ -1854,7 +1902,7 @@ export function ProductMediaSection({
                   onDragStart={(e) => {
                     if (
                       e.target instanceof HTMLElement &&
-                      e.target.closest('input, textarea, button')
+                      e.target.closest('input, textarea, button, select')
                     ) {
                       e.preventDefault();
                       return;
@@ -1971,6 +2019,25 @@ export function ProductMediaSection({
                             aria-label={`Mô tả thay thế ảnh vị trí ${position}`}
                             onChange={(e) => setImageAlt(img.id, e.target.value)}
                           />
+                        </label>
+                        <label className={styles.field}>
+                          <span className={styles.mediaAltLabel}>Loại ảnh</span>
+                          <select
+                            value={img.kind ?? ''}
+                            draggable={false}
+                            disabled={controlsLocked}
+                            aria-label={`Loại ảnh vị trí ${position}`}
+                            onChange={(e) =>
+                              setImageKind(img.id, (e.target.value || null) as ImageKind | null)
+                            }
+                          >
+                            <option value="">Chưa phân loại</option>
+                            {IMAGE_KIND_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
                         </label>
 
                         {altConflicts[img.id] && (

@@ -8,6 +8,7 @@ import { parseArgs } from 'node:util';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { config as loadEnv } from 'dotenv';
 
+import { COLORS } from '../prisma/seed/catalog.seed.js';
 import { assignReferenceCharts } from '../prisma/seed/sizing.seed.js';
 import { sizeSystemOf } from '../prisma/seed/sizing-data.js';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -16,6 +17,7 @@ import { prismaConnection } from '../src/infra/prisma/connection.js';
 import type { PrismaService } from '../src/infra/prisma/prisma.service.js';
 import { applyStockCounts, InventoryService } from '../src/modules/inventory/index.js';
 import { AdminProductsService } from '../src/modules/products/admin-products.service.js';
+import { toShopCodes } from '../src/modules/products/import/catalog-codes.js';
 import { type ImportProductRow, ProductsService } from '../src/modules/products/index.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -67,13 +69,18 @@ export async function readCuratedCatalog(path = defaultCatalog): Promise<Curated
   return rows;
 }
 
+/** Mau chuan cua seed: ma mau nguon gop vao day (vd yody-den -> den) giu ten va hex cua shop. */
+const STANDARD_COLOR_CODES = new Set<string>(COLORS.map(({ code }) => code));
+
 export async function importCuratedCatalog(
   prisma: PrismaClient,
   products: ProductsService,
-  rows: CuratedRow[],
+  sourceRows: CuratedRow[],
   apply: boolean,
   options: { hideOthers?: boolean } = {},
 ) {
+  // Tep nguon giu ma YODY; doi sang ma cua shop truoc moi buoc kiem va ghi (ADR-216).
+  const rows = sourceRows.map((row) => toShopCodes(row) as CuratedRow);
   const sizes = new Map<string, { sortOrder: number; system: SizeSystem }>();
   const colors = new Map<string, { name: string; hex: string }>();
   const sourcesBySku = new Map<string, string>();
@@ -95,7 +102,8 @@ export async function importCuratedCatalog(
     const colorCodes = new Set<string>();
     for (const { sku, color } of row.variants) {
       if (
-        !color?.code.startsWith('yody-') ||
+        !color?.code ||
+        color.code === 'mac-dinh' ||
         !color.name ||
         !color.hex ||
         !/^#[0-9A-F]{6}$/u.test(color.hex)
@@ -187,6 +195,7 @@ export async function importCuratedCatalog(
   }
   // The ordinary catalog import preserves existing lookup labels. Refresh the curated palette in
   // place before calling it so product, variant, and image color foreign keys stay the same.
+  // Mau chuan cua seed (den, trang, xam...) giu ten va hex cua shop: ma nguon chi gop vao.
   await prisma.$transaction(
     [...colors]
       .sort(([left], [right]) => left.localeCompare(right))
@@ -194,7 +203,7 @@ export async function importCuratedCatalog(
         prisma.color.upsert({
           where: { code },
           create: { code, ...appearance },
-          update: appearance,
+          update: STANDARD_COLOR_CODES.has(code) ? {} : appearance,
         }),
       ),
   );

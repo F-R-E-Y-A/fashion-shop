@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { apiRequest } from '@/core';
 import { useOptionalAuth } from '@/features/account';
@@ -9,9 +9,24 @@ import type { BodyMeasurements, FitPreference, SizeRecommendation } from './sizi
 
 const PROFILE_PATH = '/users/me/body-profile';
 export const GUEST_MEASUREMENTS_KEY = 'freya:sizing:measurements:v1';
+/** Thanh keo chi phu khoang so do pho bien; o nhap so van nhan du khoang may chu cho phep. */
 const fields = [
-  { key: 'heightCm', label: 'Chiều cao (cm)', min: 70, max: 250, required: true },
-  { key: 'weightKg', label: 'Cân nặng (kg)', min: 8, max: 350, required: true },
+  {
+    key: 'heightCm',
+    label: 'Chiều cao (cm)',
+    min: 70,
+    max: 250,
+    required: true,
+    range: { min: 140, max: 195, start: 160, unit: 'cm', name: 'chiều cao' },
+  },
+  {
+    key: 'weightKg',
+    label: 'Cân nặng (kg)',
+    min: 8,
+    max: 350,
+    required: true,
+    range: { min: 38, max: 110, start: 55, unit: 'kg', name: 'cân nặng' },
+  },
   { key: 'chestCm', label: 'Vòng ngực (cm)', min: 35, max: 250 },
   { key: 'waistCm', label: 'Vòng eo (cm)', min: 35, max: 250 },
   { key: 'hipCm', label: 'Vòng hông (cm)', min: 35, max: 250 },
@@ -22,6 +37,15 @@ const preferences: { value: FitPreference; label: string }[] = [
   { value: 'LOOSE', label: 'Rộng' },
 ];
 type Values = Partial<Record<(typeof fields)[number]['key'], string>>;
+/** Goi y theo thanh keo goi sau khi khach ngung keo chung nay (ms). */
+export const LIVE_DELAY_MS = 300;
+
+/** So nguyen nam trong khoang cua truong; khong thi null (chua nhap hoac sai). */
+function measured(value: string | undefined, min: number, max: number): number | null {
+  if (!value) return null;
+  const number = Number(value);
+  return Number.isInteger(number) && number >= min && number <= max ? number : null;
+}
 
 function getGuestMeasurements(): BodyMeasurements | null {
   try {
@@ -54,10 +78,23 @@ interface Props {
   onResult(result: SizeRecommendation): void;
   onEdit(): void;
   result: SizeRecommendation | null;
+  /** Goi y tam theo thanh keo (chua luu ho so); null khi chua keo hoac so do vua doi tay. */
+  live: SizeRecommendation | null;
+  onLive(result: SizeRecommendation | null): void;
   onChoose(code: string): void;
 }
 
-export function FindMySize({ productId, colorCode, onResult, onEdit, result, onChoose }: Props) {
+export function FindMySize({
+  productId,
+  colorCode,
+  onResult,
+  onEdit,
+  result,
+  live,
+  onLive,
+  onChoose,
+}: Props) {
+  const fieldId = useId();
   const auth = useOptionalAuth();
   const userId = auth?.user?.id;
   const request = userId ? auth.authenticatedRequest : apiRequest;
@@ -73,6 +110,19 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [storageError, setStorageError] = useState('');
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveError, setLiveError] = useState('');
+  const liveTimer = useRef<number | undefined>(undefined);
+  const liveRequest = useRef<AbortController | null>(null);
+
+  // Roi khoi (dong muc, doi mau) thi bo hen gio va huy yeu cau goi y dang cho.
+  useEffect(
+    () => () => {
+      window.clearTimeout(liveTimer.current);
+      liveRequest.current?.abort();
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!userId) return;
@@ -95,6 +145,72 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
     return () => controller.abort();
   }, [request, userId]);
 
+  /** Bo goi y tam dang cho (hen gio va yeu cau dang chay). */
+  function cancelLive() {
+    window.clearTimeout(liveTimer.current);
+    liveRequest.current?.abort();
+    liveRequest.current = null;
+    setLiveBusy(false);
+  }
+
+  /**
+   * Keo thanh: ghi so vao o nhap ngay, roi goi y cung API va cung kieu mac (fitPreference) nhu nut
+   * "Xem goi y" sau LIVE_DELAY_MS ke tu lan keo cuoi; lan keo moi huy yeu cau cu. Khong luu ho so:
+   * luu chi khi khach dong y o buoc 2. Can du chieu cao va can nang moi goi.
+   */
+  function drag(key: 'heightCm' | 'weightKg', value: string) {
+    const next = { ...values, [key]: value };
+    setValues(next);
+    cancelLive();
+    setLiveError('');
+    const heightCm = measured(next.heightCm, 70, 250);
+    const weightKg = measured(next.weightKg, 8, 350);
+    if (heightCm === null || weightKg === null) return;
+    liveTimer.current = window.setTimeout(() => {
+      const controller = new AbortController();
+      liveRequest.current = controller;
+      setLiveBusy(true);
+      request<SizeRecommendation>('/size-recommendations', {
+        method: 'POST',
+        body: {
+          productId,
+          colorCode: colorCode ?? undefined,
+          measurements: {
+            heightCm,
+            weightKg,
+            fitPreference,
+            chestCm: measured(next.chestCm, 35, 250),
+            waistCm: measured(next.waistCm, 35, 250),
+            hipCm: measured(next.hipCm, 35, 250),
+          },
+        },
+        signal: controller.signal,
+      })
+        .then((recommendation) => {
+          if (!controller.signal.aborted) onLive(recommendation);
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setLiveError('Chưa tìm được cỡ do lỗi kết nối.');
+        })
+        .finally(() => {
+          if (liveRequest.current === controller) {
+            liveRequest.current = null;
+            setLiveBusy(false);
+          }
+        });
+    }, LIVE_DELAY_MS);
+  }
+
+  /** Go tay vao o nhap: goi y tam khong con dung voi so moi, bo di cho toi lan keo hay lan gui sau. */
+  function typeValue(key: (typeof fields)[number]['key'], value: string) {
+    setValues({ ...values, [key]: value });
+    if (key === 'heightCm' || key === 'weightKg') {
+      cancelLive();
+      setLiveError('');
+      if (live) onLive(null);
+    }
+  }
+
   async function forget() {
     setBusy(true);
     setStorageError('');
@@ -106,6 +222,8 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
       setValues({});
       setFitPreference('REGULAR');
       setStep(1);
+      cancelLive();
+      onLive(null);
       onEdit();
     } catch {
       setStorageError('Chưa xóa được số đo đã lưu. Vui lòng thử lại.');
@@ -121,6 +239,7 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
       return;
     }
     if (busy) return;
+    cancelLive();
     setBusy(true);
     setError('');
     setStorageError('');
@@ -150,6 +269,7 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
           setStorageError('Đã tìm cỡ nhưng chưa thể lưu số đo.');
         }
       }
+      onLive(null);
       onResult(recommendation);
     } catch {
       setError('Chưa tìm được cỡ do lỗi kết nối. Vui lòng thử lại.');
@@ -160,15 +280,19 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
 
   if (loadingProfile) return <Loading label="Đang tải hồ sơ số đo…" />;
   const choice = result?.inStock === false ? result.alternateSizeCode : result?.sizeCode;
+  const liveChoice = live?.inStock === false ? live.alternateSizeCode : live?.sizeCode;
   return (
     <div className={styles.wizard}>
       {storageError && <ErrorNote label={storageError} />}
       {result ? (
         <>
-          <p role="status">{result.explanation}</p>
+          <p role="status" className={styles.result}>
+            {result.explanation}
+          </p>
           <div className={styles.actions}>
             <button
               type="button"
+              className={styles.secondary}
               onClick={() => {
                 setStep(1);
                 onEdit();
@@ -190,20 +314,86 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
               {step === 1 ? 'Bước 1 / 2 · Số đo của bạn' : 'Bước 2 / 2 · Kiểu mặc bạn thích'}
             </legend>
             {step === 1 ? (
-              fields.map((field) => (
-                <label key={field.key}>
-                  {field.label}
-                  {'required' in field ? '' : ' (tuỳ chọn)'}
-                  <input
-                    type="number"
-                    min={field.min}
-                    max={field.max}
-                    required={'required' in field}
-                    value={values[field.key] ?? ''}
-                    onChange={(event) => setValues({ ...values, [field.key]: event.target.value })}
-                  />
-                </label>
-              ))
+              <>
+                {fields.map((field) =>
+                  'range' in field ? (
+                    <div key={field.key} className={styles.measure}>
+                      <label htmlFor={`${fieldId}-${field.key}`}>{field.label}</label>
+                      <div className={styles.measureRow}>
+                        <input
+                          type="range"
+                          className={styles.range}
+                          min={field.range.min}
+                          max={field.range.max}
+                          step={1}
+                          value={Math.min(
+                            Math.max(
+                              measured(values[field.key], field.min, field.max) ??
+                                field.range.start,
+                              field.range.min,
+                            ),
+                            field.range.max,
+                          )}
+                          aria-label={`Kéo chọn ${field.range.name}`}
+                          aria-valuetext={
+                            values[field.key]
+                              ? `${values[field.key]} ${field.range.unit}`
+                              : 'Chưa nhập'
+                          }
+                          onChange={(event) => drag(field.key, event.target.value)}
+                        />
+                        <input
+                          id={`${fieldId}-${field.key}`}
+                          type="number"
+                          min={field.min}
+                          max={field.max}
+                          required
+                          value={values[field.key] ?? ''}
+                          onChange={(event) => typeValue(field.key, event.target.value)}
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <label key={field.key}>
+                      <span>
+                        {field.label}
+                        <span className={styles.optional}> (tuỳ chọn)</span>
+                      </span>
+                      <input
+                        type="number"
+                        min={field.min}
+                        max={field.max}
+                        value={values[field.key] ?? ''}
+                        onChange={(event) => typeValue(field.key, event.target.value)}
+                      />
+                    </label>
+                  ),
+                )}
+                <div className={styles.live} aria-live="polite">
+                  {liveBusy ? (
+                    <p>Đang tìm cỡ theo số đo…</p>
+                  ) : liveError ? (
+                    <p className={styles.liveError}>{liveError}</p>
+                  ) : live ? (
+                    <>
+                      <p>{live.explanation}</p>
+                      {liveChoice && (
+                        <button
+                          type="button"
+                          className={styles.secondary}
+                          onClick={() => onChoose(liveChoice)}
+                        >
+                          Chọn cỡ {liveChoice}
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <p className={styles.liveHint}>
+                      Kéo hai thanh theo chiều cao và cân nặng để xem cỡ gợi ý ngay.
+                    </p>
+                  )}
+                </div>
+              </>
             ) : (
               <>
                 <div className={styles.fitChoices}>
@@ -236,7 +426,12 @@ export function FindMySize({ productId, colorCode, onResult, onEdit, result, onC
           {error && <ErrorNote label={error} />}
           <div className={styles.actions}>
             {step === 2 && (
-              <button type="button" onClick={() => setStep(1)} disabled={busy}>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => setStep(1)}
+                disabled={busy}
+              >
                 Quay lại
               </button>
             )}

@@ -38,3 +38,10 @@ export {
   shouldRetryRequest,
 } from './request-errors.js';
 export { isAdminQueryForActor, samePaginatedQuery, sessionQueryKeys } from './session-cache.js';
+export {
+  announceCartAdded,
+  CART_ADDED_EVENT,
+  type CartAddedDetail,
+  OPEN_SEARCH_EVENT,
+  requestOpenSearch,
+} from './ui-events.js';

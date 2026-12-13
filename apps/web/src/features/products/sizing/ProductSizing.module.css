@@ -1,74 +1,278 @@
+/* Bang co va goi y co gop lam mot khoi trong muc xep gap cua trang chi tiet (V2.1). */
 .sizing {
-  margin-block: 0 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+/* Khoi nhap so do: nen Sand bo goc, nam tren bang co. */
+.finder {
+  padding: 16px;
+  border-radius: var(--radius-layer);
+  background: var(--surface);
+}
+.wizard,
+.fields {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+/* Chieu cao va can nang (bat buoc) moi o mot hang: thanh keo va o nhap so canh nhau; ba so do tuy
+   chon chia ba o hang duoi. */
+.fields > label {
+  grid-column: span 2;
+}
+.fields > .measure,
+.fields > .live {
+  grid-column: 1 / -1;
+}
+.measure {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.measureRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  align-items: center;
+  gap: 14px;
+}
+/* Thanh keo V2.1: ray muc mot net, num tron nen giay vien muc; vung cham cao 44px. */
+.range {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  appearance: none;
+}
+.range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--ink);
+}
+.range::-moz-range-track {
+  height: 2px;
+  background: var(--ink);
+}
+.range::-webkit-slider-thumb {
+  width: 24px;
+  height: 24px;
+  margin-top: -11px;
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 0 0 1.5px var(--ink);
+  appearance: none;
+}
+.range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 1.5px solid var(--ink);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Goi y tam theo thanh keo: giu cho de khoi khong nhay khi chu doi. */
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 44px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+.live p {
+  margin: 0;
+}
+.liveHint {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.liveError {
+  color: var(--danger);
+}
+.fields legend {
+  margin-bottom: 12px;
+  padding: 0;
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
+}
+.fields label {
+  display: grid;
+  gap: 6px;
+  align-content: end;
+  color: var(--ink-2);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.fields input[type='number'] {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 0.94rem var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+.fields input[type='number']:hover {
+  border-color: var(--muted);
+}
+.fields input[type='number']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+.fields .consent,
+.fitChoices {
+  grid-column: 1 / -1;
+}
+.optional {
+  display: block;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 300;
 }
 .actions,
-.header,
 .fitChoices {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: 8px;
 }
-.actions button,
-.header button,
-.primary,
-.forget,
-.tabs button {
+/* Kieu mac (om, vua, rong): o chon tron, o radio that van nam ben trong de ban phim va trinh doc dung duoc. */
+.fields .fitChoices label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 72px;
   min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  color: var(--ink);
+  padding: 0 18px;
+  border-radius: var(--radius-btn);
   background: var(--paper);
-  font: inherit;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 400;
   cursor: pointer;
 }
-.actions .primary,
-.primary {
-  background: var(--espresso);
+.fitChoices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.fitChoices label:has(input:checked) {
+  background: var(--ink);
+  box-shadow: none;
   color: var(--on-dark);
 }
-.actions button:hover,
-.header button:hover,
-.forget:hover {
-  border-color: var(--accent);
+.fitChoices label:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
-.drawer {
-  position: fixed;
-  inset: 0 0 0 auto;
-  width: min(100%, 38rem);
-  height: 100dvh;
-  max-width: 100%;
-  max-height: 100dvh;
-  box-sizing: border-box;
-  margin: 0;
-  padding: clamp(16px, 5vw, 32px);
-  border: 0;
-  border-inline-start: 1px solid var(--line);
-  overflow: auto;
-  background: var(--paper);
+.fields .consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding-top: 4px;
+  font-weight: 300;
+  line-height: 1.5;
+}
+.consent input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+/* Kieu cua module nay luon thang kieu lay tu StoreKit (@layer storekit); selector (.wizard .x) chi
+   de nhom phan ghi de, khong can de thang. */
+.primary {
+  composes: btnSmall from '@/ui/StoreKit.module.css';
+}
+.secondary {
+  composes: btnSmall from '@/ui/StoreKit.module.css';
+}
+.wizard .primary,
+.wizard .secondary {
+  min-height: 44px;
+}
+.wizard .secondary {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
   color: var(--ink);
 }
-.drawer::backdrop {
-  background: color-mix(in srgb, var(--espresso) 50%, transparent);
+@media (hover: hover) {
+  .wizard .secondary:hover:not(:disabled) {
+    background: var(--ink);
+    color: var(--on-dark);
+  }
 }
-.header {
-  justify-content: space-between;
-  margin-block-end: 16px;
+.forget {
+  composes: link from '@/ui/StoreKit.module.css';
 }
-.header h2 {
+.wizard .forget {
+  justify-self: start;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.result {
   margin: 0;
-  font: 400 1.8rem var(--font-display);
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+/* Bang co: ten bang mono, ba tab gach chan, bang so do cuon ngang khi hep. */
+.chartName {
+  margin: 0;
+  color: var(--muted);
+  font: 400 0.7rem/1.4 var(--font-mono);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 .tabs {
   display: flex;
   flex-wrap: wrap;
-  margin-block: 12px;
-  gap: 4px;
+  gap: 0 18px;
+  margin-block: 4px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font: 400 0.86rem var(--font-body);
+  cursor: pointer;
+}
+.tabs button:hover {
+  color: var(--ink);
 }
 .tabs button[aria-selected='true'] {
-  background: var(--surface);
-  border-color: var(--accent);
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 500;
 }
 .tableWrap {
   max-width: 100%;
@@ -77,30 +281,58 @@
 .table {
   width: 100%;
   border-collapse: collapse;
-  text-align: start;
+  font-size: 0.82rem;
   font-variant-numeric: tabular-nums;
 }
 .table :is(th, td) {
-  padding: 10px 12px;
+  padding: 9px 10px;
   border-bottom: 1px solid var(--line);
+  font-weight: 300;
   text-align: start;
+  white-space: nowrap;
 }
-.table thead {
-  background: var(--surface);
-}
-.note,
-.instructions dd {
+.table thead th {
   color: var(--muted);
+  font-weight: 400;
+}
+/* Co duoc goi y theo so do: hang sang len, kem nhan "Goi y" canh ten co. */
+.table tr[data-suggested] :is(th, td) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.suggestTag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: var(--radius-btn);
+  background: var(--accent);
+  color: var(--on-dark);
+  font: 700 0.62rem/1.4 var(--font-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+/* Co dang chon o trang: hang nen muc. */
+.table tr[data-selected] :is(th, td) {
+  background: var(--ink);
+  color: var(--on-dark);
+}
+.note {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
 }
 .instructions {
   display: grid;
   gap: 12px;
+  margin: 12px 0 0;
 }
 .instructions dt {
-  font-weight: 600;
+  font-weight: 500;
 }
 .instructions dd {
   margin: 4px 0 0;
+  color: var(--muted);
 }
 .measureIllustration {
   display: grid;
@@ -172,44 +404,4 @@
 .verticalGuide span {
   left: 4px;
   bottom: 12%;
-}
-.wizard,
-.fields {
-  display: grid;
-  gap: 14px;
-}
-.fields {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-}
-.fields legend {
-  margin-bottom: 12px;
-  font-weight: 600;
-}
-.fields label {
-  display: grid;
-  gap: 6px;
-}
-.fields input[type='number'] {
-  width: 100%;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  color: var(--ink);
-  background: var(--paper);
-  font: inherit;
-}
-.fields .consent,
-.fitChoices {
-  grid-column: 1 / -1;
-}
-.fields .consent,
-.fitChoices label {
-  display: flex;
-  align-items: baseline;
-}
-.forget {
-  justify-self: start;
 }

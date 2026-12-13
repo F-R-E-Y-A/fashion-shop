@@ -46,7 +46,11 @@ export function LoginPage() {
     <section className={styles.page}>
       <h1>Đăng nhập</h1>
       <p className={styles.intro}>Đăng nhập bằng email và mật khẩu để tiếp tục.</p>
-      {context.notice && !error && <p role="status">{context.notice}</p>}
+      {context.notice && !error && (
+        <p className={styles.status} role="status">
+          {context.notice}
+        </p>
+      )}
       <form className={styles.form} onSubmit={onSubmit} aria-busy={isSubmitting}>
         <AuthField
           id="login-email"

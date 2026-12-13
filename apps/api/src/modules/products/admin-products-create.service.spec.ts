@@ -37,6 +37,7 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
     brand: Record<string, ReturnType<typeof vi.fn>>;
     color: Record<string, ReturnType<typeof vi.fn>>;
     size: Record<string, ReturnType<typeof vi.fn>>;
+    occasion: Record<string, ReturnType<typeof vi.fn>>;
   };
   let uploads: {
     ticket: ReturnType<typeof vi.fn>;
@@ -82,6 +83,10 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
     id: productId,
     name: 'Áo sơ mi lụa Đợt 4',
     slug: 'ao-so-mi-lua-dot-4',
+    styleNumber: 301,
+    fit: null,
+    fitSource: null,
+    occasions: [],
     priceFrom: new Prisma.Decimal('390000'),
     isActive: false,
     adminDisabled: true,
@@ -106,6 +111,7 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
         id: imageId,
         url: 'https://cdn.test/img-1.jpg',
         alt: 'Ảnh 1',
+        kind: null,
         sortOrder: 0,
         color: null,
       },
@@ -173,6 +179,7 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
       brand: { findMany: vi.fn().mockResolvedValue([]) },
       color: { findMany: vi.fn().mockResolvedValue([]) },
       size: { findMany: vi.fn().mockResolvedValue([]) },
+      occasion: { findMany: vi.fn().mockResolvedValue([]) },
     };
     uploads = {
       ticket: vi.fn(),
@@ -197,13 +204,19 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
       { id: colorId, code: 'den', name: 'Đen', hex: '#111111' },
     ]);
     prisma.size.findMany.mockResolvedValue([{ id: sizeId, code: 'M', sortOrder: 30 }]);
+    prisma.occasion.findMany.mockResolvedValue([{ id: 'occ-1', code: 'CONG_SO', name: 'Công sở' }]);
 
     const res = await service.getCreateOptions();
     expect(res).toEqual({
       brands: [{ id: brandId, name: 'Freya Basic', slug: 'freya' }],
       colors: [{ id: colorId, code: 'den', name: 'Đen', hex: '#111111' }],
       sizes: [{ id: sizeId, code: 'M', sortOrder: 30 }],
+      // ADR-216: chi dip dang bat, khong lo id.
+      occasions: [{ code: 'CONG_SO', name: 'Công sở' }],
     });
+    expect(prisma.occasion.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { isActive: true } }),
+    );
   });
 
   it('UC-04.2/AC54,AC57 tạo sản phẩm ẩn mặc định, gọi resolveMedia trước tx và attach với { purpose: "product" }', async () => {

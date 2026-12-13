@@ -2,6 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { forgotPassword } from '../api/index.js';
+import styles from '../components/AuthForm.module.css';
 
 const RETRY_ERROR_MESSAGE = 'Không thể gửi yêu cầu lúc này. Vui lòng thử lại.';
 
@@ -36,12 +37,13 @@ export function ForgotPasswordPage() {
   }
 
   return (
-    <section className="auth-page">
+    <section className={styles.page}>
       <h1>Quên mật khẩu</h1>
-      <form className="auth-form" onSubmit={onSubmit}>
-        <label>
+      <form className={styles.form} onSubmit={onSubmit}>
+        <label className={styles.wrapLabel}>
           Email
           <input
+            className={styles.input}
             type="email"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
@@ -50,15 +52,15 @@ export function ForgotPasswordPage() {
           />
         </label>
         {error && (
-          <p className="state state--error" role="alert">
+          <p className={styles.error} role="alert">
             {error}
           </p>
         )}
-        <button type="submit" disabled={isSubmitting}>
+        <button type="submit" className={styles.primary} disabled={isSubmitting}>
           {isSubmitting ? 'Đang gửi…' : 'Gửi mã đặt lại mật khẩu'}
         </button>
       </form>
-      <p>
+      <p className={styles.navigation}>
         Nhớ mật khẩu rồi? <Link to="/login">Đăng nhập</Link>
       </p>
     </section>

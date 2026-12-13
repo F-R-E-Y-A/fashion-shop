@@ -3,7 +3,8 @@
 .notice {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  /* Khung cua hang dat --bottom-nav-h o man hep; khung khac de 0 nen vi tri khong doi. */
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + 16px);
   z-index: 60;
   transform: translateX(-50%);
   width: max-content;
@@ -12,7 +13,7 @@
   padding: 10px 16px;
   /* Vien sang de bang khong chim vao footer cung mau espresso. */
   border: 1px solid color-mix(in srgb, var(--on-dark) 32%, transparent);
-  border-radius: var(--radius);
+  border-radius: var(--radius-layer);
   background: var(--espresso);
   color: var(--on-dark);
   font-size: var(--s-1);

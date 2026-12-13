@@ -1,5 +1,25 @@
 /* Khung admin chỉ dùng token F.R.E.Y.A.; không ảnh hưởng khung cửa hàng. */
 .shell {
+  /* Khu quan tri giu nguyen giao dien truoc dot V2.1 cua cua hang: khai lai bo bien cu ngay tai goc khung,
+     moi trang va hop thoai nam trong khung doc bien tu day. */
+  --ink: #111111;
+  --muted: #6b6a73;
+  --line: #e4e0da;
+  --radius: 2px;
+  --radius-btn: 2px;
+  --radius-field: 2px;
+  --radius-layer: 2px;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
+  --display-weight: 400;
+  --display-case: none;
+  --display-leading: normal;
+  --display-pad: 0;
+  --tracking-caps: 0.14em;
+  --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
+  --btn-bg: var(--accent);
+  color: var(--ink);
+  font-weight: 400;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 100dvh;

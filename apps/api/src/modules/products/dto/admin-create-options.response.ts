@@ -8,8 +8,15 @@ export class AdminOptionBrand {
   @ApiProperty() slug!: string;
 }
 
+/** Dip mac dang bat cho o chon "Dip mac" trong trang sua san pham (ADR-216). */
+export class AdminOptionOccasion {
+  @ApiProperty({ example: 'CONG_SO' }) code!: string;
+  @ApiProperty({ example: 'Công sở' }) name!: string;
+}
+
 export class AdminCreateOptionsResponse {
   @ApiProperty({ type: [AdminOptionBrand] }) brands!: AdminOptionBrand[];
   @ApiProperty({ type: [AdminOptionColor] }) colors!: AdminOptionColor[];
   @ApiProperty({ type: [AdminOptionSize] }) sizes!: AdminOptionSize[];
+  @ApiProperty({ type: [AdminOptionOccasion] }) occasions!: AdminOptionOccasion[];
 }

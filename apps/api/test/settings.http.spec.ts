@@ -241,4 +241,95 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
     ]);
     expect([r1.status, r2.status].sort()).toEqual([200, 409]);
   });
+
+  it('ADR-218 cấu hình trang chủ v2: đọc dạng cũ, chỉ ghi dạng mới, ô dịp phải là dịp đang bật', async () => {
+    // Dong cu trong DB: 4 khoa visibility cu, anh hero cu, chua co occasionTiles
+    await t.prisma.shopSetting.create({
+      data: {
+        id: 'default',
+        homepageConfig: {
+          hero: { title: 'Cũ', imageUrl: '/images/home/hero.webp' },
+          visibility: {
+            showCategoryBento: false,
+            showAudienceDuo: true,
+            showCategoryMarquee: true,
+            showMaterialStory: true,
+          },
+        },
+      },
+    });
+    const legacy = await t.http.get('/api/settings/public').expect(200);
+    expect(legacy.body.homepage.hero).toMatchObject({ title: 'Cũ', imageUrl: '' });
+    expect(legacy.body.homepage.visibility).toEqual({
+      showOccasionTiles: true,
+      showLooks: true,
+      showCategoryTiles: false,
+      showAudienceLinks: true,
+      // Ban sao cho web cu, suy tu khoa moi
+      showCategoryBento: false,
+      showAudienceDuo: true,
+      showCategoryMarquee: false,
+      showMaterialStory: false,
+    });
+    expect(
+      legacy.body.homepage.occasionTiles.map((x: { occasionCode: string }) => x.occasionCode),
+    ).toEqual(['CONG_SO', 'HANG_NGAY', 'THE_THAO', 'DU_LICH']);
+
+    // Admin cu gui khoa cu van duoc nhan; DB chi luu khoa moi
+    await t.http
+      .patch('/api/admin/settings')
+      .set(adminAuth())
+      .send({
+        homepage: {
+          visibility: { showAudienceDuo: false, showLooks: false },
+          occasionTiles: [
+            { id: 'di-lam', occasionCode: 'cong-so', label: 'Đi làm' },
+            { id: 'the-thao', occasionCode: 'THE_THAO' },
+          ],
+        },
+      })
+      .expect(200);
+    const row = await t.prisma.shopSetting.findUniqueOrThrow({ where: { id: 'default' } });
+    const stored = row.homepageConfig as {
+      visibility: Record<string, boolean>;
+      occasionTiles: unknown[];
+    };
+    expect(Object.keys(stored.visibility).sort()).toEqual([
+      'showAudienceLinks',
+      'showCategoryTiles',
+      'showLooks',
+      'showOccasionTiles',
+    ]);
+    expect(stored.visibility).toMatchObject({ showAudienceLinks: false, showLooks: false });
+    expect(stored.occasionTiles).toEqual([
+      { id: 'di-lam', occasionCode: 'CONG_SO', label: 'Đi làm', imageUrl: '' },
+      { id: 'the-thao', occasionCode: 'THE_THAO', label: '', imageUrl: '' },
+    ]);
+
+    // Dip dang tat hoac khong co -> 422; trung dip -> 400
+    await t.prisma.occasion.update({ where: { code: 'DU_LICH' }, data: { isActive: false } });
+    const inactive = await t.http
+      .patch('/api/admin/settings')
+      .set(adminAuth())
+      .send({ homepage: { occasionTiles: [{ id: 'x', occasionCode: 'DU_LICH' }] } })
+      .expect(422);
+    expect(inactive.body.code).toBe('OCCASION_NOT_FOUND');
+    await t.http
+      .patch('/api/admin/settings')
+      .set(adminAuth())
+      .send({
+        homepage: {
+          occasionTiles: [
+            { id: 'a', occasionCode: 'CONG_SO' },
+            { id: 'b', occasionCode: 'cong_so' },
+          ],
+        },
+      })
+      .expect(400);
+    await t.http
+      .patch('/api/admin/settings')
+      .set(adminAuth())
+      .send({ homepage: { occasionTiles: [{ id: 'x', occasionCode: 'cong so!' }] } })
+      .expect(400);
+  });
 });

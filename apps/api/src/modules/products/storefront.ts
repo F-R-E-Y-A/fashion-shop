@@ -101,6 +101,8 @@ export function toProductResponse(
     id: string;
     name: string;
     slug: string;
+    /** Tuy chon cho dong dung tay trong bai kiem thu cu; thieu thi null. */
+    styleNumber?: number | null;
     description: string | null;
     category: { name: string; slug: string };
     brand: { name: string } | null;
@@ -130,6 +132,7 @@ export function toProductResponse(
     id: row.id,
     name: row.name,
     slug: row.slug,
+    styleNumber: row.styleNumber ?? null,
     description: row.description,
     // Decimal -> chuoi, giao dien tu dinh dang. Khong tra Float.
     price: price.toString(),

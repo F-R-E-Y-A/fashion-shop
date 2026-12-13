@@ -1,12 +1,12 @@
 ---
 title: Khám phá sản phẩm — sơ đồ quan hệ thực thể và từ điển dữ liệu
-updated: 2026-09-25
+updated: 2026-12-13
 status: đang dùng
 owner: Bảo
 ---
 # Dữ liệu của feature sản phẩm
 
-**Chức năng:** Bảy bảng Bảo sở hữu cho PH-01: quan hệ, từng cột, ràng buộc, chỉ mục, và chỗ bảng của người khác trỏ vào.
+**Chức năng:** Các bảng catalog Bảo sở hữu: quan hệ, từng cột, ràng buộc, chỉ mục, và chỗ bảng của người khác trỏ vào.
 
 Mô hình theo [ADR-007](LOG.md#adr-007): **biến thể là đơn vị bán** (một mã hàng, một giá), **màu, cỡ, thương hiệu là bảng tra cứu**. Tài ghép phần này vào sơ đồ tổng ở [shared/data-model.md](../../shared/data-model.md); quy ước đặt tên ở cùng tệp đó. Mô hình đã cài vào [catalog.prisma](../../../apps/api/prisma/schema/catalog.prisma) trong PR #11 (commit [f39ae11](https://github.com/F-R-E-Y-A/fashion-shop/commit/f39ae11)); từ đây **lược đồ Prisma là sự thật**, tệp này phải khớp nó.
 
@@ -23,6 +23,12 @@ erDiagram
     sizes ||--o{ product_variants : "cỡ"
     colors |o--o{ product_images : "ảnh của màu"
     product_variants ||--o{ cart_items : "PH-02, bảng của Duy"
+    products ||--o{ product_occasions : "dịp mặc"
+    occasions ||--o{ product_occasions : "gán cho"
+    occasions |o--o{ looks : "dịp của bộ"
+    looks ||--|{ look_items : "gồm"
+    products ||--o{ look_items : "món trong bộ"
+    colors |o--o{ look_items : "màu gợi ý"
 
     categories {
         uuid id PK
@@ -31,6 +37,7 @@ erDiagram
         varchar slug UK
         int sort_order
         bool is_active
+        varchar image_url "ADR-216, quản trị đặt"
     }
     brands {
         uuid id PK
@@ -41,6 +48,9 @@ erDiagram
         uuid id PK
         uuid category_id FK
         uuid brand_id FK "có thể null"
+        int style_number UK "No., ADR-216"
+        enum fit "SLIM REGULAR RELAXED OVERSIZE"
+        enum fit_source "CRAWL RULE ADMIN"
         varchar name
         varchar slug UK
         text description
@@ -67,6 +77,7 @@ erDiagram
         uuid color_id FK "null là ảnh chung"
         varchar url
         varchar alt
+        enum kind "MODEL FLAT DETAIL, null chưa phân loại"
         int sort_order "0 là ảnh đại diện"
     }
     colors {
@@ -82,6 +93,27 @@ erDiagram
     }
     cart_items {
         uuid variant_id FK "Duy sở hữu, chỉ trỏ khoá ngoại"
+    }
+    occasions {
+        uuid id PK
+        varchar code UK "CONG_SO"
+        varchar name
+    }
+    product_occasions {
+        uuid product_id PK
+        uuid occasion_id PK
+        enum source "CRAWL RULE ADMIN"
+    }
+    looks {
+        uuid id PK
+        varchar slug UK
+        varchar audience "nam nu unisex"
+        enum source
+    }
+    look_items {
+        uuid look_id FK
+        uuid product_id FK
+        uuid color_id FK
     }
 ```
 
@@ -101,6 +133,7 @@ Kiểu ghi theo PostgreSQL. Chuỗi là `varchar` không đặt độ dài, theo
 | `slug` | `varchar` | có | | Duy nhất; dùng trên đường dẫn `/danh-muc/:slug` |
 | `sort_order` | `int` | có | `0` | Thứ tự trên menu, nhỏ trước; `CHECK (sort_order >= 0)` |
 | `is_active` | `boolean` | có | `true` | `false` thì ẩn danh mục và sản phẩm của nó khỏi cửa hàng |
+| `image_url`, `image_alt` | `varchar` | không | `null` | Ảnh ô danh mục do quản trị đặt qua `PATCH /admin/categories/:id` ([ADR-216](../../LOG.md#adr-216)); xoá URL thì xoá luôn mô tả |
 
 ### `brands` — thương hiệu
 
@@ -126,6 +159,8 @@ Kiểu ghi theo PostgreSQL. Chuỗi là `varchar` không đặt độ dài, theo
 | `price_from` | `decimal(12,2)` | có | | Giá bán thấp nhất trong các biến thể đang bán. `CHECK (price_from >= 0)`. **Chỉ service `products` ghi**, tính lại trong cùng giao dịch mỗi khi ghi biến thể; nhờ vậy sắp xếp và lọc theo giá không phải gom nhóm |
 | `is_active` | `boolean` | có | `true` | `false` là ngừng bán: ẩn khỏi cửa hàng, giỏ báo "ngừng bán" |
 | `is_featured` | `boolean` | có | `false` | Hiện ở khối "Nổi bật" trang chủ |
+| `style_number` | `int` | không | backfill | Số hiệu "No.183", duy nhất, `CHECK (style_number > 0)`. Migration đánh theo `created_at, id`; món mới nhận `max + 1` trong giao dịch tạo (`style-number.ts`) ([ADR-216](../../LOG.md#adr-216)) |
+| `fit`, `fit_source` | enum | không | `null` | Dáng mặc và nguồn (`CRAWL` từ `attributes.fit`, `RULE` theo tên, `ADMIN`); `CHECK` hai cột cùng null hoặc cùng có. Luật ở [ADR-216](../../LOG.md#adr-216) |
 
 ### `product_variants` — biến thể, đơn vị bán
 
@@ -152,6 +187,7 @@ Duy nhất theo bộ `(product_id, color_id, size_id)`: một sản phẩm khôn
 | `url` | `varchar` | có | | Địa chỉ ảnh |
 | `alt` | `varchar` | không | | Mô tả ảnh cho trình đọc màn hình ([shared/design.md](../../shared/design.md) luật 3) |
 | `sort_order` | `int` | có | | Thứ tự trong thư viện ảnh, duy nhất trong một sản phẩm; nhỏ nhất là ảnh đại diện; `CHECK (sort_order >= 0)` |
+| `kind` | enum `image_kind` | không | `null` | `MODEL`, `FLAT`, `DETAIL` do quản trị gắn; `null` là chưa phân loại, không đoán bằng máy ([ADR-216](../../LOG.md#adr-216)) |
 
 ### `colors`, `sizes` — bảng tra cứu
 
@@ -159,6 +195,19 @@ Duy nhất theo bộ `(product_id, color_id, size_id)`: một sản phẩm khôn
 |---|---|---|
 | `colors` | `code varchar` duy nhất, `name varchar`, `hex char(7)` | `code` không dấu làm khoá khớp và tham số lọc (`den`, `trang`); `name` hiện ra ("Đen"); `hex` vẽ ô màu, bỏ trống được (màu `mac-dinh` không có ô), `CHECK (hex IS NULL OR hex ~ '^#[0-9A-Fa-f]{6}$')` |
 | `sizes` | `code varchar` duy nhất, `sort_order int` | `code` hiện ra và làm tham số lọc (`S`, `M`, `29`, `FREE`); `sort_order` quyết thứ tự nút cỡ, vì sắp theo chữ sẽ ra `L, M, S, XL`; `CHECK (sort_order >= 0)` |
+
+Mã của shop ([ADR-216](../../LOG.md#adr-216)): SKU `FRY-…`, mã màu không tiền tố nguồn (`yody-den` gộp vào `den`). Tệp nguồn giữ mã YODY; `toShopCodes` đổi ở cửa nạp.
+
+### Dịp mặc và bộ phối (V2.1, [ADR-216](../../LOG.md#adr-216))
+
+| Bảng | Cột chính | Ý nghĩa, ràng buộc |
+|---|---|---|
+| `occasions` | `code` duy nhất, `name`, `sort_order`, `is_active` | Migration seed bốn dịp `CONG_SO`, `HANG_NGAY`, `THE_THAO`, `DU_LICH`; khoá lọc URL là `cong-so` |
+| `product_occasions` | khoá chính `(product_id, occasion_id)`, `source` | Dịp của sản phẩm, nguồn `CRAWL`/`RULE`/`ADMIN`; khoá ngoại `RESTRICT` |
+| `looks` | `slug` duy nhất, `title`, `note`, `audience`, `occasion_id`, `cover_image_url`, `sort_order`, `is_active`, `source` | Bộ phối; `CHECK (audience IS NULL OR audience IN ('nam','nu','unisex'))`; xoá dịp thì `occasion_id` về null. Chưa có service (ADR-217) |
+| `look_items` | `look_id`, `product_id`, `color_id`, `sort_order`, duy nhất `(look_id, product_id)` | Món trong bộ; xoá bộ thì xoá món, sản phẩm `RESTRICT`, xoá màu thì `color_id` về null |
+
+Bốn bảng này có trigger tăng `catalog_revision_seq` như các bảng catalog khác, để bộ nhớ tìm kiếm nạp lại.
 
 ## Luật dữ liệu
 

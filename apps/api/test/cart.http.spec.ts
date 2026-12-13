@@ -319,6 +319,36 @@ describe('Cart HTTP API (PH-02 Gio hang)', () => {
     const patch = (variant: string, body: object, guest = token) =>
       t.http.patch(`/api/cart/items/${variant}`).set('x-guest-token', guest).send(body);
 
+    it('UC-05.2 mon moi them nam dau gio; them lai mon da co chi cong so luong, giu cho', async () => {
+      const guest = 'guest-order-token-01';
+      const add = (variant: string) =>
+        t.http
+          .post('/api/cart/items')
+          .set('x-guest-token', guest)
+          .send({ variantId: variant, quantity: 1 })
+          .expect(201);
+      for (const id of [a, b, c]) {
+        await add(id);
+        // created_at chinh xac toi mili giay: cach nhau mot chut de thu tu khong phu thuoc khoa phu.
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      }
+      const res = await t.http.get('/api/cart').set('x-guest-token', guest).expect(200);
+      expect(res.body.items.map((i: { variantId: string }) => i.variantId)).toEqual([c, b, a]);
+
+      const again = await add(a);
+      expect(
+        again.body.items.map((i: { variantId: string; quantity: number }) => [
+          i.variantId,
+          i.quantity,
+        ]),
+      ).toEqual([
+        [c, 1],
+        [b, 1],
+        [a, 2],
+      ]);
+      await t.http.delete('/api/cart').set('x-guest-token', guest).expect(200);
+    });
+
     it('gio khach: doi sang co khac, giu so luong va dong duoc chon', async () => {
       await t.http.delete('/api/cart').set('x-guest-token', token).expect(200);
       await t.http

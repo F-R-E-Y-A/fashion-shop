@@ -288,9 +288,13 @@ export const priceFromOf = (p: ProductSeed): number =>
 export const skuOf = (p: ProductSeed, color: ColorCode, size: SizeCode): string =>
   `${p.skuPrefix}-${color.toUpperCase()}-${size}`;
 
+/** So hieu "No." co dinh theo thu tu fixture (ADR-216), de bai test doc duoc styleNumber. */
+export const styleNumberOf = (p: ProductSeed): number => PRODUCTS.indexOf(p) + 1;
+
 export async function seedTestCatalogProducts(prisma: PrismaClient): Promise<void> {
   for (const p of PRODUCTS) {
     const data = {
+      styleNumber: styleNumberOf(p),
       name: p.name,
       description: `${p.name}. Du lieu gia de thu giao dien, thay bang du lieu that khi nap tu HT-03.`,
       material: p.material,

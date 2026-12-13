@@ -1,37 +1,98 @@
+/* O tim bo tron trong thanh cong cu: tim va loc la mot khoi. */
 .form {
+  position: relative;
   display: flex;
+  flex: 0 1 300px;
   align-items: center;
-  gap: 12px;
-  max-width: 780px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--ink);
+  gap: 2px;
+  min-width: 0;
+  height: 36px;
+  margin-right: 10px;
+  padding: 0 6px 0 4px;
+  border-radius: var(--radius-btn);
+  background: var(--paper);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition: box-shadow 0.16s var(--ease);
+}
+.form:hover {
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+.form:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
 }
 .form input {
   flex: 1;
   min-width: 0;
-  padding-block: 6px;
+  height: 100%;
+  padding: 0;
   border: 0;
   outline: 0;
   background: transparent;
   color: inherit;
-  font: var(--s2) var(--font-display);
+  font: 400 0.875rem var(--font-body);
+}
+.form input::placeholder {
+  color: var(--muted);
+}
+.form input::-webkit-search-cancel-button {
+  display: none;
 }
 .form input:focus-visible {
   outline: 0;
 }
-.form button {
+/* Hai nut trong o: bo kieu nut chung o styles.css. */
+.submit,
+.clear {
   display: grid;
+  flex: none;
   place-items: center;
-  padding: 6px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 0;
-  border-radius: 0;
+  border-radius: 50%;
   background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.submit svg {
+  width: 16px;
+  height: 16px;
+}
+.clear {
   color: var(--ink);
 }
-.form:focus-within {
-  border-bottom-color: var(--accent);
+.clear:hover {
+  background: var(--surface);
 }
-.form svg {
-  width: 22px;
-  height: 22px;
+.submit:focus-visible,
+.clear:focus-visible {
+  outline-offset: -2px;
+}
+@media (pointer: coarse) {
+  .form {
+    height: 44px;
+  }
+  .submit,
+  .clear {
+    width: 40px;
+    height: 40px;
+  }
+}
+@media (max-width: 767px) {
+  /* Hang rieng phia tren hang Loc/sap xep; chu 16px de iOS khong tu phong to khi cham. */
+  .form {
+    order: -1;
+    flex: 1 0 100%;
+    height: 44px;
+    margin: 6px 0;
+  }
+  .form input {
+    font-size: 1rem;
+  }
+  .submit,
+  .clear {
+    width: 40px;
+    height: 40px;
+  }
 }

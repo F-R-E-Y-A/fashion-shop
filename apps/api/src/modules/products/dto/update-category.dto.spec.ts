@@ -38,3 +38,50 @@ describe('UpdateCategoryDto.searchAliases (UC-03.2/AC11)', () => {
     expect(await messagesOf(value)).toContain(message);
   });
 });
+
+describe('UpdateCategoryDto.imageUrl/imageAlt (ADR-216)', () => {
+  const errorsOf = async (body: Record<string, unknown>) => {
+    const dto = plainToInstance(UpdateCategoryDto, {
+      ...body,
+      expectedUpdatedAt: '2026-11-10T08:00:00.000Z',
+    });
+    const errors = await validate(dto, { whitelist: true, forbidNonWhitelisted: true });
+    return errors.flatMap((error) => Object.values(error.constraints ?? {}));
+  };
+
+  it.each([
+    { imageUrl: 'https://cdn.example.test/cat/ao.jpg', imageAlt: 'Áo thun' },
+    { imageUrl: '/images/categories/ao.webp' },
+    { imageUrl: null, imageAlt: null },
+  ])('nhan %j', async (body) => {
+    expect(await errorsOf(body)).toEqual([]);
+  });
+
+  it.each([
+    [
+      { imageUrl: 'javascript:alert(1)' },
+      'imageUrl phải là URL http(s) hoặc đường dẫn bắt đầu bằng "/"',
+    ],
+    [
+      { imageUrl: '//evil.test/x.jpg' },
+      'imageUrl phải là URL http(s) hoặc đường dẫn bắt đầu bằng "/"',
+    ],
+    [{ imageUrl: `https://a.test/${'x'.repeat(500)}` }, 'imageUrl dài tối đa 500 ký tự'],
+    [{ imageUrl: 3 }, 'imageUrl phải là chuỗi'],
+    [{ imageAlt: 'x'.repeat(201) }, 'imageAlt dài tối đa 200 ký tự'],
+  ])('tu choi %j', async (body, message) => {
+    expect(await errorsOf(body)).toContain(message);
+  });
+});
+
+describe('UpdateCategoryDto cat khoang trang anh (ADR-216)', () => {
+  it('trim truoc khi kiem; chuoi rong thanh null', () => {
+    const dto = plainToInstance(UpdateCategoryDto, {
+      imageUrl: '  https://cdn.example.test/a.jpg ',
+      imageAlt: '   ',
+      expectedUpdatedAt: '2026-11-10T08:00:00.000Z',
+    });
+    expect(dto.imageUrl).toBe('https://cdn.example.test/a.jpg');
+    expect(dto.imageAlt).toBeNull();
+  });
+});

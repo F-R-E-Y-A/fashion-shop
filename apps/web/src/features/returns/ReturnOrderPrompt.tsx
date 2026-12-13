@@ -35,7 +35,7 @@ export function ReturnOrderPrompt({ orderId, orderCode }: { orderId: string; ord
           <button
             ref={opener}
             type="button"
-            className={styles.primary}
+            className={styles.secondary}
             onClick={() => setDialog(data)}
           >
             Yêu cầu trả hàng

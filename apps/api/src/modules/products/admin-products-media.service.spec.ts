@@ -321,6 +321,8 @@ describe('AdminProductsService — Quản trị Ảnh Sản Phẩm (Đợt 3, UC
         productId,
         url: `https://cdn.test/${newKey}.jpg`,
         alt: 'Ảnh mới tải',
+        // Anh moi khong gui kind thi chua phan loai (ADR-216).
+        kind: null,
         sortOrder: 1,
         colorId: null,
       },

@@ -99,11 +99,16 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
 
     it('UC-03.2/AC13 facet va bo loc chat lieu, phom, dip mac, kieu dang', async () => {
       const old = await t.prisma.product.findUniqueOrThrow({ where: { slug: PRODUCTS[0].slug } });
+      // Phom va dip doc tu cot da chuan hoa (ADR-216), khong con tu attributes.fit/occasions.
+      const congSo = await t.prisma.occasion.findUniqueOrThrow({ where: { code: 'CONG_SO' } });
       await t.prisma.product.update({
         where: { id: old.id },
         data: {
           material: '95% Lyocell, 5% Elastane',
-          attributes: { fit: 'SLIM', occasions: ['CONG_SO'], style: 'polo' },
+          attributes: { style: 'polo' },
+          fit: 'SLIM',
+          fitSource: 'CRAWL',
+          occasions: { create: { occasionId: congSo.id, source: 'CRAWL' } },
         },
       });
       try {
@@ -121,10 +126,85 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
         expect(both.body.items).toEqual([]);
         await list({ materials: 'Co Tton!' }).expect(400);
       } finally {
+        await t.prisma.productOccasion.deleteMany({ where: { productId: old.id } });
         await t.prisma.product.update({
           where: { id: old.id },
-          data: { material: old.material, attributes: old.attributes ?? Prisma.DbNull },
+          data: {
+            material: old.material,
+            attributes: old.attributes ?? Prisma.DbNull,
+            fit: null,
+            fitSource: null,
+          },
         });
+      }
+    });
+
+    it('ADR-216 loc occasions nhan ma bang hoac khoa URL, facet theo bang occasions; chi tiet tra dang, dip, so hieu, loai anh', async () => {
+      const [work, sport] = await Promise.all(
+        ['CONG_SO', 'THE_THAO'].map((code) =>
+          t.prisma.occasion.findUniqueOrThrow({ where: { code } }),
+        ),
+      );
+      const office = PRODUCTS.find((p) => p.slug === 'quan-tay-cong-so')!;
+      const gym = PRODUCTS.find((p) => p.slug === 'quan-short-the-thao')!;
+      const [a, b] = await Promise.all(
+        [office, gym].map((p) => t.prisma.product.findUniqueOrThrow({ where: { slug: p.slug } })),
+      );
+      await t.prisma.productOccasion.createMany({
+        data: [
+          { productId: a!.id, occasionId: work!.id, source: 'RULE' },
+          { productId: b!.id, occasionId: sport!.id, source: 'CRAWL' },
+          { productId: b!.id, occasionId: work!.id, source: 'ADMIN' },
+        ],
+      });
+      await t.prisma.product.update({
+        where: { id: a!.id },
+        data: { fit: 'REGULAR', fitSource: 'RULE' },
+      });
+      const image = await t.prisma.productImage.findFirstOrThrow({
+        where: { productId: a!.id },
+        orderBy: { sortOrder: 'asc' },
+      });
+      await t.prisma.productImage.update({ where: { id: image.id }, data: { kind: 'MODEL' } });
+      try {
+        const byCode = await list({ occasions: 'CONG_SO', facets: true }).expect(200);
+        const byKey = await list({ occasions: 'cong-so' }).expect(200);
+        expect(slugs(byCode.body.items)).toEqual([office.slug, gym.slug].sort());
+        expect(slugs(byKey.body.items)).toEqual(slugs(byCode.body.items));
+        expect(slugs((await list({ occasions: 'THE_THAO' }).expect(200)).body.items)).toEqual([
+          gym.slug,
+        ]);
+        expect(byCode.body.facets.occasions).toEqual(
+          expect.arrayContaining([
+            { value: 'cong-so', label: 'Công sở', count: 2 },
+            { value: 'the-thao', label: 'Thể thao', count: 1 },
+          ]),
+        );
+        expect(byCode.body.items[0].styleNumber).toEqual(expect.any(Number));
+
+        const detail = await t.http.get(`/api/products/${office.slug}`).expect(200);
+        expect(detail.body).toMatchObject({
+          styleNumber: PRODUCTS.indexOf(office) + 1,
+          fit: 'REGULAR',
+          occasions: [{ code: 'CONG_SO', name: 'Công sở' }],
+        });
+        expect(detail.body.images[0]).toMatchObject({ kind: 'MODEL' });
+        expect(detail.body.occasions[0]).not.toHaveProperty('source');
+        expect(detail.body).not.toHaveProperty('fitSource');
+        expect(detail.body).not.toHaveProperty('attributes');
+        // Dip dang tat khong hien o cua hang.
+        await t.prisma.occasion.update({ where: { id: work!.id }, data: { isActive: false } });
+        expect(
+          (await t.http.get(`/api/products/${office.slug}`).expect(200)).body.occasions,
+        ).toEqual([]);
+      } finally {
+        await t.prisma.occasion.update({ where: { id: work!.id }, data: { isActive: true } });
+        await t.prisma.productOccasion.deleteMany({ where: { productId: { in: [a!.id, b!.id] } } });
+        await t.prisma.product.update({
+          where: { id: a!.id },
+          data: { fit: null, fitSource: null },
+        });
+        await t.prisma.productImage.update({ where: { id: image.id }, data: { kind: null } });
       }
     });
 

@@ -738,3 +738,180 @@ describe('UC-04.2 sua noi dung san pham quan tri', () => {
     });
   });
 });
+
+describe('ADR-216 dáng và dịp mặc trong hộp sửa nội dung', () => {
+  const enriched = {
+    ...product,
+    styleNumber: 183,
+    fit: 'REGULAR' as const,
+    fitSource: 'CRAWL' as const,
+    occasions: [
+      { code: 'HANG_NGAY', name: 'Hằng ngày', source: 'CRAWL' as const },
+      { code: 'CONG_SO', name: 'Công sở', source: 'RULE' as const },
+    ],
+  };
+
+  async function openWithOccasions() {
+    const dialog = await openEditDialog();
+    await within(dialog).findByRole('checkbox', { name: /Thể thao/ });
+    return dialog;
+  }
+
+  it('hiện No., dáng, dịp kèm nguồn; đổi dáng và dịp gửi fit + occasionCodes rồi hiện nguồn Quản trị đặt', async () => {
+    const api = backend();
+    api.state.products = [structuredClone(enriched)];
+    mountCatalog(detailPath);
+
+    expect(await screen.findByText('No.183', { selector: 'span' })).toBeInTheDocument();
+    const facts = screen.getByRole('heading', { name: 'Thông tin sản phẩm' }).parentElement!;
+    const fitFact = within(facts).getByText('Dáng').parentElement!;
+    expect(fitFact).toHaveTextContent('Vừa');
+    expect(fitFact).toHaveTextContent('Từ nguồn crawl');
+    const occasionFact = within(facts).getByText('Dịp mặc').parentElement!;
+    expect(within(occasionFact).getByText('Hằng ngày').closest('li')).toHaveTextContent(
+      'Từ nguồn crawl',
+    );
+    expect(within(occasionFact).getByText('Công sở').closest('li')).toHaveTextContent('Theo luật');
+
+    const dialog = await openWithOccasions();
+    const fitSelect = within(dialog).getByRole('combobox', { name: /Dáng/ });
+    expect(fitSelect).toHaveValue('REGULAR');
+    expect(within(dialog).getByText(/Đang lưu: Vừa/)).toHaveTextContent('Từ nguồn crawl');
+    const congSo = within(dialog).getByRole('checkbox', { name: /Công sở/ });
+    const hangNgay = within(dialog).getByRole('checkbox', { name: /Hằng ngày/ });
+    const theThao = within(dialog).getByRole('checkbox', { name: /Thể thao/ });
+    expect(congSo).toBeChecked();
+    expect(hangNgay).toBeChecked();
+    expect(theThao).not.toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: /Du lịch/ })).not.toBeChecked();
+    expect(congSo.closest('label')).toHaveTextContent('Theo luật');
+
+    fireEvent.change(fitSelect, { target: { value: 'SLIM' } });
+    fireEvent.click(hangNgay);
+    fireEvent.click(theThao);
+    confirmSave(dialog);
+
+    await screen.findByText(/Đã lưu thay đổi nội dung sản phẩm/);
+    const patch = api.requests.find((r) => r.path === contentPath && r.method === 'PATCH');
+    expect(patch?.body).toEqual({
+      name: product.name,
+      description: product.description,
+      material: null,
+      careInstructions: null,
+      fit: 'SLIM',
+      occasionCodes: ['CONG_SO', 'THE_THAO'],
+      expectedVersion: 0,
+    });
+    const facts2 = screen.getByRole('heading', { name: 'Thông tin sản phẩm' }).parentElement!;
+    const fitFact2 = within(facts2).getByText('Dáng').parentElement!;
+    expect(fitFact2).toHaveTextContent('Ôm');
+    expect(fitFact2).toHaveTextContent('Quản trị đặt');
+    expect(within(facts2).getByText('Thể thao').closest('li')).toHaveTextContent('Quản trị đặt');
+    expect(within(facts2).queryByText('Hằng ngày')).not.toBeInTheDocument();
+    expect(within(facts2).getByText('Dáng, Dịp mặc')).toBeInTheDocument();
+  });
+
+  it('chỉ sửa tên thì không gửi fit/occasionCodes; Chưa đặt và bỏ hết dịp gửi null và []', async () => {
+    const api = backend();
+    api.state.products = [structuredClone(enriched)];
+    mountCatalog(detailPath);
+
+    const dialog = await openWithOccasions();
+    fireEvent.change(within(dialog).getByDisplayValue(product.name), {
+      target: { value: 'Tên mới' },
+    });
+    confirmSave(dialog);
+    await screen.findByText(/Đã lưu thay đổi nội dung sản phẩm/);
+    const first = api.requests.filter((r) => r.method === 'PATCH')[0]?.body as object;
+    expect(first).not.toHaveProperty('fit');
+    expect(first).not.toHaveProperty('occasionCodes');
+
+    const dialog2 = await openWithOccasions();
+    fireEvent.change(within(dialog2).getByRole('combobox', { name: /Dáng/ }), {
+      target: { value: '' },
+    });
+    fireEvent.click(within(dialog2).getByRole('checkbox', { name: /Công sở/ }));
+    fireEvent.click(within(dialog2).getByRole('checkbox', { name: /Hằng ngày/ }));
+    confirmSave(dialog2);
+    await waitFor(() => expect(api.requests.filter((r) => r.method === 'PATCH')).toHaveLength(2));
+    expect(api.requests.filter((r) => r.method === 'PATCH')[1]?.body).toMatchObject({
+      fit: null,
+      occasionCodes: [],
+      expectedVersion: 1,
+    });
+  });
+
+  it('422 OCCASION_NOT_FOUND giữ hộp mở với bản đang soạn, báo lỗi ở Dịp mặc và tải lại danh sách dịp', async () => {
+    const api = backend();
+    api.state.products = [structuredClone(enriched)];
+    mountCatalog(detailPath);
+
+    const dialog = await openWithOccasions();
+    const optionGets = () =>
+      api.requests.filter((r) => r.path === '/api/admin/products/create-options').length;
+    const before = optionGets();
+    api.state.override = (r) =>
+      r.method === 'PATCH'
+        ? reply(
+            {
+              statusCode: 422,
+              code: 'OCCASION_NOT_FOUND',
+              message: 'Dịp mặc không tồn tại hoặc đang tắt: DU_LICH',
+            },
+            422,
+          )
+        : undefined;
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Du lịch/ }));
+    confirmSave(dialog);
+
+    expect(
+      await within(dialog).findByText(/Dịp mặc không tồn tại hoặc đang tắt: DU_LICH/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Du lịch/ })).toBeChecked();
+    await waitFor(() => expect(optionGets()).toBeGreaterThan(before));
+
+    // Bỏ chọn dịp lỗi thì thông báo biến mất, lưu lại được
+    api.state.override = undefined;
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Du lịch/ }));
+    expect(within(dialog).queryByText(/DU_LICH/)).not.toBeInTheDocument();
+  });
+
+  it('409 rồi tải bản mới: dáng chưa sửa theo máy chủ, dịp cùng sửa khác nhau thì phải chọn', async () => {
+    const api = backend();
+    api.state.products = [structuredClone(enriched)];
+    mountCatalog(detailPath);
+
+    const dialog = await openWithOccasions();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /Thể thao/ }));
+    api.state.products = [
+      {
+        ...structuredClone(enriched),
+        contentVersion: 1,
+        fit: 'OVERSIZE',
+        fitSource: 'ADMIN',
+        occasions: [{ code: 'DU_LICH', name: 'Du lịch', source: 'ADMIN' }],
+      },
+    ];
+    confirmSave(dialog);
+    await within(dialog).findByText(/Nội dung đã được thay đổi trên máy chủ/);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tải dữ liệu mới nhất' }));
+
+    expect(await within(dialog).findByText(/Giá trị mới trên máy chủ:/)).toHaveTextContent(
+      'Du lịch',
+    );
+    expect(within(dialog).getByRole('combobox', { name: /Dáng/ })).toHaveValue('OVERSIZE');
+    confirmSave(dialog);
+    expect(api.requests.filter((r) => r.method === 'PATCH')).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ bản đang soạn' }));
+    confirmSave(dialog);
+    await screen.findByText(/Đã lưu thay đổi nội dung sản phẩm/);
+    const second = api.requests.filter((r) => r.method === 'PATCH')[1]?.body as object;
+    expect(second).not.toHaveProperty('fit');
+    expect(second).toMatchObject({
+      occasionCodes: ['HANG_NGAY', 'CONG_SO', 'THE_THAO'],
+      expectedVersion: 1,
+    });
+  });
+});

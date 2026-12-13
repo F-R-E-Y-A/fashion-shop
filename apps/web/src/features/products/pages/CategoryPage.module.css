@@ -1,0 +1,52 @@
+/* Trang danh muc V2.1: dau trang co le, thanh cong cu va luoi tran het be ngang. */
+.page {
+  min-width: 0;
+}
+.stale {
+  opacity: 0.6;
+  transition: opacity 150ms;
+}
+/* Ghi chu cua o tim trong danh muc: cau qua ngan, cua hang da noi long y cua cau. */
+.hint,
+.relaxed {
+  margin: 12px var(--gutter);
+  font-size: 0.86rem;
+}
+.hint {
+  color: var(--muted);
+}
+.relaxed {
+  max-width: 780px;
+  padding: 12px 16px;
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+/* Trang thai rong: cau bao kem loi go bo loc. */
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 48px var(--gutter) 72px;
+}
+.empty :global(.state) {
+  margin: 0;
+}
+.reset {
+  composes: btnLine from '../../../ui/StoreKit.module.css';
+}
+/* Khong tim thay danh muc. */
+.missing {
+  display: grid;
+  justify-items: start;
+  gap: 16px;
+  padding: 48px var(--gutter) 72px;
+}
+.missingTitle {
+  composes: pageTitle from '../../../ui/StoreKit.module.css';
+}
+.back {
+  composes: btnLine from '../../../ui/StoreKit.module.css';
+}
+.error {
+  padding: 40px var(--gutter) 56px;
+}

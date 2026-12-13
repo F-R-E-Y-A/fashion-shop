@@ -1,6 +1,6 @@
 ---
 title: Giỏ hàng — bản đồ PH-02
-updated: 2026-12-07
+updated: 2026-12-13
 status: đang dùng
 owner: Duy
 ---
@@ -18,6 +18,8 @@ owner: Duy
 ## Đã cài trong mã
 
 Controller giỏ hỗ trợ đọc giỏ, thêm dòng, sửa số lượng/chọn/đổi phân loại, chọn tất cả, xoá nhiều dòng, xoá một dòng, xoá toàn giỏ và gộp giỏ khách vào tài khoản ([cart.controller.ts:38](../../../apps/api/src/modules/cart/cart.controller.ts#L38), `:47`, `:56`, `:83`, `:92`, `:101`, `:110`, `:119`). Hình dạng thật xem Swagger `/api/docs`, không chép schema phản hồi vào tài liệu.
+
+Gợi ý mua thêm (`GET /cart/suggestions`, [ADR-219](LOG.md#adr-219), đề xuất, nhánh `task/storefront-v21` chưa commit) đặt ở controller và service riêng ([cart-suggestions.controller.ts](../../../apps/api/src/modules/cart/cart-suggestions.controller.ts)), chỉ đọc, cùng luật nhận diện giỏ; Duy chưa phản biện.
 
 Người đăng nhập lấy principal từ `CurrentUser`; khách vãng lai dùng `x-guest-token`. Client không tự truyền `user_id` để nhận diện người đăng nhập ([cart.controller.ts:34](../../../apps/api/src/modules/cart/cart.controller.ts#L34), `:41`, `:42`). Route `/gio-hang` đã nối vào app ([routes.tsx:146](../../../apps/web/src/app/routes.tsx#L146)).
 
@@ -61,3 +63,7 @@ Lịch sử đối chiếu ở [LOG.md](LOG.md).
 - **Chọn tất cả** và **Xóa các món đã chọn** ghi trong transaction của đúng chủ giỏ. Khi đổi cỡ, bảng chọn hiện tồn từng cỡ theo màu đang chọn, còn máy chủ kiểm tồn sau khi gộp dòng. [cart.service.ts:511](../../../apps/api/src/modules/cart/cart.service.ts#L511), [cart.service.ts:497](../../../apps/api/src/modules/cart/cart.service.ts#L497), [VariantPicker.tsx:38](../../../apps/web/src/ui/VariantPicker.tsx#L38)
 - Giỏ nhận báo giá từ [Promotions](../promotions/README.md). Khi các món đã chọn thay đổi, giỏ tính lại và báo lý do nếu phải gỡ mã. Mã đang dùng đi cùng checkout, nơi máy chủ kiểm tra lại trước khi tạo đơn. [useCartOffers.ts:25](../../../apps/web/src/features/cart/api/useCartOffers.ts#L25), [checkout.service.ts:256](../../../apps/api/src/modules/checkout/checkout.service.ts#L256)
 - Gợi ý cỡ cá nhân đã triển khai ở phân hệ [sizing](../sizing/README.md); giỏ L11 hiển thị tồn theo cỡ từ hợp đồng Catalog.
+- Khối "Gợi ý mua thêm" nằm dưới danh sách món ([ADR-219](LOG.md#adr-219), đề xuất): gọi `GET /cart/suggestions?limit=4` cùng cách nhận diện như các lời gọi giỏ (khách gửi `x-guest-token`), vẽ bằng `ProductCard` xuất từ `@/features/products` nên có nút thêm nhanh. Khoá truy vấn theo phiên và tập sản phẩm trong giỏ: thêm, bớt món thì tải lại, chọn dòng hay đổi số lượng thì không. Giỏ trống, API trả rỗng hay lỗi thì ẩn cả khối; món đã trong giỏ bị lọc khỏi gợi ý. [CartSuggestions.tsx](../../../apps/web/src/features/cart/components/CartSuggestions.tsx), [useCartSuggestions.ts](../../../apps/web/src/features/cart/api/useCartSuggestions.ts)
+- Thẻ tóm tắt có thanh "còn thiếu bao nhiêu để miễn phí giao" (chuẩn V2.1, [ADR-215](../../LOG.md#adr-215); Bảo quyết giữ ngày 12/12). Ngưỡng là `freeShipThreshold` của cài đặt cửa hàng mà `StoreLayout` đã nạp, giỏ không gọi thêm API; chưa có cài đặt thì không hiện thanh. Thanh so với "Tạm tính sau ưu đãi" đang hiện và chỉ để hiển thị; phí giao thật vẫn do máy chủ tính ở bước thanh toán. [CartPage.tsx:64](../../../apps/web/src/features/cart/pages/CartPage.tsx#L64), [shop-settings.service.ts:32](../../../apps/api/src/modules/settings/shop-settings.service.ts#L32)
+- Món mới thêm đứng đầu giỏ: snapshot giỏ đọc dòng theo `createdAt` giảm dần, `id` làm khoá phụ ([cart.service.ts:263](../../../apps/api/src/modules/cart/cart.service.ts#L263)); thêm lại món đã có chỉ cộng số lượng, dòng giữ chỗ cũ. Bảo yêu cầu ngày 13/12, xem [LOG](LOG.md).
+- Thêm vào giỏ ở trang sản phẩm hiện thông báo nổi (ảnh, tên, phân loại, số lượng, nút "Xem giỏ hàng"), tự ẩn sau 4,5 giây; nút mua phát sự kiện `CART_ADDED_EVENT` ở `core` ([AddToCartButton.tsx:33](../../../apps/web/src/features/cart/components/AddToCartButton.tsx#L33)), khung cửa hàng gắn thông báo một lần ([StoreLayout.tsx:412](../../../apps/web/src/app/StoreLayout.tsx#L412)). Lớp "Thêm nhanh" giữ xác nhận riêng trong lớp nên không phát.
