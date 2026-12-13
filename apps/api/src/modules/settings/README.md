@@ -1,4 +1,12 @@
+---
+title: Hợp đồng module settings
+updated: 2026-12-13
+status: đang dùng
+owner: Tài
+---
 # Module `settings` (Cài đặt cửa hàng và CMS trang chủ)
+
+**Chức năng:** Các hàm ShopSettingsService công bố cho phân hệ khác và cách cấu hình trang chủ được đọc, kiểm, ghi.
 
 Hợp đồng công bố qua `index.ts`:
 
@@ -9,3 +17,5 @@ Hợp đồng công bố qua `index.ts`:
   - `getFreeShipThreshold(tx?)`: trả `Decimal` ngưỡng miễn phí vận chuyển (mặc định `500000.00`). Dùng bởi `ShippingService.quote()` và `#194`.
   - `getLowStockThreshold(tx?)`: trả số nguyên ngưỡng cảnh báo tồn thấp (mặc định `5`). Dùng bởi `AdminInventoryService.lowStock()` và `NotificationReminders`.
   - `updateSettings(dto, actorUserId)`: cập nhật nguyên tử có kiểm tra `expectedUpdatedAt` (`409 SETTINGS_CONFLICT`), ghi `AuditLog`, và xoá cache ngay lập tức.
+  - `registerOccasionSource(source)`: phân hệ `products` đăng ký nguồn dịp đang bật lúc khởi động; `updateSettings` dùng để kiểm `homepage.occasionTiles` (dịp tắt hay không có thì 422 `OCCASION_NOT_FOUND`, chưa có nguồn thì 503). `settings` không import `products` vì `inventory` đã import `settings` ([ADR-218](../../../../../docs/LOG.md#adr-218)).
+- Cấu hình trang chủ v2 (ADR-218): `normalizeHomepageConfig` đọc dạng cũ (bốn công tắc giao diện cũ, ảnh hero `/images/home/hero.webp`) và trả dạng v2; chỉ dạng v2 được ghi. Phản hồi cài đặt kèm bốn công tắc cũ suy từ công tắc mới để giao diện cũ không gãy; `GET /api/home` của `products` đọc cấu hình qua `getPublicSettings()`.

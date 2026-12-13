@@ -1,4 +1,9 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -320,5 +325,144 @@ describe('ShopSettingsService', () => {
     });
     const ids = normalized.productBlocks.map((b) => b.id);
     expect(new Set(ids).size).toBe(2);
+  });
+  describe('ADR-218 cau hinh trang chu v2 khi ghi', () => {
+    const legacyRow = () =>
+      createMockRow({
+        homepageConfig: {
+          ...DEFAULT_HOMEPAGE_CONFIG,
+          occasionTiles: undefined,
+          visibility: {
+            showCategoryMarquee: true,
+            showCategoryBento: true,
+            showOccasionTiles: true,
+            showAudienceDuo: true,
+            showMaterialStory: true,
+          },
+        },
+      });
+    const savedConfig = (upsert: ReturnType<typeof vi.fn>) =>
+      (upsert.mock.calls[0]![0] as { update: { homepageConfig: Record<string, unknown> } }).update
+        .homepageConfig;
+
+    it('nhan khoa cu cua trang quan tri cu, chi luu dang moi', async () => {
+      const upsert = vi
+        .fn()
+        .mockImplementation((args: { update: Record<string, unknown> }) =>
+          Promise.resolve(createMockRow(args.update)),
+        );
+      const { service } = setup({ findUnique: vi.fn().mockResolvedValue(legacyRow()), upsert });
+
+      const result = await service.updateSettings(
+        {
+          homepage: {
+            visibility: {
+              showCategoryBento: false,
+              showAudienceDuo: false,
+              showCategoryMarquee: true,
+              showMaterialStory: false,
+            },
+          },
+        },
+        'admin-1',
+      );
+
+      const stored = savedConfig(upsert);
+      expect(stored.visibility).toEqual({
+        showOccasionTiles: true,
+        showLooks: true,
+        showCategoryTiles: false,
+        showAudienceLinks: false,
+      });
+      expect(stored.occasionTiles).toHaveLength(4);
+      // Phan hoi van kem khoa cu de web cu doc duoc.
+      expect(result.homepage.visibility).toMatchObject({
+        showCategoryTiles: false,
+        showCategoryBento: false,
+        showAudienceDuo: false,
+        showCategoryMarquee: false,
+      });
+    });
+
+    it('hero.imageUrl rong nghia la dung bieu tuong, khong con giu anh cu', async () => {
+      const upsert = vi
+        .fn()
+        .mockImplementation((args: { update: Record<string, unknown> }) =>
+          Promise.resolve(createMockRow(args.update)),
+        );
+      const withImage = createMockRow({
+        homepageConfig: {
+          ...DEFAULT_HOMEPAGE_CONFIG,
+          hero: { ...DEFAULT_HOMEPAGE_CONFIG.hero, imageUrl: '/anh/hero-2.webp' },
+        },
+      });
+      const { service } = setup({ findUnique: vi.fn().mockResolvedValue(withImage), upsert });
+
+      const result = await service.updateSettings(
+        { homepage: { hero: { imageUrl: '' } } },
+        'admin-1',
+      );
+      expect((savedConfig(upsert).hero as { imageUrl: string }).imageUrl).toBe('');
+      expect(result.homepage.hero.imageUrl).toBe('');
+    });
+
+    it('occasionTiles: chi nhan dip dang bat, ma nhan ca dang cong-so', async () => {
+      const upsert = vi
+        .fn()
+        .mockImplementation((args: { update: Record<string, unknown> }) =>
+          Promise.resolve(createMockRow(args.update)),
+        );
+      const { service } = setup({ upsert });
+      const activeOccasionCodes = vi.fn().mockResolvedValue(['CONG_SO', 'THE_THAO']);
+      service.registerOccasionSource({ activeOccasionCodes });
+
+      await service.updateSettings(
+        {
+          homepage: {
+            occasionTiles: [
+              { id: 'di-lam', occasionCode: 'cong-so', label: 'Đi làm', imageUrl: '' },
+              { id: 'tap', occasionCode: 'THE_THAO' },
+            ],
+          },
+        },
+        'admin-1',
+      );
+      expect(savedConfig(upsert).occasionTiles).toEqual([
+        { id: 'di-lam', occasionCode: 'CONG_SO', label: 'Đi làm', imageUrl: '' },
+        { id: 'tap', occasionCode: 'THE_THAO', label: '', imageUrl: '' },
+      ]);
+
+      await expect(
+        service.updateSettings(
+          { homepage: { occasionTiles: [{ id: 'x', occasionCode: 'DU_LICH' }] } },
+          'admin-1',
+        ),
+      ).rejects.toThrow(UnprocessableEntityException);
+      await expect(
+        service.updateSettings(
+          {
+            homepage: {
+              occasionTiles: [
+                { id: 'a', occasionCode: 'CONG_SO' },
+                { id: 'b', occasionCode: 'cong-so' },
+              ],
+            },
+          },
+          'admin-1',
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('chua co nguon dip mac (products chua dang ky) thi tu choi 503 thay vi luu ma chua kiem', async () => {
+      const { service, upsert } = setup();
+      await expect(
+        service.updateSettings(
+          { homepage: { occasionTiles: [{ id: 'a', occasionCode: 'CONG_SO' }] } },
+          'admin-1',
+        ),
+      ).rejects.toThrow(ServiceUnavailableException);
+      expect(upsert).not.toHaveBeenCalled();
+    });
   });
 });

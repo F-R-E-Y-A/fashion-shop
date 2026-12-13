@@ -1,4 +1,11 @@
-import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Optional,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { Decimal } from 'decimal.js';
 
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -18,11 +25,14 @@ import {
   DEFAULT_SHOP_NAME,
   DEFAULT_TAX_CODE,
   type HomepageCmsConfig,
+  type HomepageOccasionSource,
   isSafeSettingUrl,
   normalizeHomepageConfig,
   SHOP_SETTINGS_AUDIT_ENTITY_ID,
   SHOP_SETTINGS_ID,
   SHOP_SETTINGS_LOCK_KEY,
+  toOccasionCode,
+  withLegacyVisibility,
 } from './settings.defaults.js';
 
 interface ShopSettingsSnapshot {
@@ -42,11 +52,27 @@ interface CacheEntry {
 
 const CACHE_TTL_MS = 30_000;
 
+/** Khoa moi thang khoa cu khi cung gui; khoa cu chi con de trang quan tri cu luu duoc (ADR-218). */
+function mergeVisibility(
+  current: HomepageCmsConfig['visibility'],
+  patch: UpdateHomepageCmsDto['visibility'],
+): HomepageCmsConfig['visibility'] {
+  return {
+    showOccasionTiles: patch?.showOccasionTiles ?? current.showOccasionTiles,
+    showLooks: patch?.showLooks ?? current.showLooks,
+    showCategoryTiles:
+      patch?.showCategoryTiles ?? patch?.showCategoryBento ?? current.showCategoryTiles,
+    showAudienceLinks:
+      patch?.showAudienceLinks ?? patch?.showAudienceDuo ?? current.showAudienceLinks,
+  };
+}
+
 @Injectable()
 export class ShopSettingsService {
   private cache: CacheEntry | null = null;
   private cacheVersion = 0;
   private readonly cacheTtlMs = process.env.NODE_ENV === 'test' ? 0 : CACHE_TTL_MS;
+  private occasionSource: HomepageOccasionSource | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -56,6 +82,14 @@ export class ShopSettingsService {
   invalidateCache(): void {
     this.cacheVersion += 1;
     this.cache = null;
+  }
+
+  /**
+   * Products dang ky nguon ma dip dang bat luc khoi dong (ADR-218) de kiem `occasionTiles` khi ghi.
+   * Dao chieu phu thuoc: settings khong import products (products -> inventory -> settings).
+   */
+  registerOccasionSource(source: HomepageOccasionSource): void {
+    this.occasionSource = source;
   }
 
   private toSnapshot(
@@ -123,7 +157,7 @@ export class ShopSettingsService {
       taxCode: s.taxCode,
       hotline: s.hotline,
       freeShipThreshold: s.freeShipThreshold,
-      homepage: s.homepage,
+      homepage: withLegacyVisibility(s.homepage),
       updatedAt: s.updatedAt,
     };
   }
@@ -137,7 +171,7 @@ export class ShopSettingsService {
       hotline: s.hotline,
       freeShipThreshold: s.freeShipThreshold,
       lowStockThreshold: s.lowStockThreshold,
-      homepage: s.homepage,
+      homepage: withLegacyVisibility(s.homepage),
       updatedAt: s.updatedAt,
     };
   }
@@ -158,6 +192,9 @@ export class ShopSettingsService {
       ['homepage.hero.imageUrl', patch.hero?.imageUrl],
       ['homepage.hero.ctaUrl', patch.hero?.ctaUrl],
     ];
+    for (const tile of patch.occasionTiles ?? []) {
+      candidates.push([`homepage.occasionTiles.${tile.id}.imageUrl`, tile.imageUrl]);
+    }
     for (const block of patch.productBlocks ?? []) {
       candidates.push([`homepage.productBlocks.${block.id}.linkUrl`, block.linkUrl]);
       if (block.source === 'search' && (block.query ?? '').trim().length < 2) {
@@ -174,6 +211,30 @@ export class ShopSettingsService {
           message: `URL không an toàn tại trường ${field}.`,
         });
       }
+    }
+  }
+
+  /** Moi dip mot o, va dip phai dang bat trong bang occasions (qua nguon products dang ky). */
+  private async assertOccasionTiles(patch: UpdateHomepageCmsDto): Promise<void> {
+    if (!patch.occasionTiles) return;
+    const codes = patch.occasionTiles.map((tile) => toOccasionCode(tile.occasionCode));
+    if (new Set(codes).size !== codes.length) {
+      throw new BadRequestException({
+        error: 'DUPLICATE_OCCASION_TILE',
+        message: 'Mỗi dịp mặc chỉ có một ô trên trang chủ.',
+      });
+    }
+    if (codes.length === 0) return;
+    if (!this.occasionSource) {
+      throw new ServiceUnavailableException('Chưa nạp được danh sách dịp mặc, thử lại sau.');
+    }
+    const active = new Set(await this.occasionSource.activeOccasionCodes());
+    const unknown = codes.filter((code) => !active.has(code));
+    if (unknown.length > 0) {
+      throw new UnprocessableEntityException({
+        error: 'OCCASION_NOT_FOUND',
+        message: `Dịp mặc không tồn tại hoặc đang tắt: ${unknown.join(', ')}.`,
+      });
     }
   }
 
@@ -198,9 +259,8 @@ export class ShopSettingsService {
         ...current.hero,
         ...(patch.hero?.title !== undefined ? { title: patch.hero.title.trim() } : {}),
         ...(patch.hero?.subtitle !== undefined ? { subtitle: patch.hero.subtitle.trim() } : {}),
-        ...(patch.hero?.imageUrl !== undefined
-          ? { imageUrl: patch.hero.imageUrl.trim() || current.hero.imageUrl }
-          : {}),
+        // Rong = bieu tuong thay anh (ADR-218); truoc day rong nghia la giu anh cu.
+        ...(patch.hero?.imageUrl !== undefined ? { imageUrl: patch.hero.imageUrl.trim() } : {}),
         ...(resolvedHeroImageUrl ? { imageUrl: resolvedHeroImageUrl } : {}),
         ...(patch.hero?.imageAlt !== undefined ? { imageAlt: patch.hero.imageAlt.trim() } : {}),
         ...(patch.hero?.searchPlaceholder !== undefined
@@ -222,24 +282,15 @@ export class ShopSettingsService {
             enabled: b.enabled,
           }))
         : current.productBlocks,
-      visibility: {
-        ...current.visibility,
-        ...(patch.visibility?.showCategoryMarquee !== undefined
-          ? { showCategoryMarquee: patch.visibility.showCategoryMarquee }
-          : {}),
-        ...(patch.visibility?.showCategoryBento !== undefined
-          ? { showCategoryBento: patch.visibility.showCategoryBento }
-          : {}),
-        ...(patch.visibility?.showOccasionTiles !== undefined
-          ? { showOccasionTiles: patch.visibility.showOccasionTiles }
-          : {}),
-        ...(patch.visibility?.showAudienceDuo !== undefined
-          ? { showAudienceDuo: patch.visibility.showAudienceDuo }
-          : {}),
-        ...(patch.visibility?.showMaterialStory !== undefined
-          ? { showMaterialStory: patch.visibility.showMaterialStory }
-          : {}),
-      },
+      visibility: mergeVisibility(current.visibility, patch.visibility),
+      occasionTiles: patch.occasionTiles
+        ? patch.occasionTiles.map((tile) => ({
+            id: tile.id.trim(),
+            occasionCode: toOccasionCode(tile.occasionCode),
+            label: (tile.label ?? '').trim(),
+            imageUrl: (tile.imageUrl ?? '').trim(),
+          }))
+        : current.occasionTiles,
     };
     return normalizeHomepageConfig(merged);
   }
@@ -250,6 +301,7 @@ export class ShopSettingsService {
   ): Promise<AdminShopSettingsResponse> {
     if (dto.homepage) {
       this.assertSafeHomepageUrls(dto.homepage);
+      await this.assertOccasionTiles(dto.homepage);
     }
 
     let expectedDate: Date | null = null;
@@ -373,7 +425,7 @@ export class ShopSettingsService {
       hotline: updated.hotline,
       freeShipThreshold: updated.freeShipThreshold,
       lowStockThreshold: updated.lowStockThreshold,
-      homepage: updated.homepage,
+      homepage: withLegacyVisibility(updated.homepage),
       updatedAt: updated.updatedAt,
     };
   }
