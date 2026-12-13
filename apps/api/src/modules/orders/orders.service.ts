@@ -306,7 +306,7 @@ export class OrdersService {
     };
   }
 
-  /** Cap nhat ghi chu noi bo don hang (chi ADMIN) va ghi audit log duoi khoa don. */
+  /** Cap nhat ghi chu noi bo don hang (ADMIN/STAFF) va ghi audit log duoi khoa don. */
   async updateInternalNote(id: string, actorUserId: string, note: string | null) {
     return this.prisma.$transaction(async (tx) => {
       await this.lock(id, tx);
@@ -452,7 +452,7 @@ export class OrdersService {
       } | null;
     } | null = null;
 
-    if (this.notifications && typeof tx.order?.findUnique === 'function') {
+    if (typeof tx.order?.findUnique === 'function') {
       existing = await tx.order.findUnique({
         where: { id },
         select: {
@@ -481,6 +481,29 @@ export class OrdersService {
     if (changed.count !== 1)
       throw new ConflictException(`Đơn không thể chuyển sang ${status} từ trạng thái hiện tại.`);
     await tx.orderStatusHistory.create({ data: { orderId: id, status, actorUserId } });
+
+    // PH-03 (#198 Viec 86): Ghi nhat ky moi luot chuyen trang thai don hang.
+    if (typeof tx.auditLog?.create === 'function') {
+      const validActor =
+        actorUserId &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actorUserId)
+          ? actorUserId
+          : null;
+      await tx.auditLog.create({
+        data: {
+          actorUserId: validActor,
+          action: 'ORDER_STATUS_CHANGED',
+          entityType: 'ORDER',
+          entityId: id,
+          metadata: {
+            orderCode: existing?.orderCode ?? null,
+            fromStatus: existing?.status ?? null,
+            toStatus: status,
+            ...(notificationContext?.reason ? { reason: notificationContext.reason } : {}),
+          },
+        },
+      });
+    }
 
     if (existing && this.notifications) {
       const orderPayload = {

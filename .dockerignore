@@ -12,3 +12,4 @@ infra
 .env.*
 apps/api/src/generated
 **/*.md
+**/seed.bundle.mjs

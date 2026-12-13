@@ -26,9 +26,9 @@ import { SearchDictionaryService } from './search/search-dictionary.service.js';
 
 @ApiTags('admin-categories')
 @Controller('admin/categories')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
-@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN' })
+@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN hoặc STAFF' })
 @ApiBadRequestResponse({ description: 'Query/body/UUID không hợp lệ; tham số lạ bị từ chối' })
 export class AdminCategoriesController {
   constructor(

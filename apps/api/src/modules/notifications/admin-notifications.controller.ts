@@ -33,7 +33,7 @@ import { NotificationsService } from './notifications.service.js';
 @ApiTags('Admin Notifications')
 @ApiBearerAuth()
 @Controller('admin/notifications')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 export class AdminNotificationsController {
   constructor(
     private readonly notifications: NotificationsService,

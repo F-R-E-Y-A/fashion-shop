@@ -24,3 +24,6 @@ apps/web/playwright-report/
 
 # Du lieu catalog FREYA lay tu YODY: khong vao repo cong khai, nap thang vao DB (#185)
 tools/crawler/curation/*.jsonl
+
+# Seed dong goi luc dung image (npm run seed:bundle -w apps/api)
+apps/api/prisma/seed/seed.bundle.mjs

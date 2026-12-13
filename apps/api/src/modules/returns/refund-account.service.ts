@@ -120,6 +120,12 @@ export class RefundAccountService implements OnModuleInit, OnModuleDestroy {
           action: 'VIEW_REFUND_ACCOUNT',
           entityType: 'REFUND',
           entityId: id,
+          metadata: {
+            orderCode: refund.payment.order.orderCode,
+            returnId: refund.returnId,
+            bankBin: refund.bankBin,
+            accountLast4: refund.accountLast4,
+          },
         },
       });
       const params = new URLSearchParams({

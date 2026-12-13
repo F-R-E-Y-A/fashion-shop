@@ -31,9 +31,9 @@ import { ReportingAggregatorService } from './reporting-aggregator.service.js';
 @ApiTags('admin-reporting')
 @ApiBearerAuth()
 @Controller('admin/reports')
-@RequireRoles(RoleCode.ADMIN)
+@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
-@ApiForbiddenResponse({ description: 'Cần quyền ADMIN' })
+@ApiForbiddenResponse({ description: 'Cần quyền ADMIN hoặc STAFF' })
 @ApiBadRequestResponse({ description: 'Tham số bộ lọc không hợp lệ' })
 export class AdminReportingController {
   constructor(

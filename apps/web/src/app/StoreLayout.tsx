@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
 import { STORE_NAME, STORE_TAGLINE } from '@/core';
-import { hasAdminRole, useAuth } from '@/features/account';
+import { hasAdminPortalRole, useAuth } from '@/features/account';
 import { cartKeys, getCart } from '@/features/cart';
 import { NotificationBell } from '@/features/notifications';
 import { CookieConsentBanner, openCookiePreferences, POLICY_LINKS } from '@/features/policy';
@@ -170,7 +170,7 @@ function AccountMenu({
 export function StoreLayout() {
   const { isAuthenticated, isLoading, logout, user } = useAuth();
   const { headerRef, isHome, overHero } = useHeaderState();
-  const isAdmin = hasAdminRole(user);
+  const isAdmin = hasAdminPortalRole(user);
   const settings = usePublicShopSettings();
   const shopName = settings.shopName || STORE_NAME;
   const announcement = settings.homepage.announcement;

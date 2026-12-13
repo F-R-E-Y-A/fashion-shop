@@ -116,7 +116,7 @@ export class NotificationStream implements OnModuleDestroy {
           ...(forAdmin
             ? {
                 userRoles: {
-                  where: { role: { code: RoleCode.ADMIN } },
+                  where: { role: { code: { in: [RoleCode.ADMIN, RoleCode.STAFF] } } },
                   select: { roleId: true },
                 },
               }

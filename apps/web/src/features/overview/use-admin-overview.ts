@@ -11,7 +11,11 @@ import {
   type OverviewLowStockData,
 } from './admin-overview.api.js';
 
-export function useAdminOverview(actorId: string, getSessionEpoch: () => number) {
+export function useAdminOverview(
+  actorId: string,
+  getSessionEpoch: () => number,
+  canViewUsers = true,
+) {
   const { authenticatedRequest: request } = useAuth();
   const { forbidden, guardQuery } = useAdminForbidden(actorId, getSessionEpoch);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -22,7 +26,7 @@ export function useAdminOverview(actorId: string, getSessionEpoch: () => number)
     queryKey: overviewKeys.users(actorId),
     queryFn: ({ signal }) =>
       guardQuery(() => request<OverviewKpi>(overviewEndpoints.users, { signal })),
-    enabled,
+    enabled: enabled && canViewUsers,
     retry: shouldRetryAdminQuery,
     staleTime: 0,
     refetchOnMount: true,
@@ -73,7 +77,7 @@ export function useAdminOverview(actorId: string, getSessionEpoch: () => number)
     setIsRefreshing(true);
     try {
       await Promise.allSettled([
-        usersQuery.refetch(),
+        ...(canViewUsers ? [usersQuery.refetch()] : []),
         productsQuery.refetch(),
         ordersQuery.refetch(),
         attentionQuery.refetch(),
@@ -85,6 +89,7 @@ export function useAdminOverview(actorId: string, getSessionEpoch: () => number)
   }, [
     isRefreshing,
     forbidden,
+    canViewUsers,
     usersQuery,
     productsQuery,
     ordersQuery,

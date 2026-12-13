@@ -14,12 +14,12 @@ owner: Duy
 
 Giữ Order/Item/History sẵn có; thêm key/fingerprint/deadline và hai trạng thái cần cho luồng trả trước. Cột mới nullable để dữ liệu cũ vẫn hợp lệ. `PAYMENT_REVIEW` không che mất việc đã nhận tiền sau khi đơn hủy/nhả hàng. Đánh đổi và cách điều phối ở [ADR-032](../../LOG.md#adr-032); phạm vi ở [README](README.md).
 
-## 2026-12-04 · PH-03 (#197) — Vận hành đơn hàng, ghi chú nội bộ và xuất CSV chuẩn Excel (`ADR-209`)
+## 2026-12-04 · PH-03 (#197) — Vận hành đơn hàng, ghi chú nội bộ và xuất CSV chuẩn Excel (`ADR-212`)
 
-<a id="adr-209"></a>
-### ADR-209 — Ghi chú nội bộ đơn hàng, xuất CSV UTF-8 BOM chống tiêm công thức và lọc vận hành admin
+<a id="adr-212"></a>
+### ADR-212 — Ghi chú nội bộ đơn hàng, xuất CSV UTF-8 BOM chống tiêm công thức và lọc vận hành admin
 
-- **Trạng thái:** đề xuất (chờ duyệt trên PR #197).
+- **Trạng thái:** đề xuất (Issue #197, PR #221).
 - **Bối cảnh:** Quản trị viên cần lọc đơn theo khoảng ngày (giờ Việt Nam) và trạng thái, xuất danh sách đơn và doanh thu ra tệp CSV mở trực tiếp bằng Microsoft Excel tiếng Việt, in phiếu giao hàng gọn sạch và lưu ghi chú nội bộ trên đơn hàng; đồng thời tìm/lọc SKU và xem đầy đủ danh sách tồn thấp phân trang.
 - **Quyết định:**
   1. **Cột `orders.internal_note` (`VARCHAR(2000)`, nullable) + chỉ mục `orders(created_at)`:** Migration bổ sung không phá vỡ (`20261204100000_order_internal_note`). `PATCH /api/admin/orders/:id/internal-note` khóa đơn (`pg_advisory_xact_lock`), ghi `AuditLog` (`ORDER_INTERNAL_NOTE_UPDATED`) và chỉ trả `internalNote` trên `AdminOrderResponse` — tuyệt đối không trả trên `GET /api/orders/:id` của khách và ẩn hoàn toàn trong `@media print` của phiếu giao hàng.
