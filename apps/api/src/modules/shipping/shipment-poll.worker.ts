@@ -3,10 +3,12 @@ import {
   Logger,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../infra/config/env.js';
+import { CodReconciliationService } from './cod-reconciliation.service.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { ShippingService } from './shipping.service.js';
 
@@ -25,6 +27,7 @@ export class ShipmentPollWorker implements OnApplicationBootstrap, OnApplication
     private readonly config: ConfigService<Env, true>,
     private readonly ghn: GhnCarrierGateway,
     private readonly shipping: ShippingService,
+    @Optional() private readonly codReconciliation?: CodReconciliationService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -55,6 +58,13 @@ export class ShipmentPollWorker implements OnApplicationBootstrap, OnApplication
       if (result.checked > 0) {
         this.logger.log(
           `Poll GHN: hoi ${result.checked}, doi ${result.changed}, loi ${result.failed}.`,
+        );
+      }
+      // Viec 146: doi soat tien thu ho cac van don da giao, sau khi trang thai vua dong bo.
+      const cod = await this.codReconciliation?.reconcilePending();
+      if (cod && cod.checked > 0) {
+        this.logger.log(
+          `Doi soat COD: hoi ${cod.checked}, lech ${cod.mismatched}, loi ${cod.failed}.`,
         );
       }
       return { executed: true };

@@ -76,6 +76,7 @@ function mount(path = '/admin/users') {
               <Route path="reviews" element={<h1>Kiểm duyệt đánh giá</h1>} />
               <Route path="returns" element={<h1>Duyệt trả hàng</h1>} />
               <Route path="notifications" element={<h1>Hộp thông báo</h1>} />
+              <Route path="cod-reconciliation" element={<h1>Đối soát thu hộ GHN</h1>} />
               <Route path="settings" element={<h1>Cài đặt cửa hàng</h1>} />
             </Route>
             <Route path="/" element={<h1>Cửa hàng hiện có</h1>} />
@@ -189,6 +190,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     ['/admin/size-charts', 'Bảng cỡ', 'Bảng cỡ'],
     ['/admin/reviews', 'Đánh giá', 'Kiểm duyệt đánh giá'],
     ['/admin/returns', 'Trả hàng', 'Duyệt trả hàng'],
+    ['/admin/cod-reconciliation', 'Đối soát COD', 'Đối soát thu hộ GHN'],
     ['/admin/settings', 'Cài đặt', 'Cài đặt cửa hàng'],
   ])('UC-02.1/AC9 tích hợp %s giữ route, menu active và breadcrumb', (path, label, heading) => {
     media();
@@ -222,6 +224,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/reviews',
       '/admin/returns',
       '/admin/refunds',
+      '/admin/cod-reconciliation',
       '/admin/audit-logs',
       '/admin/security',
       '/admin/settings',

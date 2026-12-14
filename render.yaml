@@ -87,6 +87,11 @@ services:
         sync: false
       - key: GHN_FROM_WARD_CODE
         sync: false
+      # Doi soat thu ho GHN (viec 146, ADR-204). De trong thi dung mac dinh 24 va 6 gio (env.ts).
+      - key: COD_RECORDED_GRACE_HOURS
+        sync: false
+      - key: COD_RECHECK_HOURS
+        sync: false
 
   # Bo dem rate limit/OTP dung chung. Free Key Value khong luu du lieu qua lan restart.
   - type: keyvalue

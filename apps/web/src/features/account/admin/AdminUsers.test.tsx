@@ -135,6 +135,7 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
       'Đánh giá',
       'Trả hàng',
       'Hoàn tiền',
+      'Đối soát COD',
       'Nhật ký',
       'Bảo mật 2FA',
       'Cài đặt',

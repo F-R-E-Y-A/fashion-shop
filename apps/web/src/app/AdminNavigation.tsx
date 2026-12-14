@@ -35,6 +35,7 @@ const NAV_ITEMS = [
   { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },
   { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
   { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
+  { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'orders', adminOnly: true },
   { path: '/admin/audit-logs', label: 'Nhật ký', icon: 'audit', adminOnly: true },
   { path: '/admin/security', label: 'Bảo mật 2FA', icon: 'security', adminOnly: true },
   { path: '/admin/settings', label: 'Cài đặt', icon: 'settings', adminOnly: true },

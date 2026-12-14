@@ -25,6 +25,7 @@ import {
   AdminOrderDetailPage,
   AdminOrdersPage,
   CheckoutPage,
+  CodReconciliationPage,
   OrderPage,
   OrdersPage,
   RefundQueuePage,
@@ -231,6 +232,7 @@ export function AppRoutes() {
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="users/:id" element={<AdminUserDetailPage />} />
                 <Route path="refunds" element={<RefundQueuePage />} />
+                <Route path="cod-reconciliation" element={<CodReconciliationPage />} />
                 <Route path="returns" element={<AdminReturnsPage />} />
                 <Route path="returns/:id" element={<AdminReturnDetailPage />} />
                 <Route path="audit-logs" element={<AdminAuditLogsPage />} />
