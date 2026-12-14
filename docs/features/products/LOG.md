@@ -1184,7 +1184,7 @@ LCP trên staging tăng quá 200 ms; người dùng phàn nàn xao nhãng hoặc
 <a id="adr-223"></a>
 ## 2026-12-14 · ADR-223 — Luật tìm kiếm trả rỗng cho loại hàng shop chưa bán, hiểu câu mùa lạnh và xếp sản phẩm có tên màu lên trước
 
-**Loại:** quyết định · **Phạm vi:** `products/search` (bộ máy luật, từ điển, phản hồi `GET /api/products?search=` và `/api/search/suggest`), trang `/tim-kiem` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+**Loại:** quyết định · **Phạm vi:** `products/search` (bộ máy luật, từ điển, phản hồi `GET /api/products?search=` và `/api/search/suggest`), trang `/tim-kiem` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** [2e2c986](https://github.com/F-R-E-Y-A/fashion-shop/commit/2e2c986)
 
 ### Hiện trạng
 - Staging để `SEARCH_SEMANTIC=off` ([ND-17](../../TECH_DEBT.md)); chế độ `local` nạp mô hình trong API, cộng khoảng 500 MB RSS ([ADR-048](LOG.md#adr-048)), không vừa gói Render miễn phí 512 MB. Vì vậy buổi demo trên staging chỉ có luật.
@@ -1218,7 +1218,7 @@ Chi tiết:
 | Người phản biện | Chưa có | [TBD — hỏi Duy hoặc Tài khi duyệt PR] |
 
 **Kết luận:** luật tự nhận loại hàng shop chưa bán và trả rỗng có lời giải thích, thay vì nới ra hàng khác hẳn; thêm từ điển cho câu mùa lạnh và tên kiểu hay gõ sai.
-**Bằng chứng:** nhánh `task/ph-01-search-demo`, chưa đẩy, 14/12. `npx vitest run src/modules/products/search/` (apps/api) → 13 tệp, 209 bài xanh; bài mới gắn `UC-03.2/AC15`–`AC17` ở `catalog-engine.spec.ts`, `unavailable-items.spec.ts`. Web: `SearchPage.test.tsx`, `overlay-groups.test.ts` thêm bài AC15.
+**Bằng chứng:** commit [2e2c986](https://github.com/F-R-E-Y-A/fashion-shop/commit/2e2c986), nhánh `task/ph-01-search-demo`, 14/12: [unavailable-items.ts](https://github.com/F-R-E-Y-A/fashion-shop/blob/2e2c986/apps/api/src/modules/products/search/unavailable-items.ts), bước chặn trước khi nới [catalog-engine.ts:498](https://github.com/F-R-E-Y-A/fashion-shop/blob/2e2c986/apps/api/src/modules/products/search/catalog-engine.ts#L498). `npx vitest run src/modules/products/search/` (apps/api) → 13 tệp, 209 bài xanh; bài mới gắn `UC-03.2/AC15`–`AC17` ở `catalog-engine.spec.ts`, `unavailable-items.spec.ts`. Web: `SearchPage.test.tsx`, `overlay-groups.test.ts` thêm bài AC15.
 
 | Chỉ số (`npm run search:eval:v2 -w apps/api -- --modes=rules --set=all`, DB cục bộ 300 sản phẩm, nhãn nháp) | Trước (`b366f9e`) | Sau |
 |---|---|---|
