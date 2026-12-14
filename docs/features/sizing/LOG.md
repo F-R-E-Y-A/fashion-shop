@@ -1,6 +1,6 @@
 ---
 title: Quyết định về bảng cỡ
-updated: 2026-11-25
+updated: 2026-12-13
 status: đang dùng
 owner: Bảo
 ---
@@ -157,3 +157,46 @@ Phản hồi gộp theo sản phẩm, chưa tách theo màu hoặc cỡ. Mẫu c
 ### Điều kiện xem lại
 
 Khi có dữ liệu đổi trả và phản hồi đủ để đo độ chính xác theo loại sản phẩm.
+
+<a id="adr-222"></a>
+## 2026-12-13 · ADR-222 — Nối bảng cỡ mẫu tới cỡ đang bán theo bước nhảy, thêm ba bảng theo số eo
+
+**Loại:** quyết định · **Phạm vi:** sizing, seed và dữ liệu staging · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+- Bảng mẫu chỉ có S–XL (áo nữ thêm XS) và 29–32. Seed bỏ qua bảng đã có nên không thêm dòng cho bảng cũ. `git show 4944889:apps/api/prisma/seed/sizing.seed.ts`, dòng 38.
+- Catalog thật bán thêm 2XL–4XL, 25–28 và 33–34. Gợi ý chỉ chọn cỡ có dòng số đo, và trang chi tiết chỉ hiện những cỡ đó. `apps/api/src/modules/products/sizing/chart.ts:40`.
+- Staging ngày 13/12: 448/1298 cặp (sản phẩm, cỡ đang bán) thiếu số đo, ảnh hưởng 181 sản phẩm. Quần jean nữ và short nam bán theo số eo nhưng rơi về bảng mặc định của danh mục: quần nam 29–32 và short S–XL. Đo bằng `npm run sizing:sync -w apps/api -- --remote` (chạy thử).
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Admin nhập tay từng cỡ | Số đo đúng từng sản phẩm | Khoảng 450 ô, không kịp buổi demo | Có |
+| B. Chép bảng cỡ của nhà bán gốc | Gần thực tế | Vướng quyền dùng như ND-29 | Có |
+| **C. Nối chuỗi mẫu theo bước nhảy may mặc, thêm bảng theo số eo (chọn)** | Phủ cỡ đang bán, có kiểm thử, chạy lại được | Vẫn là số tham khảo | Có: admin sửa bảng thì script không đụng nữa |
+| Không làm gì | Không tốn công | Gợi ý cỡ trả rỗng với 181 sản phẩm | Có |
+
+**Chọn C.** Mỗi chuỗi `[đầu, bước, rộng, trần?]` tính theo vị trí cỡ trên thang `XS…4XL` hoặc `25…34`. `origin` đặt cỡ ở vị trí 0, nên XS của sơ mi và 28 của quần nam lùi một bước mà S–XL, 29–32 giữ đúng giá trị cũ. Từ 2XL, chiều cao dừng ở khoảng của XL; ngực và cân nặng vẫn tăng một bước mỗi cỡ. Ba bảng mới (quần dài nữ, short nam, short jeans nữ theo số eo) nằm cuối mảng vì mã bảng tính theo vị trí. Chúng không làm mặc định danh mục: sản phẩm bán theo số eo được gán riêng. Eo tăng 2,54 cm mỗi số, làm tròn từng cỡ. `apps/api/prisma/seed/sizing-data.ts:36`, `apps/api/prisma/seed/sizing-data.ts:62`, `apps/api/prisma/seed/sizing-data.ts:208`, `apps/api/prisma/seed/sizing-data.ts:252`.
+
+`syncReferenceCharts` tạo bảng mẫu còn thiếu và chỉ bù dòng cho bảng có `version = 1`, tức admin chưa sửa (`skipDuplicates`, dòng cũ giữ nguyên). `npm run sizing:sync` chạy thử trong một giao dịch rồi huỷ; `--apply --confirm-db <tên DB>` mới ghi. `apps/api/prisma/seed/sizing.seed.ts:33`, `apps/api/prisma/seed/sizing.seed.ts:72`, `apps/api/scripts/sync-size-charts.ts:100`.
+
+### Phản biện
+
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Cộng bước cho cả chiều cao thì 4XL thành người cao 185 cm, sai với người mặc cỡ lớn | Thêm trần chiều cao ở XL |
+| Câu hỏi phản biện | Bù dòng có ghi đè bảng admin đã sửa không? | Không: chỉ bảng `version = 1`, có test |
+| AI gợi ý | Claude Opus 5.5 đề xuất bước nhảy và ba bảng theo số eo | giữ; Bảo duyệt bảng số trước khi chạy lên staging |
+
+**Kết luận:** gợi ý cỡ phủ gần hết cỡ đang bán mà không động tới số đo admin đã chỉnh.
+**Bằng chứng:** `npx vitest run src/modules/products/sizing/chart.spec.ts test/sizing.http.spec.ts` trong `apps/api` → 11/11 đạt. Chạy thử trên staging: 3 bảng mới, 91 dòng bù cho 6 bảng cũ, 44 sản phẩm được gán bảng theo số eo, cặp thiếu 448 → 7.
+
+### Kết quả mong đợi → thực tế
+
+`UC-03.5/AC1` và `UC-03.5/AC3` (`chart.spec.ts:43`, `chart.spec.ts:82`, `chart.spec.ts:104`, `sizing.http.spec.ts:184`) kiểm cách chọn bảng, giá trị cũ, cỡ nối, ràng buộc DB, chạy thử không ghi và giữ bảng admin. Còn 7 cặp không có bảng: một quần gió nam bán S–XL trong danh mục quần dài, hai mũ và một thắt lưng.
+
+### Điều kiện xem lại
+
+Khi có số đo thật của từng sản phẩm, hoặc phản hồi độ vừa đủ mẫu cho thấy một cỡ nối bị lệch.
