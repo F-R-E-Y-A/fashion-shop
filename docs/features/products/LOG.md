@@ -1180,3 +1180,59 @@ Thực tế: (điền sau khi đo trên staging).
 
 ### Điều kiện xem lại
 LCP trên staging tăng quá 200 ms; người dùng phàn nàn xao nhãng hoặc nóng máy; có bản video mới (đổi tên `hero-v2-*`); quản trị cần bật/tắt video; hero đổi bố cục hay đổi màu nền.
+
+<a id="adr-223"></a>
+## 2026-12-14 · ADR-223 — Luật tìm kiếm trả rỗng cho loại hàng shop chưa bán, hiểu câu mùa lạnh và xếp sản phẩm có tên màu lên trước
+
+**Loại:** quyết định · **Phạm vi:** `products/search` (bộ máy luật, từ điển, phản hồi `GET /api/products?search=` và `/api/search/suggest`), trang `/tim-kiem` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Staging để `SEARCH_SEMANTIC=off` ([ND-17](../../TECH_DEBT.md)); chế độ `local` nạp mô hình trong API, cộng khoảng 500 MB RSS ([ADR-048](LOG.md#adr-048)), không vừa gói Render miễn phí 512 MB. Vì vậy buổi demo trên staging chỉ có luật.
+- Hết kết quả thì bộ máy nới, bước đầu là "bỏ từ khoá tự do" ([catalog-engine.ts:483](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/src/modules/products/search/catalog-engine.ts#L483)). Tên loại hàng shop không bán ("túi", "giày", "vest") là từ tự do, bị bỏ trước, nên câu còn lại chỉ là đối tượng hay danh mục: "túi xách nữ" trả 148 sản phẩm nữ, "áo dài truyền thống" trả 186 áo, "giày thể thao nam" trả 3.
+- Từ điển không có cụm "giữ ấm", "mùa đông": "áo giữ ấm mùa đông" thành bốn từ tự do và trả 0 ở bộ đo. "bay tee" không về "baby tee"; "jogger" chỉ khớp 1 tên sản phẩm, bỏ sót "ống bo gấu".
+- "tím than" đã về họ màu navy ([dictionary.ts:88](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/src/modules/products/search/dictionary.ts#L88)) nhưng lọc theo họ màu thì sản phẩm chỉ có một biến thể navy đứng ngang sản phẩm có "Tím Than" trong tên.
+- Số đo: `npm run search:eval:v2 -w apps/api -- --modes=rules --set=all`, DB cục bộ 300 sản phẩm, commit `b366f9e`, nhãn còn nháp ([duyet-nhan.md](../../../apps/api/scripts/search-eval/duyet-nhan.md)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Bật ngữ nghĩa trên staging (nâng gói Render hay gọi dịch vụ nhúng ngoài) | Câu ý định tốt hơn mà không viết thêm luật | Tốn tiền hoặc thêm khoá API; ngữ nghĩa không sửa được lỗi nới vì luật trả rỗng thì không gộp hạng ([UC-03.2/AC8](use-cases.md)) | Được |
+| **B. Sửa luật (chọn)** | Chạy trên mọi môi trường kể cả `off`; sửa đúng chỗ sai là bước nới | Danh sách loại hàng và từ đồng nghĩa phải giữ tay | Được: bỏ một tệp và vài dòng từ điển |
+| Không làm gì | Không tốn công | Demo gõ "túi xách" ra áo thun: khách nghĩ tìm kiếm hỏng | Được |
+
+**Chọn B** vì lỗi nằm ở bước nới của luật, bật ngữ nghĩa cũng không chữa. Trade-off chấp nhận: danh sách loại hàng viết tay trong [unavailable-items.ts](../../../apps/api/src/modules/products/search/unavailable-items.ts).
+
+Chi tiết:
+- Một loại hàng trong câu chỉ bị coi là "chưa bán" khi **không sản phẩm đang bán nào có cụm đó trong tên hay tên danh mục**. Mô tả không tính, vì mô tả hay viết "phối cùng giày". Shop nhập túi xách thì tự hết chặn, không phải sửa danh sách.
+- Có loại chưa bán thì trả rỗng, không nới; phản hồi thêm `unavailable` (danh sách cụm theo cách khách gõ). Trang `/tim-kiem` nói "Cửa hàng chưa bán túi xách." kèm danh mục gốc; ô gợi ý nói "Cửa hàng chưa bán …".
+- Cụm dài thắng cụm ngắn ("túi xách" trước "túi"), nên "túi xách" vẫn bị chặn dù có quần "túi ốp". "áo dài tay" không phải "áo dài". Cụm một từ dễ nhầm khi bỏ dấu ("dép"/"đẹp", "ví", "đầm") chỉ nhận khi gõ có dấu.
+- Dịp mới `mua-lanh` (mùa đông, mùa lạnh, giữ ấm, giữ nhiệt, thu đông…) nối sang nỉ, khoác, măng tô, bomber, len, gió, hoodie; không gồm "tay dài" vì sơ mi tay dài không phải đồ giữ ấm. Kiểu `baby-tee` nhận "bay tee", "babytee". Kiểu `jogger` chỉ bật bằng chữ "jogger" để "quần" còn là danh mục, và khớp thêm "ống bo"; không gồm "bo gấu" vì mô tả áo cũng viết.
+- Câu có màu và xếp theo độ liên quan: sản phẩm có tên màu đó trong tên lên trước, phần còn lại giữ thứ tự cũ. Khách chọn sắp theo giá hay mới nhất thì không đảo.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Bảo | Muốn demo tìm kiếm hoàn chỉnh trên staging (14/12) | Mở việc này |
+| AI nêu | Claude Code (Opus 5.5, 14/12): xét cả mô tả thì "giày" lọt vì mô tả nhắc giày; chỉ xét tên và danh mục | Giữ |
+| AI nêu | Đẩy tên màu lên làm D29 "áo thun trắng nữ" mất một sản phẩm có nhãn khỏi top 10 (R@10 1,000 → 0,900) dù nDCG tăng | Chấp nhận, chờ Bảo |
+| Người phản biện | Chưa có | [TBD — hỏi Duy hoặc Tài khi duyệt PR] |
+
+**Kết luận:** luật tự nhận loại hàng shop chưa bán và trả rỗng có lời giải thích, thay vì nới ra hàng khác hẳn; thêm từ điển cho câu mùa lạnh và tên kiểu hay gõ sai.
+**Bằng chứng:** nhánh `task/ph-01-search-demo`, chưa đẩy, 14/12. `npx vitest run src/modules/products/search/` (apps/api) → 13 tệp, 209 bài xanh; bài mới gắn `UC-03.2/AC15`–`AC17` ở `catalog-engine.spec.ts`, `unavailable-items.spec.ts`. Web: `SearchPage.test.tsx`, `overlay-groups.test.ts` thêm bài AC15.
+
+| Chỉ số (`npm run search:eval:v2 -w apps/api -- --modes=rules --set=all`, DB cục bộ 300 sản phẩm, nhãn nháp) | Trước (`b366f9e`) | Sau |
+|---|---|---|
+| Dev 45 câu có nhãn: Recall@10 / MRR / nDCG@10 | 0,843 / 0,855 / 0,783 | 0,887 / 0,919 / 0,855 |
+| Dev: câu âm trả 0 | 3/5 | 5/5 |
+| Test 27 câu có nhãn (không hiệu chỉnh): Recall@10 / MRR / nDCG@10 | 0,862 / 0,860 / 0,781 | 0,862 / 0,860 / 0,801 |
+| Test: câu âm trả 0 | 1/3 | 3/3 |
+| p95 nóng, dev (dao động 33–36 ms giữa các lần chạy) | 34,9 ms | 33,3 ms |
+
+Câu đổi nhiều nhất (dev, R@10/MRR): D39 "áo giữ ấm mùa đông" 0/0 → 1,0/1,0; D30 "áo tím than" 0,1/0,14 → 0,6/1,0; D28 "bay tee" 0/0 → 0,33/1,0; D25 "quần jogger" 0,25 → 0,5. Câu âm sửa được: D48 "giày thể thao nam" (3 → 0), D49 "túi xách nữ" (148 → 0), T28 "áo dài truyền thống" (186 → 0), T30 "vest nam công sở" (1 → 0).
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp và Render tự triển khai, gõ trên staging "túi xách nữ", "giày thể thao nam" ra "Cửa hàng chưa bán …" và 0 sản phẩm; "áo giữ ấm mùa đông" ra đồ nỉ, áo khoác ở đầu; "áo tím than" ra sản phẩm có "tím than" trong tên ở đầu.
+Thực tế: (điền sau khi kiểm trên staging).
+
+### Điều kiện xem lại
+Bảo duyệt xong 80 nhãn và số đo đổi chiều; shop nhập loại hàng mới mà tên không chứa cụm trong danh sách; bật được ngữ nghĩa trên staging; khách than "chưa bán" chặn nhầm hàng đang có.

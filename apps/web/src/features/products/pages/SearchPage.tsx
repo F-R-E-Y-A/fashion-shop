@@ -172,7 +172,7 @@ export function SearchPage() {
         {products.isError && !data && (
           <ErrorNote label="Không tải được kết quả." onRetry={() => void products.refetch()} />
         )}
-        {data?.items.length === 0 && <EmptyResults />}
+        {data?.items.length === 0 && <EmptyResults unavailable={data.unavailable} />}
         {data && data.items.length > 0 && (
           <div className={products.isPlaceholderData ? styles.stale : undefined}>
             <ProductGrid

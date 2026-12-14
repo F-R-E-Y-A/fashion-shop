@@ -119,6 +119,9 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC12** (biên) Màu có tên lạ và mã hex hợp lệ được xếp vào họ màu gần nhất khi lọc, đếm và chọn ảnh.
 - **AC13** (thuận) Lọc theo chất liệu, phom, dịp mặc, kiểu dáng (`materials`, `fits`, `occasions`, `styles`, khoá lấy từ `facets`): một nhóm là HOẶC, các nhóm là VÀ; facet đếm bỏ qua chính nhóm đang chọn; sản phẩm chưa có dữ liệu bị loại khi nhóm đó đang lọc; nhóm không có dữ liệu thì không hiện ở web. Nguồn: cột `material` do admin nhập và `attributes` đã chuẩn hoá ([ADR-176](LOG.md#adr-176))
 - **AC14** (thuận) Văn bản nhúng của sản phẩm ghi thêm chất liệu, phom, dịp mặc, kiểu dáng; chất liệu và phom cũng khớp từ khoá luật ("áo lyocell", "slim")
+- **AC15** (âm) Câu hỏi loại hàng mà không sản phẩm đang bán nào có trong tên hay danh mục ("túi xách nữ", "giày thể thao nam", "áo dài truyền thống") trả rỗng, không nới; phản hồi có `unavailable` ghi loại hàng theo cách khách gõ, giao diện nói "Cửa hàng chưa bán …" ([ADR-223](LOG.md#adr-223))
+- **AC16** (thuận) Câu ý định mùa lạnh ("áo giữ ấm mùa đông") ra đồ nỉ, áo khoác; tên kiểu gõ sai hay gõ tiếng Anh ("bay tee", "jogger") ra đúng kiểu
+- **AC17** (thuận) Câu có màu ("áo tím than") đưa sản phẩm có tên màu đó trong tên lên trước khi xếp theo độ liên quan; khách tự chọn cách sắp thì giữ thứ tự khách chọn
 
 ---
 
