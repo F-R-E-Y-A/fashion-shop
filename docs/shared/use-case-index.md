@@ -1,6 +1,6 @@
 ---
 title: Danh mục use case
-updated: 2026-12-04
+updated: 2026-12-14
 status: đang dùng
 owner: Duy
 ---
@@ -21,7 +21,7 @@ owner: Duy
 | UC-01.7 | Cập nhật hồ sơ số đo vóc dáng (Body Profile) | Khách hàng | Mục tiêu con | Có thì tốt | Thấp | PH-01 | Duy, Bảo | [Đã viết](../features/sizing/use-cases.md) |
 | UC-01.8 | Xuất dữ liệu cá nhân (JSON) và tự xóa tài khoản | Khách hàng | Mục tiêu người dùng | Nên có | Vừa | HT-06 | Duy | Đang mở PR #217 (#193) |
 | UC-02.1 | Quản trị tài khoản và khóa/mở khóa người dùng | Quản trị viên | Mục tiêu người dùng | Phải có | Vừa | PH-03 | Tài | [Đã viết](../features/users/use-cases.md) |
-| UC-02.2 | Quản lý nhân viên (`STAFF`) và gán vai trò | Quản trị viên | Mục tiêu người dùng | Có thì tốt | Vừa | — | Duy | Ngoài phạm vi MVP (chỉ có `CUSTOMER` và `ADMIN`) |
+| UC-02.2 | Quản lý nhân viên (`STAFF`) và gán vai trò | Quản trị viên | Mục tiêu người dùng | Có thì tốt | Vừa | PH-03 | Duy | Đã cài ([ADR-210](../features/users/LOG.md#adr-210); mã giảm giá chỉ `ADMIN`: [ADR-224](../features/users/LOG.md#adr-224)) |
 | UC-03.1 | Duyệt danh mục sản phẩm | Khách vãng lai | Mục tiêu người dùng | Phải có | Vừa | PH-01 | Duy, Bảo | [Đã viết](../features/products/use-cases.md) |
 | UC-03.2 | Tìm kiếm sản phẩm (luật, từ điển, gợi ý, ngữ nghĩa) | Khách vãng lai | Mục tiêu người dùng | Phải có | Cao | PH-01 | Bảo | [Đã viết](../features/products/use-cases.md) |
 | UC-03.3 | Lọc đa thuộc tính và sắp xếp sản phẩm | Khách vãng lai | Mục tiêu con | Phải có | Vừa | PH-01 | Duy, Bảo | [Đã viết](../features/products/use-cases.md) |

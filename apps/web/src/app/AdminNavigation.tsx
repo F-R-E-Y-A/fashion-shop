@@ -29,7 +29,7 @@ const NAV_ITEMS = [
   { path: '/admin/looks', label: 'Bộ phối', icon: 'categories', adminOnly: true },
   { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
   { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions', adminOnly: false },
-  { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: false },
+  { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: true },
   { path: '/admin/users', label: 'Người dùng', icon: 'users', adminOnly: true },
   { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders', adminOnly: false },
   { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },

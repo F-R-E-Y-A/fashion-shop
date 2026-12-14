@@ -161,6 +161,15 @@ describe('PH-03 #198: Audit log day du, vai STAFF RBAC, sua hang loat & nhap CSV
       await t.http.get('/api/admin/inventory').set(bearer(staff.accessToken)).expect(200);
       await t.http.get('/api/admin/reports/summary').set(bearer(staff.accessToken)).expect(200);
       await t.http.get('/api/admin/notifications').set(bearer(staff.accessToken)).expect(200);
+      // Khuyen mai cong khai van mo cho STAFF; ma giam gia chi ADMIN (ADR-224)
+      await t.http.get('/api/admin/promotions').set(bearer(staff.accessToken)).expect(200);
+      await t.http.get('/api/admin/vouchers').set(bearer(staff.accessToken)).expect(403);
+      await t.http
+        .post('/api/admin/vouchers')
+        .set(bearer(staff.accessToken))
+        .send({ code: 'STAFF100', discountType: 'PERCENTAGE', discountValue: 100 })
+        .expect(403);
+      await t.http.get('/api/admin/vouchers').set(w.admin.auth).expect(200);
 
       // STAFF KHONG vao duoc hoan tien, tra hang, nguoi dung, nhat ky he thong
       await t.http.get('/api/admin/returns').set(bearer(staff.accessToken)).expect(403);

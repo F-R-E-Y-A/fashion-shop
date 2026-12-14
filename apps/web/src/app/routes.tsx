@@ -220,9 +220,6 @@ export function AppRoutes() {
               <Route path="promotions" element={<AdminPromotionsPage />} />
               <Route path="promotions/new" element={<AdminPromotionNewPage />} />
               <Route path="promotions/:id" element={<AdminPromotionDetailPage />} />
-              <Route path="vouchers" element={<AdminVouchersPage />} />
-              <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
-              <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
@@ -231,6 +228,10 @@ export function AppRoutes() {
               <Route element={<RequireAdmin allowedRoles={[ADMIN_ROLE]} inline />}>
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="users/:id" element={<AdminUserDetailPage />} />
+                {/* Ma giam gia chi ADMIN (ADR-224); khuyen mai van mo cho STAFF o tren. */}
+                <Route path="vouchers" element={<AdminVouchersPage />} />
+                <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
+                <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
                 <Route path="refunds" element={<RefundQueuePage />} />
                 <Route path="cod-reconciliation" element={<CodReconciliationPage />} />
                 <Route path="returns" element={<AdminReturnsPage />} />

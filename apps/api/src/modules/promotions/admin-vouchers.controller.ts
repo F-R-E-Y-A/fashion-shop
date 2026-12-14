@@ -32,7 +32,10 @@ import { PromotionsService } from './promotions.service.js';
 @ApiTags('admin-vouchers')
 @ApiBearerAuth()
 @Controller('admin/vouchers')
-@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)
+// Chi ADMIN (ADR-224): ma giam gia la ma rieng, phat tay duoc, bang vouchers khong ghi nguoi tao va module
+// khong ghi audit log, nen STAFF tao ma giam sau se khong de lai dau vet. Khuyen mai ap tu dong, cong khai,
+// van mo cho STAFF (admin-promotions.controller.ts).
+@RequireRoles(RoleCode.ADMIN)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
 @ApiForbiddenResponse({ description: 'Cần vai trò ADMIN hoặc STAFF' })
 @ApiBadRequestResponse({ description: 'Tham số hoặc dữ liệu không hợp lệ' })

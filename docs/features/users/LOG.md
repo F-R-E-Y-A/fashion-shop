@@ -1,6 +1,6 @@
 ---
 title: Tài khoản người dùng — nhật ký quyết định và thay đổi
-updated: 2026-10-03
+updated: 2026-12-14
 status: đang dùng
 owner: Tài
 ---
@@ -497,3 +497,34 @@ Mở lại quyết định khi hệ thống phân tầng vai `SUPER_ADMIN` / `ST
 4. **Sửa sản phẩm hàng loạt & nhập CSV không thêm thư viện ngoài:**
    - `PATCH /api/admin/products/bulk` hỗ trợ bật/tắt bán, chuyển danh mục lá và điều chỉnh giá theo `%` hoặc `VND`, tự tính lại `priceFrom` và ghi audit log từng biến thể đổi giá.
    - `POST /api/admin/products/import-csv` dùng bộ phân tích RFC-4180 nội bộ (`csv-parser.ts`), hỗ trợ `dryRun` xem trước không ghi DB và báo lỗi từng dòng.
+
+<a id="adr-224"></a>
+## 2026-12-14 · ADR-224 — Mã giảm giá chỉ `ADMIN` quản lý; khuyến mãi tự động vẫn mở cho `STAFF`
+
+**Loại:** quyết định · **Phạm vi:** `apps/api/src/modules/promotions/admin-vouchers.controller.ts`, `apps/web/src/app/routes.tsx`, `apps/web/src/app/AdminNavigation.tsx`, sơ đồ use case (UC-10.2, UC-10.3 chuyển từ Nhân viên sang Quản trị viên); sửa một phần mục 3 của [ADR-210](#adr-210) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- [ADR-210](#adr-210) mục 3 cho `STAFF` vào cả khuyến mãi lẫn mã giảm giá: `@RequireRoles(RoleCode.ADMIN, RoleCode.STAFF)` ở [admin-vouchers.controller.ts:35](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/src/modules/promotions/admin-vouchers.controller.ts#L35) và [admin-promotions.controller.ts:28](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/src/modules/promotions/admin-promotions.controller.ts#L28).
+- Bảng `vouchers` và `promotions` không có cột người tạo hay người sửa ([catalog.prisma:423](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/prisma/schema/catalog.prisma#L423), [catalog.prisma:446](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/prisma/schema/catalog.prisma#L446)), và module `promotions` không ghi `audit_logs`: `git grep -ci audit b366f9e -- apps/api/src/modules/promotions` không ra dòng nào. Tồn kho thì có `actor_user_id` kèm lý do ([orders.prisma:63](https://github.com/F-R-E-Y-A/fashion-shop/blob/b366f9e/apps/api/prisma/schema/orders.prisma#L63)).
+- Vậy một `STAFF` tạo được mã giảm 100 % rồi đưa riêng cho người quen mà hệ thống không lưu ai tạo. Tài liệu đã ghi `/admin/vouchers` là "quyền `ADMIN`" ([promotions/README.md:29](../promotions/README.md)), lệch với mã.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chuyển cả khuyến mãi và mã giảm giá sang `ADMIN` | Quy tắc gọn: mọi thứ giảm tiền thuộc `ADMIN` | `STAFF` không chạy được chiến dịch theo mùa, việc vận hành marketing dồn về một người | Có |
+| **B. Chỉ mã giảm giá sang `ADMIN` (chọn)** | Chặn đúng chỗ lạm dụng ngầm: mã là riêng tư, phát tay được, không dấu vết | Khuyến mãi vẫn chưa có dấu vết người tạo | Có |
+| C. Giữ quyền, thêm nhật ký cho khuyến mãi và mã giảm giá | `STAFF` giữ đủ việc | Chỉ phát hiện sau khi đã lạm dụng; thêm mã và migration ngay trước buổi bảo vệ | Có |
+| Không làm gì | Không tốn công | Giảng viên hỏi "nhân viên tự tạo mã giảm 100 %?" thì không có câu trả lời; tài liệu lệch mã | — |
+
+**Chọn B** vì mã giảm giá là mã riêng tư nên lạm dụng không ai thấy, còn khuyến mãi áp tự động, công khai trên trang sản phẩm nên sai là lộ ngay. Trade-off chấp nhận: khuyến mãi vẫn chưa ghi người tạo; nếu cần thì làm theo phương án C cho riêng khuyến mãi.
+
+Cài đặt: API chỉ `ADMIN` ở `admin-vouchers.controller.ts`; ba route `vouchers`, `vouchers/new`, `vouchers/:id` chuyển vào nhóm `<RequireAdmin allowedRoles={[ADMIN_ROLE]} inline />` của `routes.tsx` để `STAFF` bị chặn ngay ở router, không gọi API rồi nhận 403; mục menu "Mã giảm giá" thành `adminOnly`. Chỉ trang mã giảm giá gọi `admin-vouchers.api.ts`, nên không trang nào `STAFF` vào được còn gọi API này (`grep -rn "admin-vouchers.api\|/admin/vouchers" apps/web/src`).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi 14/12: vai `STAFF` có hợp lý không, giảng viên soi kỹ vai và nghiệp vụ | Giữ `STAFF`, bịt chỗ hở về tiền |
+| AI gợi ý | Claude Code (Opus 5.5, 14/12): chuyển cả khuyến mãi và mã giảm giá sang `ADMIN` (phương án A) | sửa: Bảo chốt chỉ mã giảm giá |
+
+**Kết luận:** `STAFF` vận hành hàng, kho, đơn, giao hàng, đánh giá và khuyến mãi công khai; `ADMIN` giữ tiền đi ra, đối soát, mã giảm giá, người dùng, cấu hình và nhật ký.
+**Bằng chứng:** `npx vitest run --project http test/admin-audit-staff.http.spec.ts test/admin-vouchers.http.spec.ts` (thư mục `apps/api`) → 2 tệp, 22 bài đạt, gồm `STAFF` nhận 403 ở `GET`/`POST /api/admin/vouchers` và 200 ở `GET /api/admin/promotions`; `npx vitest run src/app/AdminLayout.test.tsx` (thư mục `apps/web`) → 20 bài đạt, menu `STAFF` không còn "Mã giảm giá".
