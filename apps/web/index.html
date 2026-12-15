@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Khai bao thu tu lop tang truoc moi tep CSS cua Vite: khi dong goi tach chunk, chunk dung StoreKit
+         co the nap truoc index.css; dat o day bao dam `base` luon thua `storekit` va kieu khong lop. -->
+    <style>
+      @layer base, storekit;
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
