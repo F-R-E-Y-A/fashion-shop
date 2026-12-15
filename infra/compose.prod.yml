@@ -1,7 +1,11 @@
-# infra/compose.prod.yml — chay CA HE THONG nhu tren may that: Postgres + API (image) + web (nginx).
-# Dung de smoke test truoc khi deploy, va lam nen cho Azure o S3. Khong dung cho phat trien hang ngay.
+# infra/compose.prod.yml — chay CA HE THONG nhu tren may that: Postgres + Redis + Mailpit + API (image)
+# + web (nginx). Dung de smoke test truoc khi deploy, va lam nen cho Azure o S3. Khong dung cho phat
+# trien hang ngay.
 #   npm run prod:up    -> web http://localhost:8080 · api http://localhost:3001/api/healthz
+#                         hop thu OTP http://localhost:8026
 #   npm run prod:down
+# Cac secret duoi day la gia tri MAU, cong khai trong kho ma: chi chay tren may. Dem len may chu that
+# thi phai thay het bang secret rieng va doi Mailpit thanh SMTP that.
 name: fashion-shop-prod
 
 services:
@@ -20,6 +24,22 @@ services:
       timeout: 5s
       retries: 10
 
+  # Bo dem gioi han toc do, chi giu trang thai tam thoi nen khong bat persistence (nhu docker-compose.yml).
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Hop thu SMTP gia lap nhan OTP. Cong 8026 de khong dung Mailpit cua `npm run db:up` (8025).
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '8026:8025'
+
   api:
     build:
       context: ..
@@ -32,13 +52,27 @@ services:
       PORT: '3001'
       DATABASE_URL: postgresql://fashion:fashion@postgres:5432/fashion_shop?schema=public
       CORS_ORIGINS: http://localhost:8080
-      # Chay thu tren may thi nap luon du lieu gia cho co hang ma xem.
+      # Bien bat buoc theo apps/api/src/infra/config/env.ts; them bien bat buoc moi thi them ca o day.
+      JWT_ACCESS_SECRET: local-only-jwt-access-secret-not-for-production
+      OTP_PEPPER: local-only-otp-pepper-not-for-production-use
+      RATE_LIMIT_PEPPER: local-only-rate-limit-pepper-not-for-production
+      REDIS_URL: redis://redis:6379
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      SMTP_FROM: F.R.E.Y.A. <no-reply@fashion-shop.local>
+      # Trinh duyet goi thang API o cong 3001, khong qua proxy nao.
+      TRUST_PROXY_HOPS: '0'
+      # Nap danh muc, thuong hieu, mau, co. San pham phai nap rieng (docs/features/platform/staging.md).
       SEED_ON_START: 'true'
     ports:
       - '3001:3001'
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
 
   web:
     build:

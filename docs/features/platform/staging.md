@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-13
+updated: 2026-12-15
 status: đang dùng
 owner: Bảo
 ---
@@ -176,8 +176,17 @@ Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `f
 Không cần Render để thử cấu hình sản xuất:
 
 ```bash
-npm run prod:up      # dựng hai image rồi chạy cùng Postgres
+npm run prod:up      # dựng hai image rồi chạy cùng Postgres, Redis và Mailpit
 npm run prod:down
 ```
 
-Xong thì mở `http://localhost:8080` thấy giao diện, `http://localhost:3001/api/healthz` thấy tín hiệu sống. Đây cũng chính là thứ sẽ đem sang Azure ở S3.
+| Địa chỉ | Là gì |
+|---|---|
+| `http://localhost:8080` | Giao diện |
+| `http://localhost:3001/api/healthz` | Tín hiệu sống của máy chủ |
+| `http://localhost:8026` | Hộp thư Mailpit, lấy mã OTP khi đăng ký |
+
+- **Dừng `npm run dev:api` trước**, vì cụm này cũng dùng cổng 3001.
+- **Cửa hàng trống sản phẩm.** Cụm chỉ seed danh mục và bảng tra cứu, và không mở cổng Postgres ra máy.
+- **Secret trong `infra/compose.prod.yml` là giá trị mẫu, công khai trong kho.** Đem cụm này sang Azure ở S3 thì phải thay hết bằng secret riêng và đổi Mailpit thành SMTP thật.
+- **Thêm biến bắt buộc vào `apps/api/src/infra/config/env.ts` thì thêm cả vào tệp này**, nếu không máy chủ dừng ngay lúc khởi động và in tên biến thiếu (`docker logs fashion-shop-prod-api-1`).
