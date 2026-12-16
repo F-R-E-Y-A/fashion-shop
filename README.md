@@ -62,9 +62,10 @@ fashion-shop/
 ├── apps/
 │   ├── api/                      máy chủ NestJS
 │   │   ├── prisma/
-│   │   │   ├── schema/           lược đồ TÁCH THEO CHỦ SỞ HỮU
+│   │   │   ├── schema/           lược đồ tách tệp theo người phụ trách
 │   │   │   │   ├── base.prisma       generator, datasource · Bảo
 │   │   │   │   ├── catalog.prisma    bảng của Bảo
+│   │   │   │   ├── sizing.prisma     bảng cỡ và số đo · Bảo
 │   │   │   │   ├── orders.prisma     bảng của Duy
 │   │   │   │   └── identity.prisma   bảng của Tài
 │   │   │   ├── migrations/       lịch sử thay đổi bảng
@@ -72,12 +73,17 @@ fashion-shop/
 │   │   ├── src/
 │   │   │   ├── common/           tiện ích dùng chung: khuôn lỗi, phân trang
 │   │   │   ├── infra/            hạ tầng: Prisma, kiểm biến môi trường
-│   │   │   ├── modules/          MỖI PHÂN HỆ MỘT THƯ MỤC
-│   │   │   │   ├── health/
-│   │   │   │   ├── products/     danh mục, khám phá, tìm kiếm, import
-│   │   │   │   ├── auth/         xác thực và phân quyền
-│   │   │   │   ├── cart/         giỏ khách và giỏ tài khoản
-│   │   │   │   └── users/        quản trị tài khoản, hồ sơ, địa chỉ
+│   │   │   ├── modules/          MỖI PHÂN HỆ MỘT THƯ MỤC (19 thư mục)
+│   │   │   │   ├── health/           tín hiệu sống
+│   │   │   │   ├── auth/ · users/    xác thực, phân quyền, tài khoản, hồ sơ, địa chỉ
+│   │   │   │   ├── products/ · sizing/ · reviews/ · uploads/
+│   │   │   │   │                     danh mục, tìm kiếm, bảng cỡ, đánh giá, tải ảnh
+│   │   │   │   ├── cart/ · checkout/ · orders/ · payments/ · promotions/
+│   │   │   │   │                     giỏ hàng, đặt hàng, đơn, thanh toán, khuyến mãi
+│   │   │   │   ├── inventory/ · shipping/ · returns/
+│   │   │   │   │                     tồn kho, vận chuyển, trả hàng và hoàn tiền
+│   │   │   │   └── notifications/ · reporting/ · settings/ · audit/
+│   │   │   │                         thông báo, báo cáo, cài đặt, nhật ký thao tác
 │   │   │   ├── app.module.ts     nơi đăng ký phân hệ mới
 │   │   │   ├── app.setup.ts      thiết lập toàn cục, dùng chung với kiểm thử
 │   │   │   └── main.ts
@@ -88,10 +94,15 @@ fashion-shop/
 │       │   ├── app/              khung trang, định tuyến, provider
 │       │   ├── core/             gọi API, định dạng, bộ nhớ đệm
 │       │   ├── ui/               thành phần hiển thị dùng chung
-│       │   └── features/         MỖI PHÂN HỆ MỘT THƯ MỤC
-│       │       ├── products/     khám phá, tìm kiếm, trang chủ
-│       │       ├── account/      xác thực; hồ sơ/địa chỉ đang ở PR #29
-│       │       └── cart/         trang giỏ và liên kết trên header
+│       │   └── features/         MỖI PHÂN HỆ MỘT THƯ MỤC (14 thư mục)
+│       │       ├── products/ · reviews/ · policy/
+│       │       │                     khám phá, tìm kiếm, trang chủ, đánh giá, chính sách
+│       │       ├── account/          xác thực, hồ sơ, địa chỉ
+│       │       ├── cart/ · checkout/ · returns/ · notifications/
+│       │       │                     giỏ hàng, đặt hàng, trả hàng, thông báo
+│       │       └── overview/ · inventory/ · promotions/ · reporting/ · settings/ · audit/
+│       │                             các màn quản trị
+│       ├── e2e/                  kiểm thử đầu cuối Playwright
 │       ├── Dockerfile · nginx.conf · vercel.json
 ├── docs/                         tài liệu: README (đọc trước), LOG, shared/, features/
 ├── infra/compose.prod.yml        chạy cả cụm như môi trường thật

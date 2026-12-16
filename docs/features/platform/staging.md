@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-15
+updated: 2026-12-16
 status: đang dùng
 owner: Bảo
 ---
@@ -12,10 +12,12 @@ Máy chủ chạy **Render**, giao diện chạy **Vercel**. Đây là lựa ch�
 
 | | Địa chỉ |
 |---|---|
-| Giao diện | điền sau khi tạo dự án Vercel |
-| Máy chủ | điền sau khi tạo dịch vụ Render |
+| Giao diện | `https://fashion-shop-phi-three.vercel.app` |
+| Máy chủ | `https://fashion-shop-api-rivi.onrender.com` |
 | Đặc tả API | `<máy chủ>/api/docs` |
 | Tín hiệu sống | `<máy chủ>/api/healthz` |
+
+Hai địa chỉ đọc từ `gh variable list -e staging` (`STAGING_WEB_URL`, `STAGING_API_URL`) ngày 16/12; cùng ngày `/api/healthz` trả `gitSha` `4de21f2`.
 
 ## Ai bấm gì
 
