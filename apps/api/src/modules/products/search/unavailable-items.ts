@@ -25,7 +25,10 @@ const ITEM_TYPES: readonly ItemType[] = [
   { phrases: ['đồ bơi', 'áo tắm', 'bikini'] },
   { phrases: ['đồng hồ'] },
   { phrases: ['kính mắt', 'kính râm', 'mắt kính'] },
-  { phrases: ['trang sức', 'nhẫn', 'vòng tay', 'dây chuyền', 'khuyên tai', 'bông tai'] },
+  {
+    phrases: ['trang sức', 'nhẫn', 'vòng tay', 'dây chuyền', 'khuyên tai', 'bông tai'],
+    accentOnly: ['nhẫn'],
+  },
   { phrases: ['nước hoa'] },
   { phrases: ['cà vạt', 'caravat'] },
 ];

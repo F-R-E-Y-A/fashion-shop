@@ -485,6 +485,34 @@ describe('search: hang chua ban, y dinh mua lanh, ten kieu, ten mau (ADR-223)', 
     expect(search(SHOP, { q: 'áo dài truyền thống' }).total).toBe(0);
   });
 
+  it('UC-03.2/AC15 facet cung rong khi loai hang chua ban chi duoc nhac trong mo ta', () => {
+    const shop = prepareProducts([
+      row({
+        id: 'mota',
+        name: 'Quần thể thao nam',
+        cat: 'quan-dai',
+        catName: 'Quần dài',
+        root: 'quan',
+        rootName: 'Quần',
+        audience: 'nam',
+        description: 'Dễ phối cùng giày',
+      }),
+    ]);
+    const r = search(shop, { q: 'giày nam' });
+    expect(r.unavailable).toEqual(['giày']);
+    expect(r.total).toBe(0);
+    const { attrs, ...groups } = r.facets;
+    for (const counts of [...Object.values(groups), ...Object.values(attrs)]) {
+      expect([...counts]).toEqual([]);
+    }
+  });
+
+  it('UC-03.2/AC15 "ao so mi khong nhan" la "nhăn", khong phai "nhẫn"', () => {
+    const r = search(SHOP, { q: 'ao so mi khong nhan' });
+    expect(r.unavailable).toEqual([]);
+    expect(ids(r)).toContain('somi');
+  });
+
   it('UC-03.2/AC15 loai hang co ban thi khong chan, ke ca khi go "túi"', () => {
     const r = search(SHOP, { q: 'quần túi ốp' });
     expect(r.unavailable).toEqual([]);
@@ -514,5 +542,16 @@ describe('search: hang chua ban, y dinh mua lanh, ten kieu, ten mau (ADR-223)', 
     // Khach tu chon cach sap thi giu dung thu tu do.
     const newest = search(SHOP, { q: 'áo tím than', sort: 'newest' });
     expect(ids(newest)).toEqual(['navy2', 'navy']);
+  });
+
+  it('UC-03.2/AC17 mau de nham khi bo dau: "cổ tim" khong phai "tím", "bộ đồ" khong phai "đỏ"', () => {
+    const shop = prepareProducts([
+      row({ id: 'cotim', name: 'Áo thun nữ cổ tim', colors: ['Tím'] }),
+      row({ id: 'tim', name: 'Áo thun nữ tím', colors: ['Tím'] }),
+      row({ id: 'bodo', name: 'Áo thun nữ bộ đồ', colors: ['Đỏ'] }),
+      row({ id: 'do', name: 'Áo thun nữ đỏ', colors: ['Đỏ'] }),
+    ]);
+    expect(ids(search(shop, { q: 'áo tím' }))).toEqual(['tim', 'cotim']);
+    expect(ids(search(shop, { q: 'áo đỏ' }))).toEqual(['do', 'bodo']);
   });
 });

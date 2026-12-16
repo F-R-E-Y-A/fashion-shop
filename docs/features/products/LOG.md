@@ -1215,7 +1215,7 @@ Chi tiết:
 | Bảo | Muốn demo tìm kiếm hoàn chỉnh trên staging (14/12) | Mở việc này |
 | AI nêu | Claude Code (Opus 5.5, 14/12): xét cả mô tả thì "giày" lọt vì mô tả nhắc giày; chỉ xét tên và danh mục | Giữ |
 | AI nêu | Đẩy tên màu lên làm D29 "áo thun trắng nữ" mất một sản phẩm có nhãn khỏi top 10 (R@10 1,000 → 0,900) dù nDCG tăng | Chấp nhận, chờ Bảo |
-| Người phản biện | Chưa có | [TBD — hỏi Duy hoặc Tài khi duyệt PR] |
+| Người phản biện | Duy, review [PR #231](https://github.com/F-R-E-Y-A/fashion-shop/pull/231) (14/12): "nhẫn" chặn nhầm câu gõ không dấu "ao so mi khong nhan"; chặn rồi mà `facets` vẫn đếm sản phẩm nhắc loại hàng trong mô tả; "tím", "đỏ" khớp nhầm "cổ tim", "bộ đồ" khi đẩy tên màu lên | Sửa cả ba, có bài kiểm thử AC15, AC17 (16/12) |
 
 **Kết luận:** luật tự nhận loại hàng shop chưa bán và trả rỗng có lời giải thích, thay vì nới ra hàng khác hẳn; thêm từ điển cho câu mùa lạnh và tên kiểu hay gõ sai.
 **Bằng chứng:** commit [2e2c986](https://github.com/F-R-E-Y-A/fashion-shop/commit/2e2c986), nhánh `task/ph-01-search-demo`, 14/12: [unavailable-items.ts](https://github.com/F-R-E-Y-A/fashion-shop/blob/2e2c986/apps/api/src/modules/products/search/unavailable-items.ts), bước chặn trước khi nới [catalog-engine.ts:498](https://github.com/F-R-E-Y-A/fashion-shop/blob/2e2c986/apps/api/src/modules/products/search/catalog-engine.ts#L498). `npx vitest run src/modules/products/search/` (apps/api) → 13 tệp, 209 bài xanh; bài mới gắn `UC-03.2/AC15`–`AC17` ở `catalog-engine.spec.ts`, `unavailable-items.spec.ts`. Web: `SearchPage.test.tsx`, `overlay-groups.test.ts` thêm bài AC15.

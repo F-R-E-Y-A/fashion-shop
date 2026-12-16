@@ -415,14 +415,17 @@ export interface SearchResult {
   semantic: SemanticInfo;
 }
 
-/** Cum tu mau trong tu dien cua cac ho mau, ban co dau va khong dau (UC-03.2/AC17). */
+/**
+ * Cum tu mau trong tu dien cua cac ho mau, ban co dau va khong dau (UC-03.2/AC17). Cum `accentOnly`
+ * khong co ban khong dau: "tím" trung "cổ tim", "đỏ" trung "bộ đồ".
+ */
 function colorPhrases(
   dict: readonly DictEntry[],
   families: readonly string[],
-): Array<{ low: string; asc: string }> {
+): Array<{ low: string; asc: string | null }> {
   return dict
     .filter((e) => e.dim === 'color' && families.includes(e.value))
-    .map((e) => ({ low: e.low.join(' '), asc: e.asc.join(' ') }));
+    .map((e) => ({ low: e.low.join(' '), asc: e.accentOnly ? null : e.asc.join(' ') }));
 }
 
 /**
@@ -495,8 +498,11 @@ export function search(
   const fromQuery = (picked: string[], clicked: string[]): boolean =>
     picked.some((v) => !clicked.includes(v));
   // Hang cua hang khong ban (tui xach, giay...) thi noi ra se ra hang khac han: tra rong ngay.
-  if (unavailable.length) hits = [];
-  else if (!hits.length && q.trim()) {
+  // Xoa ca diem khop, khong thi facet van dem san pham chi nhac loai hang do trong mo ta.
+  if (unavailable.length) {
+    hits = [];
+    scores = products.map(() => null);
+  } else if (!hits.length && q.trim()) {
     const steps: Array<[string, () => boolean, () => void]> = [
       [
         'bỏ từ khoá tự do',
@@ -582,7 +588,8 @@ export function search(
     const named = colorPhrases(dict, intent.colorFamilies);
     const mentions = (p: PreparedProduct): boolean =>
       named.some(
-        ({ low, asc }) => p.nameLow.includes(` ${low} `) || p.nameAsc.includes(` ${asc} `),
+        ({ low, asc }) =>
+          p.nameLow.includes(` ${low} `) || (asc !== null && p.nameAsc.includes(` ${asc} `)),
       );
     hits = [...hits.filter((h) => mentions(h.p)), ...hits.filter((h) => !mentions(h.p))];
   }

@@ -33,6 +33,9 @@ describe('unavailableItems (UC-03.2/AC15)', () => {
     expect(unavailableItems('ao dep', SHOP)).toEqual([]);
     expect(unavailableItems('áo đẹp', SHOP)).toEqual([]);
     expect(unavailableItems('dép nam', SHOP)).toEqual(['dép']);
+    expect(unavailableItems('ao so mi khong nhan', SHOP)).toEqual([]);
+    expect(unavailableItems('vai nhan', SHOP)).toEqual([]);
+    expect(unavailableItems('nhẫn bạc', SHOP)).toEqual(['nhẫn']);
   });
 
   it('khong xet mo ta: chi ten va danh muc noi san pham la gi', () => {
