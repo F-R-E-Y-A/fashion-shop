@@ -11,21 +11,24 @@
 }
 .control select {
   -webkit-appearance: none;
+  -moz-appearance: none;
   appearance: none;
-  /* Trinh duyet ho tro thi o rong vua bang lua chon dang chon, khong theo lua chon dai nhat. */
-  field-sizing: content;
   width: 100%;
   min-width: 0;
   height: 100%;
   min-height: 44px;
-  padding: 0 26px 0 10px;
+  padding: 0 28px 0 10px;
   text-overflow: ellipsis;
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
+  background-image: none;
   color: var(--ink);
   font: 400 0.875rem var(--font-body);
   cursor: pointer;
+}
+.control select::-ms-expand {
+  display: none;
 }
 .control select:focus-visible {
   outline: 2px solid var(--accent);
@@ -33,6 +36,8 @@
 }
 .control svg {
   position: absolute;
-  right: 4px;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
   pointer-events: none;
 }
