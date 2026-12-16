@@ -108,6 +108,12 @@
   color: var(--accent);
   font-size: 0.8rem;
 }
+.toggleMore {
+  composes: link from '../../../ui/StoreKit.module.css';
+  justify-self: start;
+  min-height: 44px;
+  font-size: 0.84rem;
+}
 .count {
   color: var(--muted);
   font: 400 0.7rem var(--font-mono);
