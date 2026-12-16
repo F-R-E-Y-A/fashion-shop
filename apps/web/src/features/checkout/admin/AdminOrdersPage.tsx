@@ -209,6 +209,21 @@ function AdminOrders() {
         </div>
       </header>
 
+      <details className={styles.guide}>
+        <summary className={styles.guideSummary}>Hướng dẫn xử lý đơn hàng cho người mới</summary>
+        <ol className={styles.guideSteps}>
+          <li>
+            Chọn tab <strong>Cần xử lý</strong> để lọc các đơn COD mới hoặc đơn cần đối soát.
+          </li>
+          <li>
+            Mở chi tiết đơn, kiểm tra địa chỉ và bấm <strong>Xác nhận đơn</strong>.
+          </li>
+          <li>
+            Bấm <strong>Tạo vận đơn GHN</strong> để lấy mã vận đơn và in nhãn đóng gói A5.
+          </li>
+        </ol>
+      </details>
+
       <nav className={styles.tabs} aria-label="Lọc theo trạng thái">
         {ORDER_TABS.map((item) => (
           <button

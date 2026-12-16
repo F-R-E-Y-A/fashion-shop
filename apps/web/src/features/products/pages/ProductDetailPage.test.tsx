@@ -650,4 +650,20 @@ describe('ProductDetailPage (UC-03.4)', () => {
     );
     expect(screen.queryByText('Gợi ý phối đồ')).not.toBeInTheDocument();
   });
+
+  it('UC-03.4 hien lien ket nhay toi khu danh gia ngay dau trang ke ca khi chua co danh gia', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(/\/(related|looks)$/.test(url.pathname) ? [] : detail);
+      }),
+    );
+    renderDetail();
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('link', { name: 'Xem đánh giá khách hàng' })).toHaveAttribute(
+      'href',
+      '#danh-gia',
+    );
+  });
 });

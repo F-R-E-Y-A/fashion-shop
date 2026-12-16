@@ -77,6 +77,12 @@ export class ProductListResponse {
   })
   relaxed?: string[];
   @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Chi co khi co tham so search. Loai hang trong cau ma cua hang chua ban (vd. "túi xách"), theo cach khach go; co thi items rong va khong noi truy van (UC-03.2/AC15)',
+  })
+  unavailable?: string[];
+  @ApiPropertyOptional({
     enum: ['hybrid', 'rules'],
     description:
       'Chi co khi co tham so search. hybrid: xep gop luat va ngu nghia (ADR-048); rules: chi theo luat (tat, chua san sang, loi hay xep theo gia)',

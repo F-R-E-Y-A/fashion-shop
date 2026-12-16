@@ -182,6 +182,63 @@
 .storeLink:hover {
   color: var(--accent);
 }
+.themeToggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.themeToggle:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.themeToggle[aria-pressed='true'] {
+  background: var(--surface);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+/* Che do diu mat theo phan hoi P10-P11: thanh ben dung nen Sand sang diu, giu dung token F.R.E.Y.A. */
+.shell[data-theme='soft'] .side,
+.shell[data-theme='soft'] .drawer {
+  background: var(--surface);
+  color: var(--muted);
+  border-right: 1px solid var(--line);
+}
+.shell[data-theme='soft'] .brand,
+.shell[data-theme='soft'] .brandName {
+  color: var(--ink);
+}
+.shell[data-theme='soft'] .brandRole,
+.shell[data-theme='soft'] .navLabel,
+.shell[data-theme='soft'] .navLink,
+.shell[data-theme='soft'] .store {
+  color: var(--muted);
+}
+.shell[data-theme='soft'] .navLink:hover {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.shell[data-theme='soft'] .active {
+  border-left-color: var(--accent);
+  color: var(--ink);
+  background: var(--paper);
+}
+.shell[data-theme='soft'] .account,
+.shell[data-theme='soft'] .store {
+  border-top-color: var(--line);
+}
+.shell[data-theme='soft'] .drawerHeading .iconButton {
+  border-color: var(--line);
+  color: var(--ink);
+}
 .main {
   flex: 1;
   width: 100%;
@@ -302,6 +359,12 @@
     min-height: 64px;
     padding: 8px 16px;
     gap: 8px;
+  }
+  .topbarEnd {
+    gap: 8px;
+  }
+  .themeToggle {
+    padding: 0 8px;
   }
   .breadcrumb {
     gap: 6px;

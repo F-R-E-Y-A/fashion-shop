@@ -247,6 +247,19 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
       expect(res.body).toMatchObject({ items: [], total: 0, totalPages: 1, relaxed: [] });
     });
 
+    it('UC-03.2/AC15 loai hang cua hang chua ban tra rong kem unavailable, khong noi', async () => {
+      const res = await list({ search: 'túi xách nữ' }).expect(200);
+      expect(res.body).toMatchObject({
+        items: [],
+        total: 0,
+        relaxed: [],
+        unavailable: ['túi xách'],
+      });
+      const sold = await list({ search: 'áo nữ' }).expect(200);
+      expect(sold.body.unavailable).toEqual([]);
+      expect(sold.body.total).toBeGreaterThan(0);
+    });
+
     it('UC-03.2/AC4 san pham ngung ban khong xuat hien', async () => {
       const target = PRODUCTS.find((p) => p.slug === 'mu-bucket-canvas');
       if (!target) throw new Error('Fixture thieu mu-bucket-canvas');

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { SearchInterpretation } from '../api/index.js';
+import type { CatalogFacets, SearchInterpretation } from '../api/index.js';
 import { type CatalogParams, emptyCatalogParams } from '../lib/catalog-params.js';
 import { facets, interpretation } from '../test-support/catalog-fixtures.js';
 import { FilterPanel } from './FilterPanel.js';
@@ -11,12 +11,14 @@ import { FilterPanel } from './FilterPanel.js';
 function Harness({
   initial = emptyCatalogParams,
   interp,
+  customFacets = facets,
   sheetOpen = false,
   onCloseSheet = () => undefined,
   onParams,
 }: {
   initial?: CatalogParams;
   interp?: SearchInterpretation;
+  customFacets?: CatalogFacets;
   sheetOpen?: boolean;
   onCloseSheet?: () => void;
   onParams?: (params: CatalogParams) => void;
@@ -26,7 +28,7 @@ function Harness({
   return (
     <FilterPanel
       id="filters"
-      facets={facets}
+      facets={customFacets}
       interpretation={interp}
       params={params}
       total={12}
@@ -136,5 +138,29 @@ describe('FilterPanel (UC-03.3)', () => {
     render(<Harness />);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(document.documentElement.style.overflow).toBe('');
+  });
+
+  it('UC-03.3 thu gon khi co tren 6 danh muc, giu muc dang chon va cho mo rong them', () => {
+    const manyCategories = Array.from({ length: 8 }, (_, idx) => ({
+      slug: `cat-${idx + 1}`,
+      name: `Danh mục ${idx + 1}`,
+      parentSlug: null,
+      count: 10 - idx,
+    }));
+    render(
+      <Harness
+        initial={{ ...emptyCatalogParams, categories: ['cat-8'] }}
+        customFacets={{ ...facets, categories: manyCategories }}
+      />,
+    );
+    expect(screen.getByRole('button', { name: /Danh mục 8/ })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: /Danh mục 7/ })).not.toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Xem thêm 2 danh mục' });
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: /Danh mục 7/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Thu gọn danh mục' })).toBeInTheDocument();
   });
 });

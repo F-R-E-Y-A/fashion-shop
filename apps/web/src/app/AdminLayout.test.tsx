@@ -29,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.documentElement.style.overflow = '';
+  window.localStorage.removeItem('freya_admin_theme');
   mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
@@ -256,5 +257,19 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     media();
     mount();
     expect(await screen.findByRole('button', { name: /Thông báo/ })).toBeInTheDocument();
+  });
+  it('chuyển đổi giao diện quản trị dịu mắt và lưu lựa chọn vào localStorage', async () => {
+    media();
+    const { container } = mount();
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị dịu mắt' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(container.firstChild).toHaveAttribute('data-theme', 'default');
+    await user.click(toggle);
+    expect(container.firstChild).toHaveAttribute('data-theme', 'soft');
+    expect(window.localStorage.getItem('freya_admin_theme')).toBe('soft');
+    expect(
+      screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị mặc định' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 });

@@ -181,6 +181,12 @@
   background: transparent;
   font-size: 0.82rem;
 }
+@media (max-width: 767px) {
+  .hints {
+    padding-right: 24px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+  }
+}
 @media (pointer: coarse) {
   .hints .hint {
     min-height: 44px;
