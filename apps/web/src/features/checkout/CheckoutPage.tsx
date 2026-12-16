@@ -242,7 +242,12 @@ export function CheckoutPage() {
         <div className={styles.main}>
           <section className={styles.section}>
             <div className={styles.sectionHead}>
-              <h2 className={styles.sectionTitle}>Địa chỉ giao hàng</h2>
+              <h2 className={styles.sectionTitle}>
+                <span className={styles.stepIndex} aria-hidden="true">
+                  01
+                </span>
+                Địa chỉ giao hàng
+              </h2>
               <div className={styles.sectionActions}>
                 {!addingAddress && (
                   <button
@@ -368,7 +373,12 @@ export function CheckoutPage() {
           {quote && (
             <section className={styles.section}>
               <div className={styles.sectionHead}>
-                <h2 className={styles.sectionTitle}>Sản phẩm đã chọn</h2>
+                <h2 className={styles.sectionTitle}>
+                  <span className={styles.stepIndex} aria-hidden="true">
+                    02
+                  </span>
+                  Sản phẩm đã chọn
+                </h2>
                 <span className={styles.muted}>{count} món</span>
               </div>
               <ul className={styles.items}>
@@ -404,6 +414,9 @@ export function CheckoutPage() {
             <section className={styles.section}>
               <fieldset className={`${styles.options} ${styles.fieldset}`}>
                 <legend className={`${styles.sectionTitle} ${styles.legend}`}>
+                  <span className={styles.stepIndex} aria-hidden="true">
+                    03
+                  </span>
                   Phương thức thanh toán
                 </legend>
                 {gateways.map((item) => (
@@ -432,20 +445,31 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </fieldset>
-              <p className={styles.muted}>
-                {gateway === 'COD'
-                  ? 'Shop sẽ gọi xác nhận trong 3 ngày rồi giao hàng; thanh toán tiền mặt khi nhận hàng.'
-                  : `Thanh toán qua ${selectedGateway?.label} trong ${quote.payMinutes ?? quote.holdMinutes} phút; hàng được giữ ${quote.holdMinutes} phút để chờ cổng xác nhận. Tải lại trang hoặc thử lại không gia hạn.`}
-              </p>
+              <div className={styles.orderNote} role="note" aria-label="Lưu ý đặt hàng">
+                <p className={styles.orderNoteTitle}>Lưu ý đặt hàng &amp; giao nhận</p>
+                <p className={styles.orderNoteBody}>
+                  {gateway === 'COD'
+                    ? 'Shop sẽ gọi xác nhận trong 3 ngày rồi giao hàng; thanh toán tiền mặt khi nhận hàng.'
+                    : `Thanh toán qua ${selectedGateway?.label} trong ${quote.payMinutes ?? quote.holdMinutes} phút; hàng được giữ ${quote.holdMinutes} phút để chờ cổng xác nhận. Tải lại trang hoặc thử lại không gia hạn.`}
+                </p>
+              </div>
             </section>
           )}
           {!quote && !selectionMissing && !preview.isError && addresses.data?.length === 0 && (
             <section className={styles.section}>
-              <h2 className={styles.sectionTitle}>Phương thức thanh toán</h2>
-              <p className={styles.muted}>
-                Hỗ trợ thanh toán khi nhận hàng (COD) và thanh toán trực tuyến (VNPAY, MoMo). Lưu
-                địa chỉ giao hàng để xem lựa chọn khả dụng và tính phí vận chuyển.
-              </p>
+              <h2 className={styles.sectionTitle}>
+                <span className={styles.stepIndex} aria-hidden="true">
+                  02
+                </span>
+                Phương thức thanh toán
+              </h2>
+              <div className={styles.orderNote} role="note" aria-label="Lưu ý đặt hàng">
+                <p className={styles.orderNoteTitle}>Lưu ý đặt hàng &amp; giao nhận</p>
+                <p className={styles.orderNoteBody}>
+                  Hỗ trợ thanh toán khi nhận hàng (COD) và thanh toán trực tuyến (VNPAY, MoMo). Lưu
+                  địa chỉ giao hàng để xem lựa chọn khả dụng và tính phí vận chuyển.
+                </p>
+              </div>
             </section>
           )}
         </div>
