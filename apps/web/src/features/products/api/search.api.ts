@@ -95,6 +95,8 @@ export interface SuggestResponse {
   interpretation: SearchInterpretation;
   total: number;
   relaxed: string[];
+  /** API cu chua co truong nay. */
+  unavailable?: string[];
   products: Product[];
   categories: SuggestCategory[];
   queries: SuggestQuery[];

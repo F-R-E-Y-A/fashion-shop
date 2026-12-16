@@ -21,6 +21,11 @@ export class SuggestResponse {
   @ApiProperty({ description: 'Tong so san pham khop cau da go' }) total!: number;
   @ApiProperty({ type: [String], description: 'Cac buoc da noi truy van; rong neu khong phai noi' })
   relaxed!: string[];
+  @ApiProperty({
+    type: [String],
+    description: 'Loai hang trong cau ma cua hang chua ban; rong neu khong co (UC-03.2/AC15)',
+  })
+  unavailable!: string[];
   @ApiProperty({ type: [ProductResponse] }) products!: ProductResponse[];
   @ApiProperty({ type: [SuggestCategoryResponse] }) categories!: SuggestCategoryResponse[];
   @ApiProperty({ type: [SuggestQueryResponse] }) queries!: SuggestQueryResponse[];

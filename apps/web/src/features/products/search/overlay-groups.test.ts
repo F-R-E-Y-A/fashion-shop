@@ -72,4 +72,10 @@ describe('describeUnderstanding', () => {
       'Tìm theo chữ · đã bỏ lọc giá',
     );
   });
+
+  it('UC-03.2/AC15 hang cua hang chua ban: noi thang thay cho dong da hieu', () => {
+    expect(describeUnderstanding({ ...suggestion, unavailable: ['túi xách', 'giày'] })).toBe(
+      'Cửa hàng chưa bán túi xách, giày',
+    );
+  });
 });

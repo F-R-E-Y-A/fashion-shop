@@ -20,6 +20,7 @@ import {
   passesAttrs,
   type ProductAttrs,
 } from './product-attributes.js';
+import { unavailableItems } from './unavailable-items.js';
 
 /**
  * Bo may loc va xep hang tren danh sach san pham da nap vao bo nho. Ham thuan, khong doc DB:
@@ -405,11 +406,26 @@ export interface SearchResult {
   groups: TermGroup[];
   /** Nhan cac buoc da noi, theo thu tu; rong neu khong phai noi. */
   relaxed: string[];
+  /** Loai hang trong cau ma catalog khong co (UC-03.2/AC15): co thi tra rong, khong noi. */
+  unavailable: string[];
   sort: SortKey;
   items: PreparedProduct[];
   total: number;
   facets: FacetCounts;
   semantic: SemanticInfo;
+}
+
+/**
+ * Cum tu mau trong tu dien cua cac ho mau, ban co dau va khong dau (UC-03.2/AC17). Cum `accentOnly`
+ * khong co ban khong dau: "tím" trung "cổ tim", "đỏ" trung "bộ đồ".
+ */
+function colorPhrases(
+  dict: readonly DictEntry[],
+  families: readonly string[],
+): Array<{ low: string; asc: string | null }> {
+  return dict
+    .filter((e) => e.dim === 'color' && families.includes(e.value))
+    .map((e) => ({ low: e.low.join(' '), asc: e.accentOnly ? null : e.asc.join(' ') }));
 }
 
 /**
@@ -425,6 +441,7 @@ export function search(
 ): SearchResult {
   const q = state.q ?? '';
   const intent = parseQuery(q, dict);
+  const unavailable = unavailableItems(q, products);
   const given = state.filters ?? {};
   const ex: EngineFilters = {
     categories: given.categories ?? [],
@@ -480,7 +497,12 @@ export function search(
   // nao thi dung: tra rong (UC-03.2/E1, AC3), khong tra ca Catalog.
   const fromQuery = (picked: string[], clicked: string[]): boolean =>
     picked.some((v) => !clicked.includes(v));
-  if (!hits.length && q.trim()) {
+  // Hang cua hang khong ban (tui xach, giay...) thi noi ra se ra hang khac han: tra rong ngay.
+  // Xoa ca diem khop, khong thi facet van dem san pham chi nhac loai hang do trong mo ta.
+  if (unavailable.length) {
+    hits = [];
+    scores = products.map(() => null);
+  } else if (!hits.length && q.trim()) {
     const steps: Array<[string, () => boolean, () => void]> = [
       [
         'bỏ từ khoá tự do',
@@ -560,12 +582,24 @@ export function search(
   } else {
     hits.sort(SORTS[sort]);
   }
+  // Mau trong cau (UC-03.2/AC17): san pham co ten mau do trong ten len truoc, giu thu tu con lai.
+  // Khach tu chon cach sap thi khong dao.
+  if (!state.sort && !intent.sort && intent.colorFamilies.length) {
+    const named = colorPhrases(dict, intent.colorFamilies);
+    const mentions = (p: PreparedProduct): boolean =>
+      named.some(
+        ({ low, asc }) =>
+          p.nameLow.includes(` ${low} `) || (asc !== null && p.nameAsc.includes(` ${asc} `)),
+      );
+    hits = [...hits.filter((h) => mentions(h.p)), ...hits.filter((h) => !mentions(h.p))];
+  }
   return {
     intent,
     asked,
     applied: f,
     groups,
     relaxed,
+    unavailable,
     sort,
     items: hits.map((h) => h.p),
     total: hits.length,

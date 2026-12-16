@@ -126,6 +126,20 @@ describe('SearchPage (UC-03.2, UC-03.3)', () => {
     );
   });
 
+  it('UC-03.2/AC15 hang cua hang chua ban: noi ro chua ban va van goi y danh muc', async () => {
+    stubFetch(() =>
+      jsonResponse(
+        productPage([], { interpretation, relaxed: [], unavailable: ['túi xách'], facets }),
+      ),
+    );
+    renderPage(`/tim-kiem?${new URLSearchParams({ q: 'túi xách nữ' })}`);
+    expect(
+      await screen.findByRole('heading', { name: 'Cửa hàng chưa bán túi xách.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Thử bỏ bớt một ý/)).not.toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Áo' })).toHaveAttribute('href', '/danh-muc/ao');
+  });
+
   it('chip "Da hieu" lay tu interpretation; bam x bo dung nhung chu da sinh ra chip', async () => {
     stubFetch(() => jsonResponse(results()));
     renderPage(`/tim-kiem?${new URLSearchParams({ q: 'polo nữ trắng dưới 100k' })}`);
