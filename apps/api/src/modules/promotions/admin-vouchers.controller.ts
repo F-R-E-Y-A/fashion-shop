@@ -37,7 +37,7 @@ import { PromotionsService } from './promotions.service.js';
 // van mo cho STAFF (admin-promotions.controller.ts).
 @RequireRoles(RoleCode.ADMIN)
 @ApiUnauthorizedResponse({ description: 'Chưa đăng nhập' })
-@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN hoặc STAFF' })
+@ApiForbiddenResponse({ description: 'Cần vai trò ADMIN' })
 @ApiBadRequestResponse({ description: 'Tham số hoặc dữ liệu không hợp lệ' })
 export class AdminVouchersController {
   constructor(private readonly promotionsService: PromotionsService) {}
