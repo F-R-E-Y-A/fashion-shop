@@ -233,7 +233,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
   });
-  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký, bảo mật 2FA)', () => {
+  it('PH-03 #198, ADR-224: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, mã giảm giá, trả hàng, hoàn tiền, nhật ký, bảo mật 2FA)', () => {
     media();
     mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
     mount('/admin/orders');
@@ -243,6 +243,8 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       .map((link) => link.getAttribute('href'));
     expect(hrefs).toContain('/admin/orders');
     expect(hrefs).toContain('/admin/products');
+    expect(hrefs).toContain('/admin/promotions');
+    expect(hrefs).not.toContain('/admin/vouchers');
     expect(hrefs).not.toContain('/admin/users');
     expect(hrefs).not.toContain('/admin/returns');
     expect(hrefs).not.toContain('/admin/refunds');
