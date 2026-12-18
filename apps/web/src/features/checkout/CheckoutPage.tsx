@@ -400,6 +400,17 @@ export function CheckoutPage() {
                       <p className={styles.itemMeta}>
                         {item.variantLabel} · {formatPrice(item.price)} × {item.quantity}
                       </p>
+                      {item.previousPrice !== undefined && (
+                        <p
+                          className={
+                            item.priceChange === 'DOWN' ? styles.priceDown : styles.priceUp
+                          }
+                        >
+                          {item.priceChange === 'DOWN'
+                            ? `Vừa giảm từ ${formatPrice(item.previousPrice)}`
+                            : `Giá tăng từ ${formatPrice(item.previousPrice)}`}
+                        </p>
+                      )}
                     </div>
                     <p className={styles.itemTotal}>
                       {formatPrice(item.subtotal ?? String(Number(item.price) * item.quantity))}

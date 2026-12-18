@@ -130,3 +130,42 @@ Bảo thử tay ngày 13/12 và nêu hai chỗ: giỏ hiện món cũ nhất tr�
 
 Bằng chứng (13/12, chưa commit): `npx vitest run --project http test/cart.http.spec.ts` trong `apps/api` → 19/19 đạt; tám tệp HTTP giỏ và thanh toán khác → 105/105 đạt; web `npx vitest run src/features/cart src/features/products/pages/ProductDetailPage.test.tsx src/app src/features/account` → 342/342 đạt (thêm [CartAddedToast.test.tsx](../../../apps/web/src/features/cart/components/CartAddedToast.test.tsx), 6 bài). Tài liệu đã sửa theo: [README.md](README.md).
 
+
+<a id="adr-225"></a>
+## 2026-12-18 · ADR-225 — Giá đổi trong giỏ chỉ báo cho khách, không bỏ chọn hay chặn mua
+
+**Loại:** quyết định · **Phạm vi:** khách; Cart (`readCart`, xác nhận giá), Checkout (`quote`), web giỏ và trang thanh toán · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Theo [ADR-161](#adr-161), giá bán khác `acknowledgedPrice` thì dòng giỏ bị bỏ chọn, `canCheckout = false`, món rơi xuống nhóm "Món chưa thể mua"; khách bấm "Xác nhận giá mới" rồi phải tự chọn lại. Giá **giảm** cũng bị chặn như giá tăng.
+- `quote` trả 409 `QUOTE_CHANGED` khi còn món có `previousPrice`, tức chặn lần hai cho cùng mục đích.
+- Chốt chặn ở bước tạo đơn đã có: `fingerprint` báo giá băm giá từng món ([checkout.service.ts:432](../../../apps/api/src/modules/checkout/checkout.service.ts#L432)); giá đổi giữa lúc báo giá và lúc đặt thì tạo đơn trả `QUOTE_CHANGED` (UC-07.1/AC3).
+- Khảo sát KS-01 câu 4.2: 24/41 người gặp giá hoặc ưu đãi đổi khi quay lại giỏ. Nỗi đau là đổi giá **mà không được báo**, không phải thiếu bước xác nhận (suy luận).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ ADR-161 | Khách không thể đặt khi chưa bấm xác nhận | Giảm giá cũng thêm thao tác; món bị bỏ chọn dễ bị quên, mất đơn | — |
+| **B. Báo, không chặn (chọn)** | Giảm giá hiện nhãn "Vừa giảm từ …"; tăng giá cảnh báo đỏ; món giữ trạng thái chọn; tiền luôn theo giá hiện tại; trang thanh toán hiện lại thay đổi | Khách lướt nhanh có thể không đọc cảnh báo tăng giá trong giỏ | Có: chỉ đổi điều kiện `unselect`, `canCheckout` |
+| C. Chỉ chặn khi giá tăng | An toàn hơn B với giá tăng | Vẫn bỏ chọn món; trùng với chốt fingerprint | Có |
+
+**Chọn B** vì khách vẫn thấy giá mới ở ba chỗ (dòng giỏ, tổng tiền, trang thanh toán) trước khi trả tiền, và giá đổi sau khi xem báo giá vẫn bị fingerprint chặn. Trade-off chấp nhận: cảnh báo tăng giá là thông tin, không phải bước bắt buộc.
+
+`acknowledgedPrice` giữ nghĩa "giá khách thấy lần cuối": vẫn là mốc cho nhãn giảm/tăng và cho thông báo giảm giá ([ADR-195](../notifications/LOG.md#adr-195)). Nút "Đã hiểu" ghi mốc mới, không đổi trạng thái chọn. API thêm `priceChange: 'UP' | 'DOWN'` cạnh `previousPrice` ở giỏ và báo giá.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo, 18/12: lưu giá "đã chấp nhận" khi khách mới bỏ vào giỏ có căn cứ gì; tự chặn mua khi đổi giá là nghiệp vụ tệ | Đổi tên nghĩa thành "giá đã thấy"; bỏ chặn |
+| AI gợi ý | Claude Opus 5.5: bảng ba tình huống giảm/tăng/đặt hàng; dựa vào fingerprint làm chốt cuối | giữ |
+| Người phản biện | Duy (chủ `cart`) | [TBD — hỏi Duy] |
+
+**Kết luận:** giá đổi được báo rõ theo chiều tăng/giảm nhưng không làm mất món khỏi lựa chọn.
+**Bằng chứng:** nhánh `task/ph-02-cart-price-change`, chưa commit: [cart-live.http.spec.ts](../../../apps/api/test/cart-live.http.spec.ts) ca UC-05.1/AC3; [CartPage.test.tsx](../../../apps/web/src/features/cart/pages/CartPage.test.tsx) hai ca đổi giá.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên staging, đổi giá một món đang chọn thì giỏ vẫn giữ chọn, hiện nhãn đúng chiều; trang thanh toán đặt được; đổi giá lần nữa sau khi mở trang thanh toán thì đặt hàng trả `QUOTE_CHANGED`.
+Thực tế: (điền sau khi thử trên staging).
+
+### Điều kiện xem lại
+Có khiếu nại khách không thấy giá tăng; quy định pháp lý buộc khách xác nhận giá đổi.

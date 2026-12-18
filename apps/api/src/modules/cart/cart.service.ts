@@ -105,9 +105,7 @@ export class CartService {
     );
     return (await this.readCart(tx, cart)).items.filter(
       (item) =>
-        item.isSelected ||
-        (chosen.has(item.variantId) &&
-          (item.availability === 'OUT_OF_STOCK' || item.previousPrice !== undefined)),
+        item.isSelected || (chosen.has(item.variantId) && item.availability === 'OUT_OF_STOCK'),
     );
   }
 
@@ -282,15 +280,18 @@ export class CartService {
             : item.quantity > availableQuantity
               ? 'INSUFFICIENT_STOCK'
               : 'AVAILABLE';
+      // ADR-225: gia doi chi la thong tin cho khach, khong bo chon hay chan mua. Tien luon tinh theo
+      // gia hien tai; chot chan cuoi la fingerprint bao gia o Checkout (gia doi giua luc xem trang
+      // thanh toan va luc dat thi tra QUOTE_CHANGED).
       const acknowledgedPrice = item.acknowledgedPrice && new Decimal(item.acknowledgedPrice);
-      const previousPrice =
-        acknowledgedPrice && !acknowledgedPrice.eq(variant.price)
-          ? acknowledgedPrice.toFixed(2)
-          : undefined;
-      const unselect =
-        availability === 'OUT_OF_STOCK' ||
-        availability === 'INACTIVE' ||
-        previousPrice !== undefined;
+      const priceChanged = acknowledgedPrice && !acknowledgedPrice.eq(variant.price);
+      const previousPrice = priceChanged ? acknowledgedPrice.toFixed(2) : undefined;
+      const priceChange = priceChanged
+        ? acknowledgedPrice.lt(variant.price)
+          ? ('UP' as const)
+          : ('DOWN' as const)
+        : undefined;
+      const unselect = availability === 'OUT_OF_STOCK' || availability === 'INACTIVE';
       const initializePrice = item.acknowledgedPrice === null;
       if (initializePrice || (unselect && item.isSelected)) {
         await transaction.cartItem.update({
@@ -308,9 +309,9 @@ export class CartService {
         subtotal: calcSubtotal(variant.price, item.quantity),
         availableQuantity,
         availability,
-        ...(previousPrice === undefined ? {} : { previousPrice }),
+        ...(previousPrice === undefined ? {} : { previousPrice, priceChange }),
         isSelected: unselect ? false : item.isSelected,
-        canCheckout: availability === 'AVAILABLE' && previousPrice === undefined,
+        canCheckout: availability === 'AVAILABLE',
       });
     }
     const selected = items.filter((item) => item.isSelected && item.canCheckout);
@@ -418,7 +419,8 @@ export class CartService {
         where: { cartId_productVariantId: key },
         data: {
           quantity,
-          isSelected: acknowledgePrice === undefined ? isSelected : false,
+          // Xac nhan gia chi doi moc "gia khach da thay", giu nguyen trang thai chon (ADR-225).
+          isSelected: acknowledgePrice === undefined ? isSelected : undefined,
           ...(acknowledgePrice === undefined ? {} : { acknowledgedPrice: acknowledgePrice }),
         },
       });

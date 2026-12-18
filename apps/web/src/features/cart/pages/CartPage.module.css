@@ -208,6 +208,31 @@
   color: inherit;
 }
 
+.priceUp,
+.priceDown {
+  margin: 2px 0 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-thumb);
+  font-size: 0.82rem;
+}
+.priceUp {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.priceDown {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.priceUp p,
+.priceDown p {
+  margin: 0 0 2px;
+}
+.priceUp .linkButton,
+.priceDown .linkButton {
+  min-height: 32px;
+  color: inherit;
+}
+
 /* bo dem so luong + thanh tien cua dong */
 .metrics {
   display: flex;

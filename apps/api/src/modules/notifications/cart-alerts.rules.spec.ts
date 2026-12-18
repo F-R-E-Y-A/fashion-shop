@@ -105,7 +105,7 @@ describe('cart alert rules', () => {
     ]);
     expect(one.title).toBe('Món trong giỏ đang giảm giá');
     expect(one.message).toBe(
-      'Trong giỏ của bạn, Áo thun (Đen / M) giảm từ 250.000đ còn 199.000đ. Mở giỏ hàng để xác nhận giá mới.',
+      'Trong giỏ của bạn, Áo thun (Đen / M) giảm từ 250.000đ còn 199.000đ. Mở giỏ hàng để mua với giá mới.',
     );
     const many = lowStockNotice([
       { name: 'Áo thun', variantLabel: '', available: 2 },

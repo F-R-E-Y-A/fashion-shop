@@ -843,3 +843,16 @@
     width: 72px;
   }
 }
+
+/* ADR-225: mon doi gia so voi lan khach xem truoc */
+.priceUp,
+.priceDown {
+  margin: 2px 0 0;
+  font-size: 0.8rem;
+}
+.priceUp {
+  color: var(--danger);
+}
+.priceDown {
+  color: var(--success);
+}

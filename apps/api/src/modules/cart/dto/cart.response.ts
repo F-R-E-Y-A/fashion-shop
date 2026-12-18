@@ -17,7 +17,10 @@ export interface CartItemResponse {
   price: string;
   categorySlug?: string;
   parentCategorySlug?: string;
+  /** Gia khach thay lan cuoi, chi co khi khac gia hien tai (ADR-225). */
   previousPrice?: string;
+  /** Huong doi gia so voi previousPrice: giam thi chi la tin tot, tang thi web canh bao ro. */
+  priceChange?: 'UP' | 'DOWN';
   imageUrl: string | null;
   quantity: number;
   isActive: boolean;
