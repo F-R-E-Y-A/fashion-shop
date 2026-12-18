@@ -133,7 +133,7 @@ function setup(
             return { ...item, isSelected: item.canCheckout && !!body.isSelected };
           if (!url.endsWith(`/cart/items/${item.variantId}`)) return item;
           if (body.acknowledgePrice)
-            return { ...item, previousPrice: undefined, canCheckout: true };
+            return { ...item, previousPrice: undefined, priceChange: undefined };
           return { ...item, isSelected: body.isSelected ?? item.isSelected };
         });
       const selected = items.filter((item) => item.isSelected && item.canCheckout);
@@ -318,7 +318,7 @@ describe('PH-11 Cart storefront', () => {
     expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
   });
 
-  it('UC-05.1/AC3 UC-05.3/AC3 chọn và xóa nhiều món, giữ món đổi giá để xác nhận', async () => {
+  it('UC-05.1/AC3 UC-05.3/AC3 chọn và xóa nhiều món; món tăng giá vẫn chọn được và có cảnh báo', async () => {
     const cart = fixture();
     cart.items[0]!.isSelected = false;
     cart.items.push(
@@ -328,34 +328,42 @@ describe('PH-11 Cart storefront', () => {
         variantId: 'v3',
         name: 'Món đổi giá',
         previousPrice: '399000',
-        canCheckout: false,
+        priceChange: 'UP',
       },
     );
     cart.selectedItemCount = 0;
     cart.total = '0.00';
     const view = setup(cart);
-    expect(await screen.findByRole('heading', { name: 'Món chưa thể mua' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeDisabled();
+    expect(await screen.findByText(/Giá tăng từ 399\.000.*lên 449\.000/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Món chưa thể mua' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: 'Chọn tất cả' }));
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Chọn Áo thử' })).toBeChecked(),
     );
     expect(screen.getByRole('checkbox', { name: 'Chọn Món thứ hai' })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeChecked();
+
+    const ack = screen.getByRole('button', { name: 'Đã hiểu' });
+    await waitFor(() => expect(ack).toBeEnabled());
+    fireEvent.click(ack);
+    await waitFor(() => expect(screen.queryByText(/Giá tăng từ/)).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeChecked();
 
     const remove = screen.getByRole('button', { name: 'Xóa các món đã chọn' });
     await waitFor(() => expect(remove).toBeEnabled());
     fireEvent.click(remove);
     await waitFor(() => expect(screen.queryByText('Áo thử')).not.toBeInTheDocument());
     const request = view.request.mock.calls.find(([url]) => url.endsWith('/cart/items/remove'));
-    expect(JSON.parse(request?.[1].body as string)).toEqual({ variantIds: ['v1', 'v2'] });
-    const confirm = screen.getByRole('button', { name: 'Xác nhận giá mới' });
-    await waitFor(() => expect(confirm).toBeEnabled());
-    fireEvent.click(confirm);
-    await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).toBeEnabled(),
-    );
-    expect(screen.getByRole('checkbox', { name: 'Chọn Món đổi giá' })).not.toBeChecked();
+    expect(JSON.parse(request?.[1].body as string)).toEqual({ variantIds: ['v1', 'v2', 'v3'] });
+  });
+
+  it('ADR-225 món giảm giá hiện nhãn giảm, không bị bỏ chọn', async () => {
+    const cart = fixture();
+    cart.items[0] = { ...cart.items[0]!, previousPrice: '499000', priceChange: 'DOWN' };
+    setup(cart);
+    expect(await screen.findByText(/Vừa giảm từ 499\.000.*còn 449\.000/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Chọn Áo thử' })).toBeEnabled();
   });
 
   it('UC-07.2/AC7 báo giá bị hủy được tải lại và gỡ mã hết hạn', async () => {
