@@ -1032,6 +1032,14 @@ export class CheckoutService {
       throw new ConflictException(
         `Số hoàn tối đa là ${remaining.toFixed(2)}. Sử dụng số nhỏ hơn hoặc bằng.`,
       );
+    // Cong chac chan tu choi so nay thi bao ngay: de adapter tu choi sau khi lenh da commit la de lai
+    // lenh RECEIVED khoa payment o REFUND_PENDING cho toi khi admin chot tay (BUG-048).
+    const amountError = adapter.refundAmountError?.(amount.toFixed(2));
+    if (amountError)
+      throw new UnprocessableEntityException({
+        error: 'REFUND_AMOUNT_INVALID',
+        message: `${amountError} Hoàn số khác, hoặc chuyển khoản cho khách rồi ghi hoàn tay.`,
+      });
     const base = {
       amount: amount.toFixed(2),
       actor,
