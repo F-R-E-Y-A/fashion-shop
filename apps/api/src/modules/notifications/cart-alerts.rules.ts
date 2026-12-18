@@ -117,7 +117,7 @@ export function priceDropNotice(items: readonly PriceDropItem[]): CartAlertNotic
   const more = rest.length ? ` và ${rest.length} món khác cũng đang giảm giá` : '';
   return {
     title: 'Món trong giỏ đang giảm giá',
-    message: `Trong giỏ của bạn, ${itemName(first)} giảm từ ${vnd(first.acknowledgedPrice)} còn ${vnd(first.price)}${more}. Mở giỏ hàng để xác nhận giá mới.`,
+    message: `Trong giỏ của bạn, ${itemName(first)} giảm từ ${vnd(first.acknowledgedPrice)} còn ${vnd(first.price)}${more}. Mở giỏ hàng để mua với giá mới.`,
   };
 }
 

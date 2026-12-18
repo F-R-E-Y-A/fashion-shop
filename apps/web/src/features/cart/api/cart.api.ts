@@ -10,6 +10,7 @@ export interface CartItem {
   variantLabel: string;
   price: string;
   previousPrice?: string;
+  priceChange?: 'UP' | 'DOWN';
   imageUrl: string | null;
   quantity: number;
   isActive: boolean;
