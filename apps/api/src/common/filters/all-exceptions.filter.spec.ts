@@ -1,25 +1,50 @@
-import type { ArgumentsHost } from '@nestjs/common';
+import { type ArgumentsHost, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 
 import { Prisma } from '../../generated/prisma/client.js';
 import { AllExceptionsFilter } from './all-exceptions.filter.js';
 
-function run(exception: unknown) {
+function run(exception: unknown, url = '/api/checkout/orders') {
   const json = vi.fn();
   const setHeader = vi.fn();
   const response = { status: vi.fn((_status: number) => ({ json })), setHeader };
   const host = {
     switchToHttp: () => ({
       getResponse: () => response,
-      getRequest: () => ({ method: 'POST', url: '/api/checkout/orders' }),
+      getRequest: () => ({ method: 'POST', url, originalUrl: url }),
     }),
   } as unknown as ArgumentsHost;
   const filter = new AllExceptionsFilter();
-  vi.spyOn(filter['logger'], 'error').mockImplementation(() => undefined);
-  vi.spyOn(filter['logger'], 'warn').mockImplementation(() => undefined);
+  const error = vi.spyOn(filter['logger'], 'error').mockImplementation(() => undefined);
+  const warn = vi.spyOn(filter['logger'], 'warn').mockImplementation(() => undefined);
   filter.catch(exception, host);
-  return { status: response.status.mock.calls[0]![0], body: json.mock.calls[0]![0], setHeader };
+  const logged = JSON.stringify([...error.mock.calls, ...warn.mock.calls]);
+  return {
+    status: response.status.mock.calls[0]![0],
+    body: json.mock.calls[0]![0],
+    setHeader,
+    logged,
+  };
 }
+
+describe('AllExceptionsFilter: khong de query string lot vao log hay phan hoi (BUG-006)', () => {
+  const secretUrl = '/api/shipping/webhook/ghn?token=s3cret-webhook&vnp_SecureHash=abc123';
+
+  it('BUG-006: loi 4xx bo phan ?query khoi truong path va dong log', () => {
+    const { status, body, logged } = run(new UnauthorizedException('Sai token'), secretUrl);
+    expect(status).toBe(401);
+    expect(body).toMatchObject({ path: '/api/shipping/webhook/ghn' });
+    expect(logged).toContain('POST /api/shipping/webhook/ghn -> 401');
+    expect(`${JSON.stringify(body)}${logged}`).not.toMatch(/s3cret-webhook|abc123|\?/);
+  });
+
+  it('BUG-006: loi 5xx cung bo phan ?query', () => {
+    const { status, body, logged } = run(new Error('private detail'), secretUrl);
+    expect(status).toBe(500);
+    expect(body).toMatchObject({ path: '/api/shipping/webhook/ghn' });
+    expect(`${JSON.stringify(body)}${logged}`).not.toMatch(/s3cret-webhook|abc123/);
+  });
+});
 
 describe('AllExceptionsFilter: het ket noi DB la qua tai tam thoi', () => {
   it('Prisma P2028 va pg-pool het han cho tra 503 SERVER_BUSY kem Retry-After', () => {

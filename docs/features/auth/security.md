@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — các lớp bảo vệ (PH3.4)
-updated: 2026-12-15
+updated: 2026-12-18
 status: đang dùng
 owner: Tài
 ---
@@ -169,7 +169,9 @@ mình**. `AuthProvider` ngăn điều đó ở ba mức:
 Từ [ADR-026](LOG.md#adr-026), single-flight gắn với **epoch** của phiên, cùng khoá đó bọc cả đăng nhập, đăng
 xuất và đổi mật khẩu, và kết quả của phiên cũ bị bỏ. Cơ chế và giới hạn ở [session-lifecycle.md](session-lifecycle.md).
 
-Refresh token không bao giờ nằm trong JS (cookie HttpOnly). Test `refresh-single-flight.test.tsx` dùng
+Refresh token không bao giờ nằm trong JS (cookie HttpOnly). Cookie `refresh_token` và `oauth_state_binding`
+mang cờ `Secure` trên staging và production, tắt khi chạy HTTP ở máy (`isSecureCookieEnvironment`,
+[refresh-cookie.ts:12](../../../apps/api/src/modules/auth/refresh-cookie.ts#L12), BUG-010). Test `refresh-single-flight.test.tsx` dùng
 một backend giả **mô hình hoá đúng cơ chế xoay + replay**, gồm nhóm đối chứng cho thấy thiếu khoá thì hai
 tab thật sự mất phiên.
 

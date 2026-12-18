@@ -304,9 +304,23 @@ jobs:
           grep -q '"status":"ok"' health.json
           grep -q '${{ github.sha }}' health.json
 
+      - name: Image web chuyen /api toi API, con lai tra trang (BUG-018)
+        # Image web dung voi VITE_API_URL=/api; nginx phai chuyen /api toi container `api` (API_UPSTREAM mac dinh).
+        # Truoc BUG-018 /api/healthz o day tra 200 kem index.html.
+        run: |
+          docker run -d --name web --network ci-net -p 8080:80 fashion-shop-web:ci
+          for i in $(seq 1 15); do
+            if curl -fsS http://localhost:8080/api/healthz > web-health.json; then break; fi
+            sleep 1
+          done
+          cat web-health.json
+          grep -q '"status":"ok"' web-health.json
+          grep -q '${{ github.sha }}' web-health.json
+          curl -fsS http://localhost:8080/san-pham/kiem-thu | grep -qi '<!doctype html'
+
       - name: Don dep
         if: always()
-        run: docker rm -f api pg redis || true
+        run: docker rm -f web api pg redis || true
 
   e2e:
     name: 7. Kiem thu dau cuoi (Playwright)

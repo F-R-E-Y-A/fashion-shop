@@ -22,7 +22,11 @@ ENV VITE_API_URL=${VITE_API_URL}
 RUN npm run build -w apps/web
 
 FROM nginx:1.27-alpine AS runtime
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# BUG-018: nginx chuyen /api toi API_UPSTREAM, dat luc CHAY (docker run -e API_UPSTREAM=https://...).
+# Mac dinh la service `api` trong cung mang Docker (compose, CI). Bat NGINX_ENTRYPOINT_LOCAL_RESOLVERS de
+# entrypoint cua nginx lay DNS tu /etc/resolv.conf cho chi thi resolver trong khuon.
+ENV API_UPSTREAM=http://api:3001 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY apps/web/nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 80
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

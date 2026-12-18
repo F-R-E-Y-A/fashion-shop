@@ -4,24 +4,24 @@ export const OAUTH_BINDING_COOKIE_NAME = 'oauth_state_binding';
 
 const OAUTH_BINDING_MAX_AGE_MS = 10 * 60 * 1_000; // 10 phut
 
-function oauthBindingCookieBaseOptions(isProduction: boolean): CookieOptions {
+function oauthBindingCookieBaseOptions(secure: boolean): CookieOptions {
   return {
     httpOnly: true,
-    secure: isProduction,
+    secure,
     sameSite: 'lax',
     path: '/api/auth/oauth',
   };
 }
 
-export function oauthBindingCookieOptions(isProduction: boolean): CookieOptions {
+export function oauthBindingCookieOptions(secure: boolean): CookieOptions {
   return {
-    ...oauthBindingCookieBaseOptions(isProduction),
+    ...oauthBindingCookieBaseOptions(secure),
     maxAge: OAUTH_BINDING_MAX_AGE_MS,
   };
 }
 
-export function clearOAuthBindingCookieOptions(isProduction: boolean): CookieOptions {
-  return oauthBindingCookieBaseOptions(isProduction);
+export function clearOAuthBindingCookieOptions(secure: boolean): CookieOptions {
+  return oauthBindingCookieBaseOptions(secure);
 }
 
 export function oauthBindingFromCookieHeader(cookieHeader: string | undefined): string | undefined {
