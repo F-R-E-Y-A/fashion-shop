@@ -67,7 +67,7 @@ describe('ADR-219 luat goi y mua them trong gio', () => {
     expect(result.map((p) => p.id)).toEqual(['quan-look', 'quan-2', 'mu-1']);
   });
 
-  it('gio co ao thi goi y xen ke quan va phu kien, khong goi y ao', () => {
+  it('gio co ao thi goi y xen ke quan va phu kien truoc, ao chi khi con cho', () => {
     const result = rankCartSuggestions({
       cartProductIds: ['ao-1'],
       filters: { cartRoots: ['ao'], audiences: ['nam'] },
@@ -82,6 +82,35 @@ describe('ADR-219 luat goi y mua them trong gio', () => {
       limit: 4,
     });
     expect(result.map((p) => p.id)).toEqual(['quan-1', 'mu-1', 'quan-2', 'quan-3']);
+  });
+
+  it('du phong: gio da co du danh muc goc van goi y mon cung danh muc, xen ke, cung doi tuong', () => {
+    const result = rankCartSuggestions({
+      cartProductIds: ['ao-1', 'short-1'],
+      filters: { cartRoots: ['ao', 'quan'], audiences: ['nu'] },
+      companions: [],
+      pool: [
+        candidate('ao-2', 'ao'),
+        candidate('ao-3', 'ao'),
+        candidate('ao-nam', 'ao', 'nam'),
+        candidate('ao-het', 'ao', 'nu', 'OUT_OF_STOCK'),
+        candidate('quan-2', 'quan'),
+        candidate('short-1', 'quan'),
+      ],
+      limit: 4,
+    });
+    expect(result.map((p) => p.id)).toEqual(['ao-2', 'quan-2', 'ao-3']);
+  });
+
+  it('du phong chi lap cho trong sau bo phoi va danh muc khac', () => {
+    const result = rankCartSuggestions({
+      cartProductIds: ['ao-1'],
+      filters: { cartRoots: ['ao'], audiences: ['nu'] },
+      companions: [companion('quan-look')],
+      pool: [candidate('ao-2', 'ao'), candidate('mu-1', 'phu-kien')],
+      limit: 4,
+    });
+    expect(result.map((p) => p.id)).toEqual(['quan-look', 'mu-1', 'ao-2']);
   });
 
   it('loai mon da trong gio, mon het hang, mon lap; ton chua biet van goi y', () => {
