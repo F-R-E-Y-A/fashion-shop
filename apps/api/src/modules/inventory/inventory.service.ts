@@ -155,6 +155,26 @@ export class InventoryService {
   }
 
   /**
+   * Bien the da het kha dung: co dong ton ma ton vat ly tru giu hang con hieu luc khong con duong,
+   * cung dieu kien voi getAvailableQuantities. Bien the chua co dong ton (chua biet) khong nam trong
+   * ket qua. Catalog dung khi can biet con hay het cua ca catalog (loc co, dem facet): mot cau lenh,
+   * chi tra cac bien the het hang thay vi so luong cua moi bien the (ADR-235).
+   */
+  async getOutOfStockVariantIds(): Promise<Set<string>> {
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT i.product_variant_id::text AS id
+      FROM public.inventory i
+      LEFT JOIN (
+        SELECT r.product_variant_id, SUM(r.quantity) AS held
+        FROM public.inventory_reservations r
+        WHERE r.released_at IS NULL AND r.expires_at > now()
+        GROUP BY r.product_variant_id
+      ) h ON h.product_variant_id = i.product_variant_id
+      WHERE i.quantity_on_hand - COALESCE(h.held, 0) <= 0`;
+    return new Set(rows.map((row) => row.id));
+  }
+
+  /**
    * Bien the tung khach dang giu cho don chua xong (hold chua nha, chua het han; cung dieu kien voi
    * getAvailableQuantities). Notifications dung de khong bao "sap het" cho mon chinh khach dang
    * thanh toan: hold cua ho da tru vao kha dung (ADR-195).
