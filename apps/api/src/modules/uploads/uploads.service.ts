@@ -52,6 +52,24 @@ export interface AttachMediaOptions {
   now?: Date;
 }
 
+/** Thu muc quan tri duoc xem trong thu vien anh; anh khach (danh gia, tra hang) khong lo ra. */
+export const LIBRARY_FOLDERS = ['homepage', 'product'] as const;
+export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
+/** Admin API Cloudinary goi Free 500 lenh/gio: cache 5 phut moi trang, tran 50 trang. */
+const LIBRARY_CACHE_TTL_MS = 5 * 60 * 1000;
+const LIBRARY_CACHE_MAX = 50;
+const LIBRARY_PAGE_SIZE = 48;
+
+export interface LibraryImage extends ResolvedMedia {
+  width: number | null;
+  height: number | null;
+}
+
+export interface LibraryPage {
+  items: LibraryImage[];
+  nextCursor: string | null;
+}
+
 export interface ResolvedMedia {
   key: string;
   url: string;
@@ -66,6 +84,7 @@ export interface ResolvedMedia {
 @Injectable()
 export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
+  private readonly libraryCache = new Map<string, { at: number; page: LibraryPage }>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -200,6 +219,57 @@ export class UploadsService {
       })),
       skipDuplicates: true,
     });
+  }
+
+  /**
+   * Thu vien anh quan tri: anh da gan vao du lieu trong thu muc san pham hoac trang chu. Bo anh con
+   * trong so `media_uploads` (chua gan hoac cho xoa) vi bo don se xoa chung. Cache theo trang de
+   * mo hop chon anh nhieu lan khong ton han muc Admin API; `fresh` bo qua cache.
+   */
+  async listLibrary(
+    folder: LibraryFolder,
+    cursor: string | null = null,
+    options: { fresh?: boolean; now?: number } = {},
+  ): Promise<LibraryPage> {
+    this.assertEnabled();
+    const now = options.now ?? Date.now();
+    const cacheKey = `${folder}|${cursor ?? ''}`;
+    const cached = this.libraryCache.get(cacheKey);
+    if (!options.fresh && cached && now - cached.at < LIBRARY_CACHE_TTL_MS) return cached.page;
+
+    let raw: Awaited<ReturnType<ImageStorage['list']>>;
+    try {
+      raw = await this.storage.list(MEDIA_ROOTS[folder], cursor, LIBRARY_PAGE_SIZE);
+    } catch (error) {
+      this.logger.warn(`Kho anh loi khi liet ke: ${(error as Error).message}`);
+      throw new ServiceUnavailableException({
+        error: 'UPLOADS_UNAVAILABLE',
+        message: 'Kho ảnh đang lỗi, hãy thử lại sau ít phút.',
+      });
+    }
+    const keys = raw.items.map((item) => item.key);
+    const pending = keys.length
+      ? await this.prisma.mediaUpload.findMany({
+          where: { storageKey: { in: keys } },
+          select: { storageKey: true },
+        })
+      : [];
+    const skip = new Set(pending.map((row) => row.storageKey));
+    const page: LibraryPage = {
+      items: raw.items
+        .filter((item) => !skip.has(item.key))
+        .map((item) => ({
+          key: item.key,
+          url: this.storage.deliveryUrl(item.key),
+          thumbnailUrl: this.storage.thumbnailUrl(item.key),
+          width: item.width,
+          height: item.height,
+        })),
+      nextCursor: raw.nextCursor,
+    };
+    if (this.libraryCache.size >= LIBRARY_CACHE_MAX) this.libraryCache.clear();
+    this.libraryCache.set(cacheKey, { at: now, page });
+    return page;
   }
 
   private async inspect(key: string): Promise<StoredImage | null> {

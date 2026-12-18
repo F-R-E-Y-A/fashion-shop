@@ -97,3 +97,32 @@ Thực tế: (điền sau khi xử lý ND-20).
 
 ### Điều kiện xem lại
 Đánh giá có ảnh vượt khoảng 100 mỗi giờ (5 lệnh kiểm mỗi đánh giá chạm hạn mức gói Free): xét webhook `notification_url` để kiểm ảnh không tốn lệnh Admin API, hoặc nâng gói. Cần gỡ ảnh khỏi CDN ngay (ảnh vi phạm): mở yêu cầu hỗ trợ bật `invalidate`.
+
+<a id="adr-222"></a>
+## 2026-12-18 · ADR-222 — Ô dịp mặc chọn ảnh từ thư viện kho ảnh, vẫn giữ ô dán URL
+
+**Loại:** quyết định · **Phạm vi:** uploads, settings (màn Cài đặt quản trị), kho ảnh `infra/storage` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+- Ô dịp mặc chỉ nhận URL dán tay (`apps/web/src/features/settings/admin/OccasionTilesEditor.tsx`); ô trống thì trang chủ tự lấy ảnh món bán chạy (`apps/api/src/modules/products/home/home.service.ts:146-168`). Trên staging ít đơn nên ảnh tự chọn lệch dịp.
+- `ImageStorage` chưa có lệnh liệt kê ảnh (`apps/api/src/infra/storage/image-storage.ts`).
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Nhúng Cloudinary Media Library Widget | Giao diện sẵn | Lộ khoá API xuống trình duyệt hoặc phải đăng nhập Cloudinary; thấy cả ảnh đánh giá của khách | Có |
+| **B. API quản trị liệt kê `freya/products`, `freya/homepage` qua Admin API, cache 5 phút; lưới ảnh nhỏ 160 px tải lười (chọn)** | Khoá ở máy chủ; chỉ thấy ảnh đã gắn vào dữ liệu; tốn ít hạn mức | Thứ tự theo `public_id` chứ không theo ngày tải (Cloudinary bỏ `direction` khi có `prefix`) | Có, gỡ endpoint |
+| Không làm gì | Không thêm mã | Admin phải tìm URL ảnh bằng tay | — |
+
+**Chọn B.** Trade-off chấp nhận: ảnh sản phẩm bị gỡ khỏi sản phẩm sau này có thể bị bộ dọn xoá, ô dịp đang dùng ảnh đó sẽ mất ảnh (suy luận từ `release`); ảnh dành riêng cho ô nên tải vào `freya/homepage`.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `uploads.library.spec.ts`, `cloudinary-image-storage.spec.ts`, `MediaLibraryPicker.test.tsx` xanh; trên staging mở hộp thư viện, chọn ảnh, lưu, trang chủ hiện đúng ảnh.
+Thực tế: 18/12 kiểm thử đơn vị xanh trên máy; chưa thử với Cloudinary thật.
+
+### Điều kiện xem lại
+
+Thư viện vượt vài nghìn ảnh cần tìm theo tên hay thẻ: chuyển sang Search API (`sort_by created_at`).

@@ -101,6 +101,40 @@ describe('Cloudinary: ky phieu tai len va doc anh (ADR-055)', () => {
   });
 });
 
+describe('Cloudinary: liet ke anh cho thu vien quan tri', () => {
+  it('goi Admin API voi prefix co dau /, gioi han trang, chuyen next_cursor', async () => {
+    const fetcher = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          resources: [
+            { public_id: 'freya/homepage/a1', format: 'JPG', bytes: 10, width: 800, height: 600 },
+            { format: 'png' },
+          ],
+          next_cursor: 'abc',
+        }),
+        { status: 200 },
+      ),
+    );
+    const storage = new CloudinaryImageStorage(credentials, fetcher as unknown as typeof fetch);
+    const page = await storage.list('freya/homepage', 'c0', 999);
+    const url = new URL(String(fetcher.mock.calls[0]![0]));
+    expect(url.pathname).toBe('/v1_1/demo/resources/image/upload');
+    expect(url.searchParams.get('prefix')).toBe('freya/homepage/');
+    expect(url.searchParams.get('max_results')).toBe('100');
+    expect(url.searchParams.get('next_cursor')).toBe('c0');
+    expect(page).toEqual({
+      items: [{ key: 'freya/homepage/a1', format: 'jpg', bytes: 10, width: 800, height: 600 }],
+      nextCursor: 'abc',
+    });
+  });
+
+  it('kho loi thi nem', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response('', { status: 420 }));
+    const storage = new CloudinaryImageStorage(credentials, fetcher as unknown as typeof fetch);
+    await expect(storage.list('freya/products')).rejects.toThrow('420');
+  });
+});
+
 describe('Cloudinary: xoa anh theo lo (ADR-056)', () => {
   const keysOf = (url: string) => new URL(url).searchParams.getAll('public_ids[]');
 

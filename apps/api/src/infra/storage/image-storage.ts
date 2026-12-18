@@ -31,6 +31,15 @@ export interface StoredImage {
   height: number | null;
 }
 
+/** Mot trang ket qua liet ke anh; nextCursor null khi het. */
+export interface StoredImagePage {
+  items: StoredImage[];
+  nextCursor: string | null;
+}
+
+/** Cloudinary Admin API nhan max_results toi da 500; thu vien chi can trang nho. */
+export const LIST_PAGE_MAX = 100;
+
 export abstract class ImageStorage {
   /** false: chua cau hinh kho, moi thao tac tai anh phai bi tu choi o tang tren. */
   abstract readonly enabled: boolean;
@@ -40,6 +49,12 @@ export abstract class ImageStorage {
 
   /** Thong tin anh da tai; null khi khoa khong ton tai. Kho loi thi nem loi (khong nuot). */
   abstract inspect(key: string): Promise<StoredImage | null>;
+
+  /**
+   * Liet ke anh co khoa bat dau bang `prefix/`; thu tu do kho quyet dinh. Ton han muc Admin API (goi Free 500
+   * lenh moi gio) nen nguoi goi phai cache. Kho loi thi nem loi.
+   */
+  abstract list(prefix: string, cursor?: string | null, max?: number): Promise<StoredImagePage>;
 
   /** URL cong khai, da thu nho va doi dinh dang hop trinh duyet. */
   abstract deliveryUrl(key: string): string;
@@ -64,6 +79,10 @@ export class DisabledImageStorage extends ImageStorage {
 
   inspect(): Promise<StoredImage | null> {
     return Promise.resolve(null);
+  }
+
+  list(): Promise<StoredImagePage> {
+    return Promise.resolve({ items: [], nextCursor: null });
   }
 
   deliveryUrl(key: string): string {

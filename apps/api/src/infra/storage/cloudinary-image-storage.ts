@@ -3,8 +3,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import {
   IMAGE_FORMATS,
   ImageStorage,
+  LIST_PAGE_MAX,
   REMOVE_BATCH_MAX,
   type StoredImage,
+  type StoredImagePage,
   type UploadTicket,
 } from './image-storage.js';
 
@@ -118,6 +120,44 @@ export class CloudinaryImageStorage extends ImageStorage {
       width: typeof body.width === 'number' ? body.width : null,
       height: typeof body.height === 'number' ? body.height : null,
     };
+  }
+
+  /**
+   * Admin API "Get resources" loc theo prefix. Co prefix thi Cloudinary bo `direction` va xep theo
+   * public_id (khoa ngau nhien), nen thu tu khong theo ngay tai. `prefix` them dau `/`
+   * de `freya/products` khong khop nham `freya/products-old`.
+   */
+  async list(prefix: string, cursor?: string | null, max = 50): Promise<StoredImagePage> {
+    const params = new URLSearchParams({
+      prefix: prefix.endsWith('/') ? prefix : `${prefix}/`,
+      max_results: String(Math.min(Math.max(1, max), LIST_PAGE_MAX)),
+    });
+    if (cursor) params.set('next_cursor', cursor);
+    const response = await this.fetcher(`${this.adminBase()}/resources/image/upload?${params}`, {
+      headers: { Authorization: this.authorization },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!response.ok) throw new Error(`Cloudinary list tra ${response.status}`);
+    const body = (await response.json()) as {
+      resources?: {
+        public_id?: string;
+        format?: string;
+        bytes?: number;
+        width?: number;
+        height?: number;
+      }[];
+      next_cursor?: string;
+    };
+    const items = (body.resources ?? [])
+      .filter((r): r is typeof r & { public_id: string } => typeof r.public_id === 'string')
+      .map((r) => ({
+        key: r.public_id,
+        format: (r.format ?? '').toLowerCase(),
+        bytes: Number(r.bytes ?? 0),
+        width: typeof r.width === 'number' ? r.width : null,
+        height: typeof r.height === 'number' ? r.height : null,
+      }));
+    return { items, nextCursor: body.next_cursor ?? null };
   }
 
   deliveryUrl(key: string): string {

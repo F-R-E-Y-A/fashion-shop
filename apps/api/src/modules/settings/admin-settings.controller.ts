@@ -1,10 +1,21 @@
-import { Body, Controller, Get, Header, Patch, Post, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Header,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiServiceUnavailableResponse,
   ApiTags,
   ApiUnauthorizedResponse,
@@ -18,7 +29,13 @@ import {
   RoleCode,
   RolesGuard,
 } from '../auth/index.js';
-import { UploadsService, UploadTicketResponse } from '../uploads/index.js';
+import {
+  LIBRARY_FOLDERS,
+  type LibraryFolder,
+  LibraryPageResponse,
+  UploadsService,
+  UploadTicketResponse,
+} from '../uploads/index.js';
 import { AdminShopSettingsResponse, UpdateShopSettingsDto } from './dto/settings.dto.js';
 import { ShopSettingsService } from './shop-settings.service.js';
 
@@ -62,5 +79,31 @@ export class AdminSettingsController {
   @ApiServiceUnavailableResponse({ description: 'Máy chủ chưa cấu hình kho lưu ảnh' })
   createUploadTicket(@CurrentUser() user: CurrentUserType): Promise<UploadTicketResponse> {
     return this.uploads.ticket(user.id, 'homepage');
+  }
+
+  @Get('media-library')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Thư viện ảnh đã có trên kho (trang chủ, sản phẩm) để chọn cho ô CMS; cache 5 phút',
+  })
+  @ApiQuery({ name: 'folder', enum: LIBRARY_FOLDERS, required: false })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiQuery({ name: 'fresh', required: false, description: '1 = bỏ qua cache' })
+  @ApiOkResponse({ type: LibraryPageResponse })
+  @ApiServiceUnavailableResponse({ description: 'UPLOADS_DISABLED hoặc UPLOADS_UNAVAILABLE' })
+  mediaLibrary(
+    @Query('folder') folder = 'homepage',
+    @Query('cursor') cursor?: string,
+    @Query('fresh') fresh?: string,
+  ): Promise<LibraryPageResponse> {
+    if (!(LIBRARY_FOLDERS as readonly string[]).includes(folder)) {
+      throw new BadRequestException({ error: 'INVALID_FOLDER', message: 'folder không hợp lệ' });
+    }
+    if (cursor !== undefined && (cursor.length > 200 || !/^[\w=+/-]+$/u.test(cursor))) {
+      throw new BadRequestException({ error: 'INVALID_CURSOR', message: 'cursor không hợp lệ' });
+    }
+    return this.uploads.listLibrary(folder as LibraryFolder, cursor ?? null, {
+      fresh: fresh === '1',
+    });
   }
 }
