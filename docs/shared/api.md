@@ -1,6 +1,6 @@
 ---
 title: Quy ước API chung
-updated: 2026-11-29
+updated: 2026-12-18
 status: đang dùng
 owner: Bảo
 ---
@@ -61,6 +61,8 @@ Mọi lỗi đi qua `AllExceptionsFilter` và ra đúng một hình dạng, nên
 ```
 
 `message` là chuỗi hoặc mảng chuỗi. Lỗi kiểm tra dữ liệu vào luôn trả mảng.
+
+`path` chỉ là đường dẫn, bỏ phần `?query`, vì query có thể chứa token webhook hay chữ ký thanh toán ([all-exceptions.filter.ts:44](../../apps/api/src/common/filters/all-exceptions.filter.ts#L44), BUG-006). Dòng log của bộ lọc cũng chỉ ghi đường dẫn.
 
 | Mã | Dùng khi |
 |---|---|

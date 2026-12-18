@@ -37,6 +37,16 @@ function isPoolExhausted(exception: unknown): boolean {
   );
 }
 
+/**
+ * BUG-006: query string co the mang secret (webhook GHN `?token=`, chu ky VNPAY), nen log va truong
+ * `path` chi giu phan duong dan truoc dau `?`.
+ */
+function pathWithoutQuery(request: Request): string {
+  const url = request.originalUrl || request.url || '';
+  const queryStart = url.indexOf('?');
+  return queryStart === -1 ? url : url.slice(0, queryStart);
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -84,18 +94,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(exception.message, exception.stack);
     }
 
+    const path = pathWithoutQuery(request);
     const body: ApiErrorBody = {
       statusCode: status,
       code,
       message,
-      path: request.url,
+      path,
       timestamp: new Date().toISOString(),
     };
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(`${request.method} ${request.url} -> ${status}`);
+      this.logger.error(`${request.method} ${path} -> ${status}`);
     } else {
-      this.logger.warn(`${request.method} ${request.url} -> ${status}`);
+      this.logger.warn(`${request.method} ${path} -> ${status}`);
     }
 
     if (retryAfterSeconds !== undefined)
