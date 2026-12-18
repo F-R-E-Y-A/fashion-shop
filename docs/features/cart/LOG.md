@@ -130,3 +130,28 @@ Bảo thử tay ngày 13/12 và nêu hai chỗ: giỏ hiện món cũ nhất tr�
 
 Bằng chứng (13/12, chưa commit): `npx vitest run --project http test/cart.http.spec.ts` trong `apps/api` → 19/19 đạt; tám tệp HTTP giỏ và thanh toán khác → 105/105 đạt; web `npx vitest run src/features/cart src/features/products/pages/ProductDetailPage.test.tsx src/app src/features/account` → 342/342 đạt (thêm [CartAddedToast.test.tsx](../../../apps/web/src/features/cart/components/CartAddedToast.test.tsx), 6 bài). Tài liệu đã sửa theo: [README.md](README.md).
 
+
+<a id="adr-226"></a>
+## 2026-12-18 · ADR-226 — Gợi ý mua thêm có nhóm 3 dự phòng: hết món ở danh mục khác thì gợi ý món cùng danh mục giỏ đã có
+
+**Loại:** quyết định · **Phạm vi:** khách; module cart, products · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Luật [ADR-219](#adr-219) chỉ có hai nhóm: món cùng bộ phối, rồi món ở danh mục gốc giỏ **chưa** có (`apps/api/src/modules/cart/cart-suggestions.ts`). Giỏ đã có áo và quần thì nhóm 2 chỉ còn phụ kiện; staging có 3 phụ kiện (đếm ngày 14/12).
+- Danh sách rỗng thì khối ẩn (`apps/web/src/features/cart/components/CartSuggestions.tsx:18`). Bảo thấy 18/12 trên staging: giỏ áo crop + short nữ, khối biến mất trong khi nhãn freeship và mã GIAM50K vẫn giục mua thêm.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ nạp thêm phụ kiện | Không sửa mã | Giỏ đủ ba danh mục vẫn rỗng | Dễ |
+| **B. Nhóm 3 dự phòng (chọn)** | Còn món còn hàng cùng đối tượng là còn gợi ý | Có thể gợi ý món cùng loại với món trong giỏ | Dễ: bỏ vòng nhóm 3 |
+| C. B kèm xếp theo giá gần số tiền còn thiếu cho freeship/mã | Đúng mục đích kích cầu | API phải biết ngưỡng freeship, mã giảm giá; làm sau | Dễ |
+
+**Chọn B.** Nhóm 3 chỉ lấp chỗ trống sau nhóm 1, 2; cùng luật đối tượng, bỏ món hết hàng và món đã trong giỏ, xen kẽ từng danh mục gốc. `suggestionPool` lấy cả danh mục gốc giỏ đã có (`excludeRootSlugs: []`). Web không đổi: khoá truy vấn theo tập sản phẩm trong giỏ nên thêm món là tải gợi ý mới. Song song, Bảo sẽ nạp thêm khoảng 20 phụ kiện lên staging (việc dữ liệu, không thuộc ADR này).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Opus 5.5: nhóm 3 dự phòng, để C sau | giữ |
+
+**Bằng chứng:** `npx vitest run src/modules/cart/cart-suggestions.spec.ts` (thư mục `apps/api`) → 9/9 đạt, gồm 2 test mới cho nhóm 3.

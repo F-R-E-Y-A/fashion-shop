@@ -10,6 +10,9 @@ import type {
  *   1. Mon cung bo phoi voi mon trong gio (theo thu tu bo, roi thu tu mon trong bo).
  *   2. Mon o danh muc goc gio CHUA co (gio co ao thi quan, phu kien), cung doi tuong, xen ke tung
  *      danh muc goc de khong ra bon cai quan lien.
+ *   3. Du phong (de xuat sau ADR-219): con cho thi lay mon o danh muc goc gio DA co, cung doi tuong,
+ *      cung xen ke. Gio da du ao, quan, phu kien van con goi y, khoi khong bien mat trong khi nhan
+ *      freeship/ma giam gia van giuc mua them.
  * Ca hai nhom: bo mon da trong gio, bo mon het hang (stockStatus OUT_OF_STOCK; chua biet ton thi giu,
  * cung luat bo loc tim kiem), khong lap mon, toi da `limit`.
  */
@@ -65,19 +68,22 @@ export function rankCartSuggestions(input: {
 
   for (const companion of input.companions) take(companion.product);
 
-  const byRoot = new Map<string, ProductResponse[]>();
+  const otherRoots = new Map<string, ProductResponse[]>();
+  const cartRoots = new Map<string, ProductResponse[]>();
   for (const candidate of input.pool) {
-    if (filters.cartRoots.includes(candidate.rootCategorySlug)) continue;
     if (!audienceMatches(candidate.audience, filters.audiences)) continue;
-    const group = byRoot.get(candidate.rootCategorySlug) ?? [];
+    const target = filters.cartRoots.includes(candidate.rootCategorySlug) ? cartRoots : otherRoots;
+    const group = target.get(candidate.rootCategorySlug) ?? [];
     group.push(candidate.product);
-    byRoot.set(candidate.rootCategorySlug, group);
+    target.set(candidate.rootCategorySlug, group);
   }
-  const queues = [...byRoot.values()];
-  for (let round = 0; picked.length < limit && queues.some((q) => round < q.length); round++) {
-    for (const queue of queues) {
-      const product = queue[round];
-      if (product) take(product);
+  for (const byRoot of [otherRoots, cartRoots]) {
+    const queues = [...byRoot.values()];
+    for (let round = 0; picked.length < limit && queues.some((q) => round < q.length); round++) {
+      for (const queue of queues) {
+        const product = queue[round];
+        if (product) take(product);
+      }
     }
   }
   return picked;
