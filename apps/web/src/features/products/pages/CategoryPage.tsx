@@ -72,7 +72,7 @@ export function CategoryPage() {
       minPrice: params.minPrice ?? undefined,
       maxPrice: params.maxPrice ?? undefined,
       // Co cau tim ma chua chon sap xep: de may chu xep lien quan nhat.
-      sort: askedSort ?? (q ? undefined : 'newest'),
+      sort: askedSort ?? (q ? undefined : 'featured'),
       page: params.page,
       pageSize: PAGE_SIZE,
       facets: true,
@@ -140,7 +140,7 @@ export function CategoryPage() {
     countActiveFilters(filterParams) +
     (interpretation?.chips.filter((chip) => FILTER_CHIP_KINDS.has(chip.kind)).length ?? 0);
   const filters = activeFilters(filterParams, data?.facets);
-  const sort: ProductSort = askedSort ?? interpretation?.sort ?? (q ? 'relevance' : 'newest');
+  const sort: ProductSort = askedSort ?? interpretation?.sort ?? (q ? 'relevance' : 'featured');
   const terms = interpretation?.termGroups.flat();
   // Tong mon cua danh muc goc cho chip "Tat ca": lay tu cay danh muc (header da tai san).
   const rootCount = Array.isArray(tree.data)
