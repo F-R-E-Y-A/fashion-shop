@@ -1,6 +1,6 @@
 ---
 title: Trả hàng
-updated: 2026-11-25
+updated: 2026-12-18
 status: API, web, E2E-09 có trên `feature/ph-11-payment`, chưa vào develop; đã thử trình duyệt 15/11
 owner: Bảo
 ---
@@ -25,8 +25,8 @@ Chỉ **trả hàng và hoàn tiền** (mọi `return_items.resolution` = `REFUN
 
 | Trạng thái `returns.status` | Ai chuyển | Điều kiện |
 |---|---|---|
-| `REQUESTED` | Khách gửi | Đơn `DELIVERED` của chính khách, trong 15 ngày kể từ lúc giao, đơn chưa có yêu cầu nào khác `REJECTED`/`CANCELLED` |
-| `CANCELLED` | Khách | Chỉ khi còn `REQUESTED` |
+| `REQUESTED` | Khách gửi | Đơn `DELIVERED` của chính khách, trong 15 ngày kể từ lúc giao, đơn chưa có yêu cầu nào khác `REJECTED`/`CANCELLED`, không còn lệnh hoàn qua cổng chưa rõ kết quả (409 `REFUND_PENDING`) |
+| `CANCELLED` | Khách | Chỉ khi còn `REQUESTED`; ảnh của yêu cầu vào hàng xoá của uploads cùng transaction |
 | `APPROVED` / `REJECTED` | `ADMIN` | Từ `REQUESTED`; từ chối phải có lý do |
 | `RECEIVED` | `ADMIN` | Từ `APPROVED`; cộng kho từng món bằng `stock_movements` loại `RETURN` |
 | `COMPLETED` | `ADMIN` | Từ `RECEIVED`; hoàn tiền xong, đơn sang `PARTIALLY_REFUNDED` hoặc `REFUNDED` |

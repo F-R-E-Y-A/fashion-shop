@@ -618,7 +618,7 @@ describe('PH-11 checkout UI', () => {
     });
     expect(screen.queryByRole('button', { name: 'Hủy đơn' })).not.toBeInTheDocument();
     await waitFor(() =>
-      expect(sessionStorage.getItem(`freya:checkout:u1:${quote.fingerprint}`)).toBeNull(),
+      expect(sessionStorage.getItem(`freya:checkout:u1:${quote.fingerprint}:VNPAY`)).toBeNull(),
     );
   });
   it('UC-07.3/AC5 tiền đến muộn hiện hướng xử lý, không cho thanh toán lại', async () => {
@@ -1285,5 +1285,175 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
     show();
     const note = await screen.findByRole('note', { name: 'Lưu ý đặt hàng' });
     expect(note).toHaveTextContent('Lưu ý đặt hàng & giao nhận');
+  });
+});
+
+describe('Issue #202 cụm checkout: khoá yêu cầu, lỗi khi đổi địa chỉ/cổng, đối soát ngầm', () => {
+  const apiError = (statusCode: number, code: string, path: string, message: string) =>
+    new ApiError({ statusCode, code, message, path, timestamp: '2026-12-18T00:00:00.000Z' });
+  const orderCalls = () => request.mock.calls.filter(([path]) => path === '/checkout/orders');
+  const gatewayConflict = () =>
+    apiError(
+      409,
+      'CONFLICT',
+      '/api/checkout/orders',
+      'Đơn chờ đang dùng cổng khác. Tiếp tục đơn đó hoặc hủy trước khi đổi cổng.',
+    );
+  const withMomo: Quote = {
+    ...quote,
+    gateways: [
+      { code: 'VNPAY', label: 'VNPAY', configured: true },
+      { code: 'MOMO', label: 'MoMo', configured: true },
+    ],
+  };
+  const secondAddress = {
+    id: 'a2',
+    recipientName: 'Khách hai',
+    phone: '0907654321',
+    detailAddress: '9 đường khác',
+    isDefault: false,
+    administrativeArea: { name: 'Xã chưa có phí', province: { name: 'Tỉnh khác' } },
+  };
+  beforeEach(async () => {
+    addresses.mockResolvedValue([...(await addresses()), secondAddress]);
+  });
+
+  it('BUG-075: VNPAY, MoMo, MoMo thẻ và COD mỗi cổng giữ một khoá yêu cầu riêng', () => {
+    const keys = (['VNPAY', 'MOMO', 'MOMO_ATM', 'COD'] as const).map((gateway) =>
+      checkoutKey('u1', quote.fingerprint, gateway),
+    );
+    expect(new Set(keys).size).toBe(4);
+  });
+
+  it.each([
+    ['khoá cũ trả lại đơn đã hủy ở tab khác', () => ({ ...order('CANCELLED'), id: 'old' })],
+    [
+      'máy chủ báo khoá đã dùng cho nội dung khác (409)',
+      () => {
+        throw apiError(
+          409,
+          'IDEMPOTENCY_PAYLOAD_MISMATCH',
+          '/api/checkout/orders',
+          'Mã yêu cầu đã sử dụng cho nội dung khác.',
+        );
+      },
+    ],
+  ])(
+    'BUG-075: %s thì bỏ khoá cũ, gửi lại đúng một lần bằng khoá mới và sang đơn mới',
+    async (_case, staleReply) => {
+      const stale = checkoutKey('u1', quote.fingerprint, 'VNPAY');
+      const fresh = { ...order(), id: 'o2' };
+      request.mockImplementation(
+        async (path: string, options?: { body?: { idempotencyKey?: string } }) => {
+          if (path === '/checkout/orders')
+            return options?.body?.idempotencyKey === stale ? staleReply() : fresh;
+          if (path === '/orders/o2') return fresh;
+          if (path === '/orders/old') return { ...order('CANCELLED'), id: 'old' };
+          return quote;
+        },
+      );
+      show();
+      fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' }));
+      expect(await screen.findByRole('heading', { name: 'Chờ thanh toán' })).toBeInTheDocument();
+      const keys = orderCalls().map(([, options]) => options.body.idempotencyKey);
+      expect(keys).toHaveLength(2);
+      expect(keys[0]).toBe(stale);
+      expect(keys[1]).not.toBe(stale);
+      expect(checkoutKey('u1', quote.fingerprint, 'VNPAY')).toBe(keys[1]);
+    },
+  );
+
+  it('BUG-075: khoá trả về đơn đã thanh toán thì sang đơn đó, không gửi lại để tạo đơn thứ hai', async () => {
+    const paid = { ...order('CONFIRMED'), id: 'paid' };
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/orders') return paid;
+      if (path === '/orders/paid') return paid;
+      return quote;
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' }));
+    await waitFor(() =>
+      expect(request.mock.calls.some(([path]) => path === '/orders/paid')).toBe(true),
+    );
+    expect(orderCalls()).toHaveLength(1);
+  });
+
+  it('BUG-076: đổi địa chỉ sau lần đặt lỗi thì bỏ lỗi cũ và hiện lỗi của địa chỉ mới', async () => {
+    request.mockImplementation(
+      async (path: string, options?: { body?: { addressId?: string } }) => {
+        if (path === '/checkout/orders') throw gatewayConflict();
+        if (options?.body?.addressId === 'a2')
+          throw apiError(
+            422,
+            'UNPROCESSABLE_ENTITY',
+            '/api/checkout/preview',
+            'Địa chỉ này chưa có biểu phí giao hàng.',
+          );
+        return quote;
+      },
+    );
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đơn chờ đang dùng cổng khác');
+    fireEvent.click(screen.getByRole('radio', { name: /Khách hai/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Địa chỉ này chưa có biểu phí giao hàng.',
+      ),
+    );
+    expect(screen.queryByText(/Đơn chờ đang dùng cổng khác/)).not.toBeInTheDocument();
+  });
+
+  it('BUG-076: đổi cổng sau lần đặt lỗi thì bỏ lỗi của cổng cũ', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/orders') throw gatewayConflict();
+      return withMomo;
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đơn chờ đang dùng cổng khác');
+    fireEvent.click(screen.getByRole('radio', { name: 'MoMo' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('BUG-076: cổng đã chọn không còn trong preview mới thì chọn lại cổng dùng được, không hiện "undefined"', async () => {
+    const withoutMomo: Quote = {
+      ...quote,
+      fingerprint: 'c'.repeat(64),
+      gateways: [
+        { code: 'VNPAY', label: 'VNPAY', configured: true },
+        { code: 'MOMO', label: 'MoMo', configured: false },
+      ],
+    };
+    request.mockImplementation(
+      async (_path: string, options?: { body?: { addressId?: string } }) =>
+        options?.body?.addressId === 'a2' ? withoutMomo : withMomo,
+    );
+    show();
+    fireEvent.click(await screen.findByRole('radio', { name: 'MoMo' }));
+    expect(screen.getByRole('button', { name: 'Xác nhận và sang MoMo' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('radio', { name: /Khách hai/ }));
+    const confirm = await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(screen.getByRole('radio', { name: 'VNPAY' })).toBeChecked();
+    expect(screen.queryByText(/undefined/)).not.toBeInTheDocument();
+  });
+
+  it('BUG-078: lỗi đối soát ngầm hiện khi đơn còn chờ, tự ẩn khi đơn đã sang CONFIRMED', async () => {
+    let paid = false;
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/reconcile'))
+        throw new DOMException('Hết giờ chờ phản hồi từ máy chủ', 'TimeoutError');
+      return order(paid ? 'CONFIRMED' : 'PENDING_PAYMENT');
+    });
+    const client = show('/thanh-toan/ket-qua?vnp_TxnRef=REF1');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Chưa rõ thao tác/);
+    paid = true; // IPN hoac worker chot don trong luc trang van mo
+    await act(() => client.invalidateQueries());
+    expect(
+      await screen.findByRole('heading', { name: 'Đã thanh toán · chờ shop xử lý' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/reconcile'))).toHaveLength(1);
   });
 });

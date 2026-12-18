@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
 import { SettlementService } from '../src/modules/checkout/settlement.service.js';
+import { DiscountType, VoucherStatus } from '../src/modules/promotions/promotions.types.js';
 import { createTestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
 
@@ -496,5 +497,80 @@ describe('PH-11 MoMo: HTTP gateway outside PostgreSQL transaction', () => {
     });
     await check(order.payments[0]!.id).expect(409);
     expect(refundQueries).toHaveLength(0);
+  });
+  it('BUG-048 MoMo: số hoàn dưới 1.000đ hoặc có phần lẻ trả 422 ngay, không ghi lệnh hoàn treo; số hợp lệ hoàn được liền sau', async () => {
+    const order = await place();
+    await ipn(signed(order)).expect(204);
+    await t.prisma.order.update({ where: { id: order.id }, data: { status: 'DELIVERED' } });
+    const paymentId = order.payments[0]!.id;
+    const refund = (amount: string) =>
+      t.http
+        .post(`/api/admin/payments/${paymentId}/refund`)
+        .set({ Authorization: `Bearer ${adminToken}` })
+        .send({ amount });
+    for (const amount of ['500', '1500.50']) {
+      const rejected = await refund(amount);
+      expect({ status: rejected.status, code: rejected.body.code }).toEqual({
+        status: 422,
+        code: 'REFUND_AMOUNT_INVALID',
+      });
+    }
+    expect(
+      await t.prisma.paymentTransaction.count({
+        where: { externalTransactionId: { startsWith: 'REFUND-INTENT:' } },
+      }),
+    ).toBe(0);
+    expect(refunds).toHaveLength(0);
+
+    const done = (await refund('1000').expect(201)).body as View & { refundPending: boolean };
+    expect(done).toMatchObject({ status: 'PARTIALLY_REFUNDED', refundPending: false });
+    expect(refunds).toHaveLength(1);
+    expect(refunds[0]).toMatchObject({ amount: 1000 });
+  });
+  it('BUG-052 IPN muộn đưa đơn PENDING_PAYMENT quá hạn thẳng sang PAYMENT_REVIEW: trả lượt dùng voucher như khi hủy', async () => {
+    const voucher = await t.prisma.voucher.create({
+      data: {
+        code: 'MOMO10K',
+        status: VoucherStatus.ACTIVE,
+        discountType: DiscountType.FIXED_AMOUNT,
+        discountValue: 10000,
+        usageLimit: 1,
+      },
+    });
+    const quote = await t.http
+      .post('/api/checkout/preview')
+      .set(auth())
+      .send({ addressId, voucherCode: 'MOMO10K' })
+      .expect(201);
+    const order: View = (
+      await t.http
+        .post('/api/checkout/orders')
+        .set(auth())
+        .send({
+          addressId,
+          fingerprint: quote.body.fingerprint,
+          idempotencyKey: randomUUID(),
+          gateway: 'MOMO',
+          voucherCode: 'MOMO10K',
+        })
+        .expect(201)
+    ).body;
+    expect(await t.prisma.voucherUsage.count({ where: { voucherId: voucher.id } })).toBe(1);
+    // Qua han nhung worker chua kip huy: don van PENDING_PAYMENT khi IPN toi.
+    const past = new Date(Date.now() - 1000);
+    await t.prisma.order.update({ where: { id: order.id }, data: { paymentDueAt: past } });
+    await t.prisma.inventoryReservation.updateMany({
+      where: { orderId: order.id },
+      data: { expiresAt: past, createdAt: new Date(past.getTime() - 900000) },
+    });
+
+    await ipn(signed(order)).expect(204);
+    const settled = await t.prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+      include: { statusHistory: true },
+    });
+    expect(settled.statusHistory.map((row) => row.status)).toContain('PAYMENT_REVIEW');
+    expect(settled.statusHistory.some((row) => row.status === 'CANCELLED')).toBe(false);
+    expect(await t.prisma.voucherUsage.count({ where: { voucherId: voucher.id } })).toBe(0);
   });
 });

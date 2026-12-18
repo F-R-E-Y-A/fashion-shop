@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MediaCleanupService } from '../src/modules/uploads/media-cleanup.service.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
@@ -289,6 +289,52 @@ describe('UC-11.1 viet va sua danh gia san pham (PostgreSQL)', () => {
       .expect(200);
     expect(edited.body).toMatchObject({ status: 'APPROVED', rating: 5, fitFeedback: 'TOO_LARGE' });
     expect(await product()).toMatchObject({ ratingAverage: 5, ratingCount: 1 });
+  });
+
+  it('UC-11.1/AC7 BUG-058 sua dung luc quan tri duyet: diem san pham theo trang thai doc duoi khoa', async () => {
+    const photo = await uploadPhoto(t, storage, w.buyer);
+    const { orderItemId } = await w.deliveredItem();
+    const created = (
+      await post(w.buyer, {
+        orderItemId,
+        rating: 5,
+        content: 'Có ảnh',
+        media: [{ key: photo }],
+      }).expect(201)
+    ).body;
+    expect(created.status).toBe('PENDING');
+    expect(await product()).toMatchObject({ ratingAverage: 0, ratingCount: 0 });
+
+    // Dung dung thu tu cua loi: khach doc ban sua (con PENDING), quan tri duyet xong (diem len 5),
+    // roi giao dich sua moi chay. Bai van co anh nen sua xong quay ve PENDING.
+    const reviews = t.prisma.review;
+    const read = reviews.findFirst.bind(reviews);
+    const between = vi.spyOn(reviews, 'findFirst').mockImplementationOnce((async (
+      args: Parameters<typeof read>[0],
+    ) => {
+      const snapshot = await read(args);
+      await t.http
+        .post(`/api/admin/reviews/${created.id}/approve`)
+        .set(w.admin.auth)
+        .send({ editCount: 0 })
+        .expect(200);
+      expect(await product()).toMatchObject({ ratingAverage: 5, ratingCount: 1 });
+      return snapshot;
+    }) as never);
+    try {
+      const edited = await t.http
+        .patch(`/api/reviews/${created.id}`)
+        .set(w.buyer.auth)
+        .send({ rating: 1 })
+        .expect(200);
+      expect(edited.body).toMatchObject({ status: 'PENDING', rating: 1 });
+      expect(between).toHaveBeenCalled();
+    } finally {
+      between.mockRestore();
+    }
+
+    // Bai cho duyet khong tinh diem: phai ve 0, khong ket o 5 sao cua ban vua duyet.
+    expect(await product()).toMatchObject({ ratingAverage: 0, ratingCount: 0 });
   });
 
   it('UC-11.1/AC12 khach xoa danh gia dang hien: go khoi trang cong khai va trang cua minh, diem tinh lai; dong don khong viet lai duoc', async () => {

@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá — đặc tả use case
-updated: 2026-12-07
+updated: 2026-12-18
 status: đang dùng
 owner: Duy
 ---
@@ -21,7 +21,7 @@ owner: Duy
 ## UC-07.2 · Ưu đãi theo món đang chọn
 
 - **AC1** (thuận) Xem trước đơn hàng (`POST /api/checkout/preview`) tính số tiền giảm trên máy chủ; ngưỡng miễn phí vận chuyển xét theo tiền hàng sau giảm và thay đổi `fingerprint`.
-- **AC2** (biên) Đặt đơn lưu `discountAmount` và ghi nhận đúng một lượt sử dụng mã (`voucher_usages`); hủy đơn hoặc đơn COD hoàn về kho (`RETURNED`) trả lại lượt dùng.
+- **AC2** (biên) Đặt đơn lưu `discountAmount` và ghi nhận đúng một lượt sử dụng mã (`voucher_usages`); hủy đơn, đơn COD hoàn về kho (`RETURNED`), hoặc tiền về muộn đưa đơn chờ thanh toán thẳng sang `PAYMENT_REVIEW` trả lại lượt dùng.
 - **AC3** (thuận) Giao diện thanh toán gửi mã voucher hoặc chương trình khuyến mãi tự động đã chọn ở giỏ lên `preview` và tạo đơn; số tiền giảm luôn lấy theo kết quả máy chủ.
 - **AC4** (âm) Báo giá giỏ trả tiền giảm và lý do từ chối theo danh mục (hỗ trợ danh mục con), hạn, hạn mức toàn hệ thống, từng khách và đơn tối thiểu. Khi thiếu đơn tối thiểu, hiển thị số tiền cần mua thêm.
 - **AC5** (thuận) Giỏ và checkout dùng cùng phép tính khuyến mãi tự động trên các món đang chọn. Checkout áp chương trình tốt nhất khi khách không gửi mã hay chương trình cụ thể.

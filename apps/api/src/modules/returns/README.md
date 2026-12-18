@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module returns
-updated: 2026-11-21
+updated: 2026-12-18
 status: đề xuất, trên nhánh task/returns-api, chưa vào develop
 owner: Bảo
 ---
@@ -16,14 +16,14 @@ Một chiều: `returns` → `checkout` (khoá đơn, hoàn tiền, kho qua `che
 
 ## Dữ liệu
 
-Module sở hữu `returns`, `return_items`, `return_media`, `refunds`, `refund_items`. Bản này mọi `return_items.resolution` là `REFUND`. Sổ tiền thật vẫn là `payment_transactions` của checkout; `refunds` chỉ nối yêu cầu với payment và mã hoàn, một dòng mỗi yêu cầu (`idempotency_key = return:<id>`).
+Module sở hữu `returns`, `return_items`, `return_media`, `refunds`, `refund_items`. Bản này mọi `return_items.resolution` là `REFUND`. Sổ tiền thật vẫn là `payment_transactions` của checkout; `refunds` chỉ nối yêu cầu với payment và mã hoàn, một dòng mỗi yêu cầu (`idempotency_key = return:<id>`, `<id>` lấy từ dòng đọc dưới khoá chứ không từ đường dẫn; DTO cũng đổi UUID về chữ thường, BUG-064).
 
 ## Mỗi bước chạy thế nào
 
 | Bước | Ở đâu | Chặn trùng và chạy đua |
 |---|---|---|
-| Khách gửi | `ReturnsService.create` | Hỏi kho ảnh trước, ngoài khoá. Trong `withOrder`: kiểm đơn `DELIVERED`, hạn 15 ngày từ lần `DELIVERED` cuối, chưa có yêu cầu đang xử lý, số lượng; `uploads.attach` cùng transaction |
-| Khách huỷ | `ReturnsService.cancel` | `updateMany` có điều kiện `REQUESTED`; xoá tài khoản nhận |
+| Khách gửi | `ReturnsService.create` | Hỏi kho ảnh trước, ngoài khoá. Trong `withOrder`: kiểm đơn `DELIVERED`, hạn 15 ngày từ lần `DELIVERED` cuối, chưa có yêu cầu đang xử lý, không còn lệnh hoàn qua cổng `RECEIVED` (`refundSummary(...).pending`, 409 `REFUND_PENDING`, BUG-065), số lượng; `uploads.attach` cùng transaction |
+| Khách huỷ | `ReturnsService.cancel` | `updateMany` có điều kiện `REQUESTED`; xoá tài khoản nhận; `uploads.release` khoá ảnh của `return_media` rồi xoá các dòng đó, cùng transaction (BUG-066) |
 | Duyệt, từ chối | `AdminReturnsService` | `updateMany` có điều kiện `REQUESTED`; từ chối xoá tài khoản nhận |
 | Nhận hàng | `AdminReturnsService.receive` | `APPROVED → RECEIVED` có điều kiện, rồi `inventory.restockReturned`; dòng `RETURN` unique theo (đơn, biến thể) nên hai lần bấm chỉ cộng kho một lần |
 | Hoàn COD | `AdminReturnsService.refund` | Một transaction: `checkout.recordManualRefund` ghi `REFUND:MANUAL:<mã chuyển khoản>`, tạo `refunds` `SUCCEEDED`, yêu cầu `COMPLETED`, xoá tài khoản nhận. Một mã chuyển khoản chỉ ghi một lần trên toàn sổ, checkout khoá theo mã ([ADR-114](../../../../../docs/features/returns/LOG.md#adr-114)) |

@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-12-06
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -191,6 +191,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 | BR3 | Cỡ không có biến thể đang bán cho màu đã chọn, hoặc hết hàng, vẫn hiện nhưng mờ và không chọn được |
 | BR4 | Có `sale_price` thì gạch `list_price` và làm nổi `sale_price` |
 | BR5 | Nút cỡ xếp theo `sizes.sort_order`; ô màu vẽ bằng `colors.hex` |
+| BR6 | Màu, cỡ đang chọn nằm trên đường dẫn (`?color=&size=`): Back/Forward hiện lại đúng màu, cỡ và ảnh của mục lịch sử đó; sang sản phẩm khác không mang lựa chọn cũ. Mở từ kết quả lọc một họ màu thì chọn màu đầu tiên có họ trùng, họ do máy chủ phân theo tên màu như UC-03.3 (trường `family` của từng màu) |
 
 ### Đường dẫn API
 | Phương thức | Đường dẫn | Việc | Lỗi |

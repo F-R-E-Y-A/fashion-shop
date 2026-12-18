@@ -1,6 +1,6 @@
 ---
 title: UC-08 Thanh toán và UC-14.3 Hoàn tiền — đặc tả use case
-updated: 2026-12-05
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -95,7 +95,7 @@ Là **cổng thanh toán**, tôi gửi **IPN báo kết quả giao dịch**, đ�
 | Mã | Quy tắc |
 |---|---|
 | BR1 | Idempotent theo payment: nhận lặp không thu hay trừ kho thêm (T-M2) |
-| BR2 | Tiền về sau khi nhả hàng, hoặc hai lượt cùng thu: ghi đủ giao dịch, đơn `PAYMENT_REVIEW`, không trừ kho thêm; đơn rời `PAYMENT_REVIEW` theo UC-14.3/BR5 |
+| BR2 | Tiền về sau khi nhả hàng, hoặc hai lượt cùng thu: ghi đủ giao dịch, đơn `PAYMENT_REVIEW`, không trừ kho thêm; đơn rời `PAYMENT_REVIEW` theo UC-14.3/BR5. Đơn đi thẳng từ `PENDING_PAYMENT` (quá hạn mà worker chưa hủy) sang `PAYMENT_REVIEW` thì trả lượt voucher như khi hủy, vì đơn này chỉ còn đường hoàn tiền (BUG-052) |
 | BR3 | Lỗi khi chốt: rollback toàn bộ, trả lỗi để cổng gửi lại; không lộ chi tiết lỗi ra log công khai |
 | BR4 | VNPAY QueryDR cách ít nhất 305 giây; lỗi đường truyền lùi 30 giây. `ResponseCode=00` chỉ là query thành công, `TransactionStatus=00` mới là thu tiền |
 | BR5 | Worker xử lý từng mục riêng: một mục lỗi không chặn mục khác; hết 20 giây thì để tick sau |
@@ -139,6 +139,7 @@ Là một **quản trị viên**, tôi muốn **hoàn toàn bộ hoặc một ph
 | BR4 | VNPAY loại `02` chỉ khi hoàn trọn ngay lần đầu, còn lại `03`; MoMo hoàn theo `transId` lúc thu, mỗi lệnh một `orderId` mới |
 | BR5 | Đơn `PAYMENT_REVIEW` vì thu thêm tiền khi hàng đã chốt (`CONFIRMED`, `PROCESSING`, `SHIPPED`): còn giữ vượt tổng đơn thì ở lại; số còn giữ vừa bằng tổng đơn và không còn lệnh hoàn chờ đối soát thì đơn trở lại trạng thái trước đó, kho không đổi ([LOG#adr-165](LOG.md#adr-165)) |
 | BR6 | Đơn `REFUNDED` khi không lượt nào còn giữ tiền; còn lượt giữ tiền thì `PARTIALLY_REFUNDED` |
+| BR7 | Số hoàn kiểm theo luật của cổng **trước** khi ghi `REFUND-INTENT`: MoMo chỉ hoàn số nguyên từ 1.000đ. Sai thì 422 `REFUND_AMOUNT_INVALID`, không ghi lệnh, không khoá payment; số đó hoàn tay bằng chuyển khoản (BUG-048) |
 
 ### Tiêu chí chấp nhận
 - **AC1** (biên) Hai lần bấm hoàn song song: cổng nhận đúng một lệnh, đơn `REFUNDED` một lần (T-M3)

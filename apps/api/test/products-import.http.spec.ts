@@ -577,6 +577,41 @@ describe('ProductsService.importProducts — M2', () => {
     expect(images[0]?.url).toBe('https://example.test/new-0.jpg');
   });
 
+  it('UC-04.3/AC38 BUG-032 giá hợp nhất bằng nhau (giá niêm yết admin = giá giảm nguồn): giữ cặp giá DB, không dừng lô', async () => {
+    const sku = 'IMPORT-equal-price-DEN-M';
+    const row = makeRow('equal-price', {
+      variants: [
+        {
+          sku,
+          color: { code: 'den', name: 'Đen' },
+          sizeCode: 'M',
+          listPrice: '200000',
+          salePrice: '150000',
+        },
+      ],
+    });
+    expect((await service.importProducts([row]))[0]?.status).toBe('created');
+    // Admin hạ giá niêm yết còn 160.000 (vẫn lớn hơn giá giảm 150.000 đang có trong DB).
+    await t.prisma.productVariant.update({
+      where: { sku },
+      data: { listPrice: '160000', adminManagedFields: ['listPrice'] },
+    });
+
+    // Nguồn đổi giá giảm thành 160.000, hợp lệ với giá niêm yết nguồn 200.000; ghép với giá niêm
+    // yết của admin thành cặp 160.000 / 160.000, phạm CHECK sale_price < list_price.
+    const next: ImportProductRow = {
+      ...row,
+      variants: [{ ...row.variants[0]!, salePrice: '160000' }],
+    };
+    const results = await service.importProducts([next, makeRow('after-equal-price')]);
+
+    expect(results.map((result) => result.status)).toEqual(['updated', 'created']);
+    const variant = await t.prisma.productVariant.findUniqueOrThrow({ where: { sku } });
+    expect(Number(variant.listPrice)).toBe(160000);
+    expect(Number(variant.salePrice)).toBe(150000);
+    expect(variant.adminManagedFields).toEqual(['listPrice']);
+  });
+
   it('PH-01 nạp dữ liệu ghi audience từ slug danh mục nguồn, nạp lại thì cập nhật theo nguồn', async () => {
     const fromSource = (slug: string): ImportProductRow =>
       makeRow('audience', { attributes: { originalValues: { category: { slug } } } });

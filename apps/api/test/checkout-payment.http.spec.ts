@@ -618,6 +618,26 @@ describe('PH-11 checkout/payment: PostgreSQL + signed fake VNPAY', () => {
     expect(next.status).toBe('PENDING_PAYMENT');
   });
 
+  it('BUG-075: khoá của đơn đã hủy gửi lại cùng nội dung trả đúng đơn cũ; khác cổng trả 409 IDEMPOTENCY_PAYLOAD_MISMATCH để web xoay khoá', async () => {
+    const quote = (await preview().expect(201)).body;
+    const key = randomUUID();
+    const order = (await create(quote.fingerprint, key).expect(201)).body as View;
+    await t.http.post(`/api/orders/${order.id}/cancel`).set(auth()).expect(201);
+    // Huy chon lai mon cua don nen gio cho cung fingerprint: tab khac van giu khoa cu.
+    const again = (await preview().expect(201)).body;
+    expect(again.fingerprint).toBe(quote.fingerprint);
+    const replay = (await create(again.fingerprint, key).expect(201)).body as View;
+    expect(replay).toMatchObject({ id: order.id, status: 'CANCELLED' });
+    const reused = await t.http
+      .post('/api/checkout/orders')
+      .set(auth())
+      .send({ addressId, fingerprint: again.fingerprint, idempotencyKey: key, gateway: 'COD' })
+      .expect(409);
+    expect(reused.body.code).toBe('IDEMPOTENCY_PAYLOAD_MISMATCH');
+    expect(reused.body.message).toBe('Mã yêu cầu đã sử dụng cho nội dung khác.');
+    expect(await t.prisma.order.count()).toBe(1);
+  });
+
   it('UC-08.2/AC6 QueryDR mất kết nối không chiếm cả lượt 5 phút: lùi 30 giây rồi chốt được', async () => {
     const order = await place();
     queryResult = {

@@ -286,3 +286,39 @@ Thực tế: [điền sau]
 
 ### Điều kiện xem lại
 Bảng `orders` chưa có index theo `user_id` (chỉ có `order_code`, `checkout_key`, `(status, payment_due_at)`), nên đếm và lấy trang quét theo khách; thêm index khi đo thấy chậm. Xem lại khi web cần cuộn vô hạn.
+
+<a id="adr-232"></a>
+## 2026-12-18 · ADR-232 — Máy chủ giữ nghĩa idempotency khi đơn đã kết thúc; web giữ khoá theo cổng và tự xoay khoá cũ
+
+**Loại:** quyết định · **Phạm vi:** checkout (`POST /api/checkout/orders`, trang `/thanh-toan`) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Web lưu khoá yêu cầu trong sessionStorage theo `userId:fingerprint`, chỉ MoMo ví có hậu tố `:MOMO`: VNPAY, MoMo thẻ và COD dùng chung một khoá (`types.ts:165` trên `88cb8c2`).
+- sessionStorage riêng từng tab; khoá chỉ bị xoá khi chính tab đó mở trang đơn đã rời `PENDING_PAYMENT`. Hủy đơn ở tab khác thì tab thanh toán vẫn giữ khoá 15 phút, và hủy chọn lại đúng các món nên fingerprint không đổi.
+- Máy chủ gửi lại cùng nội dung trả lại đơn cũ dù đã `CANCELLED`; khác cổng thì 409 với mã chung `CONFLICT`, trùng mã với "đơn chờ đang dùng cổng khác" nên web không phân biệt được (`checkout.service.ts:611-620` trên `88cb8c2`). Bài `BUG-075` ở `checkout.test.tsx` và `checkout-payment.http.spec.ts` đỏ trên mã cũ: web sang trang đơn "Đã hủy / hết hạn", hoặc kẹt ở 409 tới khi khoá hết hạn.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Máy chủ từ chối khoá của đơn đã kết thúc | Web khỏi kiểm trạng thái | Phá nghĩa idempotency: lần gửi lại sau mất phản hồi không còn thấy đúng đơn đã tạo | Có |
+| **B. Máy chủ giữ nghĩa cũ, thêm mã `IDEMPOTENCY_PAYLOAD_MISMATCH` (cùng tên mã với tạo sản phẩm); web giữ khoá theo cổng, khoá trả về đơn đã hủy hoặc dính mã đó thì bỏ khoá, gửi lại đúng một lần; đơn đã thanh toán, đang xét hay đang xử lý thì dẫn tới đơn đó (chọn)** | Không đổi hợp đồng thành công; khách bấm một lần là sang đơn mới | Web thêm một nhánh gửi lại | Có |
+| C. Như B nhưng không tự gửi lại, bắt khách bấm lần nữa | Mỗi cú bấm đúng một POST | Khách thấy lỗi khó hiểu về khoá yêu cầu | Có |
+
+**Chọn B.** Khoá mới không tạo đơn trùng vì máy chủ trả lại đơn đang chờ cùng fingerprint (BR5 UC-07.1); lần gửi lại vẫn chịu giới hạn 10 lần tạo đơn mỗi phút. Giữ nguyên `QUOTE_CHANGED`: giá đổi vẫn chờ khách xác nhận lại, không tự gửi.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Opus 5.5 soạn diff 18/12 theo hướng rà soát #202 ("tách namespace đủ 4 cổng, xoay/xoá key khi đơn cũ `CANCELLED` hoặc 409") | giữ |
+| AI tự soát | Bản đầu xoay khoá với mọi đơn không còn chờ, kể cả `CONFIRMED`: khoá đó đã tạo một đơn thật, gửi lại có thể tạo đơn thứ hai cho cùng giỏ nếu khách đã thêm lại đúng các món. Bài `BUG-075: khoá trả về đơn đã thanh toán…` đỏ trên bản đầu (2 lần POST) | sửa: chỉ xoay khi `CANCELLED` |
+| Người phản biện | [TBD — hỏi Duy] | |
+
+**Kết luận:** chờ Bảo chốt.
+**Bằng chứng:** bài `BUG-075` ở `apps/web/src/features/checkout/checkout.test.tsx` (4 bài) và `apps/api/test/checkout-payment.http.spec.ts`; lệnh và kết quả ghi trong commit thi hành.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên staging, hủy đơn ở tab khác rồi xác nhận lại ở tab thanh toán cũ thì sang đơn mới `PENDING_PAYMENT`, không thấy đơn đã hủy hay lỗi 409.
+Thực tế: [điền sau]
+
+### Điều kiện xem lại
+Có client thứ hai (ứng dụng di động) gọi tạo đơn, hoặc cần đổi cổng trên đơn đang chờ.

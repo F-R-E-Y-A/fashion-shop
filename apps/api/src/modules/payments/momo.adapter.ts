@@ -240,6 +240,11 @@ export class MomoAdapter implements PaymentGateway {
       return null;
     return this.event(result);
   }
+  /** Checkout goi truoc khi ghi lenh hoan (BUG-048); refund() kiem lai lan nua. */
+  refundAmountError(amount: string) {
+    const value = new Decimal(amount);
+    return value.isInteger() && value.gte(1000) ? null : 'MoMo chỉ hoàn số tiền nguyên từ 1.000đ.';
+  }
   /**
    * Refund API v2 (/v2/gateway/api/refund): hoan theo transId cua giao dich thu tien, orderId
    * moi cho moi lenh hoan; cho hoan mot phan nhieu lan nen khong dung `full`. orderId = refundId
@@ -250,8 +255,8 @@ export class MomoAdapter implements PaymentGateway {
   async refund(input: RefundRequest) {
     const { partner, access, secret } = this.credentials();
     const amount = new Decimal(input.amount);
-    if (!amount.isInteger() || amount.lt(1000))
-      throw new ServiceUnavailableException('MoMo chỉ hoàn số tiền nguyên từ 1.000đ.');
+    const invalid = this.refundAmountError(input.amount);
+    if (invalid) throw new ServiceUnavailableException(invalid);
     if (!/^\d+$/u.test(input.transactionNo ?? ''))
       throw new ServiceUnavailableException('Chưa có mã giao dịch MoMo (transId) để hoàn tiền.');
     if (!/^[0-9a-zA-Z-]{1,50}$/u.test(input.refundId ?? ''))

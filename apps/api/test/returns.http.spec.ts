@@ -426,6 +426,100 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     expect(late.body.code).toBe('RETURN_STATE_CHANGED');
   });
 
+  it('BUG-066 khach huy yeu cau co anh: anh vao hang xoa (DISCARDED), yeu cau khong con tro toi anh', async () => {
+    const { orderId, orderItemId } = await w.deliveredItem();
+    const key = await photo(w.buyer);
+    const created = await submit(w.buyer, orderId, {
+      items: [{ orderItemId, quantity: 1 }],
+      reasonCode: 'DEFECTIVE',
+      refundAccount: account,
+      mediaKeys: [key],
+    }).expect(201);
+    expect(await t.prisma.mediaUpload.count({ where: { storageKey: key } })).toBe(0);
+
+    const cancelled = await t.http
+      .post(`/api/returns/${created.body.id}/cancel`)
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(
+      await t.prisma.mediaUpload.findMany({
+        where: { storageKey: key },
+        select: { storageKey: true, status: true },
+      }),
+    ).toEqual([{ storageKey: key, status: 'DISCARDED' }]);
+    expect(cancelled.body).toMatchObject({ status: 'CANCELLED', media: [] });
+  });
+
+  it('BUG-064 orderItemId viet hoa van tao duoc yeu cau tra; hai dong cung mon khac hoa thuong la trung', async () => {
+    const { orderId, orderItemId } = await w.deliveredItem(2);
+    const send = (items: unknown[]) =>
+      submit(w.buyer, orderId, { items, reasonCode: 'SIZE_MISMATCH', refundAccount: account });
+    const created = await send([{ orderItemId: orderItemId.toUpperCase(), quantity: 1 }]);
+    expect({ status: created.status, message: created.body.message }).toEqual({
+      status: 201,
+      message: undefined,
+    });
+    expect(created.body.items).toMatchObject([{ orderItemId, quantity: 1 }]);
+    // Kiem trung dong chay truoc kiem RETURN_EXISTS nen van thay duoc tren cung don.
+    const twice = await send([
+      { orderItemId, quantity: 1 },
+      { orderItemId: orderItemId.toUpperCase(), quantity: 1 },
+    ]).expect(400);
+    expect(twice.body.message).toBe('Mỗi món chỉ chọn một lần.');
+  });
+
+  it('BUG-064 ADMIN thao tac qua id yeu cau viet hoa: hoan qua cong van dung mot dong refunds khoa return:<id>', async () => {
+    await w.deliveredItem();
+    const { orderId, orderItemId } = await deliveredVnpayOrder();
+    const created = await submit(w.buyer, orderId, {
+      items: [{ orderItemId, quantity: 1 }],
+      reasonCode: 'SIZE_MISMATCH',
+    }).expect(201);
+    const id = created.body.id as string;
+    const upper = id.toUpperCase();
+    await admin(`${upper}/approve`).expect(200);
+    await admin(`${upper}/receive`).expect(200);
+    const done = await admin(`${upper}/refund`).expect(200);
+    expect(done.body).toMatchObject({ id, status: 'COMPLETED', refund: { status: 'SUCCEEDED' } });
+    expect(
+      (await t.prisma.refund.findMany({ where: { returnId: id } })).map(
+        (row) => row.idempotencyKey,
+      ),
+    ).toEqual([`return:${id}`]);
+  });
+
+  it('BUG-065 lenh hoan trang don con treo: khach khong gui duoc yeu cau tra (409 REFUND_PENDING); chot lenh xong thi gui duoc', async () => {
+    await w.deliveredItem();
+    const { orderId, orderItemId, paymentId } = await deliveredVnpayOrder();
+    gateway = 'drop';
+    await t.http
+      .post(`/api/admin/payments/${paymentId}/refund`)
+      .set(w.admin.auth)
+      .send({ amount: '50000' })
+      .expect(503);
+    gateway = 'ok';
+
+    const eligibility = await t.http
+      .get(`/api/orders/${orderId}/returns/eligibility`)
+      .set(w.buyer.auth)
+      .expect(200);
+    expect(eligibility.body).toMatchObject({ eligible: false, blocker: 'REFUND_PENDING' });
+    const body = { items: [{ orderItemId, quantity: 1 }], reasonCode: 'SIZE_MISMATCH' };
+    const blocked = await submit(w.buyer, orderId, body);
+    expect({ status: blocked.status, code: blocked.body.code }).toEqual({
+      status: 409,
+      code: 'REFUND_PENDING',
+    });
+    expect(await t.prisma.return.count({ where: { orderId } })).toBe(0);
+
+    await t.http
+      .post(`/api/admin/payments/${paymentId}/refund/resolve`)
+      .set(w.admin.auth)
+      .send({ outcome: 'FAILED', note: 'Merchant portal không có giao dịch hoàn.' })
+      .expect(201);
+    await submit(w.buyer, orderId, body).expect(201);
+  });
+
   it('UC-14.3/AC16 hoàn COD bằng voucher riêng bằng số hoàn và phát đúng một lần', async () => {
     const { orderId, orderItemId } = await w.deliveredItem();
     const row = await submit(w.buyer, orderId, {

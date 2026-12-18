@@ -68,7 +68,7 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
 
   /** Chi nhan event da xac thuc boi adapter IPN/query, khong nhan browser return. */
   async settle(event: PaymentEvent): Promise<Result> {
-    const { payments, orders, inventory, cart } = this.checkout;
+    const { payments, orders, inventory, cart, promotions } = this.checkout;
     const payment = await payments.byReference(event.reference);
     if (!payment) return 'UNKNOWN';
     // IPN MoMo dung chung mot endpoint cho ca bien the vi va the: event den tu
@@ -112,6 +112,11 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
           await cart.consumePurchased(order.userId!, items, tx);
         } else {
           await inventory.release(order.id, items, tx);
+          // Don cho tra (qua han ma worker chua huy, hay khong chot duoc kho) vao PAYMENT_REVIEW thi chi
+          // con duong hoan tien, khong bao gio giao: tra luot voucher nhu cancel() (BUG-052). Don da
+          // CANCELLED thi luot da tra luc huy; don da chot hang thu them tien van giu luot.
+          if (order.status === 'PENDING_PAYMENT')
+            await promotions.releaseVoucherUsage(order.id, tx);
           if (order.status !== 'PAYMENT_REVIEW')
             await orders.transition(order.id, 'PAYMENT_REVIEW', tx);
           const cancelled =

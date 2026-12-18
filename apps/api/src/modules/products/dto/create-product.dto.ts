@@ -19,6 +19,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { MEDIA_KEY_PATTERN } from '../../uploads/index.js';
 import { CATEGORY_SLUG_REGEX } from './create-category.dto.js';
 import { IsValidMoneyString, SKU_REGEX } from './create-product-variant.dto.js';
 import { MAX_PRODUCT_IMAGES } from './update-product-images.dto.js';
@@ -88,6 +89,7 @@ export class CreateInitialImageDto {
   @MinLength(1, { message: 'images[].key không được để trống' })
   @MaxLength(255, { message: 'images[].key tối đa 255 ký tự' })
   @NotContains('\0')
+  @Matches(MEDIA_KEY_PATTERN, { message: 'images[].key không hợp lệ' })
   key!: string;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 200 })

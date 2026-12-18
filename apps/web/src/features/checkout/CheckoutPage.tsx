@@ -22,6 +22,7 @@ import {
   type GatewayCode,
   type OrderView,
   type Quote,
+  rotateCheckoutKey,
 } from './types.js';
 
 const gatewayHints: Record<GatewayCode, string> = {
@@ -107,7 +108,7 @@ export function CheckoutPage() {
   const addAddress = useMutation({
     mutationFn: (data: CreateAddressInput) => createAddress(request, data),
     onSuccess: async (created) => {
-      setSelected(created.id);
+      chooseAddress(created.id);
       setAddingAddress(false);
       setAddressNotice('Đã thêm địa chỉ giao hàng.');
       await client.invalidateQueries({ queryKey: addressKeys.list(user!.id) });
@@ -156,23 +157,39 @@ export function CheckoutPage() {
   });
   const submit = useMutation({
     mutationKey: checkoutKeys.all,
-    mutationFn: () =>
-      request<OrderView>('/checkout/orders', {
-        method: 'POST',
-        body: {
-          addressId,
-          ...discountBody,
-          gateway,
-          fingerprint: preview.data!.fingerprint,
-          idempotencyKey: checkoutKey(user!.id, preview.data!.fingerprint, gateway),
-          // Chi de may chu neu ten mon vua het neu gio da doi; gia van tinh lai o may chu.
-          // Truong chi de chan doan: gio qua tran DTO thi bo, khong de don hop le bi tu choi.
-          items:
-            preview.data!.items.length <= 100
-              ? preview.data!.items.map(({ variantId, quantity }) => ({ variantId, quantity }))
-              : undefined,
-        },
-      }),
+    mutationFn: async () => {
+      const { fingerprint, items } = preview.data!;
+      const send = () =>
+        request<OrderView>('/checkout/orders', {
+          method: 'POST',
+          body: {
+            addressId,
+            ...discountBody,
+            gateway,
+            fingerprint,
+            idempotencyKey: checkoutKey(user!.id, fingerprint, gateway),
+            // Chi de may chu neu ten mon vua het neu gio da doi; gia van tinh lai o may chu.
+            // Truong chi de chan doan: gio qua tran DTO thi bo, khong de don hop le bi tu choi.
+            items:
+              items.length <= 100
+                ? items.map(({ variantId, quantity }) => ({ variantId, quantity }))
+                : undefined,
+          },
+        });
+      try {
+        const order = await send();
+        // Chi don da huy moi xoay khoa: don da thanh toan/dang xu ly la don that cua khoa nay, dan
+        // khach toi do thay vi gui lai (gui lai co the tao don thu hai cho cung gio).
+        if (order.status !== 'CANCELLED') return order;
+      } catch (error) {
+        if (!(error instanceof ApiError && error.body.code === 'IDEMPOTENCY_PAYLOAD_MISMATCH'))
+          throw error;
+      }
+      // BUG-075: khoa cu tra lai don da huy (o tab khac) hoac da gan noi dung khac. Khoa moi khong
+      // tao don trung: may chu tra lai don dang cho cung gio neu co. Chi gui lai mot lan.
+      rotateCheckoutKey(user!.id, fingerprint, gateway);
+      return send();
+    },
     onSuccess: (order) => {
       removePromotion(); // uu dai da dung cho don nay, khong mang sang don sau
       navigate(`/don-hang/${order.id}`, { replace: true });
@@ -186,6 +203,15 @@ export function CheckoutPage() {
         void client.invalidateQueries({ queryKey: cartKeys.all });
     },
   });
+  // BUG-076: loi lan dat truoc thuoc dia chi/cong cu; giu lai thi che mat loi preview cua lua chon moi.
+  function chooseAddress(id: string) {
+    submit.reset();
+    setSelected(id);
+  }
+  function chooseGateway(code: GatewayCode) {
+    submit.reset();
+    setGateway(code);
+  }
   const quote = preview.data;
   // Giỏ chưa có món được tick "Chọn mua" hoặc món hết hàng — dẫn về giỏ thay vì báo lỗi khô.
   // Xét theo code, không theo 422: địa chỉ chưa có biểu phí cũng là 422 và phải hiện đúng lý do (Issue #66).
@@ -224,7 +250,14 @@ export function CheckoutPage() {
   const gateways = offeredGateways.filter(
     (item) => item.configured || item.code === 'VNPAY' || !!item.unavailableReason,
   );
-  const gateway = preferredGateway || gateways.find((item) => item.configured)?.code || 'VNPAY';
+  // BUG-076: preview moi co the bo hoac tat cong khach da chon; khi do quay ve cong dung duoc.
+  const preferredUsable = gateways.some(
+    (item) => item.code === preferredGateway && item.configured,
+  );
+  const gateway =
+    (preferredUsable && preferredGateway) ||
+    gateways.find((item) => item.configured)?.code ||
+    'VNPAY';
   const selectedGateway = gateways.find((item) => item.code === gateway);
   const count = quote?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   return (
@@ -302,7 +335,7 @@ export function CheckoutPage() {
                     type="radio"
                     name="address"
                     checked={addressId === address.id}
-                    onChange={() => setSelected(address.id)}
+                    onChange={() => chooseAddress(address.id)}
                     disabled={submit.isPending}
                   />
                   <span>
@@ -326,7 +359,9 @@ export function CheckoutPage() {
               Đang cập nhật giá và phí vận chuyển…
             </p>
           )}
-          {preview.error && !submit.error && selectionMissing && (
+          {/* Loi gui don chi hien trong khung tom tat (can quote); khong co quote thi loi preview
+              phai hien, neu khong trang khong con loi nao (BUG-076). */}
+          {preview.error && (!submit.error || !quote) && selectionMissing && (
             <div className={styles.empty}>
               <p className={styles.emptyTitle}>Chưa chọn sản phẩm để thanh toán</p>
               <p className={styles.muted}>
@@ -348,7 +383,7 @@ export function CheckoutPage() {
           {/* Don du kien khong doc duoc thi nut dat bi khoa: luon hien cach tinh lai, ke ca khi
               lan gui don truoc do cung loi (mat mang lam hong ca hai). */}
           {preview.error &&
-            (!submit.error || previewUnavailable) &&
+            (!submit.error || previewUnavailable || !quote) &&
             !selectionMissing &&
             !discountInvalid && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
@@ -439,7 +474,7 @@ export function CheckoutPage() {
                       value={item.code}
                       checked={gateway === item.code}
                       disabled={submit.isPending || !item.configured}
-                      onChange={() => setGateway(item.code)}
+                      onChange={() => chooseGateway(item.code)}
                     />
                     <span>
                       <span className={styles.optionTitle}>
