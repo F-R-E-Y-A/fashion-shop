@@ -18,6 +18,7 @@ import {
 import type { Audience } from './audience.js';
 import {
   type CatalogRow,
+  lexiconFor,
   type PreparedProduct,
   prepareProducts,
   search,
@@ -41,6 +42,7 @@ import {
 } from './product-attributes.js';
 import { SearchDictionaryService } from './search-dictionary.service.js';
 import { SemanticIndexService } from './semantic/semantic-index.service.js';
+import type { Lexicon } from './typo-correction.js';
 
 // Lay het san pham hien thi duoc roi loc trong tien trinh: voi vai tram san pham la du nhanh
 // (cong p95 < 150 ms) va cho phep dem facet tren ket qua. Nguong nang cap: ADR-019.
@@ -237,14 +239,15 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     const catalog = await this.catalog();
     const needsLiveStock =
       (query.sizes?.length ?? 0) > 0 || query.facets === true || query.search !== undefined;
-    const { products, quantities } = needsLiveStock
-      ? await this.withLiveStock(catalog.products)
-      : { products: catalog.products, quantities: null };
+    const products = needsLiveStock ? await this.withLiveStock(catalog.products) : catalog.products;
     const sim =
       query.search !== undefined && options.semantic !== false
         ? await this.semantic.scores(query.search, products)
         : null;
-    const result = search(products, toSearchState(query), await this.dictionary.get(), sim);
+    const dict = await this.dictionary.get();
+    // Tu vung sua go sai dung tu mang goc cua catalog: `products` la mang moi khi co bien the het hang.
+    const lexicon = lexiconFor(catalog.products, dict);
+    const result = search(products, toSearchState(query), dict, sim, lexicon);
 
     const start = skipOf(query);
     // Dang loc dung mot ho mau thi the dung anh cua mau do (storefront.ts).
@@ -254,17 +257,25 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       return row ? [toProductResponse(row, { preferFamily })] : [];
     });
 
-    const enriched = await withProductStock(
-      items,
-      pageRows(items, catalog),
-      this.inventory,
-      quantities,
-    );
+    // Trang thai ton tren the chi doc cho san pham cua trang, khong doc ca catalog (ADR-235).
+    const enriched = await withProductStock(items, pageRows(items, catalog), this.inventory);
     const response: ProductListResponse = toPage(enriched, result.total, query);
     if (query.search !== undefined) {
       response.interpretation = describeIntent(result.intent);
       response.relaxed = result.relaxed;
       response.unavailable = result.unavailable;
+      response.unmatched = result.unmatched;
+      if (result.related.length) {
+        const related = result.related.flatMap((p) => {
+          const row = catalog.byId.get(p.id);
+          return row ? [toProductResponse(row, { preferFamily })] : [];
+        });
+        response.related = {
+          items: await withProductStock(related, pageRows(related, catalog), this.inventory),
+          total: result.relatedTotal,
+          query: result.relatedQuery,
+        };
+      }
       response.ranking = result.semantic.applied ? 'hybrid' : 'rules';
       if (query.log !== false) this.recordQuery(query.search, result.total);
     }
@@ -276,8 +287,9 @@ export class CatalogSearchService implements OnApplicationBootstrap {
   async suggest(q: string): Promise<SuggestResponse> {
     const catalog = await this.catalog();
     const dict = await this.dictionary.get();
-    const { products: productsWithStock, quantities } = await this.withLiveStock(catalog.products);
-    const result = search(productsWithStock, { q }, dict);
+    const productsWithStock = await this.withLiveStock(catalog.products);
+    const lexicon = lexiconFor(catalog.products, dict);
+    const result = search(productsWithStock, { q }, dict, null, lexicon);
 
     const products = result.items.slice(0, SUGGEST_PRODUCTS).flatMap((p) => {
       const row = catalog.byId.get(p.id);
@@ -299,14 +311,10 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       total: result.total,
       relaxed: result.relaxed,
       unavailable: result.unavailable,
-      products: await withProductStock(
-        products,
-        pageRows(products, catalog),
-        this.inventory,
-        quantities,
-      ),
+      unmatched: result.unmatched,
+      products: await withProductStock(products, pageRows(products, catalog), this.inventory),
       categories,
-      queries: this.completions(q, productsWithStock, dict),
+      queries: this.completions(q, productsWithStock, dict, lexicon),
     };
   }
 
@@ -344,28 +352,23 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     return { hints: [...out] };
   }
 
-  private async withLiveStock(products: PreparedProduct[]): Promise<{
-    products: PreparedProduct[];
-    quantities: Map<string, number | null> | null;
-  }> {
-    if (typeof this.inventory.getAvailableQuantities !== 'function') {
-      return { products, quantities: null };
-    }
-    const variantIds = products.flatMap((p) => (p.variants ?? []).map((v) => v.id).filter(Boolean));
-    if (variantIds.length === 0) return { products, quantities: null };
-    const quantities = await this.inventory.getAvailableQuantities(variantIds);
-    const enriched = products.map((p) => {
-      if (!p.variants) return p;
+  /**
+   * Gan con/het hang hien tai vao bien the de loc co va dem facet. Catalog nap san moi bien the la
+   * con hang (toCatalogRow), nen chi can danh sach bien the het kha dung cua Inventory: mot cau lenh,
+   * thuong tra vai dong, thay cho viec doc ton cua moi bien the o moi luot tim (ADR-235). San pham
+   * khong co bien the het hang giu nguyen doi tuong.
+   */
+  private async withLiveStock(products: PreparedProduct[]): Promise<PreparedProduct[]> {
+    if (typeof this.inventory.getOutOfStockVariantIds !== 'function') return products;
+    const out = await this.inventory.getOutOfStockVariantIds();
+    if (out.size === 0) return products;
+    return products.map((p) => {
+      if (!p.variants?.some((v) => out.has(v.id))) return p;
       return {
         ...p,
-        variants: p.variants.map((v) => {
-          if (!v.id) return v;
-          const available = quantities.get(v.id);
-          return { ...v, inStock: available === undefined || available === null || available > 0 };
-        }),
+        variants: p.variants.map((v) => (out.has(v.id) ? { ...v, inStock: false } : v)),
       };
     });
-    return { products: enriched, quantities };
   }
 
   /**
@@ -525,6 +528,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     q: string,
     products: PreparedProduct[],
     dict: readonly DictEntry[],
+    lexicon: Lexicon,
   ): Array<{ text: string; count: number }> {
     const typed = ascii(q.trim());
     const out: Array<{ text: string; count: number }> = [];
@@ -535,7 +539,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
         const words = ascii(text).split(' ');
         const startsWithTyped = words.some((_, i) => words.slice(i).join(' ').startsWith(typed));
         if (!startsWithTyped || ascii(text) === typed) continue;
-        const r = search(products, { q: text }, dict);
+        const r = search(products, { q: text }, dict, null, lexicon);
         if (r.total > 0 && r.relaxed.length === 0) out.push({ text, count: r.total });
       }
     }

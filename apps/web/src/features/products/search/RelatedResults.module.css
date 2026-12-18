@@ -1,0 +1,16 @@
+/* Goi y khi cau tim co cum khong khop: nhan mono nho, luoi nhu ket qua, nut xem ca phan con lai. */
+.related {
+  display: grid;
+  gap: 16px;
+  padding-bottom: 72px;
+}
+.kicker {
+  composes: monoMuted from '../../../ui/StoreKit.module.css';
+  margin: 0 var(--gutter);
+  font-weight: inherit;
+}
+.all {
+  composes: btnLine from '../../../ui/StoreKit.module.css';
+  justify-self: start;
+  margin: 0 var(--gutter);
+}

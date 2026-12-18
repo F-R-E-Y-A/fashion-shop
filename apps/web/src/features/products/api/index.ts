@@ -49,6 +49,7 @@ export {
   type ProductPage,
   type ProductSort,
   type ProductVariant,
+  type RelatedProducts,
 } from './products.api.js';
 export {
   type CatalogFacets,
@@ -61,6 +62,7 @@ export {
   type FacetSize,
   getSearchHints,
   type InterpretationChip,
+  type QueryCorrection,
   type SearchHintsResponse,
   type SearchInterpretation,
   suggest,

@@ -337,7 +337,8 @@ export function buildDictionary(
 
 export const DEFAULT_DICTIONARY: readonly DictEntry[] = buildDictionary();
 
-const STOP = [
+/** Tu dung: bo khoi cau. Bo sua go sai cung can biet de khong sua chung thanh tu khac. */
+export const STOP_WORDS: readonly string[] = [
   'tôi',
   'mình',
   'em',
@@ -403,8 +404,8 @@ const STOP = [
 // Ban khong dau cua cac tu nay trung tu co nghia (cỡ/cổ, bộ/bò, tìm/tím, để/đế, số/sơ, vải/vai),
 // nen chi coi la tu dung khi khach go co dau.
 const AMBIGUOUS_ASCII = new Set(['co', 'bo', 'tim', 'de', 'so', 'vai']);
-const STOP_ACCENT = new Set(STOP.map(lower));
-const STOP_ASCII = new Set(STOP.map(ascii).filter((w) => !AMBIGUOUS_ASCII.has(w)));
+const STOP_ACCENT = new Set(STOP_WORDS.map(lower));
+const STOP_ASCII = new Set(STOP_WORDS.map(ascii).filter((w) => !AMBIGUOUS_ASCII.has(w)));
 
 /** `low` la ban chu thuong co dau; `asc` la ban khong dau cua cung mot tu. */
 export const isStopWord = (hasAccentForm: boolean, low: string, asc: string): boolean =>

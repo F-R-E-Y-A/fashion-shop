@@ -284,12 +284,13 @@ describe('search: gop hang luat va ngu nghia (ADR-048)', () => {
     new Map(CATALOG.map((p) => [p.id, top[p.id] ?? 0.5]));
 
   it('UC-03.2/AC5 cau theo y dinh: san pham gan nghia nhat len dau, semantic.applied', () => {
-    // "mùa lạnh" nay luat da hieu (AC16), nen dung mot y dinh tu dien chua co.
-    const rules = search(CATALOG, { q: 'áo mặc khi trời mưa' });
-    const hybrid = search(CATALOG, { q: 'áo mặc khi trời mưa' }, undefined, simOf({ p9: 0.9 }));
+    // Luat phai khop duoc y cua cau; cum khong khop gi thi thanh goi y chu khong con la ket qua (AC19).
+    const rules = search(CATALOG, { q: 'áo đi làm' });
+    const hybrid = search(CATALOG, { q: 'áo đi làm' }, undefined, simOf({ p5: 0.9 }));
+    expect(rules.relaxed).toEqual([]);
     expect(rules.total).toBeGreaterThan(1);
-    expect(ids(rules)[0]).not.toBe('p9');
-    expect(ids(hybrid)[0]).toBe('p9');
+    expect(ids(rules)[0]).not.toBe('p5');
+    expect(ids(hybrid)[0]).toBe('p5');
     expect(hybrid.semantic.applied).toBe(true);
     expect(rules.semantic).toEqual({ applied: false, added: 0 });
   });
@@ -508,9 +509,10 @@ describe('search: hang chua ban, y dinh mua lanh, ten kieu, ten mau (ADR-223)', 
   });
 
   it('UC-03.2/AC15 "ao so mi khong nhan" la "nhăn", khong phai "nhẫn"', () => {
+    // Khong ao nao trong SHOP ghi "nhăn": "nhan" la cum khong khop, so mi thanh goi y (AC19).
     const r = search(SHOP, { q: 'ao so mi khong nhan' });
     expect(r.unavailable).toEqual([]);
-    expect(ids(r)).toContain('somi');
+    expect(r.related.map((p) => p.id)).toContain('somi');
   });
 
   it('UC-03.2/AC15 loai hang co ban thi khong chan, ke ca khi go "túi"', () => {
@@ -553,5 +555,106 @@ describe('search: hang chua ban, y dinh mua lanh, ten kieu, ten mau (ADR-223)', 
     ]);
     expect(ids(search(shop, { q: 'áo tím' }))).toEqual(['tim', 'cotim']);
     expect(ids(search(shop, { q: 'áo đỏ' }))).toEqual(['do', 'bodo']);
+  });
+});
+
+describe('search: sua go sai va cum khong khop (ADR-230)', () => {
+  const fixes = (q: string): string[] =>
+    search(CATALOG, { q }).intent.corrections.map((c) => `${c.from}>${c.to}`);
+  const related = (r: { related: Array<{ id: string }> }): string[] => r.related.map((p) => p.id);
+
+  it('UC-03.2/AC18 dao hai chu ke nhau la mot loi: "ao khaoc nam" ra ao khoac nam', () => {
+    const r = search(CATALOG, { q: 'ao khaoc nam' });
+    expect(r.intent.corrections).toEqual([{ from: 'khaoc', to: 'khoác', idx: 1 }]);
+    expect(ids(r)).toEqual(['p9']);
+    expect(r.relaxed).toEqual([]);
+  });
+
+  it('UC-03.2/AC18 tu ba chu go thieu mot chu: "quan jen nam" ra jeans nam', () => {
+    const r = search(CATALOG, { q: 'quan jen nam' });
+    expect(fixes('quan jen nam')).toEqual(['jen>jean']);
+    expect(ids(r)).toEqual(['p7']);
+  });
+
+  it('UC-03.2/AC18 dau thieu, dau dat sai cho, lan hoi nga deu ra tu dung', () => {
+    expect(fixes('thăt lung da')).toEqual(['thăt>thắt']);
+    expect(ids(search(CATALOG, { q: 'thăt lung da' }))).toEqual(['p8']);
+    expect(fixes('aó polo')).toEqual(['aó>áo']);
+    expect(fixes('áo polo nử')).toEqual(['nử>nữ']);
+    expect(ids(search(CATALOG, { q: 'áo polo nử' })).sort()).toEqual(['p1', 'p2']);
+  });
+
+  it('UC-03.2/AC18 khong sua chu dang go do, tu that cua hang khong co, tu qua ngan', () => {
+    for (const q of ['kho', 'sơ m', 'áo tiệc', 'áo cưới', 'quần sọt', 'ao so mj', 'váy']) {
+      expect(fixes(q), q).toEqual([]);
+    }
+    // "kho" van la phan dau cua "khoác": go do thi ra ao khoac, khong bi sua thanh tu khac.
+    expect(ids(search(CATALOG, { q: 'kho' }))).toEqual(['p9']);
+  });
+
+  it('UC-03.2/AC19 cum khong khop ma cau chi con danh muc: khong bay ca danh muc, chi goi y', () => {
+    const r = search(CATALOG, { q: 'áo hoodie' });
+    expect(r.total).toBe(0);
+    expect(r.items).toEqual([]);
+    expect(r.relaxed).toEqual([]);
+    expect(r.unmatched).toEqual(['hoodie']);
+    expect(r.related.length).toBeGreaterThan(0);
+    expect(r.related.every((p) => p.root === 'ao')).toBe(true);
+    expect(r.relatedTotal).toBe(CATALOG.filter((p) => p.root === 'ao').length);
+    expect(r.relatedQuery).toBe('áo');
+    expect([...r.facets.category]).toEqual([]);
+  });
+
+  it('UC-03.2/AC19 cau chi con doi tuong, hay con danh muc sau khi bo ca mau, cung chi goi y', () => {
+    const women = search(CATALOG, { q: 'đồ đi học cho nữ' });
+    expect(women.total).toBe(0);
+    expect(women.unmatched).toEqual(['học']);
+    expect(women.related.every((p) => p.audience === 'nu')).toBe(true);
+    expect(women.relatedQuery).toBe('cho nữ');
+    const red = search(CATALOG, { q: 'quần lót đỏ' });
+    expect(red.total).toBe(0);
+    expect(red.unmatched).toEqual(['lót']);
+    expect(related(red).sort()).toEqual(['p6', 'p7']);
+  });
+
+  it('UC-03.2/AC19 goi y xep theo do gan nghia khi co diem ngu nghia, van khong thanh ket qua', () => {
+    const sim = new Map(CATALOG.map((p) => [p.id, p.id === 'p9' ? 0.9 : 0.5]));
+    const r = search(CATALOG, { q: 'áo mặc khi trời mưa' }, undefined, sim);
+    expect(r.total).toBe(0);
+    expect(r.semantic.applied).toBe(false);
+    expect(r.unmatched).toEqual(['trời mưa']);
+    expect(related(r)[0]).toBe('p9');
+    expect(related(search(CATALOG, { q: 'áo mặc khi trời mưa' }))[0]).not.toBe('p9');
+  });
+
+  it('UC-03.2/AC19 goi y toi da 8 san pham', () => {
+    const many = prepareProducts(
+      Array.from({ length: 12 }, (_, i) => row({ id: `a${i}`, name: `Áo thun nữ số ${i}` })),
+    );
+    const r = search(many, { q: 'áo hoodie' });
+    expect(r.related).toHaveLength(8);
+    expect(r.relatedTotal).toBe(12);
+  });
+
+  it('UC-03.2/AC19 khong con rang buoc nao thi tra rong, khong goi y (E1, AC3)', () => {
+    const r = search(CATALOG, { q: 'hoodie' });
+    expect(r.total).toBe(0);
+    expect(r.unmatched).toEqual(['hoodie']);
+    expect(r.related).toEqual([]);
+  });
+
+  it('UC-03.2/AC20 chi bo tu khong khop, giu tu con khop: "áo sơ mi nữ tây dài" van ra so mi tay dai', () => {
+    const r = search(CATALOG, { q: 'áo sơ mi nữ tây dài' });
+    expect(ids(r)).toEqual(['p4']);
+    expect(r.relaxed).toEqual(['bỏ từ khoá tự do']);
+    expect(r.unmatched).toEqual(['tây']);
+    expect(r.related).toEqual([]);
+  });
+
+  it('UC-03.2/AC20 noi vi gia hay mau chu khong vi thieu hang thi van hien ket qua, khong co cum khong khop', () => {
+    const r = search(CATALOG, { q: 'polo nữ trắng dưới 1k' });
+    expect(r.total).toBeGreaterThan(0);
+    expect(r.unmatched).toEqual([]);
+    expect(r.related).toEqual([]);
   });
 });

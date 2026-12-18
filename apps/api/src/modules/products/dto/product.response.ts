@@ -59,6 +59,15 @@ export class ProductResponse {
   ratingCount!: number;
 }
 
+/** Goi y khi cau tim chi con danh muc hay doi tuong sau khi bo tu khong khop (UC-03.2/AC19). */
+export class RelatedProductsResponse {
+  @ApiProperty({ type: [ProductResponse], description: 'Toi da 8 san pham' })
+  items!: ProductResponse[];
+  @ApiProperty({ description: 'So san pham cua phan con lai cua cau' }) total!: number;
+  @ApiProperty({ description: 'Cau da bo cac tu khong khop, vd "áo"; dung de mo trang ket qua do' })
+  query!: string;
+}
+
 export class ProductListResponse {
   @ApiProperty({ type: [ProductResponse] }) items!: ProductResponse[];
   @ApiProperty() total!: number;
@@ -82,6 +91,18 @@ export class ProductListResponse {
       'Chi co khi co tham so search. Loai hang trong cau ma cua hang chua ban (vd. "túi xách"), theo cach khach go; co thi items rong va khong noi truy van (UC-03.2/AC15)',
   })
   unavailable?: string[];
+  @ApiPropertyOptional({
+    type: [String],
+    description:
+      'Chi co khi co tham so search. Cum tu trong cau khong san pham nao khop (vd. "hoodie"), theo cach khach go; rong khi moi y deu khop (UC-03.2/AC19)',
+  })
+  unmatched?: string[];
+  @ApiPropertyOptional({
+    type: RelatedProductsResponse,
+    description:
+      'Chi co khi bo `unmatched` di thi cau chi con danh muc hay doi tuong: items rong, day la vai goi y, khong phai ket qua (UC-03.2/AC19)',
+  })
+  related?: RelatedProductsResponse;
   @ApiPropertyOptional({
     enum: ['hybrid', 'rules'],
     description:
