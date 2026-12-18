@@ -1,6 +1,6 @@
 ---
 title: UC-07 Đặt hàng và UC-12 Xử lý đơn — đặc tả use case
-updated: 2026-11-29
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -36,7 +36,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | Bước | Khách hàng | Hệ thống |
 |---|---|---|
 | 1 | Bấm "Tiến hành đặt hàng" ở giỏ | Mở `/thanh-toan`, gọi preview: món đã chọn, giá hiện tại, tồn khả dụng, phí ship, các phương thức dùng được |
-| 2 | Chọn địa chỉ (chưa có thì thêm tại chỗ) và phương thức COD, VNPAY hoặc MoMo | Preview lại theo địa chỉ; phương thức bị tắt vẫn hiện kèm lý do |
+| 2 | Chọn địa chỉ (chưa có thì thêm tại chỗ) và phương thức COD, VNPAY hoặc MoMo | Preview lại theo địa chỉ; phương thức bị tắt vẫn hiện kèm lý do. Đổi địa chỉ hay cổng thì xoá lỗi của lần đặt trước; cổng đang chọn không còn dùng được thì chọn lại cổng dùng được |
 | 3 | Bấm xác nhận | Đọc lại quote; khớp thì trong một transaction tạo đơn, giữ hàng, tạo payment |
 | 4 | | COD: mở trang đơn "Chờ xử lý". Trả trước: sang UC-08.1 ở [payments/use-cases.md](../payments/use-cases.md) |
 
@@ -50,7 +50,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | E5 | Còn một đơn trả trước đang chờ với giỏ khác | 409 `PENDING_ORDER_EXISTS` kèm mã đơn |
 | E6 | COD bị tắt theo BR4 | 409 `COD_UNAVAILABLE` kèm lý do |
 | E7 | Quá giới hạn tần suất | 429 kèm `Retry-After` |
-| E8 | Mã idempotency đã dùng cho nội dung khác | 409 "Mã yêu cầu đã sử dụng cho nội dung khác." |
+| E8 | Mã idempotency đã dùng cho nội dung khác | 409 `IDEMPOTENCY_PAYLOAD_MISMATCH` "Mã yêu cầu đã sử dụng cho nội dung khác."; web bỏ mã cũ, gửi lại một lần bằng mã mới ([ADR-232](LOG.md#adr-232)) |
 | E9 | Món đã chọn không còn đủ tồn, thường do khách khác giữ trước (BR7) | 409 `OUT_OF_STOCK` nêu tên món, "vừa hết hàng" hoặc "chỉ còn N"; chỉ nói "khách khác vừa đặt giữ trước" khi thua dưới khoá tồn; web dẫn về giỏ và tải lại giỏ |
 
 ### Quy tắc nghiệp vụ
@@ -60,7 +60,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | BR2 | Phí ship 30.000đ, miễn khi tiền hàng sau giảm giá từ 500.000đ. Giảm giá bằng 0 tới khi có PH-10 |
 | BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:402](../../../apps/api/src/modules/checkout/checkout.service.ts#L402)) |
 | BR4 | COD tắt khi tổng vượt `COD_MAX_AMOUNT` (2.000.000đ), khách có từ `COD_MAX_FAILED_DELIVERIES` (2) lần giao thất bại, hoặc đã có `COD_MAX_PENDING_ORDERS` (3) đơn COD chờ xác nhận ([ADR-040](../../LOG.md#adr-040)) |
-| BR5 | Cùng mã idempotency trả cùng đơn; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó |
+| BR5 | Cùng mã idempotency và cùng nội dung trả cùng đơn, kể cả đơn đã hủy; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó. Web giữ mã riêng cho từng cổng; mã trả về đơn đã hủy thì web đổi mã và gửi lại một lần; đơn đã thanh toán thì dẫn tới đơn đó ([ADR-232](LOG.md#adr-232)) |
 | BR6 | Tối đa 10 lần tạo đơn mỗi phút mỗi tài khoản; kho đếm (Redis) lỗi thì cho qua |
 | BR7 | Ai tạo đơn trước giữ hàng trước; preview không giữ. Hàng giữ theo hạn của đơn (trả trước 15 phút, COD 3 ngày); hết hạn thì nhả cho người sau. Tiền về sau khi hold đã nhả thì đơn vào `PAYMENT_REVIEW`, không bán vượt ([ADR-120](LOG.md#adr-120)) |
 
@@ -96,7 +96,7 @@ Là một **khách hàng**, tôi muốn **xem các đơn của mình và trạng
 | Mã | Quy tắc |
 |---|---|
 | BR1 | Chỉ đọc đơn của chính tài khoản; đơn người khác trả như không tồn tại |
-| BR2 | Trang đơn chỉ hiện thao tác hợp lệ với trạng thái; đối soát thanh toán do hệ thống tự làm, không có nút kiểm tra tay |
+| BR2 | Trang đơn chỉ hiện thao tác hợp lệ với trạng thái; đối soát thanh toán do hệ thống tự làm, không có nút kiểm tra tay; lỗi đối soát ngầm chỉ hiện khi đơn còn chờ thanh toán |
 | BR3 | Dòng đơn luôn hiện tên, ảnh, phân loại trong bản chụp lúc mua; chỉ gắn link tới trang sản phẩm khi `productAvailable` là `true` (đề xuất; hệ quả của [ADR-121](../products/LOG.md#adr-121), mục thay đổi 22/11 ngay sau) |
 
 ### Tiêu chí chấp nhận

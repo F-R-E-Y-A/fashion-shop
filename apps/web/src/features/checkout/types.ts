@@ -156,13 +156,18 @@ export const orderBadges: Record<string, string> = {
   REFUNDED: 'Đã hoàn tiền',
 };
 
+const checkoutGateways: readonly GatewayCode[] = ['VNPAY', 'MOMO', 'MOMO_ATM', 'COD'];
+/** Moi cong mot khoa: doi cong khong mang khoa cua cong cu, may chu se tra 409 (BUG-075). */
+const checkoutStorageKey = (userId: string, fingerprint: string, gateway: GatewayCode) =>
+  `freya:checkout:${userId}:${fingerprint}:${gateway}`;
+
 /** Persist only a random request key, never an address, token or payment URL. */
 export function checkoutKey(
   userId: string,
   fingerprint: string,
   gateway: GatewayCode = 'VNPAY',
 ): string {
-  const storageKey = `freya:checkout:${userId}:${fingerprint}${gateway === 'MOMO' ? ':MOMO' : ''}`;
+  const storageKey = checkoutStorageKey(userId, fingerprint, gateway);
   const raw = sessionStorage.getItem(storageKey);
   if (raw) {
     try {
@@ -177,7 +182,16 @@ export function checkoutKey(
   return key;
 }
 
+/**
+ * Bo khoa cua mot cong de lan gui sau sinh khoa moi: khoa cu thuoc don da ket thuc (huy o tab khac)
+ * hoac may chu bao khoa da dung cho noi dung khac (BUG-075).
+ */
+export function rotateCheckoutKey(userId: string, fingerprint: string, gateway: GatewayCode) {
+  sessionStorage.removeItem(checkoutStorageKey(userId, fingerprint, gateway));
+}
+
 export function forgetCheckout(userId: string, fingerprint: string) {
+  // Ban truoc BUG-075 luu VNPAY/MOMO_ATM/COD chung mot khoa khong hau to.
   sessionStorage.removeItem(`freya:checkout:${userId}:${fingerprint}`);
-  sessionStorage.removeItem(`freya:checkout:${userId}:${fingerprint}:MOMO`);
+  for (const gateway of checkoutGateways) rotateCheckoutKey(userId, fingerprint, gateway);
 }
