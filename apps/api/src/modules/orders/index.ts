@@ -1,5 +1,6 @@
 export { OrdersModule } from './orders.module.js';
 export {
+  type AdminOrderFilter,
   type AdminOrderQuery,
   attachPostCommitHooks,
   type OrderDetails,

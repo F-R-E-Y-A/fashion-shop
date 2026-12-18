@@ -16,6 +16,13 @@ const gatewayList = z
   ])
   .optional();
 
+/**
+ * Bien so co mac dinh: khai ma de trong (`KEY=` trong .env, o trong tren Render) coi nhu chua khai
+ * de `.default()` chay. Thieu buoc nay z.coerce.number() ep chuoi rong thanh 0.
+ */
+const blankAsUnset = (value: unknown): unknown =>
+  typeof value === 'string' && value.trim() === '' ? undefined : value;
+
 // looseObject chu khong phai object: z.object() CAT BO moi khoa khong khai bao, nen
 // ConfigService.get('<bien chua khai>') se tra ve undefined du .env co bien do.
 // Kiem chung: z.object({A}).parse({A,B}) -> {A}. Dung looseObject de bien la van di qua,
@@ -199,6 +206,21 @@ export const envSchema = z
       .int()
       .positive()
       .default(5 * 60 * 1000),
+    /** Dang nhap OAuth Google / Zalo (PH-03 #199, ADR-211). Bo trong thi tat nut dang nhap tuong ung. */
+    GOOGLE_CLIENT_ID: z.string().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().default(''),
+    GOOGLE_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
+    ZALO_APP_ID: z.string().default(''),
+    ZALO_APP_SECRET: z.string().default(''),
+    ZALO_REDIRECT_URI: z.union([z.literal(''), z.url()]).default(''),
+    // Viec 146 (ADR-204): shop ghi da thu COD ma GHN chua bao thu qua so gio nay moi coi la lech.
+    // De trong thi dung mac dinh thay vi chan khoi dong (render.yaml khai hai bien nay sync: false).
+    COD_RECORDED_GRACE_HOURS: z.preprocess(
+      blankAsUnset,
+      z.coerce.number().int().min(1).default(24),
+    ),
+    // Viec 146: dong doi soat chua ket thuc duoc hoi lai GHN sau so gio nay.
+    COD_RECHECK_HOURS: z.preprocess(blankAsUnset, z.coerce.number().int().min(1).default(6)),
   })
   .superRefine((env, context) => {
     if (env.MOMO_PARTNER_CODE && env.MOMO_ACCESS_KEY && env.MOMO_SECRET_KEY) {
@@ -238,6 +260,20 @@ export const envSchema = z
         path: ['TRUST_PROXY_HOPS'],
         message:
           'phai khai bao ro o staging/production (0 neu khong co reverse proxy, 1 neu sau mot proxy tin cay)',
+      });
+    }
+    if (Boolean(env.GOOGLE_CLIENT_ID.trim()) !== Boolean(env.GOOGLE_CLIENT_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.GOOGLE_CLIENT_ID.trim() ? 'GOOGLE_CLIENT_SECRET' : 'GOOGLE_CLIENT_ID'],
+        message: 'phai khai bao du cap GOOGLE_CLIENT_ID va GOOGLE_CLIENT_SECRET',
+      });
+    }
+    if (Boolean(env.ZALO_APP_ID.trim()) !== Boolean(env.ZALO_APP_SECRET.trim())) {
+      context.addIssue({
+        code: 'custom',
+        path: [env.ZALO_APP_ID.trim() ? 'ZALO_APP_SECRET' : 'ZALO_APP_ID'],
+        message: 'phai khai bao du cap ZALO_APP_ID va ZALO_APP_SECRET',
       });
     }
   });

@@ -245,20 +245,24 @@ export function ProductDetailPage() {
           )}
           {data.brandName && <p className={styles.eyebrow}>{data.brandName}</p>}
           <h1 className={styles.name}>{data.name}</h1>
-          {data.ratingCount ? (
-            <a
-              className={styles.rating}
-              href="#danh-gia"
-              onClick={(event) => {
-                // Cuon tai cho, khong day muc lich su: ScrollManager keo trang ve dau khi URL doi.
-                event.preventDefault();
-                document.getElementById('danh-gia')?.scrollIntoView({ behavior: 'smooth' });
-              }}
-            >
-              <RatingBadge average={data.ratingAverage} count={data.ratingCount} />
-              <span>Xem đánh giá</span>
-            </a>
-          ) : null}
+          <a
+            className={styles.rating}
+            href="#danh-gia"
+            onClick={(event) => {
+              // Cuon tai cho, khong day muc lich su: ScrollManager keo trang ve dau khi URL doi.
+              event.preventDefault();
+              document.getElementById('danh-gia')?.scrollIntoView({ behavior: 'smooth' });
+            }}
+          >
+            {data.ratingCount ? (
+              <>
+                <RatingBadge average={data.ratingAverage} count={data.ratingCount} />
+                <span>Xem đánh giá</span>
+              </>
+            ) : (
+              <span>Xem đánh giá khách hàng</span>
+            )}
+          </a>
           <p className={styles.price}>
             {priceLabel}
             {listPriceLabel && <s>{listPriceLabel}</s>}

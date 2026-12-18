@@ -1,6 +1,9 @@
 export {
+  completeOAuthCallback,
   forgotPassword,
   getCurrentUser,
+  getOAuthProviders,
+  getOAuthUrl,
   login,
   logout,
   refresh,
@@ -9,4 +12,5 @@ export {
   resetPassword,
   verifyEmail,
   verifyPasswordResetOtp,
+  verifyTwoFactorLogin,
 } from './auth.api.js';

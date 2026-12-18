@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — các lớp bảo vệ (PH3.4)
-updated: 2026-11-28
+updated: 2026-12-15
 status: đang dùng
 owner: Tài
 ---
@@ -237,10 +237,9 @@ là lỗi thường, bỏ so sánh `ver`, bỏ single-flight, bỏ khoá Web Loc
 - **Khoá tài khoản tạm thời bị lạm dụng được:** ai biết email của bạn có thể gửi 5 lần đăng nhập sai để
   chặn đăng nhập vào tài khoản đó 15 phút (đánh đổi của giới hạn theo danh tính). Cách chữa đúng là
   CAPTCHA/2FA, ngoài phạm vi PH3.4.
-- **Hạ tầng triển khai chưa theo kịp** (chưa xác minh trong phiên này): `render.yaml` và
-  `infra/compose.prod.yml` chưa khai báo `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `SMTP_*` từ PH3, và nay thêm
-  `REDIS_URL`, `RATE_LIMIT_PEPPER`, `TRUST_PROXY_HOPS`. Staging cần một Redis (ví dụ Render Key Value) và
-  số hop thật của Render phải được xác minh trước khi đặt `TRUST_PROXY_HOPS`.
+- **Biến bắt buộc đã khai ở cả hai nơi triển khai:** `render.yaml` (secret do Render sinh, `SMTP_*` nhập
+  trên dashboard, `TRUST_PROXY_HOPS=1`) và `infra/compose.prod.yml` (giá trị mẫu chỉ để chạy trên máy,
+  `TRUST_PROXY_HOPS=0`). Thêm biến bắt buộc mới thì thêm ở cả hai.
 - Khoá Web Locks cần trình duyệt hỗ trợ; mỗi lời gọi trong khoá bị huỷ sau 15 giây để tab treo không giữ khoá mãi.
 - Phản hồi refresh bị mất trên đường buộc đăng nhập lại (đánh đổi của phát hiện replay).
 - Cửa sổ cố định cho phép lọt tối đa gấp đôi sát ranh giới cửa sổ.

@@ -126,6 +126,8 @@ export type ListProductsParams = {
 export interface ProductPage extends Page<Product> {
   interpretation?: SearchInterpretation;
   relaxed?: string[];
+  /** Loai hang trong cau ma cua hang chua ban (UC-03.2/AC15); co thi items rong. */
+  unavailable?: string[];
   facets?: CatalogFacets;
 }
 export const productKeys = {

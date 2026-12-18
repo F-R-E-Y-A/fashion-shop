@@ -285,8 +285,9 @@ describe('search: gop hang luat va ngu nghia (ADR-048)', () => {
     new Map(CATALOG.map((p) => [p.id, top[p.id] ?? 0.5]));
 
   it('UC-03.2/AC5 cau theo y dinh: san pham gan nghia nhat len dau, semantic.applied', () => {
-    const rules = search(CATALOG, { q: 'áo mặc mùa lạnh' });
-    const hybrid = search(CATALOG, { q: 'áo mặc mùa lạnh' }, undefined, simOf({ p9: 0.9 }));
+    // "mùa lạnh" nay luat da hieu (AC16), nen dung mot y dinh tu dien chua co.
+    const rules = search(CATALOG, { q: 'áo mặc khi trời mưa' });
+    const hybrid = search(CATALOG, { q: 'áo mặc khi trời mưa' }, undefined, simOf({ p9: 0.9 }));
     expect(rules.total).toBeGreaterThan(1);
     expect(ids(rules)[0]).not.toBe('p9');
     expect(ids(hybrid)[0]).toBe('p9');
@@ -444,7 +445,7 @@ describe('PH-01 Issue #192: BUG-030 (ND-14 loc co ton kho + mau x co) va viec 73
   });
 });
 
-describe('ADR-223 thu tu "de xuat": xen ke danh muc con, xao on dinh theo ngay', () => {
+describe('ADR-228 thu tu "de xuat": xen ke danh muc con, xao on dinh theo ngay', () => {
   // Nap theo lo danh muc: 4 quan roi 4 ao, dung nhu du lieu staging.
   const LOTS = prepareProducts([
     ...[1, 2, 3, 4].map((k) => row({ id: `q${k}`, name: `Quần ${k}`, cat: 'quan-jeans' })),
@@ -476,5 +477,117 @@ describe('ADR-223 thu tu "de xuat": xen ke danh muc con, xao on dinh theo ngay',
       row({ id: 'star', name: 'Áo nổi bật', cat: 'ao-thun', featured: true }),
     ]);
     expect(ids(search(products, { seed: 's' }))).toEqual(['star', 'sold', 'new']);
+  });
+});
+
+describe('search: hang chua ban, y dinh mua lanh, ten kieu, ten mau (ADR-223)', () => {
+  const SHOP = prepareProducts([
+    row({ id: 'tee', name: 'Baby tee cotton nữ hình in', colors: ['Trắng'] }),
+    row({ id: 'navy2', name: 'Áo thun nữ cổ tròn', colors: ['Xanh navy'] }),
+    row({ id: 'navy', name: 'Áo thun nữ tím than basic', colors: ['Tím than'] }),
+    row({
+      id: 'ni',
+      name: 'Khoác nỉ nữ cổ đứng',
+      cat: 'ao-khoac',
+      catName: 'Áo khoác',
+      colors: ['Xám'],
+    }),
+    row({ id: 'somi', name: 'Áo sơ mi nữ tay dài', cat: 'ao-so-mi', catName: 'Áo sơ mi' }),
+    row({
+      id: 'jog',
+      name: 'Jogger kaki nam với túi ốp',
+      cat: 'quan-dai',
+      catName: 'Quần dài',
+      root: 'quan',
+      rootName: 'Quần',
+      audience: 'nam',
+    }),
+    row({
+      id: 'bo',
+      name: 'Quần thể thao nam ống bo gấu',
+      cat: 'quan-dai',
+      catName: 'Quần dài',
+      root: 'quan',
+      rootName: 'Quần',
+      audience: 'nam',
+    }),
+  ]);
+
+  it('UC-03.2/AC15 hang cua hang chua ban tra rong, khong noi ra ca doi tuong', () => {
+    const r = search(SHOP, { q: 'túi xách nữ' });
+    expect(r.total).toBe(0);
+    expect(r.unavailable).toEqual(['túi xách']);
+    expect(r.relaxed).toEqual([]);
+    expect(search(SHOP, { q: 'áo dài truyền thống' }).total).toBe(0);
+  });
+
+  it('UC-03.2/AC15 facet cung rong khi loai hang chua ban chi duoc nhac trong mo ta', () => {
+    const shop = prepareProducts([
+      row({
+        id: 'mota',
+        name: 'Quần thể thao nam',
+        cat: 'quan-dai',
+        catName: 'Quần dài',
+        root: 'quan',
+        rootName: 'Quần',
+        audience: 'nam',
+        description: 'Dễ phối cùng giày',
+      }),
+    ]);
+    const r = search(shop, { q: 'giày nam' });
+    expect(r.unavailable).toEqual(['giày']);
+    expect(r.total).toBe(0);
+    const { attrs, ...groups } = r.facets;
+    for (const counts of [...Object.values(groups), ...Object.values(attrs)]) {
+      expect([...counts]).toEqual([]);
+    }
+  });
+
+  it('UC-03.2/AC15 "ao so mi khong nhan" la "nhăn", khong phai "nhẫn"', () => {
+    const r = search(SHOP, { q: 'ao so mi khong nhan' });
+    expect(r.unavailable).toEqual([]);
+    expect(ids(r)).toContain('somi');
+  });
+
+  it('UC-03.2/AC15 loai hang co ban thi khong chan, ke ca khi go "túi"', () => {
+    const r = search(SHOP, { q: 'quần túi ốp' });
+    expect(r.unavailable).toEqual([]);
+    expect(ids(r)[0]).toBe('jog');
+  });
+
+  it('UC-03.2/AC16 "áo giữ ấm mùa đông" ra do am, khong ra so mi tay dai', () => {
+    const r = search(SHOP, { q: 'áo giữ ấm mùa đông' });
+    expect(ids(r)).toEqual(['ni']);
+    expect(r.relaxed).toEqual([]);
+  });
+
+  it('UC-03.2/AC16 go sai ten kieu: "bay tee" ra baby tee; "jogger" gom ca quan ong bo', () => {
+    expect(ids(search(SHOP, { q: 'bay tee' }))).toEqual(['tee']);
+    expect(ids(search(SHOP, { q: 'quần jogger' })).sort()).toEqual(['bo', 'jog']);
+    // "bo gấu" trong mo ta ao khong keo ao vao: "quần" van la danh muc.
+    const withTop = prepareProducts([
+      ...SHOP,
+      row({ id: 'top', name: 'Áo thun tập nam', audience: 'nam', description: 'bo gấu co giãn' }),
+    ]);
+    expect(ids(search(withTop, { q: 'quần jogger' }))).not.toContain('top');
+  });
+
+  it('UC-03.2/AC17 mau trong cau: san pham co ten mau trong ten len truoc', () => {
+    const r = search(SHOP, { q: 'áo tím than' });
+    expect(ids(r)).toEqual(['navy', 'navy2']);
+    // Khach tu chon cach sap thi giu dung thu tu do.
+    const newest = search(SHOP, { q: 'áo tím than', sort: 'newest' });
+    expect(ids(newest)).toEqual(['navy2', 'navy']);
+  });
+
+  it('UC-03.2/AC17 mau de nham khi bo dau: "cổ tim" khong phai "tím", "bộ đồ" khong phai "đỏ"', () => {
+    const shop = prepareProducts([
+      row({ id: 'cotim', name: 'Áo thun nữ cổ tim', colors: ['Tím'] }),
+      row({ id: 'tim', name: 'Áo thun nữ tím', colors: ['Tím'] }),
+      row({ id: 'bodo', name: 'Áo thun nữ bộ đồ', colors: ['Đỏ'] }),
+      row({ id: 'do', name: 'Áo thun nữ đỏ', colors: ['Đỏ'] }),
+    ]);
+    expect(ids(search(shop, { q: 'áo tím' }))).toEqual(['tim', 'cotim']);
+    expect(ids(search(shop, { q: 'áo đỏ' }))).toEqual(['do', 'bodo']);
   });
 });

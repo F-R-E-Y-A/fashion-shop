@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AdminInventoryController } from './admin-inventory.controller.js';
 import type { AdminInventoryService } from './admin-inventory.service.js';
-import { AdminAdjustStockDto, LowStockQuery } from './dto/admin-inventory.dto.js';
+import {
+  AdminAdjustStockDto,
+  ListAdminInventoryQuery,
+  LowStockQuery,
+} from './dto/admin-inventory.dto.js';
 
 describe('AdminInventoryController (UC-13.1 / Issue #92 / PH-13)', () => {
   let controller: AdminInventoryController;
@@ -211,6 +215,39 @@ describe('AdminInventoryController (UC-13.1 / Issue #92 / PH-13)', () => {
       });
       const errorsOver = await validate(dtoOver);
       expect(errorsOver.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('ListAdminInventoryQuery validation (Issue #197)', () => {
+    it('chấp nhận tìm SKU, lọc stockStatus, ngưỡng threshold và sort hợp lệ', async () => {
+      const dto = plainToInstance(ListAdminInventoryQuery, {
+        q: '  SKU-01  ',
+        stockStatus: 'low_or_out',
+        threshold: '8',
+        sort: 'available_asc',
+        page: '1',
+        pageSize: '20',
+      });
+      const errors = await validate(dto);
+      expect(errors).toHaveLength(0);
+      expect(dto).toMatchObject({
+        q: 'SKU-01',
+        stockStatus: 'low_or_out',
+        threshold: 8,
+        sort: 'available_asc',
+        page: 1,
+        pageSize: 20,
+      });
+    });
+
+    it('từ chối stockStatus, sort hoặc threshold sai biên', async () => {
+      const bad = plainToInstance(ListAdminInventoryQuery, {
+        stockStatus: 'invalid',
+        sort: 'random',
+        threshold: '0',
+      });
+      const errors = await validate(bad);
+      expect(errors.map((e) => e.property).sort()).toEqual(['sort', 'stockStatus', 'threshold']);
     });
   });
 });

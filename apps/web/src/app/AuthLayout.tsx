@@ -62,7 +62,7 @@ export function AuthLayout() {
         <ul className={styles.perks}>
           <li>{freeShipPerk}</li>
           <li>Trả hàng trong 15 ngày kể từ khi nhận</li>
-          <li>Thanh toán trực tuyến an toàn qua VNPAY</li>
+          <li>Thanh toán linh hoạt qua VNPAY, MoMo và COD</li>
         </ul>
       </aside>
       <main className={styles.formSide}>

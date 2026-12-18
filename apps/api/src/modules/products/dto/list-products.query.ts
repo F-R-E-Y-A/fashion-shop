@@ -222,7 +222,7 @@ export class ListProductsQuery extends PageQuery {
   @ApiPropertyOptional({
     enum: PRODUCT_SORTS,
     description:
-      'Mac dinh: de xuat (xen ke danh muc con, ADR-223); khi co search thi theo do lien quan. relevance chi co y nghia khi co search',
+      'Mac dinh: de xuat (xen ke danh muc con, ADR-228); khi co search thi theo do lien quan. relevance chi co y nghia khi co search',
   })
   @IsIn(PRODUCT_SORTS)
   @IsOptional()

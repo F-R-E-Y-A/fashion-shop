@@ -9,14 +9,36 @@ import { AdminIcon } from '@/ui';
 import styles from './AdminLayout.module.css';
 import { AdminBrand, AdminDrawer, AdminNavigation } from './AdminNavigation.js';
 
+const ADMIN_THEME_KEY = 'freya_admin_theme';
+
+function readSoftTheme(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(ADMIN_THEME_KEY) === 'soft';
+  } catch {
+    return false;
+  }
+}
+
 /** RequireAdmin bọc ngoài layout; giữ toàn bộ kiểm quyền và request trong feature hiện có. */
 export function AdminLayout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [softTheme, setSoftTheme] = useState(readSoftTheme);
   const openerRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const toggleTheme = () => {
+    setSoftTheme((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem(ADMIN_THEME_KEY, next ? 'soft' : 'default');
+      } catch {
+        // Bo qua khi trinh duyet chan luu tru cuc bo.
+      }
+      return next;
+    });
+  };
   const isAdmin = user?.roles.includes('ADMIN') ?? false;
   const section = pathname.startsWith('/admin/reports')
     ? 'Báo cáo'
@@ -44,13 +66,17 @@ export function AdminLayout() {
                           ? 'Hoàn tiền'
                           : pathname.startsWith('/admin/audit-logs')
                             ? 'Nhật ký'
-                            : pathname.startsWith('/admin/settings')
-                              ? 'Cài đặt'
-                              : pathname.startsWith('/admin/notifications')
-                                ? 'Thông báo'
-                                : pathname === '/admin/size-charts'
-                                  ? 'Bảng cỡ'
-                                  : 'Tổng quan';
+                            : pathname.startsWith('/admin/security')
+                              ? 'Bảo mật 2FA'
+                              : pathname.startsWith('/admin/settings')
+                                ? 'Cài đặt'
+                                : pathname.startsWith('/admin/notifications')
+                                  ? 'Thông báo'
+                                  : pathname === '/admin/size-charts'
+                                    ? 'Bảng cỡ'
+                                    : pathname.startsWith('/admin/cod-reconciliation')
+                                      ? 'Đối soát COD'
+                                      : 'Tổng quan';
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);
@@ -65,7 +91,7 @@ export function AdminLayout() {
     return () => media.removeEventListener('change', onChange);
   }, [closeMenu]);
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-theme={softTheme ? 'soft' : 'default'}>
       <a className={styles.skipLink} href="#admin-content">
         Bỏ qua điều hướng
       </a>
@@ -99,6 +125,19 @@ export function AdminLayout() {
             </nav>
           </div>
           <div className={styles.topbarEnd}>
+            <button
+              type="button"
+              className={styles.themeToggle}
+              aria-pressed={softTheme}
+              aria-label={
+                softTheme
+                  ? 'Chuyển sang giao diện quản trị mặc định'
+                  : 'Chuyển sang giao diện quản trị dịu mắt'
+              }
+              onClick={toggleTheme}
+            >
+              {softTheme ? 'Nền tối' : 'Nền dịu'}
+            </button>
             <NotificationBell isAdmin autoFetch />
             <Link className={styles.storeLink} to="/">
               Cửa hàng <span aria-hidden="true">↗</span>

@@ -9,6 +9,9 @@ export const AdminOrderDetailPage = lazy(() =>
 export const AdminOrdersPage = lazy(() =>
   import('./admin/AdminOrdersPage.js').then((m) => ({ default: m.AdminOrdersPage })),
 );
+export const CodReconciliationPage = lazy(() =>
+  import('./admin/CodReconciliationPage.js').then((m) => ({ default: m.CodReconciliationPage })),
+);
 export const RefundQueuePage = lazy(() =>
   import('./admin/RefundQueuePage.js').then((m) => ({ default: m.RefundQueuePage })),
 );

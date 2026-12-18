@@ -1279,4 +1279,11 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
       ),
     ).toBeInTheDocument();
   });
+
+  it('UC-07.1 hiển thị rõ hộp Lưu ý đặt hàng & giao nhận trên trang xác nhận đơn', async () => {
+    request.mockResolvedValueOnce(quote);
+    show();
+    const note = await screen.findByRole('note', { name: 'Lưu ý đặt hàng' });
+    expect(note).toHaveTextContent('Lưu ý đặt hàng & giao nhận');
+  });
 });

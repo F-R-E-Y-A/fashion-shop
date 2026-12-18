@@ -29,6 +29,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   document.documentElement.style.overflow = '';
+  window.localStorage.removeItem('freya_admin_theme');
   mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
@@ -76,6 +77,7 @@ function mount(path = '/admin/users') {
               <Route path="reviews" element={<h1>Kiểm duyệt đánh giá</h1>} />
               <Route path="returns" element={<h1>Duyệt trả hàng</h1>} />
               <Route path="notifications" element={<h1>Hộp thông báo</h1>} />
+              <Route path="cod-reconciliation" element={<h1>Đối soát thu hộ GHN</h1>} />
               <Route path="settings" element={<h1>Cài đặt cửa hàng</h1>} />
             </Route>
             <Route path="/" element={<h1>Cửa hàng hiện có</h1>} />
@@ -189,6 +191,7 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     ['/admin/size-charts', 'Bảng cỡ', 'Bảng cỡ'],
     ['/admin/reviews', 'Đánh giá', 'Kiểm duyệt đánh giá'],
     ['/admin/returns', 'Trả hàng', 'Duyệt trả hàng'],
+    ['/admin/cod-reconciliation', 'Đối soát COD', 'Đối soát thu hộ GHN'],
     ['/admin/settings', 'Cài đặt', 'Cài đặt cửa hàng'],
   ])('UC-02.1/AC9 tích hợp %s giữ route, menu active và breadcrumb', (path, label, heading) => {
     media();
@@ -222,13 +225,15 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       '/admin/reviews',
       '/admin/returns',
       '/admin/refunds',
+      '/admin/cod-reconciliation',
       '/admin/audit-logs',
+      '/admin/security',
       '/admin/settings',
     ]);
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
   });
-  it('PH-03 #198: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, trả hàng, hoàn tiền, nhật ký)', () => {
+  it('PH-03 #198, ADR-224: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, mã giảm giá, trả hàng, hoàn tiền, nhật ký, bảo mật 2FA)', () => {
     media();
     mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
     mount('/admin/orders');
@@ -238,16 +243,33 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       .map((link) => link.getAttribute('href'));
     expect(hrefs).toContain('/admin/orders');
     expect(hrefs).toContain('/admin/products');
+    expect(hrefs).toContain('/admin/promotions');
+    expect(hrefs).not.toContain('/admin/vouchers');
     expect(hrefs).not.toContain('/admin/users');
     expect(hrefs).not.toContain('/admin/returns');
     expect(hrefs).not.toContain('/admin/refunds');
     expect(hrefs).not.toContain('/admin/settings');
     expect(hrefs).not.toContain('/admin/audit-logs');
+    expect(hrefs).not.toContain('/admin/security');
     expect(screen.getByText('Nhân viên')).toBeInTheDocument();
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();
     mount();
     expect(await screen.findByRole('button', { name: /Thông báo/ })).toBeInTheDocument();
+  });
+  it('chuyển đổi giao diện quản trị dịu mắt và lưu lựa chọn vào localStorage', async () => {
+    media();
+    const { container } = mount();
+    const user = userEvent.setup();
+    const toggle = screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị dịu mắt' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(container.firstChild).toHaveAttribute('data-theme', 'default');
+    await user.click(toggle);
+    expect(container.firstChild).toHaveAttribute('data-theme', 'soft');
+    expect(window.localStorage.getItem('freya_admin_theme')).toBe('soft');
+    expect(
+      screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị mặc định' }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 });

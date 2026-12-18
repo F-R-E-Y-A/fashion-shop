@@ -7,7 +7,9 @@ import { OrdersModule } from '../orders/index.js';
 import { PaymentsModule } from '../payments/index.js';
 import { PromotionsModule } from '../promotions/index.js';
 import { SettingsModule } from '../settings/index.js';
+import { AdminCodReconciliationController } from './admin-cod-reconciliation.controller.js';
 import { AdminShipmentController } from './admin-shipment.controller.js';
+import { CodReconciliationService } from './cod-reconciliation.service.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
 import { ShipmentPollWorker } from './shipment-poll.worker.js';
@@ -24,8 +26,18 @@ import { ShippingService } from './shipping.service.js';
     PromotionsModule,
     SettingsModule,
   ],
-  controllers: [AdminShipmentController, ShipmentWebhookController],
-  providers: [ShippingService, GhnCarrierGateway, MockCarrierGateway, ShipmentPollWorker],
+  controllers: [
+    AdminShipmentController,
+    AdminCodReconciliationController,
+    ShipmentWebhookController,
+  ],
+  providers: [
+    ShippingService,
+    CodReconciliationService,
+    GhnCarrierGateway,
+    MockCarrierGateway,
+    ShipmentPollWorker,
+  ],
   exports: [ShippingService],
 })
 export class ShippingModule {}

@@ -139,8 +139,8 @@ async function main(): Promise<void> {
   const prisma = new PrismaClient({ adapter: new PrismaPg(prismaConnection(connectionString)) });
   try {
     await prisma.$connect();
-    const database = prisma as unknown as PrismaService;
-    const products = new ProductsService(database, new InventoryService(database));
+    const prismaService = prisma as unknown as PrismaService;
+    const products = new ProductsService(prismaService, new InventoryService(prismaService));
     const staged = await prisma.$queryRaw<StagedStatus[]>`
       SELECT raw.source_product_id AS "sourceProductId",
         candidate.normalization_status::text AS status

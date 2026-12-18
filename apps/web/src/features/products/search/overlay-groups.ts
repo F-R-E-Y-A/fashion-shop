@@ -38,6 +38,9 @@ interface GroupInput {
 /** Dong "Da hieu: ..." va phan noi truy van; rong khi khong co y nao duoc hieu. */
 export function describeUnderstanding(suggestion: SuggestResponse | undefined): string {
   if (!suggestion) return '';
+  // UC-03.2/AC15: cau hoi loai hang cua hang chua ban thi noi thang, khong liet ke y da hieu.
+  const unavailable = suggestion.unavailable ?? [];
+  if (unavailable.length > 0) return `Cửa hàng chưa bán ${unavailable.join(', ')}`;
   const labels = suggestion.interpretation.chips.map((chip) => chip.label).join(' · ');
   const understood = labels ? `Đã hiểu: ${labels}` : 'Tìm theo chữ';
   return suggestion.relaxed.length > 0

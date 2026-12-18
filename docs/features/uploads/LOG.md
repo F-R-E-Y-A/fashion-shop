@@ -98,8 +98,8 @@ Thực tế: (điền sau khi xử lý ND-20).
 ### Điều kiện xem lại
 Đánh giá có ảnh vượt khoảng 100 mỗi giờ (5 lệnh kiểm mỗi đánh giá chạm hạn mức gói Free): xét webhook `notification_url` để kiểm ảnh không tốn lệnh Admin API, hoặc nâng gói. Cần gỡ ảnh khỏi CDN ngay (ảnh vi phạm): mở yêu cầu hỗ trợ bật `invalidate`.
 
-<a id="adr-222"></a>
-## 2026-12-18 · ADR-222 — Ô dịp mặc chọn ảnh từ thư viện kho ảnh, vẫn giữ ô dán URL
+<a id="adr-229"></a>
+## 2026-12-18 · ADR-229 — Ô dịp mặc chọn ảnh từ thư viện kho ảnh, vẫn giữ ô dán URL
 
 **Loại:** quyết định · **Phạm vi:** uploads, settings (màn Cài đặt quản trị), kho ảnh `infra/storage` · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
 

@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-13
+updated: 2026-12-15
 status: đang làm
 owner: Bảo
 ---
@@ -72,29 +72,28 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 
 ### Catalog FREYA cho đồ án (#92)
 
-300 sản phẩm đã biên tập, nạp vào DB local hoặc staging bằng `catalog:curated`; dữ liệu không nằm trong Git. Cách nạp và giới hạn: [catalog-freya.md](catalog-freya.md).
-
-### Quy trình staging HT-03 trước đây
-
-`npm run setup` chỉ seed danh mục và các bảng tra cứu, nên bạn cùng nhóm clone về sẽ thấy cửa hàng **trống**. Muốn có 90 sản phẩm thật (87 hiển thị) như máy của Bảo, chạy từ thư mục gốc, theo thứ tự:
+`npm run setup` chỉ seed danh mục và các bảng tra cứu, nên máy mới sẽ thấy cửa hàng **trống**. Xin Bảo tệp `catalog.jsonl` (không nằm trong Git), đặt vào `tools/crawler/curation/`, rồi nạp 300 sản phẩm đã biên tập từ thư mục gốc kho:
 
 ```bash
-# 1. Đưa ứng viên đã chuẩn hoá vào bảng staging (kiểm trước: thêm --dry-run)
-npm run crawler:persist -- --input tools/crawler/output/ht-03/bulk-20260925-300
-
-# 2. Thử khô: đối chiếu tệp ứng viên với staging, in số liệu, KHÔNG ghi Catalog
-npm run catalog:refresh -w apps/api -- --input tools/crawler/output/ht-03/bulk-20260925-300/normalized-candidates.jsonl
-
-# 3. Ghi thật. Cờ --confirm-db bắt buộc, phải khớp tên cơ sở dữ liệu trong .env
-npm run catalog:refresh -w apps/api -- --input tools/crawler/output/ht-03/bulk-20260925-300/normalized-candidates.jsonl --apply --confirm-db fashion_shop
+npm run catalog:curated -w apps/api                                        # chỉ đọc, in số dự kiến
+npm run catalog:curated -w apps/api -- --apply --confirm-db fashion_shop   # ghi thật
 ```
 
-Đã kiểm 30/09: bước 2 trên máy của Bảo in `"mode": "dry-run"`, `"approvedCandidates": 90`, `"importRows": 90`, `"noImageRows": 3`. Bước 1 và 3 **chưa chạy lại** trong đợt này vì máy này đã có dữ liệu; đọc lệnh từ `tools/crawler/src/persist-cli.ts` và `apps/api/scripts/refresh-approved-catalog.ts`. Đường dẫn `--input` tính từ **thư mục gốc kho**, không phải thư mục hiện tại.
+Đã chạy ngày 15/12/2026 trên bản clone sạch của `b366f9e`: 300 sản phẩm, 3.515 biến thể, 5.313 ảnh, khoảng một phút. Nạp lên staging và giới hạn dùng ảnh: [catalog-freya.md](catalog-freya.md).
 
-Hai lưu ý:
+### Cập nhật 90 sản phẩm HT-03 (không dùng cho máy mới)
 
-1. Tệp `normalized-candidates.jsonl` đang được git theo dõi còn **HTML ở 122 trong 314 mô tả** (đo 30/09 bằng cách đếm mô tả có thẻ HTML). Bản đã làm sạch hiện chỉ có ở `work/ph01-data-refresh-20260927/` ngoài kho. Chạy lại `npm run crawler:normalize -- --input tools/crawler/output/ht-03/bulk-20260925-300` sẽ ghi đè các tệp trong `tools/crawler/output/`, là thư mục của Tài: **hỏi Bảo trước khi commit các tệp đó**.
-2. Bước 3 ghi vào cơ sở dữ liệu `fashion_shop`; dùng cơ sở dữ liệu thử nghiệm riêng nếu muốn giữ nguyên dữ liệu đang có.
+`catalog:refresh` chỉ **cập nhật** sản phẩm đã có trong cơ sở dữ liệu, không tạo mới. Nó dành cho máy đã nạp 90 sản phẩm HT-03 từ tháng 9:
+
+```bash
+# Đưa ứng viên vào bảng staging, rồi thử khô. Ghi thật: thêm --apply --confirm-db fashion_shop vào lệnh sau
+npm run crawler:persist -- --input tools/crawler/output/ht-03/bulk-20260925-300
+npm run catalog:refresh -w apps/api -- --input tools/crawler/output/ht-03/bulk-20260925-300/normalized-candidates.jsonl
+```
+
+Đã kiểm 15/12/2026 trên cơ sở dữ liệu tạm. DB trống: bước ghi dừng với `Preflight requires every approved row to map to exactly one existing product`, không ghi sản phẩm nào. DB đã có 90 sản phẩm: cập nhật 90, giữ nguyên 339 biến thể, ẩn 3 sản phẩm không có ảnh, sao lưu vào `../work/backups/`. Hai lưu ý:
+- `crawler:persist` ghi đè tệp tóm tắt `persistence-*.json` trong thư mục `--input`, đang được Git theo dõi. Trỏ `--input` tới một bản sao, hoặc **hỏi Bảo trước khi commit các tệp đó**.
+- `normalized-candidates.jsonl` trong Git còn **HTML ở 122 trong 314 mô tả** (đo 30/09), ghi bằng tệp này là đưa HTML vào mô tả. Bản sạch chỉ có ở `work/ph01-data-refresh-20260927/` ngoài kho.
 
 ## Hợp đồng với phân hệ khác
 
@@ -177,7 +176,7 @@ Tên bài theo `UC-NN.m/ACk` ([testing.md](../../shared/testing.md)). Kiểm th�
 
 ## Tìm kiếm ngữ nghĩa (06/11/2026)
 
-Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`. Bộ đo v2 (việc 100, [ADR-177](LOG.md#adr-177)): `npm run search:eval:v2 -w apps/api [-- --modes=rules,semantic,hybrid --set=dev|test]` in Recall@10, MRR, nDCG@10, p95; 80 câu nhãn nháp ở `apps/api/scripts/search-eval/bo-cau-v2.json`, bản duyệt `duyet-nhan.md` sinh bằng `npm run search:labels -w apps/api`; hiệu chỉnh chỉ trên dev. Chế độ ngữ nghĩa cần mô hình (`SEARCH_MODEL_DIR`).
+Nhánh `task/ph-01-semantic-search` thêm tìm kiếm lai theo [ADR-048](LOG.md#adr-048) (đề xuất). Luật và từ điển vẫn lọc và giữ chip "Đã hiểu". Mô hình `Xenova/multilingual-e5-small` chạy trong API (thư mục [`search/semantic/`](../../../apps/api/src/modules/products/search/semantic/semantic-index.service.ts)) dùng để gộp hạng và thêm sản phẩm gần nghĩa. Bật bằng `SEARCH_SEMANTIC=local`, mặc định `off`; staging Render để `off` ([ND-17](../../TECH_DEBT.md)). Tiêu chí ở [UC-03.2/AC5–AC10](use-cases.md). Số đo trước và sau: `npm run search:eval -w apps/api`, bộ câu có nhãn ở `apps/api/scripts/search-eval/cases.json`. Bộ đo v2 (việc 100, [ADR-177](LOG.md#adr-177)): `npm run search:eval:v2 -w apps/api [-- --modes=rules,semantic,hybrid --set=dev|test]` in Recall@10, MRR, nDCG@10, p95; 80 câu nhãn nháp ở `apps/api/scripts/search-eval/bo-cau-v2.json`, bản duyệt `duyet-nhan.md` sinh bằng `npm run search:labels -w apps/api`; hiệu chỉnh chỉ trên dev. Chế độ ngữ nghĩa cần mô hình (`SEARCH_MODEL_DIR`). Luật tự trả rỗng cho loại hàng shop chưa bán, hiểu câu mùa lạnh và xếp theo tên màu theo [ADR-223](LOG.md#adr-223) (đề xuất), tiêu chí [UC-03.2/AC15–AC17](use-cases.md).
 
 ## Đã xem gần đây
 Trang chi tiết có thêm mục "Đã xem gần đây" cho người đã đăng nhập theo [ADR-117](LOG.md#adr-117) (đề xuất): lượt xem ghi vào bảng `recently_viewed` có sẵn, đọc, ghi và xoá qua `/api/recently-viewed` (hình dạng ở Swagger `/api/docs`). Mỗi khách giữ tối đa 50 lượt xem mới nhất, cắt ngay khi ghi, và tự xoá được lịch sử bằng nút "Xóa lịch sử" sau một bước xác nhận, theo [ADR-193](LOG.md#adr-193) (đề xuất). Mã ở [`recently-viewed.service.ts`](../../../apps/api/src/modules/products/recently-viewed.service.ts) và [`RecentlyViewed.tsx`](../../../apps/web/src/features/products/components/RecentlyViewed.tsx); kiểm thử HTTP ở `apps/api/test/recently-viewed.http.spec.ts`. Khách vãng lai không có mục này. Tiêu chí ở [UC-03.4/AC8–AC12](use-cases.md).

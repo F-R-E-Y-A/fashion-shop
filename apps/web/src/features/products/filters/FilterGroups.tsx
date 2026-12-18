@@ -1,8 +1,12 @@
+import { useState } from 'react';
+
 import type { CatalogFacets, FacetPrice, SearchInterpretation } from '../api/index.js';
 import type { CatalogParams } from '../lib/catalog-params.js';
 import { AttributeFilterGroups } from './AttributeFilterGroups.js';
 import styles from './FilterPanel.module.css';
 import { type FacetDimension, isPriceSelected } from './toggle-facet.js';
+
+const INITIAL_CATEGORY_LIMIT = 6;
 
 export const AUDIENCES = [
   { value: 'nu', label: 'Nữ' },
@@ -23,6 +27,7 @@ export function FilterGroups({
   showCategories: boolean;
   onToggle: (dimension: FacetDimension, value: string | FacetPrice) => void;
 }) {
+  const [showAllCategories, setShowAllCategories] = useState(false);
   if (!facets) return null;
   const askedAudience = params.audience ?? interpretation?.audience ?? null;
   const has = (list: string[], fromQuery: string[] | undefined, value: string) =>
@@ -42,6 +47,20 @@ export function FilterGroups({
   const categories = facets.categories.filter(
     (c) => c.count > 0 || has(params.categories, interpretation?.categorySlugs, c.slug),
   );
+  const canCollapseCategories = categories.length > INITIAL_CATEGORY_LIMIT;
+  const visibleCategories = (() => {
+    if (!canCollapseCategories || showAllCategories) return categories;
+    const picked = new Set<string>();
+    for (const c of categories) {
+      if (has(params.categories, interpretation?.categorySlugs, c.slug)) picked.add(c.slug);
+    }
+    for (const c of categories) {
+      if (picked.size >= INITIAL_CATEGORY_LIMIT) break;
+      picked.add(c.slug);
+    }
+    return categories.filter((c) => picked.has(c.slug));
+  })();
+  const hiddenCategoryCount = categories.length - visibleCategories.length;
 
   return (
     <>
@@ -69,7 +88,7 @@ export function FilterGroups({
         <div className={styles.group}>
           <h3>Danh mục</h3>
           <div className={styles.options}>
-            {categories.map((c) => (
+            {visibleCategories.map((c) => (
               <button
                 key={c.slug}
                 type="button"
@@ -82,6 +101,16 @@ export function FilterGroups({
               </button>
             ))}
           </div>
+          {canCollapseCategories && (
+            <button
+              type="button"
+              className={styles.toggleMore}
+              aria-expanded={showAllCategories}
+              onClick={() => setShowAllCategories((prev) => !prev)}
+            >
+              {showAllCategories ? 'Thu gọn danh mục' : `Xem thêm ${hiddenCategoryCount} danh mục`}
+            </button>
+          )}
         </div>
       )}
 

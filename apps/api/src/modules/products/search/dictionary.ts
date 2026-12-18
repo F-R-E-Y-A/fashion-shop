@@ -119,6 +119,14 @@ add('style', 'jeans', 'Jeans', ['quần jeans', 'quần jean', 'quần bò', 'je
 add('style', 'airycool', 'Airycool', ['airycool', 'airy cool'], {
   terms: ['airycool', 'airy cool'],
 });
+// Ten kieu khach hay go sai hoac go theo tieng Anh (UC-03.2/AC16).
+add('style', 'baby-tee', 'Baby tee', ['baby tee', 'babytee', 'bay tee', 'bé tee'], {
+  terms: ['baby tee', 'babytee'],
+});
+// Chi "jogger" kich hoat de "quần" con lai lam danh muc. Khong gom "bo gấu": mo ta ao cung viet.
+add('style', 'jogger', 'Jogger', ['jogger', 'joggers'], {
+  terms: ['jogger', 'ống bo', 'bo ống'],
+});
 
 // Dip mac: cum tu kich hoat mot nhom tu mo rong, khop mot tu trong nhom la du.
 add(
@@ -193,6 +201,17 @@ add(
 add('occasion', 'dang-om', 'Dáng ôm', ['ôm', 'ôm dáng', 'slim', 'slimfit', 'tôn dáng', 'body'], {
   terms: ['slimfit', 'slim', 'ôm', 'tôn dáng'],
 });
+// Cau theo y dinh mua lanh (UC-03.2/AC16): catalog khong co dip "mua dong", nen noi sang chat
+// lieu va kieu do am. Khong gom "tay dài": so mi tay dai khong phai do giu am.
+add(
+  'occasion',
+  'mua-lanh',
+  'Dịp: mùa lạnh',
+  ['mùa đông', 'mùa lạnh', 'trời lạnh', 'se lạnh', 'giữ ấm', 'ấm áp', 'giữ nhiệt', 'thu đông'],
+  {
+    terms: ['nỉ', 'khoác', 'măng tô', 'bomber', 'thu đông', 'giữ nhiệt', 'len', 'gió', 'hoodie'],
+  },
+);
 
 add('sort', 'price_asc', 'Rẻ trước', [
   'rẻ nhất',

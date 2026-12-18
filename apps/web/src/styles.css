@@ -96,7 +96,7 @@ body {
   }
   /* Mac dinh cua moi <button> chua co lop rieng (vd nut "Thu lai" cua ErrorNote); nut cua cua hang lay
      kieu tu StoreKit. `--btn-bg` la mau muc o cua hang, khu quan tri dat lai thanh `--accent`. */
-  button {
+  :where(button) {
     padding: 0.5rem 0.9rem;
     border: 1px solid var(--btn-bg, var(--espresso));
     background: var(--btn-bg, var(--espresso));

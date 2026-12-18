@@ -5,11 +5,13 @@ import {
   AccountLayout,
   AddressPage,
   ADMIN_ROLE,
+  AdminSecurityPage,
   AdminUserDetailPage,
   AdminUsersPage,
   ChangePasswordPage,
   ForgotPasswordPage,
   LoginPage,
+  OAuthCallbackPage,
   PrivacyPage,
   ProfilePage,
   RegisterPage,
@@ -23,6 +25,7 @@ import {
   AdminOrderDetailPage,
   AdminOrdersPage,
   CheckoutPage,
+  CodReconciliationPage,
   OrderPage,
   OrdersPage,
   RefundQueuePage,
@@ -190,6 +193,7 @@ export function AppRoutes() {
           <Route element={<AuthLayout />}>
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
+            <Route path="auth/oauth/:provider/callback" element={<OAuthCallbackPage />} />
             <Route path="xac-thuc-email" element={<VerifyEmailPage />} />
             <Route path="quen-mat-khau" element={<ForgotPasswordPage />} />
             <Route path="dat-lai-mat-khau" element={<ResetPasswordPage />} />
@@ -216,9 +220,6 @@ export function AppRoutes() {
               <Route path="promotions" element={<AdminPromotionsPage />} />
               <Route path="promotions/new" element={<AdminPromotionNewPage />} />
               <Route path="promotions/:id" element={<AdminPromotionDetailPage />} />
-              <Route path="vouchers" element={<AdminVouchersPage />} />
-              <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
-              <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
               <Route path="orders" element={<AdminOrdersPage />} />
               <Route path="orders/:id" element={<AdminOrderDetailPage />} />
               <Route path="reviews" element={<AdminReviewsPage />} />
@@ -227,10 +228,16 @@ export function AppRoutes() {
               <Route element={<RequireAdmin allowedRoles={[ADMIN_ROLE]} inline />}>
                 <Route path="users" element={<AdminUsersPage />} />
                 <Route path="users/:id" element={<AdminUserDetailPage />} />
+                {/* Ma giam gia chi ADMIN (ADR-224); khuyen mai van mo cho STAFF o tren. */}
+                <Route path="vouchers" element={<AdminVouchersPage />} />
+                <Route path="vouchers/new" element={<AdminVoucherNewPage />} />
+                <Route path="vouchers/:id" element={<AdminVoucherDetailPage />} />
                 <Route path="refunds" element={<RefundQueuePage />} />
+                <Route path="cod-reconciliation" element={<CodReconciliationPage />} />
                 <Route path="returns" element={<AdminReturnsPage />} />
                 <Route path="returns/:id" element={<AdminReturnDetailPage />} />
                 <Route path="audit-logs" element={<AdminAuditLogsPage />} />
+                <Route path="security" element={<AdminSecurityPage />} />
                 <Route path="looks" element={<AdminLooksPage />} />
                 <Route path="looks/new" element={<AdminLookNewPage />} />
                 <Route path="looks/:id" element={<AdminLookDetailPage />} />

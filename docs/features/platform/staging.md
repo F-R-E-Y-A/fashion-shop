@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-09
+updated: 2026-12-16
 status: đang dùng
 owner: Bảo
 ---
@@ -12,10 +12,12 @@ Máy chủ chạy **Render**, giao diện chạy **Vercel**. Đây là lựa ch�
 
 | | Địa chỉ |
 |---|---|
-| Giao diện | điền sau khi tạo dự án Vercel |
-| Máy chủ | điền sau khi tạo dịch vụ Render |
+| Giao diện | `https://fashion-shop-phi-three.vercel.app` |
+| Máy chủ | `https://fashion-shop-api-rivi.onrender.com` |
 | Đặc tả API | `<máy chủ>/api/docs` |
 | Tín hiệu sống | `<máy chủ>/api/healthz` |
+
+Hai địa chỉ đọc từ `gh variable list -e staging` (`STAGING_WEB_URL`, `STAGING_API_URL`) ngày 16/12; cùng ngày `/api/healthz` trả `gitSha` `4de21f2`.
 
 ## Ai bấm gì
 
@@ -32,11 +34,11 @@ Làm vậy để lịch sử triển khai và thời gian từ commit tới khi 
 ### 1. Render, cho máy chủ
 
 1. Đăng nhập Render bằng tài khoản GitHub, cho phép đọc tổ chức `F-R-E-Y-A`.
-2. **New → Blueprint**, chọn kho `fashion-shop`, nhánh `develop`. Render đọc `render.yaml` ở gốc và tạo API và Key Value dùng cho Redis. PostgreSQL tạo riêng ở Neon (mục [Dữ liệu và backup](#dữ-liệu-và-backup)), rồi điền `DATABASE_URL` như các biến `sync: false` ở bước 3. Blueprint phải được tạo từ commit đã có đầy đủ biến môi trường; chưa được đẩy lên GitHub thì dashboard vẫn đọc bản cũ.
+2. **New → Blueprint**, chọn kho `fashion-shop`, nhánh `develop`. Render đọc `render.yaml` ở gốc và tạo API và Key Value dùng cho Redis. PostgreSQL tạo tay riêng, ngoài Blueprint (mục [Dữ liệu và backup](#dữ-liệu-và-backup)), rồi điền `DATABASE_URL` như các biến `sync: false` ở bước 3. Blueprint phải được tạo từ commit đã có đầy đủ biến môi trường; chưa được đẩy lên GitHub thì dashboard vẫn đọc bản cũ.
 3. Render hỏi `CORS_ORIGINS`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` vì được đánh dấu `sync: false`. Điền CORS tạm `http://localhost:5174` nếu chưa có Vercel URL. SMTP phải là dịch vụ thực sự dùng được trên cổng ngoài `25`, `465`, `587` (Render Free chặn ba cổng này). Nếu SMTP cần xác thực, thêm `SMTP_USER` và `SMTP_PASS` trong Environment của Render; tuyệt đối không ghi mật khẩu vào repo. Với Blueprint đã tạo từ trước, các biến `sync: false` mới phải thêm thủ công trong dashboard.
 4. Vào **Settings → Deploy Hook**, sao chép địa chỉ.
 
-`REDIS_URL` do Blueprint tự nối, `DATABASE_URL` điền tay bằng URL Neon; ba secret `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `RATE_LIMIT_PEPPER` được Render tạo. `TRUST_PROXY_HOPS=1` theo cấu hình một reverse proxy. Kiểm tra tất cả trong Environment trước khi deploy, không sao chép giá trị bí mật ra tài liệu.
+`REDIS_URL` do Blueprint tự nối, `DATABASE_URL` điền tay bằng Internal Database URL của DB Render; ba secret `JWT_ACCESS_SECRET`, `OTP_PEPPER`, `RATE_LIMIT_PEPPER` được Render tạo. `TRUST_PROXY_HOPS=1` theo cấu hình một reverse proxy. Kiểm tra tất cả trong Environment trước khi deploy, không sao chép giá trị bí mật ra tài liệu.
 
 ### 2. Vercel, cho giao diện
 
@@ -104,7 +106,9 @@ Render triển khai nhánh `develop`, nên CD chỉ kiểm được đầu cuố
 
 Prisma migration trong `apps/api/docker-entrypoint.sh` chỉ tạo và cập nhật cấu trúc DB. `SEED_ON_START=true` chỉ upsert danh mục và bảng tra cứu, **không nạp sản phẩm đã crawl trên máy local**. Muốn staging hiển thị sản phẩm, phải nhập dữ liệu riêng sau khi có DB và kiểm tra quyền sử dụng ảnh; không trỏ staging vào DB local.
 
-**DB staging ở Neon Free từ 09/12** ([ADR-209](LOG.md#adr-209), đề xuất): PostgreSQL 17, vùng `aws-ap-southeast-1` (Singapore, cùng vùng API). `DATABASE_URL` là biến `sync: false` trong [render.yaml](../../../render.yaml), điền tay trên dashboard Render bằng URL kết nối **trực tiếp** của Neon (host không có `-pooler`). Neon Free không hết hạn, không cần thẻ; giới hạn 1 GB mỗi dự án và 100 CU-giờ mỗi tháng, máy tính DB ngủ sau 5 phút không dùng và thức lại trong vài trăm ms (trang giá Neon, đọc 09/12). Hết CU-giờ thì kết nối lỗi tới đầu kỳ sau: lúc đó API trả 500 như khi DB hỏng.
+**DB staging ở Render Postgres Free `freya-staging-db` từ 13/12** ([ADR-220](LOG.md#adr-220), đề xuất): PostgreSQL 17, Singapore, tạo tay trên dashboard (không thuộc Blueprint), **hết hạn 12/01/2027**. Tên DB thật là `fashion_shop_txrf` (Render tự thêm đuôi), user `fashion_shop`. `DATABASE_URL` là biến `sync: false` trong [render.yaml](../../../render.yaml), điền tay bằng **Internal Database URL**; máy ngoài Render (sao lưu, nạp dữ liệu) dùng External Database URL. Networking để mặc định, nhận kết nối từ mọi IP (`0.0.0.0/0`), chỉ chặn bằng mật khẩu và SSL. Trước ngày hết hạn: tạo DB Free mới rồi chuyển theo thủ tục bên dưới.
+
+**Neon Free giữ làm dự phòng** ([ADR-209](LOG.md#adr-209), đề xuất, dùng từ 09/12 tới 13/12): dữ liệu đứng ở lúc chuyển, không còn ứng dụng nào nối vào. Quay lại thì dùng URL kết nối **trực tiếp** của Neon (host không có `-pooler`). Neon Free không hết hạn, không cần thẻ, giới hạn 1 GB và 100 CU-giờ mỗi tháng; chạy staging 24/7 tốn khoảng 5,5 CU-giờ mỗi ngày (đo 13/12: 20,47 CU-giờ từ 09/12), tức hết hạn mức sau khoảng 18 ngày, rồi kết nối lỗi tới đầu kỳ sau.
 
 Trước 09/12, Blueprint tạo PostgreSQL gói **Free của Render**. DB này hết hạn sau 30 ngày và bị khoá ngày 09/12 (`/api/products` trả 500); khi bị khoá, Render không cấp URL kết nối nên **không sao lưu được**, dữ liệu staging cũ mất. Bài học: sao lưu trước ngày hết hạn, không đợi tới khi bị khoá.
 
@@ -125,9 +129,9 @@ Không đưa database URL hoặc file dump vào Git. Trước migration có rủ
    ./tools/db/backup-db.ps1          # đổi chỗ lưu: -OutDir <thư mục ngoài kho>
    ```
 
-   Dán URL kết nối trực tiếp của DB Neon (Neon → dự án → **Connect**, tắt Connection pooling). File `staging-db-<yyyyMMdd-HHmmss>.dump` (định dạng custom) nằm ở `../work/backups/staging-db/` cạnh thư mục kho chính, kể cả khi chạy từ worktree; thư mục nằm trong kho bị từ chối. Script ghi ra `.partial`, đọc lại bằng `pg_restore --list`, đọc được mới đổi tên thành `.dump`. Sau đó in kích thước, SHA-256, số mục TOC, số bảng và `SourceRows`, tức số dòng `products`, `product_variants`, `users`, `orders` đếm ngay sau khi dump. Ghi lại tên file, SHA-256 và `SourceRows`.
+   Dán External Database URL của DB nguồn (Render → DB → **Connections**; với Neon: URL trực tiếp, Neon → dự án → **Connect**, tắt Connection pooling). File `staging-db-<yyyyMMdd-HHmmss>.dump` (định dạng custom) nằm ở `../work/backups/staging-db/` cạnh thư mục kho chính, kể cả khi chạy từ worktree; thư mục nằm trong kho bị từ chối. Script ghi ra `.partial`, đọc lại bằng `pg_restore --list`, đọc được mới đổi tên thành `.dump`. Sau đó in kích thước, SHA-256, số mục TOC, số bảng và `SourceRows`, tức số dòng `products`, `product_variants`, `users`, `orders` đếm ngay sau khi dump. Ghi lại tên file, SHA-256 và `SourceRows`.
 2. **Giữ bản sao mã hoá ngoài máy.** File chứa email và mật khẩu đã băm của người dùng: chỉ mang ra khỏi máy ở dạng mã hoá, không gửi qua chat. Nơi lưu, cách mã hoá, thời gian giữ: [TBD — hỏi Bảo].
-3. **Khôi phục vào DB mới trước ngày hết hạn** [TBD — Bảo xem ngày hết hạn trên Render]. DB đích phải trống và chạy PostgreSQL 17 trở lên. Đặt DB đích ở đâu: [TBD — hỏi Bảo: Render trả phí, Render Free mới hay nhà cung cấp khác].
+3. **Khôi phục vào DB mới trước ngày hết hạn** (DB hiện tại hết hạn 12/01/2027, xem trang Info của DB trên Render). DB đích phải trống và chạy PostgreSQL 17: Render mặc định chọn 18, mà `pg_dump` 17 không sao lưu được máy chủ 18. Đích là một Render Postgres Free mới ([ADR-220](LOG.md#adr-220), đề xuất).
 
    ```powershell
    ./tools/db/restore-db.ps1 -DumpFile ..\work\backups\staging-db\staging-db-<ngày-giờ>.dump
@@ -136,7 +140,7 @@ Không đưa database URL hoặc file dump vào Git. Trước migration có rủ
    Dán URL của DB **đích**. Script đọc lại file, dừng nếu đích dưới PostgreSQL 17 hoặc đã có bảng trong `public`, `staging`, `reporting`, rồi chạy `pg_restore --no-owner --no-acl --single-transaction --exit-on-error` ([pg-backup.psm1:295-304](../../../tools/db/pg-backup.psm1#L295)). User của DB đích thành chủ mọi đối tượng; lỗi ở đâu thì rollback cả lượt, DB đích giữ nguyên.
 4. **Kiểm.** So `TargetRows` script in ra với `SourceRows` ở bước 1. Sau khi API trỏ sang DB mới: `/api/healthz` trả lời, `GET /api/products` có sản phẩm, đăng nhập được bằng một tài khoản cũ.
 
-**Thứ tự khi chuyển hẳn sang DB mới.** Tạm dừng API (Render → dịch vụ → **Suspend**) rồi mới sao lưu lần cuối, để không có ghi mới sau lúc dump. Khôi phục **trước khi** API trỏ vào DB mới: API khởi động là chạy `prisma migrate deploy` rồi seed ([docker-entrypoint.sh:6-13](../../../apps/api/docker-entrypoint.sh)), DB đích có bảng thì script dừng. Khôi phục và kiểm xong mới đổi `DATABASE_URL` của API (biến `sync: false` trên dashboard Render, [render.yaml](../../../render.yaml)) rồi **Resume**. Đã lỡ thì chạy lại với `-Force`: script bắt gõ lại `<nhãn đầu của host>/<tên DB>` của DB đích, vì DB cũ và mới tạo từ cùng Blueprint đều tên `fashion_shop` ([render.yaml:66](../../../render.yaml)), rồi thêm `--clean --if-exists` để xoá và tạo lại mọi đối tượng có trong file dump trong cùng transaction; đối tượng không có trong dump giữ nguyên. Bảng `_prisma_migrations` đi theo dump, nên `migrate deploy` lần sau không còn migration nào để chạy (suy luận, chưa chạy Prisma trên DB khôi phục).
+**Thứ tự khi chuyển hẳn sang DB mới.** Tạm dừng API (Render → dịch vụ → **Suspend**) rồi mới sao lưu lần cuối, để không có ghi mới sau lúc dump. Khôi phục **trước khi** API trỏ vào DB mới: API khởi động là chạy `prisma migrate deploy` rồi seed ([docker-entrypoint.sh:6-13](../../../apps/api/docker-entrypoint.sh)), DB đích có bảng thì script dừng. Khôi phục và kiểm xong mới đổi `DATABASE_URL` của API (biến `sync: false` trên dashboard Render, [render.yaml](../../../render.yaml)) rồi **Resume** và **Manual Deploy → Deploy latest commit** ngay. Resume chỉ bật lại bản deploy cũ với biến cũ: lượt 13/12, đổi biến bằng "Save only" rồi Resume thì bản cũ chạy khoảng 2 phút trên Neon (chạy seed và ghi một snapshot báo cáo) tới khi bản mới lên, nên phải so lại dữ liệu hai bên sau khi chuyển. Sao lưu đủ ba schema `public`, `staging`, `reporting` như script; lượt 13/12 chạy bằng script tạm chỉ lấy `public` thì worker báo cáo lỗi `relation "reporting.daily_revenue" does not exist` tới khi chép bổ sung. Đã lỡ khôi phục thì chạy lại với `-Force`: script bắt gõ lại `<nhãn đầu của host>/<tên DB>` của DB đích để không nhầm DB cũ với DB mới, rồi thêm `--clean --if-exists` để xoá và tạo lại mọi đối tượng có trong file dump trong cùng transaction; đối tượng không có trong dump giữ nguyên. Bảng `_prisma_migrations` đi theo dump, nên `migrate deploy` lần sau không còn migration nào để chạy (suy luận, chưa chạy Prisma trên DB khôi phục).
 
 Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `fashion_shop` (chỉ đọc); đích là DB tạm `fs_backup_restore_check` thuộc một role **không** phải superuser, mô phỏng user Render sở hữu DB (suy luận). Dump 1,37 MB, 362 mục TOC, 56 bảng. Khôi phục vào DB trống cho `products=90, product_variants=339, users=4, orders=22` và 15 dòng `_prisma_migrations`, khớp nguồn; 200 quan hệ đều thuộc role đích. Lần hai không `-Force` bị chặn; `-Force` khôi phục lại vẫn khớp; sai mật khẩu thì dừng, không để `.partial`, không in mật khẩu. Hai wrapper chạy đầu-cuối với `Read-Host` giả lập; ô che ký tự thật chưa gõ tay. DB và role tạm đã xoá.
 
@@ -174,8 +178,17 @@ Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `f
 Không cần Render để thử cấu hình sản xuất:
 
 ```bash
-npm run prod:up      # dựng hai image rồi chạy cùng Postgres
+npm run prod:up      # dựng hai image rồi chạy cùng Postgres, Redis và Mailpit
 npm run prod:down
 ```
 
-Xong thì mở `http://localhost:8080` thấy giao diện, `http://localhost:3001/api/healthz` thấy tín hiệu sống. Đây cũng chính là thứ sẽ đem sang Azure ở S3.
+| Địa chỉ | Là gì |
+|---|---|
+| `http://localhost:8080` | Giao diện |
+| `http://localhost:3001/api/healthz` | Tín hiệu sống của máy chủ |
+| `http://localhost:8026` | Hộp thư Mailpit, lấy mã OTP khi đăng ký |
+
+- **Dừng `npm run dev:api` trước**, vì cụm này cũng dùng cổng 3001.
+- **Cửa hàng trống sản phẩm.** Cụm chỉ seed danh mục và bảng tra cứu, và không mở cổng Postgres ra máy.
+- **Secret trong `infra/compose.prod.yml` là giá trị mẫu, công khai trong kho.** Đem cụm này sang Azure ở S3 thì phải thay hết bằng secret riêng và đổi Mailpit thành SMTP thật.
+- **Thêm biến bắt buộc vào `apps/api/src/infra/config/env.ts` thì thêm cả vào tệp này**, nếu không máy chủ dừng ngay lúc khởi động và in tên biến thiếu (`docker logs fashion-shop-prod-api-1`).

@@ -125,6 +125,30 @@
   font-size: 13px;
 }
 
+.guide {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.guideSummary {
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  color: var(--ink);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.guideSteps {
+  margin: 8px 0 4px;
+  padding-left: 20px;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+
 .tabs {
   display: flex;
   gap: 24px;
@@ -300,5 +324,101 @@
   }
   .table td.email {
     min-width: 0;
+  }
+}
+
+.headerRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dateFilters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.dateField {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.dateInput {
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.noteTextarea {
+  width: 100%;
+  min-height: 92px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+}
+
+.noteActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.noteCounter {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.printOnly {
+  display: none;
+}
+
+@media print {
+  .noPrint,
+  .back,
+  .notice {
+    display: none !important;
+  }
+  .printOnly {
+    display: block;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #ccc;
+  }
+  .detailGrid {
+    display: block;
+  }
+  .column {
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .panel {
+    break-inside: avoid;
+    border: 1px solid #d5d5d5;
+    box-shadow: none;
   }
 }

@@ -264,6 +264,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     if (query.search !== undefined) {
       response.interpretation = describeIntent(result.intent);
       response.relaxed = result.relaxed;
+      response.unavailable = result.unavailable;
       response.ranking = result.semantic.applied ? 'hybrid' : 'rules';
       if (query.log !== false) this.recordQuery(query.search, result.total);
     }
@@ -297,6 +298,7 @@ export class CatalogSearchService implements OnApplicationBootstrap {
       interpretation: describeIntent(result.intent),
       total: result.total,
       relaxed: result.relaxed,
+      unavailable: result.unavailable,
       products: await withProductStock(
         products,
         pageRows(products, catalog),

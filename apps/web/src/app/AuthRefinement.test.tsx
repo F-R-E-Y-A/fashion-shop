@@ -119,6 +119,7 @@ beforeEach(() => {
     vi.fn(async (url: string, options?: RequestInit) => {
       const path = new URL(url).pathname;
       if (path.endsWith('/auth/refresh')) return apiError('UNAUTHORIZED', 401);
+      if (path.endsWith('/auth/oauth/providers')) return response({ google: false, zalo: false });
       return request(path, options);
     }),
   );
