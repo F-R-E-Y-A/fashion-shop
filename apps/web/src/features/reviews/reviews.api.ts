@@ -162,8 +162,13 @@ export type AdminReviewPage = Page<AdminReview>;
 export const reviewKeys = {
   product: (slug: string) => ['reviews', slug] as const,
   summary: (slug: string) => [...reviewKeys.product(slug), 'summary'] as const,
+  /** Moi trang danh sach cua san pham; viewer ('guest' khi chua dang nhap) thi chi cua nguoi do. */
+  lists: (slug: string, viewer?: string) =>
+    viewer === undefined
+      ? ([...reviewKeys.product(slug), 'list'] as const)
+      : ([...reviewKeys.product(slug), 'list', viewer] as const),
   list: (slug: string, viewer: string, params: ReviewListParams) =>
-    [...reviewKeys.product(slug), 'list', viewer, params] as const,
+    [...reviewKeys.lists(slug, viewer), params] as const,
   uploadConfig: ['uploads', 'config'] as const,
   mine: (userId: string) => [...sessionQueryKeys.scope('reviews'), userId] as const,
   eligible: (userId: string) => [...reviewKeys.mine(userId), 'eligible'] as const,

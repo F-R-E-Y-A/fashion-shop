@@ -16,6 +16,7 @@ import {
   type MyReview,
   type MyReviewPage,
   type ReportReason,
+  type Review,
   type ReviewableItem,
   type ReviewInput,
   reviewKeys,
@@ -59,10 +60,13 @@ export function useReviewSummary(slug: string, enabled: boolean) {
   });
 }
 
+/** Khoa danh sach theo nguoi xem: viewerHasVoted, isOwn khac nhau giua cac nguoi. */
+const viewerKey = (viewerId: string | null) => viewerId ?? 'guest';
+
 export function useProductReviews(slug: string, params: ReviewListParams, enabled: boolean) {
   const { viewerId, ready, request } = useViewerRequest();
   return useQuery({
-    queryKey: reviewKeys.list(slug, viewerId ?? 'guest', params),
+    queryKey: reviewKeys.list(slug, viewerKey(viewerId), params),
     queryFn: ({ signal }) => request<ReviewPage>(reviewListPath(slug, params), { signal }),
     enabled: enabled && ready && Boolean(slug),
     placeholderData: keepPreviousData,
@@ -70,25 +74,32 @@ export function useProductReviews(slug: string, params: ReviewListParams, enable
   });
 }
 
-/** Cap nhat ngay moi trang danh sach cua san pham dang co danh gia nay; khong tai lai ca trang. */
+/**
+ * Cap nhat ngay moi trang danh sach cua san pham dang co danh gia nay; khong tai lai ca trang. So
+ * luot huu ich la chung nen dong bo moi danh sach; dau "da bam" chi la cua nguoi vua bam, nen chi
+ * ghi vao danh sach cua dung nguoi do (BUG-059): danh sach cua khach va tai khoan khac giu dau cu.
+ */
 export function useHelpfulVote(slug: string) {
-  const { request } = useViewerRequest();
+  const { viewerId, request } = useViewerRequest();
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, voted }: { id: string; voted: boolean }) =>
       request<HelpfulVote>(`/reviews/${id}/helpful`, { method: voted ? 'DELETE' : 'POST' }),
-    onSuccess: (result, { id }) => {
+    // Chot nguoi bam luc gui: dang xuat hay doi tai khoan truoc khi may chu tra loi khong lam lech.
+    onMutate: () => ({ viewer: viewerKey(viewerId) }),
+    onSuccess: (result, { id }, mutated) => {
+      const patch = (fields: Partial<Review>) => (page: ReviewPage | undefined) =>
+        page && {
+          ...page,
+          items: page.items.map((item) => (item.id === id ? { ...item, ...fields } : item)),
+        };
       client.setQueriesData<ReviewPage>(
-        { queryKey: [...reviewKeys.product(slug), 'list'] },
-        (page) =>
-          page && {
-            ...page,
-            items: page.items.map((item) =>
-              item.id === id
-                ? { ...item, helpfulCount: result.helpfulCount, viewerHasVoted: result.voted }
-                : item,
-            ),
-          },
+        { queryKey: reviewKeys.lists(slug) },
+        patch({ helpfulCount: result.helpfulCount }),
+      );
+      client.setQueriesData<ReviewPage>(
+        { queryKey: reviewKeys.lists(slug, mutated.viewer) },
+        patch({ viewerHasVoted: result.voted }),
       );
     },
   });

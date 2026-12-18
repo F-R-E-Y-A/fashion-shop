@@ -1,6 +1,6 @@
 ---
 title: UC-11 Đánh giá sản phẩm — đặc tả use case
-updated: 2026-11-22
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt; UC-11.3 là mã mới
 owner: Bảo
 ---
@@ -61,7 +61,7 @@ Là một **khách hàng đã nhận hàng**, tôi muốn **chấm sao, nhận x
 - **AC4** (biên) Quá 30 ngày từ lúc giao: hết hạn, không còn trong danh sách chờ
 - **AC5** (âm) Ảnh: chỉ ảnh trong thư mục của mình, đã tải xong, đúng định dạng; có ảnh thì chờ duyệt; kho ảnh lỗi khi kiểm thì 503 và không tạo đánh giá
 - **AC6** (thuận) Chữ có số điện thoại, link hay từ tục: chờ duyệt thay vì hiện ngay
-- **AC7** (biên) Sửa một lần trong hạn: duyệt lại, thay ảnh thì ảnh cũ vào hàng xoá, lần hai bị chặn; sửa đánh giá đang hiện thì điểm tính lại ngay; web: form điền sẵn nội dung cũ, không đổi ảnh thì không gửi trường ảnh; đánh giá bị ẩn hiện lý do và không còn nút sửa
+- **AC7** (biên) Sửa một lần trong hạn: duyệt lại, thay ảnh thì ảnh cũ vào hàng xoá, lần hai bị chặn; sửa đánh giá đang hiện thì điểm tính lại ngay; sửa đúng lúc quản trị duyệt thì điểm cuối cùng khớp trạng thái sau khi sửa, vì trạng thái quyết định tính lại điểm được đọc dưới khoá dòng đánh giá; web: form điền sẵn nội dung cũ, không đổi ảnh thì không gửi trường ảnh; đánh giá bị ẩn hiện lý do và không còn nút sửa
 - **AC8** (thuận) Ẩn danh che tên; trang công khai không có email hay mã người dùng
 - **AC9** (âm) Dữ liệu sai (sao ngoài 1–5 hoặc số lẻ), kể cả trường lạ (`userId`, `moderationStatus`): 400
 - **AC10** (thuận, web) Form kiểm trước khi gửi: chưa chọn sao, ảnh lỗi, ảnh đang tải; ảnh tải thẳng lên kho bằng phiếu, token của cửa hàng không đi sang kho; gửi xong chuyển sang tab "Đã đánh giá" kèm thông báo
@@ -107,7 +107,7 @@ Là **người mua**, tôi muốn **xem điểm, phân bố sao, độ vừa và
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) Tổng hợp: trung bình, phân bố 5 mức, có ảnh, có chữ, độ vừa; khớp điểm trên trang chi tiết và danh sách sản phẩm; web: bấm một mức sao thì lọc, bấm lại thì bỏ lọc
-- **AC2** (thuận) Hữu ích: mỗi người một phiếu, bỏ phiếu được, đánh giá chưa duyệt thì 404; danh sách trả `isOwn`, `viewerHasVoted` theo người xem nên có `Cache-Control: no-store`; web: token hết hạn thì làm mới một lần rồi tải lại, đánh giá của mình không có nút bình chọn
+- **AC2** (thuận) Hữu ích: mỗi người một phiếu, bỏ phiếu được, đánh giá chưa duyệt thì 404; danh sách trả `isOwn`, `viewerHasVoted` theo người xem nên có `Cache-Control: no-store`; web: token hết hạn thì làm mới một lần rồi tải lại, đánh giá của mình không có nút bình chọn; bình chọn xong chỉ danh sách của chính người bấm đổi dấu "đã bấm", danh sách đã tải của khách vãng lai hay tài khoản khác chỉ cập nhật số lượt
 - **AC3** (thuận) Báo cáo: đánh dấu cho quản trị, không tự ẩn; báo lại không tính thêm
 - **AC4** (âm) Sản phẩm ẩn hoặc slug sai: 404 và 400 như trang chi tiết
 - **AC5** (thuận, web) Khách vãng lai: chỉ tải khi mở khu đánh giá, không gửi token; bình chọn dẫn về đăng nhập rồi quay lại đúng trang

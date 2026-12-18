@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '@/features/account';
 
 import { ProductReviews } from './ProductReviews.js';
-import type { Review, ReviewPage, ReviewSummary } from './reviews.api.js';
+import { type Review, reviewKeys, type ReviewPage, type ReviewSummary } from './reviews.api.js';
 
 /** jsdom chua co HTMLDialogElement.showModal: stub toi thieu cho hop bao cao. */
 beforeAll(() => {
@@ -105,10 +105,15 @@ function LoginProbe() {
   const location = useLocation();
   return <p data-testid="from">{(location.state as { from?: string } | null)?.from}</p>;
 }
-function show({ signedIn }: { signedIn: boolean }) {
-  const client = new QueryClient({
+function show({
+  signedIn,
+  client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
-  });
+  }),
+}: {
+  signedIn: boolean;
+  client?: QueryClient;
+}) {
   const routes: ReactNode = (
     <MemoryRouter initialEntries={['/san-pham/ao-thun?color=den']}>
       <Routes>
@@ -265,6 +270,41 @@ describe('UC-11.3 khu đánh giá trên trang sản phẩm', () => {
       path: '/reviews/r1/helpful',
       auth: 'Bearer tok2',
     });
+  });
+
+  it('UC-11.3/AC2 BUG-059 bỏ phiếu chỉ đổi dấu "đã bấm" trong cache của người bấm; khách và tài khoản khác chỉ nhận số lượt', async () => {
+    stubServer((call) => {
+      if (call.path === '/auth/refresh') return json({ accessToken: 'tok', user });
+      if (call.path === '/products/ao-thun/reviews/summary') return json(summary);
+      if (call.path.startsWith('/products/ao-thun/reviews?')) return json(page([review()]));
+      if (call.method === 'POST' && call.path === '/reviews/r1/helpful') {
+        return json({ helpfulCount: 4, voted: true });
+      }
+    });
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    // Danh sach da tai truoc do cua khach vang lai (truoc khi dang nhap) va cua tai khoan u2 (cung
+    // trinh duyet, dang xuat roi u1 vao): u2 da bam huu ich, khach thi chua.
+    const earlier = { sort: 'helpful', page: 1, pageSize: 6 } as const;
+    const guestKey = reviewKeys.list('ao-thun', 'guest', earlier);
+    const otherKey = reviewKeys.list('ao-thun', 'u2', earlier);
+    client.setQueryData(guestKey, page([review({ viewerHasVoted: false })]));
+    client.setQueryData(otherKey, page([review({ viewerHasVoted: true })]));
+    show({ signedIn: true, client });
+    fireEvent.click(screen.getByRole('button', { name: 'Xem đánh giá' }));
+
+    const vote = await screen.findByRole('button', { name: 'Hữu ích (3)' });
+    expect(vote).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(vote);
+    expect(await screen.findByRole('button', { name: 'Hữu ích (4)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+
+    const first = (key: readonly unknown[]) => client.getQueryData<ReviewPage>(key)?.items[0];
+    expect(first(guestKey)).toMatchObject({ helpfulCount: 4, viewerHasVoted: false });
+    expect(first(otherKey)).toMatchObject({ helpfulCount: 4, viewerHasVoted: true });
   });
 
   it('UC-11.3/AC3 báo cáo gửi lý do và ghi chú; báo xong hiện lời cảm ơn, đánh giá vẫn còn', async () => {
