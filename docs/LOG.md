@@ -1293,7 +1293,7 @@ Trang chủ cần dữ liệu theo người dùng (không cache chung được);
 ### Phương án
 | Phương án | Được gì | Mất gì | Đảo ngược được không |
 |---|---|---|---|
-| A. Thêm thư viện `helmet` cho API | Bộ mặc định đầy đủ, người khác quen | Thêm phụ thuộc và đổi `package-lock.json` (dễ xung đột với PR đang mở); mặc định CSP và `Cross-Origin-Resource-Policy: same-origin` phải chỉnh lại cho Swagger và cho web gọi API khác cổng khi phát triển | Được |
+| A. Thêm thư viện `helmet` cho API | Bộ mặc định đầy đủ, người khác quen | Thêm phụ thuộc và đổi `package-lock.json` (dễ xung đột với PR đang mở); CSP mặc định của helmet viết cho trang web, API vẫn phải tự khai hai CSP (JSON và Swagger) | Được |
 | **B. Middleware tự viết ở `common/http` (chọn)** | API chỉ trả JSON và trang Swagger nên bộ header ngắn, cố định; test giữ từng giá trị | Tự theo dõi header mới thay vì nhận qua bản nâng cấp helmet | Được, đổi sang helmet chỉ sửa một chỗ |
 | Không làm gì | | Trang web nhúng khung được (clickjacking), không có lớp chặn script lạ khi lỡ có XSS | |
 
@@ -1305,6 +1305,8 @@ Trade-off chấp nhận: `style-src 'unsafe-inline'` vì `index.html` có khối
 | Bên | Nội dung | Kết cục |
 |---|---|---|
 | AI nêu | Claude Code (Opus 5.5): bỏ helmet để không đổi lock file; giới hạn ảnh `https:` thay vì liệt kê CDN | Giữ, chờ Bảo |
+| Câu hỏi phản biện | Bảo hỏi (18/12): vì sao tự viết mà không dùng helmet như #190 ghi? | Bảo chọn giữ B |
+| AI sai | Bản đầu của mục này ghi helmet mặc định `Cross-Origin-Resource-Policy: same-origin` làm hỏng web gọi API khác cổng khi phát triển. Sai: CORP chỉ áp cho yêu cầu `no-cors` (ảnh, script nhúng), không chặn `fetch` có CORS | Claude Code tự bắt khi Bảo hỏi lại; đã bỏ câu đó khỏi phương án A |
 | Câu hỏi phản biện | Bật `VITE_ANALYTICS_SCRIPT_URL` (HT-06) thì script ngoài bị `script-src 'self'` chặn | Ai bật biến này phải thêm nguồn đó vào CSP trong `vercel.json` |
 | Người phản biện | KickHuynh (người duyệt #190) | [TBD — hỏi khi mở PR] |
 
