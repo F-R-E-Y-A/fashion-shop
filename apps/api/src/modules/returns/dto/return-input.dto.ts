@@ -27,17 +27,25 @@ import {
 } from '../return-policy.js';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+/**
+ * Postgres nhan UUID hoa lan thuong, nhung service so chuoi (dong don, khoa `return:<id>`): chuan hoa
+ * chu thuong ngay o DTO de UUID viet hoa khong thanh 400 hay thanh khoa idempotency thu hai (BUG-064).
+ */
+const lowercaseUuid = ({ value }: { value: unknown }) =>
+  typeof value === 'string' ? value.trim().toLowerCase() : value;
 
 /** Cung hinh dang khoa anh voi reviews: freya/returns/<userId>/<ten>; thu muc do UploadsService kiem. */
 const MEDIA_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]{0,250}$/;
 
 export class ReturnIdParam {
+  @Transform(lowercaseUuid)
   @IsUUID('all', { message: 'id phai la UUID' })
   id!: string;
 }
 
 export class ReturnLineInput {
   @ApiProperty({ format: 'uuid', description: 'Dong don can tra' })
+  @Transform(lowercaseUuid)
   @IsUUID('all', { message: 'orderItemId phai la UUID' })
   orderItemId!: string;
 

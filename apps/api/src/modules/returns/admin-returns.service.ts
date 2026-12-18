@@ -234,15 +234,17 @@ export class AdminReturnsService implements OnModuleInit {
           receiptKey: input.receiptKey,
           ...(current.refunds[0]?.accountCipher ? { eraseAfter: eraseDate() } : {}),
         };
+        // Khoa theo id doc tu DB, khong theo tham so duong dan: Postgres nhan UUID hoa nhung khoa
+        // `return:<id>` so chuoi, id viet hoa se tao dong refunds thu hai (BUG-064).
         await tx.refund.upsert({
-          where: { idempotencyKey: refundKey(id) },
+          where: { idempotencyKey: refundKey(current.id) },
           update: details,
           create: {
             ...details,
-            returnId: id,
+            returnId: current.id,
             paymentId: payment.id,
             amount,
-            idempotencyKey: refundKey(id),
+            idempotencyKey: refundKey(current.id),
             reason,
             items: { create: refundItemRows(current.items, breakdown.items) },
           },
@@ -255,7 +257,9 @@ export class AdminReturnsService implements OnModuleInit {
     const claim = await this.step(id, async (current, tx) => {
       if (current.status !== 'RECEIVED')
         throw wrongReturnState('Chỉ hoàn tiền khi đã nhận hàng trả về.');
-      const existing = await tx.refund.findUnique({ where: { idempotencyKey: refundKey(id) } });
+      const existing = await tx.refund.findUnique({
+        where: { idempotencyKey: refundKey(current.id) },
+      });
       if (current.refunds[0]?.channel && current.refunds[0].channel !== 'ORIGINAL')
         throw wrongReturnState('Khách đã đổi kênh nhận hoàn.');
       if (existing?.externalRefundId) {
@@ -290,11 +294,11 @@ export class AdminReturnsService implements OnModuleInit {
       else
         await tx.refund.create({
           data: {
-            returnId: id,
+            returnId: current.id,
             paymentId: payment.id,
             amount,
             status: 'PROCESSING',
-            idempotencyKey: refundKey(id),
+            idempotencyKey: refundKey(current.id),
             externalRefundId: intentId,
             reason,
             items: { create: refundItemRows(current.items, breakdown.items) },
