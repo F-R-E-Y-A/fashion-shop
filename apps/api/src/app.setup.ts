@@ -10,8 +10,23 @@ import { corsOrigins, type Env } from './infra/config/env.js';
  * Moi thiet lap toan cuc o MOT cho, de main.ts va bo kiem thu HTTP (test/helpers) dung app y het nhau.
  * Them middleware, pipe, guard toan cuc thi them o day, khong them o main.ts.
  */
-export function configureApp(app: INestApplication, options: { swagger?: boolean } = {}): void {
+export interface ConfigureAppOptions {
+  swagger?: boolean;
+  /**
+   * BUG-021: bat hook tat may (onModuleDestroy, onApplicationShutdown) khi nhan SIGTERM/SIGINT, de
+   * worker dung hen gio va Prisma, Redis dong ket noi khi Render deploy lai. Chi may chu that bat:
+   * bo kiem thu HTTP tao nhieu app trong mot tien trinh, gan lang nghe tin hieu se chong cheo.
+   */
+  shutdownHooks?: boolean;
+}
+
+/** Thiet lap cua may chu that (main.ts). */
+export const SERVER_APP_OPTIONS: ConfigureAppOptions = { swagger: true, shutdownHooks: true };
+
+export function configureApp(app: INestApplication, options: ConfigureAppOptions = {}): void {
   const config = app.get(ConfigService) as ConfigService<Env, true>;
+
+  if (options.shutdownHooks) app.enableShutdownHooks(['SIGTERM', 'SIGINT']);
 
   // Moi duong dan bat dau bang /api de sau nay dat chung ten mien voi web ma khong dam nhau.
   app.setGlobalPrefix('api');
