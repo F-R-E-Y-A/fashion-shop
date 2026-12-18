@@ -91,7 +91,7 @@ describe('ADR-219 GET /cart/suggestions HTTP PostgreSQL', () => {
     expect(got.slice(0, 2)).toEqual(['quan-dai-ong-rong', 'mu-bucket-canvas']);
     expect(got).not.toContain('ao-so-mi-lua-mem');
     expect(got).not.toContain('quan-short-linen');
-    // Gio co ao nu: khong goi y them ao, khong goi y mon nam
+    // Gio co ao nu: khong goi y mon nam; ao (danh muc gio da co) chi dung sau moi mon danh muc khac (ADR-226)
     const audienceOf = new Map(
       (
         await t.prisma.product.findMany({
@@ -104,8 +104,11 @@ describe('ADR-219 GET /cart/suggestions HTTP PostgreSQL', () => {
       ).map((p) => [p.slug, { audience: p.audience, root: p.category.parent?.slug }]),
     );
     for (const slug of got) {
-      expect(audienceOf.get(slug)?.root).not.toBe('ao');
       expect(audienceOf.get(slug)?.audience).not.toBe('nam');
+    }
+    const firstAo = got.findIndex((slug) => audienceOf.get(slug)?.root === 'ao');
+    if (firstAo >= 0) {
+      for (const slug of got.slice(firstAo)) expect(audienceOf.get(slug)?.root).toBe('ao');
     }
     expect(new Set(got).size).toBe(got.length);
     // The cung hinh dang GET /products
