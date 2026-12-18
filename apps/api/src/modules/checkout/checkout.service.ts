@@ -382,11 +382,8 @@ export class CheckoutService {
           available: item.availableQuantity ?? 0,
         })),
       );
-    if (items.some((item) => item.previousPrice !== undefined))
-      throw new ConflictException({
-        error: 'QUOTE_CHANGED',
-        message: 'Giá sản phẩm đã đổi. Vui lòng quay lại giỏ để xác nhận giá mới.',
-      });
+    // ADR-225: mon doi gia van vao bao gia theo gia hien tai, kem previousPrice de trang thanh toan
+    // hien "gia tang/giam tu ..."; gia doi sau luc bao gia thi fingerprint chan o buoc tao don.
     if (!items.length || items.some((item) => !item.canCheckout))
       // Ma rieng de web phan biet voi 422 khac cua preview (vd. dia chi chua co bieu phi), Issue #66.
       throw new UnprocessableEntityException({

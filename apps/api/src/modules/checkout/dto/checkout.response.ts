@@ -25,6 +25,9 @@ export class CheckoutItemResponse {
   @ApiProperty() availability!: string;
   @ApiProperty() isSelected!: boolean;
   @ApiProperty() canCheckout!: boolean;
+  @ApiPropertyOptional({ description: 'Gia khach thay lan cuoi, khi khac gia hien tai (ADR-225)' })
+  previousPrice?: string;
+  @ApiPropertyOptional({ enum: ['UP', 'DOWN'] }) priceChange?: 'UP' | 'DOWN';
 }
 export class GatewayResponse {
   @ApiProperty({ enum: ['VNPAY', 'MOMO', 'MOMO_ATM', 'COD'] }) code!: string;

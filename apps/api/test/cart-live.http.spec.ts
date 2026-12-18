@@ -69,27 +69,37 @@ describe('PH-11: Cart doc gia/ton that, khong giu hang', () => {
     ).toBe(10);
   });
 
-  it('UC-05.1/AC3 giá đổi đưa món xuống nhóm chưa thể mua tới khi xác nhận và chọn lại', async () => {
+  it('UC-05.1/AC3 giá đổi chỉ báo cho khách: món vẫn được chọn, tiền tính theo giá mới', async () => {
     await add().expect(201);
     await t.prisma.productVariant.update({ where: { id }, data: { salePrice: '329000' } });
     expect((await read()).body).toMatchObject({
-      total: '0.00',
+      total: '658000.00',
       items: [
         expect.objectContaining({
           price: '329000',
           previousPrice: '449000.00',
-          canCheckout: false,
-          isSelected: false,
+          priceChange: 'DOWN',
+          canCheckout: true,
+          isSelected: true,
         }),
       ],
     });
-    await patch({ acknowledgePrice: '449000' }).expect(409);
-    expect((await patch({ isSelected: true }).expect(200)).body.total).toBe('0.00');
-    expect((await patch({ acknowledgePrice: '329000' }).expect(200)).body.items[0]).toMatchObject({
-      canCheckout: true,
-      isSelected: false,
+    await t.prisma.productVariant.update({
+      where: { id },
+      data: { listPrice: '499000', salePrice: null },
     });
-    expect((await patch({ isSelected: true }).expect(200)).body.total).toBe('658000.00');
+    expect((await read()).body.items[0]).toMatchObject({
+      previousPrice: '449000.00',
+      priceChange: 'UP',
+      canCheckout: true,
+      isSelected: true,
+    });
+    // Xac nhan sai gia (gia vua doi tiep) bi tu choi; xac nhan dung thi an thong bao, giu chon.
+    await patch({ acknowledgePrice: '449000' }).expect(409);
+    const acked = (await patch({ acknowledgePrice: '499000' }).expect(200)).body;
+    expect(acked.items[0]).toMatchObject({ isSelected: true, canCheckout: true });
+    expect(acked.items[0].previousPrice).toBeUndefined();
+    expect(acked.total).toBe('998000.00');
   });
 
   it('UC-05.3/AC3 chọn hàng loạt bỏ qua món hết, xóa theo danh sách trong đúng giỏ', async () => {

@@ -227,9 +227,12 @@ function CartItemRow({
         )}
         <p className={styles.unitPrice}>{formatPrice(item.price)} / sản phẩm</p>
         {item.previousPrice !== undefined && (
-          <div className={styles.inactive}>
+          // ADR-225: giá đổi không bỏ chọn món. Giảm là tin tốt; tăng thì nói rõ, khách bấm "Đã hiểu" để ẩn.
+          <div className={item.priceChange === 'DOWN' ? styles.priceDown : styles.priceUp}>
             <p>
-              Giá đã đổi từ {formatPrice(item.previousPrice)} sang {formatPrice(item.price)}.
+              {item.priceChange === 'DOWN'
+                ? `Vừa giảm từ ${formatPrice(item.previousPrice)} còn ${formatPrice(item.price)}.`
+                : `Giá tăng từ ${formatPrice(item.previousPrice)} lên ${formatPrice(item.price)} kể từ lần bạn xem trước.`}
             </p>
             <button
               type="button"
@@ -237,7 +240,7 @@ function CartItemRow({
               onClick={() => onAcceptPrice(item.variantId, item.price)}
               disabled={busy || !item.isActive}
             >
-              Xác nhận giá mới
+              Đã hiểu
             </button>
           </div>
         )}
