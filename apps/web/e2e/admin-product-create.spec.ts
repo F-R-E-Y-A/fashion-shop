@@ -192,15 +192,19 @@ test.describe('AC62 kho ảnh giả lập và DB test riêng: tạo ẩn → cô
       serverLogs += d.toString();
     });
 
-    viteProc = spawn(viteBin, ['--port', String(webPort), '--strictPort', '--host', '127.0.0.1'], {
-      cwd: WEB_ROOT,
-      env: {
-        ...process.env,
-        API_PORT: String(apiPort),
-        VITE_API_URL: '/api',
+    viteProc = spawn(
+      viteBin,
+      ['--port', String(webPort), '--strictPort', '--host', '127.0.0.1', '--bypass-lock'],
+      {
+        cwd: WEB_ROOT,
+        env: {
+          ...process.env,
+          API_PORT: String(apiPort),
+          VITE_API_URL: '/api',
+        },
+        stdio: 'pipe',
       },
-      stdio: 'pipe',
-    });
+    );
     viteProc.stderr?.on('data', (d: Buffer) => {
       serverLogs += d.toString();
     });
