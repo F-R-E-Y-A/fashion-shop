@@ -272,4 +272,19 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị mặc định' }),
     ).toHaveAttribute('aria-pressed', 'true');
   });
+  it('tự cuộn mục menu đang chọn vào vùng nhìn thấy trong thanh bên quản trị', () => {
+    media();
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    try {
+      mount('/admin/settings');
+      const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+      const activeLink = within(nav).getByRole('link', { name: 'Cài đặt' });
+      expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+      expect(scrollIntoView.mock.instances).toContain(activeLink);
+    } finally {
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
 });
