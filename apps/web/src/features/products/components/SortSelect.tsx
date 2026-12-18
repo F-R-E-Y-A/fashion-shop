@@ -20,6 +20,7 @@ export function SortSelect({
         onChange={(event) => onChange(event.target.value as ProductSort)}
       >
         {withRelevance && <option value="relevance">Liên quan nhất</option>}
+        <option value="featured">Đề xuất</option>
         <option value="newest">Mới nhất</option>
         <option value="bestselling">Bán chạy nhất</option>
         <option value="rating">Đánh giá cao nhất</option>

@@ -37,6 +37,7 @@ export const emptyCatalogParams: CatalogParams = {
 
 const SORTS: readonly ProductSort[] = [
   'relevance',
+  'featured',
   'newest',
   'bestselling',
   'rating',

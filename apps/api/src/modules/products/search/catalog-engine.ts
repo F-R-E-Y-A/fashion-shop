@@ -301,7 +301,7 @@ function countFacets(
 }
 
 export type SortKey =
-  'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'bestselling' | 'rating';
+  'featured' | 'relevance' | 'newest' | 'price_asc' | 'price_desc' | 'bestselling' | 'rating';
 
 interface Hit {
   p: PreparedProduct;
@@ -321,7 +321,7 @@ function weightedRating(p: PreparedProduct): number {
 }
 
 // Sap theo gia thi hoa theo thu tu nap (khong theo diem) de khop duong liet ke cu.
-const SORTS: Record<SortKey, (a: Hit, b: Hit) => number> = {
+const SORTS: Record<Exclude<SortKey, 'featured'>, (a: Hit, b: Hit) => number> = {
   relevance: (a, b) => b.s - a.s || a.p.i - b.p.i,
   newest: (a, b) => a.p.i - b.p.i,
   price_asc: (a, b) => a.p.price - b.p.price || a.p.i - b.p.i,
@@ -340,6 +340,45 @@ export interface SearchState {
   q?: string;
   filters?: Partial<EngineFilters>;
   sort?: SortKey | null;
+  /** Hat giong xao cua "featured"; mac dinh la ngay UTC hom nay. */
+  seed?: string;
+}
+
+/** FNV-1a 32 bit: bam re, on dinh giua cac lan chay, du de xao thu tu. */
+function hash32(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** Trong mot danh muc con: noi bat, ban chay, moi nhat. */
+const WITHIN_CATEGORY = (a: Hit, b: Hit) =>
+  Number(b.p.featured) - Number(a.p.featured) ||
+  (b.p.soldCount ?? 0) - (a.p.soldCount ?? 0) ||
+  a.p.i - b.p.i;
+
+/**
+ * Thu tu "De xuat" (ADR-228): xep tung danh muc con theo WITHIN_CATEGORY, roi lay luan phien moi
+ * danh muc mot mon. Cac mon cung vong xao bang bam(id + seed): doi moi ngay nhung on dinh trong
+ * ngay, nen phan trang khong lap hay sot mon (xao ngau nhien moi lan goi thi co).
+ */
+export function featuredOrder(hits: Hit[], seed: string): Hit[] {
+  const byCat = new Map<string, Hit[]>();
+  for (const hit of hits) {
+    const list = byCat.get(hit.p.cat);
+    if (list) list.push(hit);
+    else byCat.set(hit.p.cat, [hit]);
+  }
+  const ranked: { hit: Hit; round: number; key: number }[] = [];
+  for (const list of byCat.values()) {
+    list.sort(WITHIN_CATEGORY);
+    list.forEach((hit, round) => ranked.push({ hit, round, key: hash32(`${seed}:${hit.p.id}`) }));
+  }
+  ranked.sort((a, b) => a.round - b.round || a.key - b.key || a.hit.p.i - b.hit.p.i);
+  return ranked.map((r) => r.hit);
 }
 
 /**
@@ -570,7 +609,7 @@ export function search(
   }
 
   const sort: SortKey =
-    state.sort ?? intent.sort ?? (intent.groups.length ? 'relevance' : 'newest');
+    state.sort ?? intent.sort ?? (intent.groups.length ? 'relevance' : 'featured');
   // Luat giu cua "khong co ket qua": cau tra rong (vd. hang cua hang khong ban) thi ngu nghia khong
   // keo hang khong lien quan vao. Sap theo gia hay moi nhat thi khach da chon thu tu, khong gop hang.
   let extra = new Set<string>();
@@ -579,6 +618,8 @@ export function search(
     ({ hits, extra } = hybridRank(hits, products, f, sim));
     semantic.applied = true;
     semantic.added = extra.size;
+  } else if (sort === 'featured') {
+    hits = featuredOrder(hits, state.seed ?? new Date().toISOString().slice(0, 10));
   } else {
     hits.sort(SORTS[sort]);
   }

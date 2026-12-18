@@ -28,6 +28,7 @@ import {
   type UpdateShopSettingsPayload,
 } from '../settings.types.js';
 import styles from './AdminSettingsPage.module.css';
+import type { LibraryPage, LoadLibrary } from './MediaLibraryPicker.js';
 import { OccasionTilesEditor, validateOccasionTiles } from './OccasionTilesEditor.js';
 
 interface SettingsFormState {
@@ -205,6 +206,12 @@ export function AdminSettingsPage() {
     staleTime: 300_000,
     retry: shouldRetryAdminQuery,
   });
+  const loadLibrary: LoadLibrary = (folder, cursor, { signal, fresh }) => {
+    const params = new URLSearchParams({ folder });
+    if (cursor) params.set('cursor', cursor);
+    if (fresh) params.set('fresh', '1');
+    return authenticatedRequest<LibraryPage>(`/admin/settings/media-library?${params}`, { signal });
+  };
   const activeOccasions = occasionsQuery.isError ? undefined : occasionsQuery.data;
 
   const baseForm = settingsQuery.data ? toFormState(settingsQuery.data) : null;
@@ -791,6 +798,8 @@ export function AdminSettingsPage() {
             occasionsFailed={occasionsQuery.isError}
             disabled={saveMutation.isPending}
             onChange={(tiles) => updateField('occasionTiles', tiles)}
+            loadLibrary={uploadConfigQuery.data?.enabled ? loadLibrary : undefined}
+            libraryKey={settingsKeys.admin(actorId)}
           />
 
           <section className={styles.panel} aria-labelledby="settings-blocks-heading">

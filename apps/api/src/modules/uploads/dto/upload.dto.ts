@@ -31,3 +31,17 @@ export class UploadTicketResponse {
   @ApiProperty() maxBytes!: number;
   @ApiProperty({ type: [String] }) formats!: string[];
 }
+
+export class LibraryImageResponse {
+  @ApiProperty() key!: string;
+  @ApiProperty({ description: 'URL phat da nen; dan vao o anh CMS' }) url!: string;
+  @ApiProperty({ description: 'Ban vuong 160 px cho luoi chon anh' }) thumbnailUrl!: string;
+  @ApiProperty({ type: Number, nullable: true }) width!: number | null;
+  @ApiProperty({ type: Number, nullable: true }) height!: number | null;
+}
+
+export class LibraryPageResponse {
+  @ApiProperty({ type: [LibraryImageResponse] }) items!: LibraryImageResponse[];
+  @ApiProperty({ type: String, nullable: true, description: 'Gui lai de lay trang sau' })
+  nextCursor!: string | null;
+}
