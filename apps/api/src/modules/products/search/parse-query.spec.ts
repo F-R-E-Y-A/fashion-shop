@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-import { buildDictionary } from './dictionary.js';
+import { buildDictionary, DEFAULT_DICTIONARY } from './dictionary.js';
 import { describeIntent, parseQuery, tokenize } from './parse-query.js';
+import { buildLexicon } from './typo-correction.js';
 
 interface GoldenCase {
   q: string;
@@ -107,5 +108,43 @@ describe('buildDictionary: dip mac mo rong tu search_configurations', () => {
     ]);
     const intent = parseQuery('đi làm sớm', dict);
     expect(intent.groups.map((g) => g.value)).toEqual(['di-lam-som']);
+  });
+});
+
+describe('parseQuery: sua tu go sai (UC-03.2/AC18)', () => {
+  const lexicon = buildLexicon([], DEFAULT_DICTIONARY);
+
+  it('UC-03.2/AC18 tu da sua khop duoc danh muc; chip van giu chu khach go de bo dung chu do', () => {
+    const intent = parseQuery('Áo KHAOC nữ', DEFAULT_DICTIONARY, lexicon);
+    expect(intent.corrections).toEqual([{ from: 'khaoc', to: 'khoác', idx: 1 }]);
+    const described = describeIntent(intent);
+    expect(described.corrections).toEqual([{ from: 'khaoc', to: 'khoác', token: 1 }]);
+    expect(described.categorySlugs).toEqual(['ao-khoac']);
+    expect(described.chips.find((c) => c.kind === 'category')).toMatchObject({
+      source: 'Áo KHAOC',
+      tokens: [0, 1],
+    });
+  });
+
+  it('UC-03.2/AC18 tu da sua khong thuoc tu dien thi thanh tu khoa, nhan hien tu da sua', () => {
+    const withBomber = buildLexicon(
+      [{ name: 'Bomber nam', catName: 'Áo khoác', rootName: 'Áo', textLow: ' bomber nam ' }],
+      DEFAULT_DICTIONARY,
+    );
+    const intent = parseQuery('bomer', DEFAULT_DICTIONARY, withBomber);
+    expect(intent.groups).toEqual([
+      { kind: 'free', value: 'bomber', label: '“bomber”', terms: ['bomber'] },
+    ]);
+    expect(intent.chips[0]).toMatchObject({ label: '“bomber”', source: 'bomer' });
+  });
+
+  it('UC-03.2/AC18 so, ma co va gia khong bi sua; khong truyen tu vung thi giu nguyen cau', () => {
+    const intent = parseQuery('polo size XL duoi 200k', DEFAULT_DICTIONARY, lexicon);
+    expect(intent.corrections).toEqual([]);
+    expect(intent.sizes).toEqual(['XL']);
+    expect(intent.maxPrice).toBe(200000);
+    const plain = parseQuery('ao khaoc');
+    expect(plain.corrections).toEqual([]);
+    expect(plain.groups.map((g) => g.value)).toEqual(['khaoc']);
   });
 });

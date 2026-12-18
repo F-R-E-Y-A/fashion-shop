@@ -1236,3 +1236,134 @@ Thực tế: (điền sau khi kiểm trên staging).
 
 ### Điều kiện xem lại
 Bảo duyệt xong 80 nhãn và số đo đổi chiều; shop nhập loại hàng mới mà tên không chứa cụm trong danh sách; bật được ngữ nghĩa trên staging; khách than "chưa bán" chặn nhầm hàng đang có.
+
+<a id="adr-230"></a>
+## 2026-12-18 · ADR-230 — Sửa từ gõ sai trước khi hiểu câu bằng từ vựng của chính catalog, và không bày cả danh mục khi một cụm trong câu không khớp
+
+**Loại:** quyết định · **Phạm vi:** Bảo (PH-01); bộ máy tìm kiếm `apps/api/src/modules/products/search`, trang `/tim-kiem` và ô gợi ý · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- 25 câu thử trên staging ngày 18/12 (catalog staging và DB cục bộ cùng 300 sản phẩm, 300/300 slug trùng; Claude Code chấm theo 10 kết quả đầu; phiên Claude chuẩn bị báo cáo soát lại theo lời Bảo giao ngày 18/12 và đồng ý, Bảo không tự duyệt từng câu): 12 đúng, 9 đúng một phần, 4 sai. Cả bốn câu sai là gõ sai: "ao khaoc nu" ra 2 sơ mi, "quan jen nam" ra 62 quần xếp theo mới nhất, "thăt lung da" ra 0, "legin tap nu" ra 148 sản phẩm nữ.
+- Nguyên nhân ở commit `88cb8c2`: `matchTerm` ([catalog-engine.ts:127](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/api/src/modules/products/search/catalog-engine.ts#L127)) chỉ so gần đúng với chữ trong từng sản phẩm, tính đảo hai chữ là hai lỗi ("khaoc" cách "khoac" 2 nhưng cách "khac" trong mô tả 1), bỏ từ dưới 4 chữ ("jen"), tắt khi từ có dấu ("thăt"), và không so với từ của từ điển nên từ gõ sai không bao giờ thành danh mục hay kiểu dáng.
+- Bước nới ([catalog-engine.ts:505](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/api/src/modules/products/search/catalog-engine.ts#L505)) bỏ hết từ khoá tự do; còn danh mục thì trả cả danh mục. "áo hoodie", "áo croptop", "áo đi phỏng vấn" đều ra 186 áo xếp theo mới nhất, kèm một dòng "đã bỏ từ khoá tự do".
+- Bảo dặn 18/12: không tự viết thêm từ điển.
+- Số đo: `npm run search:eval:v2 -w apps/api -- --modes=rules`, DB cục bộ 300 sản phẩm, commit `88cb8c2`, nhãn nháp của [ADR-177](#adr-177): khớp số của [ADR-223](#adr-223).
+- Nhãn bộ 80 câu: ngày 18/12 Claude (phiên chuẩn bị báo cáo) duyệt lại theo lời Bảo giao, Bảo không tự duyệt từng nhãn. So với nhãn nháp: 40 câu giữ nguyên, 40 câu sửa, 538 cặp câu–sản phẩm đổi mức. Nhãn đã duyệt nằm trong [bo-cau-v2.json](../../../apps/api/scripts/search-eval/bo-cau-v2.json) (`status: "ai-duyet"`, người duyệt ghi ở trường `duyet`), bản để đọc ở [duyet-nhan.md](../../../apps/api/scripts/search-eval/duyet-nhan.md). Số đo dưới đây ghi cả hai bộ nhãn; số cũ trong ADR-223 là số theo nhãn nháp.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Nới ngưỡng trong `matchTerm` | Sửa ít dòng | Từ gõ sai vẫn không thành danh mục; so trong từng sản phẩm nên "khaoc" vẫn khớp "khác" của mô tả; không nói được cho khách cửa hàng đã hiểu thành gì | Được |
+| **B. Sửa từ ở mức câu, trước bước từ điển (chọn)** | Từ đã sửa đi đúng đường của từ gõ đúng (danh mục, kiểu dáng, màu); báo lại được cho khách; từ vựng lấy từ từ điển và tên sản phẩm đang có, shop nhập hàng mới thì tự có thêm | Thêm hai tệp hàm thuần; vẫn có sửa nhầm (đo bên dưới) | Được: không truyền từ vựng thì câu được hiểu như cũ |
+| C. Để ngữ nghĩa gánh lỗi gõ | Không viết luật | Staging đang `SEARCH_SEMANTIC=off`; luật trả rỗng thì ngữ nghĩa không gộp hạng ([UC-03.2/AC8](use-cases.md)) nên "thăt lung da" vẫn rỗng | Được |
+| D. Từ điển chính tả hay dịch vụ ngoài | Phủ rộng hơn tên sản phẩm | Tra ngày 18/12 không thấy nguồn mở tiếng Việt nào có từ vựng thời trang dùng được; thêm phụ thuộc và phải giữ tay | Được |
+| Không làm gì | Không tốn công | 4/25 câu gõ sai ra kết quả sai | Được |
+
+**Chọn B** vì lỗi nằm ở chỗ từ gõ sai không tới được từ điển; A và C không chữa chỗ đó. Trade-off chấp nhận: một phần nhỏ từ thật ngoài từ vựng bị sửa nhầm, nên giao diện luôn nói đang tìm theo từ nào.
+
+Chi tiết:
+- Từ vựng ([typo-correction.ts](../../../apps/api/src/modules/products/search/typo-correction.ts), `buildLexicon`): ứng viên để sửa thành là từ của từ điển (tên và alias danh mục, kiểu dáng, dịp mặc, màu) và từ trong tên sản phẩm, tên danh mục. Từ chỉ có trong mô tả, từ dừng và loại hàng chưa bán chỉ để nhận "từ đã biết", không làm ứng viên. Dựng một lần cho mỗi lần nạp catalog (`lexiconFor`); p95 của cả lượt tìm không đổi (bảng dưới).
+- Một từ chỉ bị sửa khi nó không phải từ đã biết, không là phần đầu của một từ đã biết (khách gõ dở "kho", "sơ m") và không phải âm tiết tiếng Việt đúng chính tả ([vi-syllable.ts](../../../apps/api/src/modules/products/search/vi-syllable.ts): phụ âm đầu, vần, luật đặt dấu). Luật cuối tách "khaoc", "jen", "thăt" (không thể là từ thật) khỏi "tiệc", "sọt", "trẻ" (từ thật mà shop không có). Ngoại lệ duy nhất: lẫn hỏi ngã ("nử" thành "nữ") khi bản đổi dấu có trong từ vựng.
+- Khoảng cách: thêm, bớt, thay một chữ hay đảo hai chữ kề nhau đều là một lỗi. Từ 3 chữ chỉ nhận gõ thiếu và đảo chữ; 4 đến 6 chữ nhận một lỗi; từ 7 chữ nhận hai lỗi; chữ cái đầu phải đúng; ứng viên từ 6 chữ được so thêm bản gộp chữ lặp ("legin" cách "leging" một lỗi). Bằng nhau thì ưu tiên từ của từ điển, rồi từ có trong nhiều tên sản phẩm hơn.
+- Từ gõ có dấu so trên dạng tách dấu: thiếu dấu thanh hay đặt dấu sai nguyên âm là một lỗi ("thăt", "aó"). Không bỏ hẳn dấu rồi khớp, vì "cưới" sẽ thành "cuối", "đám" thành "đậm".
+- `matchTerm` giữ nguyên làm lớp thứ hai: từ gõ sai mà vẫn là âm tiết hợp lệ ("thum", "khoat") không bị sửa ở mức câu nhưng vẫn khớp gần đúng trong từng sản phẩm như trước.
+- Phản hồi thêm `interpretation.corrections`; chip vẫn giữ chữ khách gõ nên bấm bỏ chip là bỏ đúng chữ đó. Trang `/tim-kiem` và ô gợi ý nói "Đang tìm “khoác” thay cho “khaoc”".
+- Nới: bỏ riêng từ khoá không khớp gì trước ("sơ mi nữ dài tây" bỏ "tây", giữ "dài"), cụm không sản phẩm nào khớp ghi vào `unmatched`. Bỏ cụm không khớp mà câu chỉ còn danh mục hay đối tượng thì `items` rỗng và `related` đưa tối đa 8 gợi ý của phần còn lại, kèm tổng số và câu còn lại để khách mở cả danh mục nếu muốn. Nới vì giá, màu hay cỡ ("polo nữ trắng dưới 1k") giữ như cũ.
+- Có điểm ngữ nghĩa thì `related` xếp theo độ gần nghĩa nhưng vẫn là gợi ý, không thành kết quả: giữ [UC-03.2/AC8](use-cases.md). Ca kiểm AC5 vì thế đổi câu mẫu sang "áo đi làm"; "áo mặc khi trời mưa" nay là ca kiểm AC19.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Bảo | 18/12: tìm kiếm trên staging chưa tốt, không tự tạo từ điển; duyệt làm phần sửa gõ sai và bước nới | Mở việc này |
+| AI nêu | Claude Code (Fable 5.2, 18/12): bản đầu chưa có luật âm tiết sửa nhầm 5/19 từ thật trong các bộ câu của kho ("tiec" thành "tiết", "hoc" thành "hoặc") và 10,0% từ ngoài kho | Thêm luật âm tiết: còn 1/19 và 2,6% |
+| AI nêu | Luật âm tiết làm lỗi dấu tổng hợp chỉ còn sửa được 36,6% (trước 72,9%): "quân" là âm tiết hợp lệ nên không thành "quần" | Chấp nhận, chờ Bảo |
+| AI sai | Claude Code ghi T20 "đồ đi học cho nữ" mất điểm (Recall@10 1,000 → 0 theo nhãn nháp) vì 47 nhãn nháp là áo thun nữ trùng với danh sách bản cũ bày ra. Chạy lại bản `88cb8c2`: 10 món đầu của bản cũ là 10 quần short nữ, nhãn nháp cho mức 1 | Claude Code bắt khi đo lại bằng nhãn đã duyệt: quần short không tính là đồ đi học, T20 bằng 0 ở cả trước và sau |
+| Người phản biện | Claude, phiên chuẩn bị báo cáo, theo lời Bảo giao 18/12: duyệt nhãn 80 câu và soát 10 kết quả đầu của 25 câu; đồng ý 15 / 10 / 0. Sửa một số: kho có 13 sơ mi nam tay ngắn chứ không phải 11, nên "so mj nam tay ngan" ra 8/13 và lẫn một quần short | Ghi nhận; nhãn đã duyệt đưa vào `bo-cau-v2.json` |
+| AI nêu | "quan jen nam" sau khi sửa cho đúng kết quả của "quan jean nam", nhưng 3 món đầu vẫn là short jeans: lỗi thứ tự có sẵn, chung với "quần bò nữ" | Để việc xếp hạng sau |
+| Người phản biện | [TBD — hỏi Duy khi mở pull request] | |
+
+**Kết luận:** từ gõ sai được sửa ở mức câu bằng từ vựng lấy từ từ điển và tên sản phẩm, có báo lại cho khách; cụm không khớp được gọi tên, và câu chỉ còn danh mục hay đối tượng thì trả gợi ý tách riêng thay vì cả danh mục.
+**Bằng chứng:** nhánh `task/ph-01-search-typo-relax` trên `88cb8c2`, chưa commit, ngày 18/12: [typo-correction.ts](../../../apps/api/src/modules/products/search/typo-correction.ts), [vi-syllable.ts](../../../apps/api/src/modules/products/search/vi-syllable.ts), bước sửa trong [parse-query.ts](../../../apps/api/src/modules/products/search/parse-query.ts), bước nới trong [catalog-engine.ts](../../../apps/api/src/modules/products/search/catalog-engine.ts). `npm run check` → thoát mã 0 (API 118 tệp, 1 170 bài; web 109 tệp, 1 184 bài); `npx vitest run --project http test/catalog-search.http.spec.ts` → 48 bài xanh; bài mới gắn `UC-03.2/AC18`, `AC19`, `AC20`, `BR2` ở `typo-correction.spec.ts`, `vi-syllable.spec.ts`, `catalog-engine.spec.ts`, `parse-query.spec.ts`. Web: `SearchPage.test.tsx`, `overlay-groups.test.ts` thêm bài AC18, AC19.
+
+| Chỉ số (`npm run search:eval:v2 -w apps/api -- --modes=rules`, DB cục bộ 300 sản phẩm) | Trước (`88cb8c2`) | Sau |
+|---|---|---|
+| 25 câu thử ngày 18/12, chấm lại cùng tiêu chí: đúng / một phần / sai | 12 / 9 / 4 | 15 / 10 / 0 |
+| Nhãn Claude duyệt 18/12, dev 45 câu có nhãn: Recall@10 / MRR / nDCG@10 | 0,922 / 0,967 / 0,887 | 0,922 / 0,967 / 0,887 |
+| Nhãn Claude duyệt 18/12, test 27 câu có nhãn (không hiệu chỉnh) | 0,853 / 0,874 / 0,810 | 0,864 / 0,893 / 0,824 |
+| Nhãn nháp, dev 45 câu có nhãn | 0,887 / 0,919 / 0,855 | 0,887 / 0,919 / 0,855 |
+| Nhãn nháp, test 27 câu có nhãn | 0,862 / 0,860 / 0,801 | 0,858 / 0,856 / 0,817 |
+| Câu âm trả 0: dev, test | 5/5, 3/3 | 5/5, 3/3 |
+| p95 nóng: dev, test | 31,2 ms, 34,5 ms | 33,0 ms, 32,9 ms |
+
+Theo nhãn đã duyệt, bộ test đổi ở hai câu: T05 "sơ mi nữ dài tây" Recall@10 0,700 → 1,000 (chỉ bỏ "tây") và T21 MRR 0,111 → 0,100; T20 "đồ đi học cho nữ" bằng 0 ở cả hai bản. Theo nhãn nháp thì đổi ba câu: T05 0,100 → 1,000, T20 1,000 → 0, T21 như trên. Bản `88cb8c2` đo lại bằng nhãn đã duyệt như sau: xuất mã bằng `git archive 88cb8c2`, build, đặt tệp nhãn đã duyệt vào rồi chạy `run-v2.ts --modes=rules`; cùng bản đó chạy với nhãn nháp ra đúng số cũ. Chế độ lai e5-small trên mã sau khi sửa, nhãn đã duyệt (tham khảo, staging đang tắt ngữ nghĩa): dev 0,889 / 0,980 / 0,886, test 0,862 / 0,911 / 0,840. Trong 25 câu: "ao khaoc nu" 2 → 10 áo khoác nữ, "thăt lung da" 0 → 1 thắt lưng, "legin tap nu" 148 → 2 legging tập, "quan jen nam" 62 → 25 quần jeans nam (còn lỗi thứ tự nên tính một phần).
+
+Chọn ngưỡng bằng `npm run search:eval:typo -w apps/api -- --words=<tệp từ ngoài kho>` ([typo-bench.ts](../../../apps/api/scripts/search-eval/typo-bench.ts)), cùng DB và ngày. Lỗi là lỗi tổng hợp trên 522 từ của từ vựng, không phải câu khách thật: số để so các cấu hình với nhau. Từ ngoài kho là 9 624 từ trong tên giá trị thuộc tính tiếng Việt của Shopify product taxonomy (`data/localizations/values/vi.yml`), không đưa vào kho. Mỗi ô lỗi ghi "% sửa đúng / % sửa thành từ khác".
+
+| Cấu hình | Một lỗi, từ 4 chữ | Một lỗi, từ tới 3 chữ | Hai lỗi, từ 7 chữ | Lỗi dấu | Từ thật trong bộ câu bị sửa | Từ thật ngoài kho bị sửa |
+|---|---:|---:|---:|---:|---:|---:|
+| Không luật âm tiết | 90,1 / 9,9 | 25,6 / 5,5 | 75,5 / 2,7 | 72,9 / 2,9 | 5/19 | 10,0% |
+| **Đang dùng** | 87,9 / 8,5 | 18,7 / 3,2 | 80,7 / 2,9 | 36,6 / 0,3 | 1/19 | 2,6% |
+| Từ 3 chữ cho thay chữ | 87,9 / 8,5 | 50,8 / 26,6 | 80,7 / 2,9 | 35,8 / 1,1 | 2/19 | 5,6% |
+| Tối thiểu 4 chữ | 64,9 / 2,3 | 0 / 0 | 80,7 / 2,9 | 36,8 / 0,0 | 1/19 | 0,8% |
+| Hai lỗi từ 6 chữ | 87,9 / 8,5 | 18,7 / 3,2 | 93,3 / 5,2 | 36,6 / 0,3 | 1/19 | 3,4% |
+| Hai lỗi từ 8 chữ | 87,9 / 8,5 | 18,7 / 3,2 | 38,8 / 1,5 | 36,6 / 0,3 | 1/19 | 2,5% |
+| Không bắt cùng chữ đầu | 87,2 / 9,2 | 18,6 / 3,6 | 80,6 / 3,1 | 36,6 / 0,3 | 1/19 | 3,3% |
+| Từ trong mô tả cũng là ứng viên | 83,6 / 12,2 | 18,3 / 4,5 | 80,1 / 2,5 | 36,8 / 0,6 | 1/19 | 3,2% |
+
+Tối thiểu 4 chữ sửa nhầm ít nhất nhưng bỏ "jen"; hai lỗi từ 6 chữ sửa thêm được từ dài nhưng sửa nhầm tăng. Từ thật duy nhất trong bộ câu còn bị sửa là "shot" thành "short".
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp và Render tự triển khai, gõ trên staging "ao khaoc nu" ra 10 áo khoác nữ kèm dòng "Đang tìm “khoác” thay cho “khaoc”"; "thăt lung da" ra thắt lưng da; "áo hoodie" ra "Không tìm thấy “hoodie”" với 0 kết quả và một khối "Gợi ý gần nhất" tối đa 8 áo.
+Thực tế: (điền sau khi kiểm trên staging).
+
+### Điều kiện xem lại
+Bảo tự soát nhãn và thấy khác bản Claude duyệt; nhật ký `search_query_logs` cho thấy khách gõ từ thật bị sửa nhầm; shop nhập hàng có tên tiếng Anh ngắn làm tăng sửa nhầm; bật ngữ nghĩa trên staging (khi đó xét cho `related` thành kết quả có xếp hạng); cần sửa lỗi thiếu dấu ở âm tiết hợp lệ ("quân áo").
+
+<a id="adr-235"></a>
+## 2026-12-18 · ADR-235 — Tìm kiếm chỉ hỏi Inventory danh sách biến thể hết hàng, không đọc tồn của cả catalog ở mỗi lượt
+
+**Loại:** quyết định · **Phạm vi:** Bảo (PH-01) `apps/api/src/modules/products/search`; thêm một hàm đọc vào `apps/api/src/modules/inventory` của Duy · **Trạng thái:** đề xuất · **Người quyết:** Bảo; Duy xem hàm mới của Inventory · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Ở commit `88cb8c2`, mỗi lượt `GET /api/products?search=` và mỗi lượt gợi ý khi gõ gọi `withLiveStock` ([catalog-search.service.ts:347](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/api/src/modules/products/search/catalog-search.service.ts#L347)): `getAvailableQuantities` với mã của mọi biến thể trong catalog, tức hai câu lệnh mang danh sách `IN` 3 515 mã, rồi dựng lại 300 sản phẩm trong bộ nhớ.
+- Bộ máy chỉ dùng kết quả đó ở hai chỗ: lọc cỡ và đếm facet màu/cỡ, qua cờ `inStock` của biến thể ([catalog-engine.ts:182](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/api/src/modules/products/search/catalog-engine.ts#L182)). Số lượng chỉ cần cho trạng thái tồn trên thẻ của tối đa 20 sản phẩm một trang.
+- Đo ngày 18/12 trên M1 Pro, DB cục bộ 300 sản phẩm, chế độ luật, 113 câu × 5 vòng = 565 lượt `list()` với `facets=true`, bọc thời gian từ ngoài bằng một tệp đo tạm không đưa vào kho: cả lượt p50 28,8 ms, p95 53,2 ms; riêng hai câu lệnh tồn kho p50 24,4 ms, p95 42,7 ms, tức 85% một lượt. Lọc, chấm điểm và đếm facet p50 1,7 ms.
+- Staging (Render Free 0,1 CPU) ngày 18/12, số của phiên chuẩn bị báo cáo: tìm kiếm trung vị 1 497 ms, 6/10 lượt trên 1 giây; liệt kê bằng SQL trung vị 419 ms. Phần đọc tồn kho chiếm bao nhiêu trên staging thì chưa đo (suy luận: cùng tỉ lệ thì là phần lớn nhất).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Đệm tồn của cả catalog trong bộ nhớ theo thời hạn | Không thêm hàm vào Inventory | Lọc cỡ có thể lệch tồn thật trong thời hạn đệm; lượt đầu sau mỗi hạn vẫn chậm như cũ | Được |
+| B. Đệm theo `getAvailabilityRevision()` | Không lệch khi có ghi tồn | Thêm một câu lệnh mỗi lượt để hỏi revision; mọi lần giữ hàng hay nhả hàng đều làm đệm hết hạn và lượt kế tiếp đọc lại cả 3 515 biến thể | Được |
+| **C. Hỏi Inventory tập biến thể hết hàng bằng một câu lệnh; tồn của thẻ đọc riêng cho sản phẩm của trang (chọn)** | Không đệm nên không lệch; câu lệnh không mang danh sách mã và thường trả vài dòng; không còn dựng lại 300 sản phẩm khi không có gì hết hàng | Thêm một hàm vào hợp đồng Inventory; một lượt tìm thành ba câu lệnh nhỏ thay cho hai câu lệnh lớn; tập hết hàng và tồn của thẻ đọc ở hai thời điểm cách nhau vài mili giây | Được: trả `withLiveStock` về cách cũ, hàm mới không ai gọi thì xoá |
+| Không làm gì | Không đổi mã | Tìm kiếm giữ nguyên phần chậm nhất | |
+
+**Chọn C** vì giữ nguyên luật "lọc cỡ theo tồn khả dụng hiện tại" của UC-03.3/AC3 mà không cần đệm. Trade-off chấp nhận: Catalog phụ thuộc thêm một hàm của Inventory; câu lệnh mới viết bằng SQL thô nên điều kiện giữ hàng còn hiệu lực phải giữ khớp tay với `getAvailableQuantities`, có bài kiểm thử trên DB thật so hai hàm.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Phiên chuẩn bị báo cáo hỏi tìm kiếm chậm ở đâu trước khi chọn giữ bộ máy hay viết lại bằng SQL | Đo từng phần: bộ máy trong bộ nhớ không phải chỗ chậm, đọc tồn kho mới là chỗ chậm |
+| AI gợi ý | Claude Code (Fable 5.2): phương án C và câu lệnh gộp | giữ; Bảo đồng ý sửa ngày 18/12 |
+| AI sai | Claude Code xoá nhánh "số lượng đã đọc sẵn" của `withProductStock` vì tưởng không còn ai dùng | `tsc` báo `looks.service.ts:188` còn truyền tham số đó; đã trả `stock.ts` về nguyên trạng |
+
+**Kết luận:** tìm kiếm và gợi ý hỏi `getOutOfStockVariantIds()` một lần mỗi lượt để gắn cờ hết hàng; trạng thái tồn trên thẻ đi đường `getStockStatuses` sẵn có cho đúng các sản phẩm được trả về.
+**Bằng chứng:** [inventory.service.ts](../../../apps/api/src/modules/inventory/inventory.service.ts) hàm `getOutOfStockVariantIds`; [catalog-search.service.ts](../../../apps/api/src/modules/products/search/catalog-search.service.ts) hàm `withLiveStock`. Cùng máy, cùng DB, cùng bộ 565 lượt, đơn vị ms:
+
+| Chỉ số | Trước p50 | Trước p95 | Sau p50 | Sau p95 |
+|---|---:|---:|---:|---:|
+| Cả lượt `list()` có facet | 28,8 | 53,2 | 10,1 | 19,0 |
+| Câu lệnh tồn của cả catalog | 24,4 | 42,7 | 2,1 | 3,2 |
+| Tồn của thẻ trên trang | 0 (dùng lại) | 0 | 4,7 | 8,3 |
+| Gắn cờ vào 300 sản phẩm | 0,44 | 0,61 | 0,00 | 0,01 |
+| CPU của tiến trình API mỗi lượt | 20,5 | 29,2 | 3,3 | 10,4 |
+| Lượt phải nạp lại catalog (40 lượt) | 125,8 | 168,3 | 98,8 | 108,6 |
+
+`npm run search:eval:v2 -w apps/api -- --modes=rules`: kết quả từng câu của 80 câu giống hệt trước khi sửa (so lúc bộ câu còn nhãn nháp), nên Recall@10, MRR, nDCG@10 không đổi; theo nhãn đã duyệt của [ADR-230](#adr-230) là dev 0,922 / 0,967 / 0,887, test 0,864 / 0,893 / 0,824, câu âm 5/5 và 3/3. p95 nóng 33,0 và 32,9 ms xuống 10,0 và 9,1 ms. DB cục bộ lúc đo không có biến thể nào hết hàng; trường hợp có hết hàng do bài `UC-03.3/AC3 Issue #192` trong [catalog-search.http.spec.ts](../../../apps/api/test/catalog-search.http.spec.ts) và bài tồn khả dụng trong [cart-live.http.spec.ts](../../../apps/api/test/cart-live.http.spec.ts) kiểm trên DB thật.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp và Render triển khai, đo lại 10 lượt tìm trên staging cùng cách phiên chuẩn bị báo cáo đã đo; trung vị giảm rõ so với 1 497 ms. Giảm bao nhiêu thì chưa biết: máy 0,1 CPU và độ trễ tới DB khác máy đo.
+Thực tế: (điền sau khi đo trên staging).
+
+### Điều kiện xem lại
+Staging vẫn chậm sau khi gộp (khi đó đo phần nạp lại catalog mỗi 30 giây, hiện tốn khoảng 100 ms và 80 ms CPU ở máy đo); Inventory đổi cách tính tồn khả dụng; số biến thể hết hàng lên tới hàng nghìn; tìm kiếm chuyển sang SQL hoặc pgvector.

@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-15
+updated: 2026-12-18
 status: đang làm
 owner: Bảo
 ---
@@ -62,7 +62,7 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 
 **Đợt 2 (30/09)** thêm, hình dạng đầy đủ xem Swagger `/api/docs`:
 
-- `GET /api/products` nhận thêm `categories`, `audience`, `colors`, `sizes`, `minPrice`, `maxPrice`, `facets`, `sort=relevance`, `log`; có `search` thì trả thêm `interpretation` và `relaxed`; có `facets=true` thì trả `facets`. Mỗi sản phẩm có thêm `hoverImageUrl`, `colorSwatches`, `colorCount`.
+- `GET /api/products` nhận thêm `categories`, `audience`, `colors`, `sizes`, `minPrice`, `maxPrice`, `facets`, `sort=relevance`, `log`; có `search` thì trả thêm `interpretation`, `relaxed`, `unmatched` và (khi chỉ còn gợi ý, UC-03.2/AC19) `related`; có `facets=true` thì trả `facets`. Mỗi sản phẩm có thêm `hoverImageUrl`, `colorSwatches`, `colorCount`.
 - `GET /api/search/suggest?q=`: gợi ý cho ô tìm kiếm toàn cục, giới hạn 60 lần mỗi phút mỗi IP.
 - `GET /api/categories`: mỗi nút có `productCount` (danh mục cha bằng tổng của nó và các con).
 - Lý do, phương án và số đo: [ADR-019](LOG.md#adr-019). Cột `products.audience` (nam, nữ, unisex) do migration `20260930090000_ph01_search_audience` thêm và điền từ slug nguồn; `importProducts` ghi cột này từ lần nạp sau.
