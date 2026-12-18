@@ -45,7 +45,7 @@ Là một **khách hàng**, tôi muốn **xem danh sách các sản phẩm đã 
 ### Tiêu chí chấp nhận
 - [x] **AC1** (thuận) `GET /api/cart` kèm định danh hợp lệ trả 200 kèm danh sách sản phẩm và tổng tiền chính xác
 - [x] **AC2** (âm) Không có header định danh trả 400
-- [x] **AC3** (biên) Món hết hàng hoặc có giá vừa đổi nằm trong nhóm chưa thể mua. Sau khi xác nhận giá mới, khách có thể chọn lại nếu đủ tồn.
+- [x] **AC3** (biên) Món hết hàng nằm trong nhóm chưa thể mua. Món có giá vừa đổi vẫn giữ trạng thái chọn, tiền tính theo giá mới và dòng giỏ báo giá tăng hoặc giảm từ mức khách thấy lần trước ([ADR-225](LOG.md#adr-225)).
 
 ---
 

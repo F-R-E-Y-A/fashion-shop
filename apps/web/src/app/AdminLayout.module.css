@@ -34,9 +34,15 @@
   flex-direction: column;
   height: 100dvh;
   min-width: 0;
+  overflow: hidden;
   padding: 30px 16px 20px;
   background: var(--espresso);
   color: var(--on-dark-muted);
+}
+.side .brand,
+.side .navLabel,
+.side .account {
+  flex: none;
 }
 .brand {
   display: flex;
@@ -82,6 +88,31 @@
 .nav {
   display: grid;
   gap: 6px;
+}
+.side .nav {
+  flex: 1 1 auto;
+  min-height: 0;
+  align-content: start;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Giu khoang dem nho de focus ring (outline-offset: 3px) khong bi cat khi cuon. */
+  padding: 4px 6px 12px 4px;
+  margin: -4px -6px 0 -4px;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--on-dark) 28%, transparent) transparent;
+}
+.side .nav::-webkit-scrollbar {
+  width: 6px;
+}
+.side .nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.side .nav::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--on-dark) 24%, transparent);
+}
+.side .nav::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--on-dark) 42%, transparent);
 }
 .navLink {
   display: flex;
@@ -239,6 +270,15 @@
   border-color: var(--line);
   color: var(--ink);
 }
+.shell[data-theme='soft'] .side .nav {
+  scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
+}
+.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--ink) 40%, transparent);
+}
 .main {
   flex: 1;
   width: 100%;
@@ -290,6 +330,8 @@
   margin: 16px auto 16px 16px;
   padding: 24px 16px;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   border: 0;
   border-radius: var(--radius);
   background: var(--espresso);

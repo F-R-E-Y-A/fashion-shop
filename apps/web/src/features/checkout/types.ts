@@ -30,6 +30,9 @@ export interface Quote {
     name: string;
     variantLabel: string;
     price: string;
+    /** Gia khach thay lan cuoi khi khac gia hien tai (ADR-225). */
+    previousPrice?: string;
+    priceChange?: 'UP' | 'DOWN';
     quantity: number;
     imageUrl?: string | null;
     productSlug?: string;

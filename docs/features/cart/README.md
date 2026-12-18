@@ -59,7 +59,7 @@ Lịch sử đối chiếu ở [LOG.md](LOG.md).
 
 ## Giỏ tiện lợi L11
 
-- Tiền hàng chỉ tính từ các món đã chọn, đủ tồn và giữ nguyên giá đã xác nhận. Món hết hàng hoặc đổi giá được bỏ chọn và đưa vào nhóm **Món chưa thể mua**. Khách xác nhận giá mới rồi chọn lại. [cart.service.ts:255](../../../apps/api/src/modules/cart/cart.service.ts#L255)
+- Tiền hàng chỉ tính từ các món đã chọn và đủ tồn, theo giá hiện tại. Món hết hàng được bỏ chọn và đưa vào nhóm **Món chưa thể mua**. Món đổi giá vẫn giữ chọn và hiện nhãn giảm hoặc cảnh báo tăng; nút **Đã hiểu** ghi mốc giá mới ([ADR-225](LOG.md#adr-225)). [cart.service.ts:284](../../../apps/api/src/modules/cart/cart.service.ts#L284)
 - **Chọn tất cả** và **Xóa các món đã chọn** ghi trong transaction của đúng chủ giỏ. Khi đổi cỡ, bảng chọn hiện tồn từng cỡ theo màu đang chọn, còn máy chủ kiểm tồn sau khi gộp dòng. [cart.service.ts:511](../../../apps/api/src/modules/cart/cart.service.ts#L511), [cart.service.ts:497](../../../apps/api/src/modules/cart/cart.service.ts#L497), [VariantPicker.tsx:38](../../../apps/web/src/ui/VariantPicker.tsx#L38)
 - Giỏ nhận báo giá từ [Promotions](../promotions/README.md). Khi các món đã chọn thay đổi, giỏ tính lại và báo lý do nếu phải gỡ mã. Mã đang dùng đi cùng checkout, nơi máy chủ kiểm tra lại trước khi tạo đơn. [useCartOffers.ts:25](../../../apps/web/src/features/cart/api/useCartOffers.ts#L25), [checkout.service.ts:256](../../../apps/api/src/modules/checkout/checkout.service.ts#L256)
 - Gợi ý cỡ cá nhân đã triển khai ở phân hệ [sizing](../sizing/README.md); giỏ L11 hiển thị tồn theo cỡ từ hợp đồng Catalog.

@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type RefObject, useEffect, useRef } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 
 import { STORE_NAME } from '@/core';
 import { AdminIcon } from '@/ui';
@@ -48,9 +48,19 @@ export function AdminNavigation({
   onNavigate?: () => void;
   isAdmin?: boolean;
 }) {
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement>(null);
   const visibleItems = isAdmin ? NAV_ITEMS : NAV_ITEMS.filter((item) => !item.adminOnly);
+
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (typeof active?.scrollIntoView === 'function') {
+      active.scrollIntoView({ block: 'nearest' });
+    }
+  }, [pathname, isAdmin]);
+
   return (
-    <nav className={styles.nav} aria-label="Điều hướng quản trị">
+    <nav ref={navRef} className={styles.nav} aria-label="Điều hướng quản trị">
       {visibleItems.map((item) => (
         <NavLink
           key={item.path}
