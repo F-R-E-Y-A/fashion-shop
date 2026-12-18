@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-16
+updated: 2026-12-18
 status: đang dùng
 owner: Bảo
 ---
@@ -166,6 +166,8 @@ Diễn tập ngày 12/11 trên máy, không chạm Render. Nguồn là DB dev `f
 **VNPAY sandbox chỉ nhận kết nối từ IP Việt Nam, nên staging không gọi ra được API của nó.** Ngày 20/11, `POST /api/orders/:id/reconcile` từ staging mất 8,14 s và 8,12 s rồi vào nhánh lùi lịch (`last_checked_at` lùi 280 s), tức `querydr` không có phản hồi trong 8 s; cùng phút, `curl` từ máy local tới cùng endpoint trả 200 trong 0,13–0,16 s, 3/3 lần. Dò TCP cổng 443 của `sandbox.vnpayment.vn` từ 40 node của check-host.net cùng ngày: chỉ node Việt Nam nối được (0,055 s), 38 node nước khác timeout, gồm Singapore, Hong Kong, Nhật; `pay.vnpay.vn` thì 40/40 nối được (lệnh và số đo ở [ADR-111](../payments/LOG.md#adr-111)). Đây là lọc phía VNPAY, không phải Render chặn chiều ra và không phải lỗi mã; đổi sang cloud nước ngoài khác không chữa được. Riêng việc dải IP ra của Render bị bỏ gói là suy luận, vì gói Free không có Shell để đo từ trong máy chủ. Khách trả tiền vẫn được: trình duyệt của khách tự mở trang VNPAY và return có chữ ký chốt đơn. IPN từ VNPAY về staging **chưa có bằng chứng** (Render Free tắt Request logs). Vì vậy `render.yaml` đặt hai biến: `REFUND_GATEWAYS=MOMO,MOMO_ATM` để đơn VNPAY hoàn tay bằng mã chuyển khoản ([ADR-111](../payments/LOG.md#adr-111), đề xuất), và `QUERY_GATEWAYS=MOMO,MOMO_ATM` để worker và nút đối soát thôi gọi QueryDR treo 8 s mỗi phút ([ADR-112](../payments/LOG.md#adr-112), đề xuất). Hệ quả: khách trả VNPAY xong mà đóng tab trước khi về trang kết quả thì đơn chỉ còn trông vào IPN. Có đường ra bằng IP Việt Nam thì bỏ hai biến.
 
 **Đổi địa chỉ máy chủ phải cập nhật `apps/web/vercel.json` và dựng lại giao diện.** Xem bước 2.3 (giữ `VITE_API_URL=/api` và trỏ lại URL đích trong rewrite của Vercel khi đổi máy chủ Render hoặc chuyển sang Azure).
+
+**Trang trắng hay ảnh, phông không hiện sau khi thêm dịch vụ ngoài.** `apps/web/vercel.json` gắn CSP cho mọi trang web ([ADR-227](../../LOG.md#adr-227)): script chỉ từ chính trang, kết nối chỉ tới chính trang và `api.cloudinary.com`, phông Google. Thêm script ngoài (analytics), API ngoài gọi từ trình duyệt hay khung nhúng thì thêm nguồn đó vào CSP; bảng điều khiển trình duyệt báo `Refused to load … because it violates the following Content Security Policy directive`.
 
 **Quên sửa `CORS_ORIGINS`.** Triệu chứng: trang hiện nhưng không có dữ liệu, bảng điều khiển trình duyệt báo lỗi CORS. Sửa trong Render rồi khởi động lại dịch vụ.
 

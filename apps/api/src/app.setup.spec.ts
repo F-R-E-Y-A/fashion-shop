@@ -9,7 +9,7 @@ function fakeApp() {
     get: vi.fn(() => config),
     setGlobalPrefix: vi.fn(),
     use: vi.fn(),
-    getHttpAdapter: () => ({ getInstance: () => ({ set: vi.fn() }) }),
+    getHttpAdapter: () => ({ getInstance: () => ({ set: vi.fn(), disable: vi.fn() }) }),
     enableCors: vi.fn(),
     useGlobalPipes: vi.fn(),
     useGlobalFilters: vi.fn(),

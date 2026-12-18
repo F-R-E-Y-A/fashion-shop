@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import express from 'express';
 
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { securityHeaders } from './common/http/security-headers.js';
 import { corsOrigins, type Env } from './infra/config/env.js';
 
 /**
@@ -31,6 +32,17 @@ export function configureApp(app: INestApplication, options: ConfigureAppOptions
   // Moi duong dan bat dau bang /api de sau nay dat chung ten mien voi web ma khong dam nhau.
   app.setGlobalPrefix('api');
 
+  // #190 viec 17: header bao mat dat truoc moi middleware khac de co ca tren phan hoi loi som (413, 429...).
+  const express_ = app.getHttpAdapter().getInstance() as express.Express;
+  express_.disable('x-powered-by');
+  const nodeEnv = config.get('NODE_ENV', { infer: true });
+  app.use(
+    securityHeaders({
+      hsts: nodeEnv === 'staging' || nodeEnv === 'production',
+      docsPath: options.swagger ? '/api/docs' : undefined,
+    }),
+  );
+
   // Rieng route nhap CSV san pham ho tro tep toi 1MB (boc JSON ~1.5MB); cac route khac giu tran 100KB mac dinh.
   // Luu y: ExpressAdapter cua NestJS kiem tra theo ten layer 'jsonParser' va se bo qua dang ky toan cuc
   // neu thay layer nay da ton tai, nen can dang ky ro ca global express.json({ limit: '100kb' }) ngay sau do.
@@ -40,10 +52,7 @@ export function configureApp(app: INestApplication, options: ConfigureAppOptions
   // req.ip (dung cho gioi han theo IP) chi doc X-Forwarded-For khi khai bao ro so proxy tin cay
   // dung truoc API; mac dinh 0 = bo qua header do, ke tan cong khong gia mao duoc IP. Khong bao gio
   // bat "trust proxy" toan cuc (true): khi do IP la gia tri dau tien do khach tu khai.
-  app
-    .getHttpAdapter()
-    .getInstance()
-    .set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }) ?? 0);
+  express_.set('trust proxy', config.get('TRUST_PROXY_HOPS', { infer: true }) ?? 0);
 
   // Chi cac goc web khai trong CORS_ORIGINS moi goi duoc API. Staging dien dung dia chi web cua no.
   app.enableCors({

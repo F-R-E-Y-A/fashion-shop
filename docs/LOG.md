@@ -1281,3 +1281,39 @@ Thực tế: [TBD — điền sau khi nhóm giao diện nối].
 
 ### Điều kiện xem lại
 Trang chủ cần dữ liệu theo người dùng (không cache chung được); cache bộ nhớ không đủ khi chạy nhiều bản API; quản trị cần dọn ảnh danh mục cũ.
+
+<a id="adr-227"></a>
+## 2026-12-18 · ADR-227 — API tự gắn header bảo mật bằng một middleware nhỏ, web gắn header và CSP trong `vercel.json`
+
+**Loại:** quyết định · **Phạm vi:** `apps/api` (mọi phản hồi), `apps/web` trên Vercel; #190 việc 17 · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+`curl -D -` ngày 18/12 trên staging: trang web chỉ có `strict-transport-security` do Vercel tự gắn, không có CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`; API (`/api/healthz` qua Vercel và gọi thẳng Render) không có header bảo mật nào và lộ `x-powered-by: Express`. Issue #190 ghi hướng "helmet cùng CSP, HSTS, X-Frame-Options ở API và trong `vercel.json`".
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Thêm thư viện `helmet` cho API | Bộ mặc định đầy đủ, người khác quen | Thêm phụ thuộc và đổi `package-lock.json` (dễ xung đột với PR đang mở); mặc định CSP và `Cross-Origin-Resource-Policy: same-origin` phải chỉnh lại cho Swagger và cho web gọi API khác cổng khi phát triển | Được |
+| **B. Middleware tự viết ở `common/http` (chọn)** | API chỉ trả JSON và trang Swagger nên bộ header ngắn, cố định; test giữ từng giá trị | Tự theo dõi header mới thay vì nhận qua bản nâng cấp helmet | Được, đổi sang helmet chỉ sửa một chỗ |
+| Không làm gì | | Trang web nhúng khung được (clickjacking), không có lớp chặn script lạ khi lỡ có XSS | |
+
+**Chọn B.** API: `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`, riêng `/api/docs*` dùng CSP cho phép script, CSS, ảnh của chính nó và `<style>` nhúng sẵn của Swagger UI (không `unsafe-eval`); `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-site`; HSTS một năm chỉ trên `staging`, `production`; tắt `x-powered-by`. Middleware đặt ngay sau `setGlobalPrefix`, trước mọi middleware khác. Web: `vercel.json` gắn CSP (`script-src 'self'`, phông Google, ảnh và video `https:`, `connect-src` thêm `https://api.cloudinary.com` cho tải ảnh từ trình duyệt), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` tắt camera, micro, vị trí; luật chỉ áp cho đường dẫn không phải `/api` để không đè header của API. HSTS của web để Vercel gắn như cũ.
+
+Trade-off chấp nhận: `style-src 'unsafe-inline'` vì `index.html` có khối `@layer` nhúng và Swagger UI có `<style>`; ảnh cho mọi nguồn `https:` vì ảnh sản phẩm đến từ CDN ngoài (staging 18/12: 5.313 ảnh `buggy.yodycdn.com`, ảnh đánh giá `res.cloudinary.com`) và quản trị có thể dán URL nguồn khác. Đường dẫn API không tồn tại vẫn rơi xuống trang 404 HTML của Express, trang này tự đặt CSP `default-src 'none'`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI nêu | Claude Code (Opus 5.5): bỏ helmet để không đổi lock file; giới hạn ảnh `https:` thay vì liệt kê CDN | Giữ, chờ Bảo |
+| Câu hỏi phản biện | Bật `VITE_ANALYTICS_SCRIPT_URL` (HT-06) thì script ngoài bị `script-src 'self'` chặn | Ai bật biến này phải thêm nguồn đó vào CSP trong `vercel.json` |
+| Người phản biện | KickHuynh (người duyệt #190) | [TBD — hỏi khi mở PR] |
+
+**Kết luận:** API và web có đủ header chống nhúng khung, đoán kiểu, lộ nguồn; CSP của web chặn script lạ mà không làm hỏng trang nào đã thử.
+**Bằng chứng:** [security-headers.ts:10](../apps/api/src/common/http/security-headers.ts#L10), [app.setup.ts:37](../apps/api/src/app.setup.ts#L37), [vercel.json:15](../apps/web/vercel.json#L15). `npx vitest run src/common/http/security-headers.spec.ts` (API, 5 bài) và `npx vitest run src/app/security-headers.test.ts` (web, 5 bài): đỏ 5/5 trên mã cũ, xanh sau khi sửa. Trình duyệt Chrome 18/12, bản dựng `VITE_API_URL=/api` phục vụ với đúng header của `vercel.json`, `/api` chuyển sang API staging: trang chủ (video hero, 30 ảnh, phông Google), tìm kiếm, danh mục, chi tiết sản phẩm, đăng nhập hiện đủ, 0 ảnh hỏng, 0 vi phạm CSP; Swagger UI hiện 208 endpoint dưới CSP mới; chèn thử `<script>` nội dòng và script từ tên miền lạ thì cả hai bị chặn (`script-src-elem`).
+
+### Kết quả mong đợi → thực tế
+Mong đợi: sau khi gộp và CD chạy, `curl -I` staging thấy đủ header ở cả trang web và `/api/healthz` (tiêu chí đầu của #190).
+Thực tế: [TBD — đo sau khi gộp].
+
+### Điều kiện xem lại
+Thêm nguồn script, kết nối hay khung ngoài (analytics, cổng thanh toán nhúng, bản đồ); tắt Swagger ở production thì CSP cho `/api/docs` chỉ còn dùng ở staging; chuyển web khỏi Vercel (image nginx ở [BUG-018](../apps/web/nginx.conf) chưa gắn bộ header này).
