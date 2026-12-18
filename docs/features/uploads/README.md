@@ -1,6 +1,6 @@
 ---
 title: Tải ảnh của người dùng
-updated: 2026-11-12
+updated: 2026-12-18
 status: đề xuất; đã commit, PR vào develop chờ duyệt, chưa thử Cloudinary thật
 owner: Bảo
 ---
@@ -21,7 +21,7 @@ owner: Bảo
 1. Web hỏi `GET /api/uploads/config`; kho tắt thì ẩn ô chọn ảnh.
 2. Web kiểm sơ bộ định dạng và dung lượng, rồi xin phiếu `POST /api/uploads/tickets` (đã đăng nhập, 30 phiếu mỗi giờ). Máy chủ ghi dòng `PENDING` vào sổ `media_uploads`.
 3. Web gửi các tệp song song, mỗi tệp thẳng tới Cloudinary bằng các trường trong phiếu; **không** kèm token của cửa hàng.
-4. Web gửi khoá ảnh kèm đánh giá. Máy chủ kiểm khoá thuộc thư mục của người gửi, hỏi Admin API **song song** xem ảnh có thật, đúng định dạng, không quá 5 MB. Trong giao dịch tạo đánh giá, máy chủ lấy dòng `PENDING` của từng ảnh rồi lưu URL bản lớn và bản thu nhỏ.
+4. Web gửi khoá ảnh kèm đánh giá. Máy chủ kiểm khoá đúng hình khoá do máy chủ cấp (không `.`, `..` hay đoạn rỗng) và thuộc thư mục của người gửi, hỏi Admin API **song song** xem ảnh có thật, đúng định dạng, không quá 5 MB. Trong giao dịch tạo đánh giá, máy chủ lấy dòng `PENDING` của từng ảnh rồi lưu URL bản lớn và bản thu nhỏ.
 5. Ảnh không được gắn sau 24 giờ, ảnh bị gỡ khi sửa và ảnh sai định dạng: worker 15 phút một lượt xoá trên kho theo lô 100 ảnh mỗi lệnh.
 
 ## Hạn mức Cloudinary

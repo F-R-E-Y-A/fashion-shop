@@ -1,6 +1,6 @@
 ---
 title: UC-04.2 — quản trị ảnh sản phẩm
-updated: 2026-11-20
+updated: 2026-12-18
 status: đề xuất, đang triển khai Đợt 3
 owner: Tài
 ---
@@ -23,7 +23,7 @@ Tại `/admin/products/:id`, ADMIN xem bộ ảnh hiện có, tải ảnh mới,
 
 - [ ] **AC41** (âm) `POST /api/admin/products/upload-tickets` và `PUT /api/admin/products/:id/images` kiểm ADMIN trước validation; guest trả `401`, CUSTOMER trả `403`, response có `Cache-Control: no-store`. Endpoint `/api/uploads/tickets` từ chối `purpose: 'product'` bằng `400`.
 - [ ] **AC42** (thuận) Cấp phiếu `product` tạo khóa `freya/products/<adminId>/...` và ghi sổ `PENDING`. Lưu bộ ảnh mới xác thực qua `UploadsService`, nhận ticket (`attach`) và tạo bản ghi `ProductImage` với `id` client-generated UUID, URL do server tạo, `sortOrder` liên tục từ `0`, đặt `imagesManagedByAdmin = true` và tăng `imagesVersion`.
-- [ ] **AC43** (âm) Từ chối khóa ảnh sai chủ sở hữu, sai mục đích (`review`/`return`), chưa tải lên kho, sai định dạng/quá 5 MB, hoặc ticket đã gắn/hết hạn/đang dọn bằng `422 INVALID_MEDIA`; khi kho lỗi trả `503 UPLOADS_UNAVAILABLE`; toàn bộ transaction rollback, không mất ảnh cũ và không tiêu thụ ticket hợp lệ khác trong cùng lô.
+- [ ] **AC43** (âm) Từ chối khóa ảnh sai chủ sở hữu, sai mục đích (`review`/`return`), chưa tải lên kho, sai định dạng/quá 5 MB, hoặc ticket đã gắn/hết hạn/đang dọn bằng `422 INVALID_MEDIA` (khóa sai hình có đoạn `.`, `..`, rỗng thì DTO chặn `400`, `resolveMedia` chặn `422` trước khi đọc sổ hay hỏi kho; BUG-020); khi kho lỗi trả `503 UPLOADS_UNAVAILABLE`; toàn bộ transaction rollback, không mất ảnh cũ và không tiêu thụ ticket hợp lệ khác trong cùng lô.
 - [ ] **AC44** (biên) Giới hạn 8 ảnh: từ chối bằng `422 IMAGE_LIMIT_EXCEEDED` khi tổng ảnh vượt 8 và có thêm ảnh mới (`key`). Bộ ảnh legacy có sẵn >8 ảnh vẫn cho phép sửa `alt`, đổi thứ tự hoặc gỡ bớt ảnh khi không thêm ảnh mới.
 - [ ] **AC45** (thuận) Đổi thứ tự, đưa ảnh lên đầu và sửa `alt` (trim, chuỗi rỗng thành `null`, tối đa 200 ký tự) bảo toàn `colorId` của từng ảnh hiện có, không đụng unique constraint `(product_id, sort_order)` hoặc `sort_order >= 0`, và cập nhật ảnh đại diện ngoài storefront/chi tiết sản phẩm.
 - [ ] **AC46** (âm) Chặn gỡ hết ảnh (`items: []`) khi sản phẩm đang mở bán (`isActive = true`) bằng `422 LAST_IMAGE_OF_ACTIVE_PRODUCT`; cho phép gỡ hết ảnh nếu sản phẩm đang ngừng bán (`isActive = false`). Từ chối `id` ảnh hiện hữu không thuộc sản phẩm, trùng `id` hoặc trùng `key` trong yêu cầu. Nếu mã ảnh mới đã thuộc sản phẩm khác, trả `409 PRODUCT_IMAGE_CONFLICT`, giữ nguyên bộ ảnh, phiên bản và phiếu tải. Giao diện giữ bản nháp để admin gỡ ảnh báo lỗi và tải lại.

@@ -385,10 +385,12 @@ export class ProductsService {
         let finalList = effectiveList;
         let finalSale = effectiveSale;
 
-        if (effectiveSale !== null && effectiveSale.gt(effectiveList)) {
+        // Bang nhau cung la xung dot: DB chi nhan sale_price < list_price, ghi vao thi loi CHECK
+        // khong phai ImportRowError nen dung ca lo (BUG-032).
+        if (effectiveSale !== null && effectiveSale.gte(effectiveList)) {
           this.logger.warn(
             `[Import Catalog] Xung đột cặp giá hợp nhất cho SKU ${variant.sku}: ` +
-              `effectiveSalePrice (${effectiveSale}) > effectiveListPrice (${effectiveList}). ` +
+              `effectiveSalePrice (${effectiveSale}) >= effectiveListPrice (${effectiveList}). ` +
               `Bảo vệ dữ liệu: Giữ nguyên cả cặp giá hiện có trong DB (listPrice: ${existingVariant.listPrice}, salePrice: ${existingVariant.salePrice}).`,
           );
           finalList = existingVariant.listPrice;

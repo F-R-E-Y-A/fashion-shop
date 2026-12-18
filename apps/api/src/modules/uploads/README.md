@@ -12,13 +12,13 @@ owner: Bảo
 
 ## Cửa công bố
 
-`index.ts` xuất `UploadsModule`, `UploadsService`, `UploadTicketResponse` và kiểu `ResolvedMedia`, `UploadPurpose`. Phân hệ gọi không đọc khoá ảnh do trình duyệt gửi mà chỉ dùng URL đã qua `resolveMedia`. Mục đích `review` dùng thư mục `freya/reviews`, `return` dùng `freya/returns`, `product` dùng `freya/products` (chỉ cấp qua đường quản trị có kiểm vai `ADMIN`).
+`index.ts` xuất `UploadsModule`, `UploadsService`, `UploadTicketResponse`, mẫu khoá `MEDIA_KEY_PATTERN` (DTO ảnh quản trị dùng chung) và kiểu `ResolvedMedia`, `UploadPurpose`. Phân hệ gọi không đọc khoá ảnh do trình duyệt gửi mà chỉ dùng URL đã qua `resolveMedia`. Mục đích `review` dùng thư mục `freya/reviews`, `return` dùng `freya/returns`, `product` dùng `freya/products` (chỉ cấp qua đường quản trị có kiểm vai `ADMIN`).
 
 | Hàm | Ai gọi | Hợp đồng |
 |---|---|---|
 | `ticket(userId, purpose)` | Đường dẫn `POST /api/uploads/tickets` (`review`, `return`) và `POST /api/admin/products/upload-tickets` (`product`, yêu cầu `ADMIN`) | Phiếu cho **một** ảnh: máy chủ đặt khoá `<thư mục>/<userId>/<24 hex>`, ký kèm `overwrite=false` và định dạng cho phép, ghi dòng `PENDING` vào sổ `media_uploads`. 30 phiếu mỗi giờ mỗi tài khoản |
 | `uploadConfig()` | Đường dẫn `GET /api/uploads/config` | Kho có bật không, giới hạn dung lượng và định dạng; giao diện ẩn ô chọn ảnh khi tắt |
-| `resolveMedia(userId, purpose, keys)`, `resolveReviewMedia(userId, keys)` | Reviews, returns, admin products, trước giao dịch | Mọi khoá phải nằm trong thư mục của người này và còn phiếu `PENDING` (kiểm cả lô trước), rồi hỏi kho **song song**: đã có, đúng định dạng, không quá 5 MB. Sai thì 422 `INVALID_MEDIA` và ảnh sai vào hàng xoá; kho lỗi thì 503 `UPLOADS_UNAVAILABLE`. Trả `url` (1600 px) và `thumbnailUrl` (160 px) |
+| `resolveMedia(userId, purpose, keys)`, `resolveReviewMedia(userId, keys)` | Reviews, returns, admin products, trước giao dịch | Mọi khoá phải đúng hình `MEDIA_KEY_PATTERN` (mỗi đoạn chỉ chữ, số, `_`, `-`; không `.`, `..` hay đoạn rỗng, BUG-020), nằm trong thư mục của người này và còn phiếu `PENDING` (kiểm cả lô trước), rồi hỏi kho **song song**: đã có, đúng định dạng, không quá 5 MB. Sai thì 422 `INVALID_MEDIA` và ảnh sai vào hàng xoá; kho lỗi thì 503 `UPLOADS_UNAVAILABLE`. Trả `url` (1600 px) và `thumbnailUrl` (160 px) |
 | `attach(userId, keys, tx, options?)` | Reviews, returns, admin products, **trong** giao dịch tạo hay sửa | Lấy dòng `PENDING` của từng khoá bằng một câu `DELETE` có điều kiện (`product` siết thêm `created_at > now - 1h`; `review`/`return` giữ nguyên hợp đồng hiện hành); thiếu dòng (hết hạn, đang bị dọn, đã dọn, của người khác) thì 422 và giao dịch rollback |
 | `release(userId, keys, tx)` | Reviews, **trong** giao dịch sửa; returns, **trong** giao dịch khách huỷ yêu cầu | Ảnh bị gỡ vào hàng xoá (`DISCARDED`); rollback thì không ảnh nào bị xoá nhầm. Ảnh sản phẩm đã từng gắn không gọi `release` trong MVP để giữ URL snapshot đơn hàng cũ |
 
@@ -34,6 +34,7 @@ owner: Bảo
 
 - Chữ ký: `cloudinary-image-storage.ts:76` ký `allowed_formats`, `overwrite`, `public_id`, `timestamp`. Trình duyệt đổi khoá sang thư mục người khác, đổi định dạng hay bỏ `overwrite=false` thì chữ ký sai. `overwrite=false` chặn dùng lại phiếu để thay ảnh đã được duyệt bằng ảnh khác.
 - Bí mật API không bao giờ nằm trong phiếu; `cloudinary-image-storage.spec.ts` kiểm điều này.
+- Khoá có đoạn `.`, `..` hay rỗng thì `inspect`, `deliveryUrl`, `thumbnailUrl` ném lỗi trước khi dựng URL: URL chuẩn hoá `..` nên khoá đó leo khỏi `resources/image/upload` sang cửa Admin API khác kèm Basic auth (BUG-020).
 - `remove` tự chia lô 100 khoá mỗi lệnh (giới hạn của Cloudinary), chạy nối tiếp; không gửi `invalidate` vì Cloudinary mặc định tắt tính năng này.
 - `thumbnailUrl` là bản `c_fill,w_160,h_160,f_auto,q_auto` cho lưới ảnh 72 px; `deliveryUrl` là bản `c_limit,w_1600` cho lightbox.
 - Kiểm thử HTTP dùng `test/helpers/fake-image-storage.ts` thay cho kho thật.
