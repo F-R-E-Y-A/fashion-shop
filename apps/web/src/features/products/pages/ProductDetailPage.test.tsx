@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CART_ADDED_EVENT } from '@/core';
@@ -114,8 +114,8 @@ describe('ProductDetailPage (UC-03.4)', () => {
             : {
                 ...detail,
                 colors: [
-                  { code: 'do-do', name: 'Đỏ đô', hex: '#7a1f2b' },
-                  { code: 'trang', name: 'Trắng', hex: '#ffffff' },
+                  { code: 'do-do', name: 'Đỏ đô', hex: '#7a1f2b', family: 'do' },
+                  { code: 'trang', name: 'Trắng', hex: '#ffffff', family: 'trang' },
                 ],
                 images: [
                   { url: '/do.jpg', alt: null, colorCode: 'do-do' },
@@ -140,6 +140,160 @@ describe('ProductDetailPage (UC-03.4)', () => {
     expect(screen.getByRole('button', { name: 'Đỏ đô' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'S' }));
     expect(screen.getByText('Mã hàng: DO-DO-S')).toBeInTheDocument();
+  });
+
+  it('BUG-068 mo tu bo loc ho mau chon dung mau theo family API tra, khong roi ve mau dau', async () => {
+    // Ma mau nguon (yody-*) khong mang ten ho: cat code.split('-')[0] ra 'yody', khong bao gio
+    // khop 'xanh-duong'. Chi family do API phan theo ten mau moi noi duoc hai ben.
+    const yody = {
+      ...detail,
+      colors: [
+        { code: 'yody-vang-chanh', name: 'Vàng chanh', hex: '#e8d44d', family: 'vang' },
+        { code: 'yody-xanh-coban', name: 'Xanh coban', hex: '#2a52be', family: 'xanh-duong' },
+        { code: 'xanh-navy', name: 'Xanh navy', hex: '#1f2a44', family: 'navy' },
+      ],
+      images: [
+        { url: '/vang.jpg', alt: 'Vàng chanh', colorCode: 'yody-vang-chanh' },
+        { url: '/coban.jpg', alt: 'Xanh coban', colorCode: 'yody-xanh-coban' },
+        { url: '/navy.jpg', alt: 'Xanh navy', colorCode: 'xanh-navy' },
+      ],
+      variants: [
+        { id: 'y1', sku: 'VANG-M', colorCode: 'yody-vang-chanh', sizeCode: 'M', price: '299000' },
+        { id: 'y2', sku: 'COBAN-M', colorCode: 'yody-xanh-coban', sizeCode: 'M', price: '299000' },
+        { id: 'y3', sku: 'NAVY-M', colorCode: 'xanh-navy', sizeCode: 'M', price: '299000' },
+      ].map((variant) => ({ ...variant, listPrice: null })),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        return response(/\/(related|looks)$/.test(url.pathname) ? [] : yody);
+      }),
+    );
+    const first = renderDetail('/san-pham/mau-thu?color=xanh-duong');
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('button', { name: 'Xanh coban' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('img', { name: 'Xanh coban' })).toHaveAttribute('src', '/coban.jpg');
+    first.unmount();
+
+    renderDetail('/san-pham/mau-thu?color=navy');
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByRole('button', { name: 'Xanh navy' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('BUG-069 RT-22 sang san pham khac roi Back/Forward: moi san pham giu dung mau, co, anh cua no', async () => {
+    const first = {
+      ...detail,
+      images: [
+        { url: '/den-1.jpg', alt: 'Đen 1', colorCode: 'den' },
+        { url: '/trang-1.jpg', alt: 'Trắng 1', colorCode: 'trang' },
+        { url: '/trang-2.jpg', alt: 'Trắng 2', colorCode: 'trang' },
+      ],
+    };
+    const second = {
+      ...detail,
+      id: 'p2',
+      slug: 'ao-thu-hai',
+      name: 'Áo thứ hai',
+      colors: [
+        { code: 'xanh-reu', name: 'Xanh rêu', hex: '#66733f', family: 'xanh-la' },
+        { code: 'trang', name: 'Trắng', hex: '#ffffff', family: 'trang' },
+      ],
+      images: [
+        { url: '/reu-1.jpg', alt: 'Rêu 1', colorCode: 'xanh-reu' },
+        { url: '/reu-2.jpg', alt: 'Rêu 2', colorCode: 'xanh-reu' },
+        { url: '/trang-b.jpg', alt: 'Trắng B', colorCode: 'trang' },
+      ],
+      variants: [
+        { id: 'w1', sku: 'REU-M', colorCode: 'xanh-reu', sizeCode: 'M', price: '399000' },
+        { id: 'w2', sku: 'REU-L', colorCode: 'xanh-reu', sizeCode: 'L', price: '399000' },
+        { id: 'w3', sku: 'TRANG-B-S', colorCode: 'trang', sizeCode: 'S', price: '399000' },
+      ].map((variant) => ({ ...variant, listPrice: null })),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (/\/(related|looks)$/.test(url.pathname)) return response([]);
+        return response(url.pathname.includes('ao-thu-hai') ? second : first);
+      }),
+    );
+    /** Nut gia lap lien ket sang san pham khac va hai nut Back/Forward cua trinh duyet. */
+    function History() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button type="button" onClick={() => navigate('/san-pham/ao-thu-hai')}>
+            Sang áo thứ hai
+          </button>
+          <button type="button" onClick={() => navigate(-1)}>
+            Lùi
+          </button>
+          <button type="button" onClick={() => navigate(1)}>
+            Tiến
+          </button>
+        </>
+      );
+    }
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/san-pham/mau-thu']}>
+          <History />
+          <LocationProbe />
+          <Routes>
+            <Route path="/san-pham/:slug" element={<ProductDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const pressed = (name: string) => screen.getByRole('button', { name });
+    const quantity = () => screen.getByRole('group', { name: 'Số lượng' });
+
+    // San pham mot: chon Trang, co S, sang anh thu hai, so luong 2.
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    fireEvent.click(pressed('Trắng'));
+    fireEvent.click(pressed('S'));
+    fireEvent.click(pressed('Ảnh tiếp theo'));
+    fireEvent.click(within(quantity()).getByRole('button', { name: 'Tăng số lượng' }));
+    await screen.findByText('?color=trang&size=S');
+    expect(screen.getByRole('img', { name: 'Trắng 2' })).toBeInTheDocument();
+    expect(quantity()).toHaveTextContent('2');
+
+    // Sang san pham hai: khong mang mau, co, anh, so luong cua san pham mot.
+    fireEvent.click(pressed('Sang áo thứ hai'));
+    await screen.findByRole('heading', { name: 'Áo thứ hai' });
+    expect(pressed('Xanh rêu')).toHaveAttribute('aria-pressed', 'true');
+    expect(pressed('Trắng')).toHaveAttribute('aria-pressed', 'false');
+    expect(pressed('S')).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('img', { name: 'Rêu 1' })).toHaveAttribute('src', '/reu-1.jpg');
+    expect(quantity()).toHaveTextContent('1');
+    fireEvent.click(pressed('L'));
+    await screen.findByText('?color=xanh-reu&size=L');
+
+    // Back: san pham mot hien lai dung mau, co va anh cua mau do (doc tu URL cua muc lich su).
+    fireEvent.click(pressed('Lùi'));
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    expect(screen.getByTestId('location-search').textContent).toBe('?color=trang&size=S');
+    expect(pressed('Trắng')).toHaveAttribute('aria-pressed', 'true');
+    expect(pressed('S')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('img', { name: 'Trắng 1' })).toHaveAttribute('src', '/trang-1.jpg');
+    expect(screen.getAllByRole('button', { name: /^Xem ảnh/ })).toHaveLength(2);
+    expect(screen.getByText('Mã hàng: TRANG-S')).toBeInTheDocument();
+
+    // Forward: san pham hai hien lai Xanh reu, co L, anh Xanh reu.
+    fireEvent.click(pressed('Tiến'));
+    await screen.findByRole('heading', { name: 'Áo thứ hai' });
+    expect(pressed('Xanh rêu')).toHaveAttribute('aria-pressed', 'true');
+    expect(pressed('L')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('img', { name: 'Rêu 1' })).toHaveAttribute('src', '/reu-1.jpg');
+    expect(screen.getByText('Mã hàng: REU-L')).toBeInTheDocument();
   });
 
   it('màu trắng chỉ có cỡ S; chọn cỡ hiện đúng SKU', async () => {
