@@ -1,6 +1,6 @@
 ---
 title: UC-14.1 và UC-14.2 Trả hàng — đặc tả use case
-updated: 2026-12-05
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -26,10 +26,10 @@ Cách đọc như [checkout/use-cases.md](../checkout/use-cases.md): AC có lo�
 Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không vừa ý ngay từ trang đơn và theo dõi tới khi nhận lại tiền**, để **không phải nhắn tin hỏi shop**.
 
 ### Điều kiện trước
-- Khách đã đăng nhập; đơn của chính khách ở `DELIVERED`, giao chưa quá 15 ngày; đơn chưa có yêu cầu nào khác `REJECTED`/`CANCELLED`.
+- Khách đã đăng nhập; đơn của chính khách ở `DELIVERED`, giao chưa quá 15 ngày; đơn chưa có yêu cầu nào khác `REJECTED`/`CANCELLED`; đơn không còn lệnh hoàn qua cổng chưa rõ kết quả.
 
 ### Điều kiện sau
-- Thành công: yêu cầu `REQUESTED` kèm các món, lý do, ảnh; đơn và kho chưa đổi. Khách huỷ: yêu cầu `CANCELLED`, gửi lại được nếu còn hạn.
+- Thành công: yêu cầu `REQUESTED` kèm các món, lý do, ảnh; đơn và kho chưa đổi. Khách huỷ: yêu cầu `CANCELLED`, ảnh đã gửi vào hàng xoá của uploads và không còn hiện trên yêu cầu, gửi lại được nếu còn hạn.
 
 ### Luồng chính
 | Bước | Khách hàng | Hệ thống |
@@ -52,6 +52,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 | E6 | Khách huỷ yêu cầu đã được duyệt | 409 |
 | E7 | Xem yêu cầu của khách khác | 404 |
 | E8 | Các món chọn trả được giảm giá toàn bộ nên tiền hoàn bằng 0 ([ADR-208](LOG.md#adr-208)) | 422 `NOTHING_TO_REFUND`, không ghi |
+| E9 | Đơn còn lệnh hoàn qua cổng (tạo ở trang đơn) chưa rõ kết quả | 409 `REFUND_PENDING`, không ghi; điều kiện trả báo `blocker: REFUND_PENDING` nên trang đơn không hiện nút. Shop chốt lệnh xong thì gửi được (BUG-065) |
 
 ### Quy tắc nghiệp vụ
 | Mã | Quy tắc |
@@ -61,6 +62,7 @@ Là một **khách hàng**, tôi muốn **gửi yêu cầu trả món không v�
 | BR3 | Năm lý do cố định: `SIZE_MISMATCH`, `NOT_AS_EXPECTED`, `DEFECTIVE`, `WRONG_ITEM`, `CHANGED_MIND` |
 | BR4 | Ảnh 0–3, đi qua module uploads với mục đích `return` |
 | BR5 | Số tài khoản không bao giờ trả về cho khách sau khi gửi, không ghi vào log |
+| BR6 | UUID của món (`orderItemId`) và của yêu cầu trên đường dẫn không phân biệt hoa thường: máy chủ đổi về chữ thường trước khi so và trước khi đặt khoá `return:<id>` của dòng `refunds` (BUG-064) |
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) Đơn `DELIVERED` trong hạn: gửi 1 món, lý do cỡ không vừa, không ảnh → 201, yêu cầu `REQUESTED`; đơn và kho không đổi

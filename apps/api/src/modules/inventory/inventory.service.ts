@@ -126,6 +126,10 @@ export class InventoryService {
     return true;
   }
 
+  /**
+   * Ton vat ly va tong hold doc trong MOT cau SQL (BUG-042): o ReadCommitted moi cau mot snapshot,
+   * hai cau rieng co the ghep ton truoc va hold sau mot giao dich chot don.
+   */
   async getAvailableQuantities(
     variantIds: string[],
     transaction?: Prisma.TransactionClient,
@@ -134,23 +138,18 @@ export class InventoryService {
     const result = new Map<string, number | null>(ids.map((id) => [id, null]));
     if (ids.length === 0) return result;
     const db = transaction ?? this.prisma;
-    const stock = await db.inventory.findMany({ where: { productVariantId: { in: ids } } });
-    const held = await db.inventoryReservation.groupBy({
-      by: ['productVariantId'],
-      where: {
-        productVariantId: { in: ids },
-        releasedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-      _sum: { quantity: true },
-    });
-    const reservations = new Map(held.map((row) => [row.productVariantId, row._sum.quantity ?? 0]));
-    for (const row of stock) {
-      result.set(
-        row.productVariantId,
-        Math.max(0, row.quantityOnHand - (reservations.get(row.productVariantId) ?? 0)),
-      );
-    }
+    const rows = await db.$queryRaw<{ variantId: string; available: number }[]>`
+      SELECT i.product_variant_id::text AS "variantId",
+        GREATEST(0, i.quantity_on_hand - COALESCE(SUM(r.quantity), 0))::int AS available
+      FROM public.inventory i
+      LEFT JOIN public.inventory_reservations r
+        ON r.product_variant_id = i.product_variant_id
+        AND r.released_at IS NULL
+        AND r.expires_at > ${new Date()}
+      WHERE i.product_variant_id = ANY(${ids}::uuid[])
+      GROUP BY i.product_variant_id, i.quantity_on_hand
+    `;
+    for (const row of rows) result.set(row.variantId, row.available);
     return result;
   }
 

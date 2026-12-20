@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, apiRequest, READ_TIMEOUT_MS, WRITE_TIMEOUT_MS } from './http.js';
+import { queryClient } from './queryClient.js';
+import { requestErrorText } from './request-errors.js';
 
 /** fetch gia treo mai, chi tu choi khi tin hieu bi huy: dung cach trinh duyet that xu ly `signal`. */
 function hangingFetch() {
@@ -159,5 +161,119 @@ describe('apiRequest: hạn chờ mặc định (ADR-115)', () => {
     controller.abort();
 
     expect(signal.aborted).toBe(false);
+  });
+});
+
+describe('Thân lỗi lạ từ proxy và thử lại mặc định của query (BUG-022)', () => {
+  const retry = (failureCount: number, error: unknown) => {
+    const option = queryClient.getDefaultOptions().queries?.retry;
+    if (typeof option !== 'function') throw new Error('retry mặc định phải là hàm');
+    return option(failureCount, error as Error);
+  };
+  const apiError = (statusCode: number, code = 'X') =>
+    new ApiError({ statusCode, code, message: 'm', path: '/p', timestamp: '' });
+
+  it('BUG-022 JSON lỗi không có message chuỗi thì dựng lỗi theo mã HTTP; query thử lại một lần', async () => {
+    for (const body of [
+      { error: 'Bad Gateway' },
+      { statusCode: 502, code: 'BAD_GATEWAY', message: 42 },
+      { statusCode: 502, code: 'BAD_GATEWAY', message: ['a', 1] },
+      ['không phải đối tượng'],
+      null,
+    ]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(502, body)));
+      const error = await apiRequest('/products').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ApiError);
+      expect((error as ApiError).body).toMatchObject({
+        statusCode: 502,
+        code: 'UNKNOWN',
+        message: 'May chu tra ve ma 502',
+        path: '/products',
+      });
+      expect(requestErrorText(error, 'list')).toBe(
+        'Không kết nối được tới máy chủ. Kiểm tra kết nối rồi thử lại.',
+      );
+      expect(retry(0, error)).toBe(true);
+      expect(retry(1, error)).toBe(false);
+    }
+  });
+
+  it('BUG-022 có message nhưng thiếu hay sai statusCode/code thì lấy mã HTTP và UNKNOWN, giữ câu', async () => {
+    for (const [status, body] of [
+      [500, { message: 'Uncertain write' }],
+      [502, { statusCode: '502', code: 42, message: 'Bad Gateway' }],
+      [409, { statusCode: 409, message: ['Phân loại này chỉ còn 4 sản phẩm.'] }],
+    ] as const) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(status, body)));
+      const error = (await apiRequest('/cart').catch((e: unknown) => e)) as ApiError;
+      expect(error.body).toMatchObject({
+        statusCode: status,
+        code: 'UNKNOWN',
+        message: body.message,
+        path: '/cart',
+      });
+      expect(retry(0, error)).toBe(status >= 500);
+    }
+  });
+
+  it('BUG-022 JSON 502 đúng hình của nginx và thân lỗi của máy chủ giữ nguyên, thiếu path/timestamp thì bù', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          jsonResponse(502, {
+            statusCode: 502,
+            code: 'BAD_GATEWAY',
+            message: 'Máy chủ đang khởi động lại, thử lại sau ít phút.',
+          }),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(400, {
+            statusCode: 400,
+            code: 'BAD_REQUEST',
+            message: ['page nho nhat la 1'],
+            path: '/api/products',
+            timestamp: '2026-12-18T00:00:00.000Z',
+          }),
+        ),
+    );
+    const gateway = (await apiRequest('/products').catch((e: unknown) => e)) as ApiError;
+    expect(gateway.body).toMatchObject({
+      statusCode: 502,
+      code: 'BAD_GATEWAY',
+      message: 'Máy chủ đang khởi động lại, thử lại sau ít phút.',
+      path: '/products',
+    });
+    expect(typeof gateway.body.timestamp).toBe('string');
+    expect(retry(0, gateway)).toBe(true);
+
+    const invalid = (await apiRequest('/products').catch((e: unknown) => e)) as ApiError;
+    expect(invalid.body).toEqual({
+      statusCode: 400,
+      code: 'BAD_REQUEST',
+      message: ['page nho nhat la 1'],
+      path: '/api/products',
+      timestamp: '2026-12-18T00:00:00.000Z',
+    });
+    expect(invalid.message).toBe('page nho nhat la 1');
+  });
+
+  it('BUG-022 query mặc định không thử lại 4xx hay yêu cầu bị huỷ; thử lại một lần với 5xx, mất mạng và hết giờ (ADR-115)', () => {
+    for (const status of [400, 401, 403, 404, 409, 422, 429]) {
+      expect(retry(0, apiError(status))).toBe(false);
+    }
+    expect(retry(0, new DOMException('huỷ', 'AbortError'))).toBe(false);
+
+    const transient = [
+      apiError(500),
+      apiError(503),
+      new TypeError('Failed to fetch'),
+      new DOMException('Hết giờ chờ phản hồi từ máy chủ', 'TimeoutError'),
+    ];
+    for (const error of transient) {
+      expect(retry(0, error)).toBe(true);
+      expect(retry(1, error)).toBe(false);
+    }
   });
 });

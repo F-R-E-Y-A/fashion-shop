@@ -36,6 +36,11 @@ export interface ProductColor {
   code: string;
   name: string;
   hex: string | null;
+  /**
+   * Ho mau do may chu phan theo ten mau (xanh-duong, navy...), cung khoa voi bo loc `colors=`.
+   * Tuy chon de du lieu mau cu van hop kieu.
+   */
+  family?: string;
 }
 export type ImageKind = 'MODEL' | 'FLAT' | 'DETAIL';
 export interface ProductImage {

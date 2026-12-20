@@ -62,6 +62,12 @@ function Ruler() {
 
 export function ProductDetailPage() {
   const { slug = '' } = useParams();
+  // Cung mot route cho moi san pham: key={slug} dung lai trang tu dau khi sang san pham khac (lien
+  // ket hay Back/Forward), khong mang so luong, anh dang xem, Lightbox cua san pham cu (BUG-069).
+  return <ProductDetailContent key={slug} slug={slug} />;
+}
+
+function ProductDetailContent({ slug }: { slug: string }) {
   const settings = usePublicShopSettings();
   const freeShipNumber = Number(settings.freeShipThreshold);
   const freeShipCopy =
@@ -80,8 +86,10 @@ export function ProductDetailPage() {
     queryFn: () => getRelatedProducts(slug, 4),
     enabled: Boolean(slug),
   });
-  const [chosenColor, setChosenColor] = useState<string | null>(() => searchParams.get('color'));
-  const [chosenSize, setChosenSize] = useState<string | null>(() => searchParams.get('size'));
+  // Mau, co doc thang tu URL thay vi chep vao state: Back/Forward ve muc lich su nao thi hien dung
+  // bien the da chon o muc do (RT-22). Moi lua chon deu ghi len URL (writeVariantUrl).
+  const chosenColor = searchParams.get('color');
+  const chosenSize = searchParams.get('size');
   const [activeImage, setActiveImage] = useState(0);
   const [failedImageUrls, setFailedImageUrls] = useState<Set<string>>(() => new Set());
   const [isLightboxOpen, setLightboxOpen] = useState(false);
@@ -188,15 +196,10 @@ export function ProductDetailPage() {
   const chooseColor = (code: string) => {
     const nextSizes = availableSizes(data.variants, code);
     const keptSize = size && nextSizes.has(size) ? size : null;
-    setChosenColor(code);
-    setChosenSize(keptSize);
     setActiveImage(0);
     writeVariantUrl(code, keptSize);
   };
-  const chooseSize = (code: string) => {
-    setChosenSize(code);
-    writeVariantUrl(color, code);
-  };
+  const chooseSize = (code: string) => writeVariantUrl(color, code);
   /** Thanh mua bao "Chon co": dua nguoi dung toi cho chon co o cot thong tin. */
   const goPickSize = () => {
     const target = sizeRef.current ?? buyRef.current;

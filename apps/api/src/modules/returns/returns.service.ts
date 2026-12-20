@@ -4,7 +4,7 @@ import type { PageQuery } from '../../common/pagination/page.query.js';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { CheckoutService } from '../checkout/index.js';
+import { CheckoutService, refundSummary } from '../checkout/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import type { OrderDetails } from '../orders/index.js';
 import { type ResolvedMedia, UploadsService } from '../uploads/index.js';
@@ -23,6 +23,7 @@ import {
   returnExists,
   returnNotAllowed,
   returnNotFound,
+  returnRefundPending,
   returnWindowClosed,
   wrongReturnState,
 } from './return-errors.js';
@@ -76,13 +77,7 @@ export class ReturnsService {
     });
     const deliveredAt = deliveredAtOf(order);
     const paid = order.payments.filter((payment) => payment.status === 'SUCCEEDED');
-    const blocker = this.blockerOf(
-      order,
-      deliveredAt,
-      active !== null,
-      paid.length > 0,
-      new Date(),
-    );
+    const blocker = this.blockerOf(order, deliveredAt, active !== null, paid, new Date());
     return {
       eligible: blocker === null,
       blocker,
@@ -214,7 +209,10 @@ export class ReturnsService {
     return toReturnResponse(row, this.autoRefund);
   }
 
-  /** Chi huy khi shop chua duyet (UC-14.1/AC8); tai khoan nhan tien xoa cung luc. */
+  /**
+   * Chi huy khi shop chua duyet (UC-14.1/AC8); tai khoan nhan tien xoa cung luc. Anh da attach() luc gui
+   * khong con dong nao trong so anh: phai dua vao hang xoa o day, khong thi nam mai tren kho (BUG-066).
+   */
   async cancel(id: string, userId: string): Promise<ReturnResponse> {
     const row = await this.prisma.return.findFirst({
       where: { id, userId },
@@ -232,6 +230,17 @@ export class ReturnsService {
         where: { returnId: id, status: 'PENDING' },
         data: { ...wipeAccount, status: 'CANCELLED' },
       });
+      const media = await tx.returnMedia.findMany({
+        where: { returnId: id },
+        select: { storageKey: true },
+      });
+      await this.uploads.release(
+        userId,
+        media.flatMap((image) => (image.storageKey ? [image.storageKey] : [])),
+        tx,
+      );
+      // Nhu reviews.remove: anh sap bi xoa khoi kho thi yeu cau khong giu URL chet.
+      await tx.returnMedia.deleteMany({ where: { returnId: id } });
     });
     return this.get(id, userId);
   }
@@ -243,15 +252,10 @@ export class ReturnsService {
       select: { id: true },
     });
     const paid = order.payments.filter((payment) => payment.status === 'SUCCEEDED');
-    const blocker = this.blockerOf(
-      order,
-      deliveredAtOf(order),
-      active !== null,
-      paid.length > 0,
-      new Date(),
-    );
+    const blocker = this.blockerOf(order, deliveredAtOf(order), active !== null, paid, new Date());
     if (blocker === 'RETURN_EXISTS') throw returnExists();
     if (blocker === 'WINDOW_CLOSED') throw returnWindowClosed();
+    if (blocker === 'REFUND_PENDING') throw returnRefundPending();
     if (blocker) throw returnNotAllowed();
     return paid;
   }
@@ -260,13 +264,17 @@ export class ReturnsService {
     order: OrderDetails,
     deliveredAt: Date | null,
     hasActive: boolean,
-    paid: boolean,
+    paid: OrderDetails['payments'],
     now: Date,
   ): ReturnBlocker | null {
     if (order.status !== 'DELIVERED' || !deliveredAt) return 'NOT_DELIVERED';
     if (hasActive) return 'RETURN_EXISTS';
     if (!withinReturnWindow(deliveredAt, now)) return 'WINDOW_CLOSED';
-    if (!paid) return 'NOT_PAID';
+    if (paid.length === 0) return 'NOT_PAID';
+    // Lenh hoan trang don con treo ma cho tao yeu cau: chot SUCCEEDED sau khi hang da ve thi don het
+    // tien de hoan, yeu cau ket o RECEIVED (BUG-065, RT-19). Trang don thi da chan chieu nguoc lai.
+    if (paid.some((payment) => refundSummary(payment.transactions).pending))
+      return 'REFUND_PENDING';
     return null;
   }
 }

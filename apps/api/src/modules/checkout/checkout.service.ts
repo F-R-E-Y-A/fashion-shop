@@ -209,6 +209,15 @@ class OutOfStockConflict extends ConflictException {
     this.variantIds = lines.map((line) => line.variantId);
   }
 }
+/**
+ * Khoa da gan voi don khac noi dung (cong, dia chi, fingerprint). Co ma rieng de web bo khoa cu va
+ * gui lai bang khoa moi; truoc day la CONFLICT chung, trung ma voi "don cho dang dung cong khac" (BUG-075).
+ */
+const keyReused = () =>
+  new ConflictException({
+    error: 'IDEMPOTENCY_PAYLOAD_MISMATCH',
+    message: 'Mã yêu cầu đã sử dụng cho nội dung khác.',
+  });
 const isSelectionRequired = (error: unknown) =>
   error instanceof UnprocessableEntityException &&
   (error.getResponse() as { error?: string }).error === 'SELECTION_REQUIRED';
@@ -616,7 +625,9 @@ export class CheckoutService {
               (prior.shippingAddressSnapshot as { id?: string }).id?.toLowerCase() !== addressId ||
               prior.payments[0]?.gateway !== code
             )
-              throw new ConflictException('Mã yêu cầu đã sử dụng cho nội dung khác.');
+              throw keyReused();
+            // Cung noi dung thi tra lai dung don cu, ke ca da huy/het han: web tu nhan ra don da
+            // ket thuc va xoay khoa (BUG-075), may chu giu nghia idempotency.
             return this.view(prior);
           }
           // Gui lai cung gio voi key moi: tra don dang cho thay vi tao don trung.
@@ -754,9 +765,7 @@ export class CheckoutService {
         { timeout: 15_000 },
       );
     } catch (error) {
-      if (isCheckoutKeyUniqueViolation(error)) {
-        throw new ConflictException('Mã yêu cầu đã sử dụng cho nội dung khác.');
-      }
+      if (isCheckoutKeyUniqueViolation(error)) throw keyReused();
       throw error;
     }
     if (code !== 'COD') await this.payments.launchLatest(result.id, ip);
@@ -1032,6 +1041,14 @@ export class CheckoutService {
       throw new ConflictException(
         `Số hoàn tối đa là ${remaining.toFixed(2)}. Sử dụng số nhỏ hơn hoặc bằng.`,
       );
+    // Cong chac chan tu choi so nay thi bao ngay: de adapter tu choi sau khi lenh da commit la de lai
+    // lenh RECEIVED khoa payment o REFUND_PENDING cho toi khi admin chot tay (BUG-048).
+    const amountError = adapter.refundAmountError?.(amount.toFixed(2));
+    if (amountError)
+      throw new UnprocessableEntityException({
+        error: 'REFUND_AMOUNT_INVALID',
+        message: `${amountError} Hoàn số khác, hoặc chuyển khoản cho khách rồi ghi hoàn tay.`,
+      });
     const base = {
       amount: amount.toFixed(2),
       actor,

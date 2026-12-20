@@ -1,7 +1,10 @@
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 import styles from './Lightbox.module.css';
+
+/** Vong Tab cua lightbox: nut dong, anh truoc, anh sau (anh va bo dem khong nhan focus). */
+const FOCUSABLE = 'button:not([disabled])';
 
 /** Anh cua gallery: cung hinh dang voi ProductDetailPage dung hien tai. */
 export interface LightboxImage {
@@ -31,6 +34,7 @@ export function Lightbox({
   onClose: () => void;
   onNavigate: (index: number) => void;
 }) {
+  const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef<HTMLElement | null>(null);
 
@@ -51,30 +55,56 @@ export function Lightbox({
   }, []);
 
   const total = images.length;
-  const onBackdropKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === 'ArrowLeft') {
-      event.preventDefault();
-      onNavigate((index - 1 + total) % total);
-    } else if (event.key === 'ArrowRight') {
-      event.preventDefault();
-      onNavigate((index + 1) % total);
-    }
-  };
+  const open = Boolean(images[index]);
+
+  // Nghe phim tren window, khong tren backdrop: bam vao anh hay focus roi ve body thi Esc, ← / →
+  // van chay. Tab xoay vong trong lightbox de khong lot ra trang nen dang bi che (BUG-074).
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      } else if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        onNavigate((index - 1 + total) % total);
+      } else if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        onNavigate((index + 1) % total);
+      } else if (event.key === 'Tab') {
+        const dialog = dialogRef.current;
+        const focusables = Array.from(dialog?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
+        const first = focusables[0];
+        const last = focusables.at(-1);
+        if (!dialog || !first || !last) return;
+        const active = document.activeElement;
+        if (!dialog.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey && active === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && active === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, index, total, onClose, onNavigate]);
 
   const current = images[index];
   if (!current) return null;
 
   return createPortal(
     <div
+      ref={dialogRef}
       className={styles.backdrop}
       role="dialog"
       aria-modal="true"
       aria-label="Thư viện ảnh sản phẩm"
       onClick={onClose}
-      onKeyDown={onBackdropKeyDown}
     >
       <button
         ref={closeRef}

@@ -18,6 +18,7 @@ import { importedContent } from './product-content.js';
 import { replaceProductOccasions } from './product-occasions.js';
 import { lockProductStatus, productStatusChange } from './product-status.js';
 import { audienceFrom } from './search/audience.js';
+import { colorFamily } from './search/color-family.js';
 import { chartInclude, productChart } from './sizing/chart.js';
 import { withProductStock } from './stock.js';
 import {
@@ -384,10 +385,12 @@ export class ProductsService {
         let finalList = effectiveList;
         let finalSale = effectiveSale;
 
-        if (effectiveSale !== null && effectiveSale.gt(effectiveList)) {
+        // Bang nhau cung la xung dot: DB chi nhan sale_price < list_price, ghi vao thi loi CHECK
+        // khong phai ImportRowError nen dung ca lo (BUG-032).
+        if (effectiveSale !== null && effectiveSale.gte(effectiveList)) {
           this.logger.warn(
             `[Import Catalog] Xung đột cặp giá hợp nhất cho SKU ${variant.sku}: ` +
-              `effectiveSalePrice (${effectiveSale}) > effectiveListPrice (${effectiveList}). ` +
+              `effectiveSalePrice (${effectiveSale}) >= effectiveListPrice (${effectiveList}). ` +
               `Bảo vệ dữ liệu: Giữ nguyên cả cặp giá hiện có trong DB (listPrice: ${existingVariant.listPrice}, salePrice: ${existingVariant.salePrice}).`,
           );
           finalList = existingVariant.listPrice;
@@ -515,11 +518,17 @@ export class ProductsService {
     const variants = [...row.variants].sort(
       (a, b) => a.size.sortOrder - b.size.sortOrder || a.color.code.localeCompare(b.color.code),
     );
+    // family dung cung ham phan ho voi bo loc, de web mo tu ?color=<ho> khop dung mau (BUG-068).
     const colors = [
       ...new Map(
         variants.map((variant) => [
           variant.color.code,
-          { code: variant.color.code, name: variant.color.name, hex: variant.color.hex },
+          {
+            code: variant.color.code,
+            name: variant.color.name,
+            hex: variant.color.hex,
+            family: colorFamily(variant.color.name, variant.color.hex),
+          },
         ]),
       ).values(),
     ];

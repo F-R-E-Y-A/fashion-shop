@@ -1,6 +1,6 @@
 ---
 title: Tồn kho — bản đồ
-updated: 2026-12-08
+updated: 2026-12-18
 status: đang dùng
 owner: Duy
 ---
@@ -20,7 +20,7 @@ Tồn kho tính theo **biến thể** (một màu, một cỡ) của mô hình M
 
 ## Tồn kho khả dụng và giữ chỗ
 
-PH-11 đã thêm cửa đọc tại [README module](../../../apps/api/src/modules/inventory/README.md). Tồn khả dụng bằng tồn thực trừ reservation chưa release và chưa hết hạn; không trả âm. Biến thể thiếu Inventory trả chưa biết, không gán tồn giả ([inventory.service.ts:124](../../../apps/api/src/modules/inventory/inventory.service.ts#L124)).
+PH-11 đã thêm cửa đọc tại [README module](../../../apps/api/src/modules/inventory/README.md). Tồn khả dụng bằng tồn thực trừ reservation chưa release và chưa hết hạn; không trả âm. Biến thể thiếu Inventory trả chưa biết, không gán tồn giả. Tồn và tổng giữ chỗ đọc trong một câu SQL `LEFT JOIN` nên cùng một snapshot, không ghép tồn trước với hold sau một lần chốt đơn (BUG-042, [inventory.service.ts:133](../../../apps/api/src/modules/inventory/inventory.service.ts#L133), [inventory-availability.http.spec.ts](../../../apps/api/test/inventory-availability.http.spec.ts)).
 
 Catalog và Cart chỉ gọi đọc qua `inventory/index.ts`. Checkout giữ hàng khi xác nhận sang payment; IPN/query chốt kho nếu hold còn hạn, hủy/hết hạn thì nhả. Khoá variant có thứ tự, SALE gắn order/variant duy nhất ([inventory.service.ts:27](../../../apps/api/src/modules/inventory/inventory.service.ts#L27), [inventory-operations.ts:11](../../../apps/api/src/modules/inventory/inventory-operations.ts#L11)). Ngoài API/UI nhập và điều chỉnh tồn bên dưới, chủ kho còn có thể đối chiếu kiểm kê hàng loạt bằng `npm run stock:import -w apps/api -- --file=<csv>` theo tệp `sku,quantity`, ghi `ADJUSTMENT` cho từng chênh lệch ([stock-count.ts:54](../../../apps/api/src/modules/inventory/stock-count.ts#L54), [ADR-034](../../LOG.md#adr-034)). Không tự tạo số liệu tồn thật. Quyết định ở [ADR-031](../../LOG.md#adr-031), [ADR-032](../../LOG.md#adr-032); kiểm ở [cart-live.http.spec.ts](../../../apps/api/test/cart-live.http.spec.ts) và [checkout-payment.http.spec.ts](../../../apps/api/test/checkout-payment.http.spec.ts).
 

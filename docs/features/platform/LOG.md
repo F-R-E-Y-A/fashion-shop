@@ -1,6 +1,6 @@
 ---
 title: Nền tảng — nhật ký quyết định và thay đổi
-updated: 2026-12-09
+updated: 2026-12-18
 status: đang dùng
 owner: Bảo
 ---
@@ -326,3 +326,42 @@ Thực tế: (điền sau lượt CD kế tiếp và lần chuyển DB đầu ti
 
 ### Điều kiện xem lại
 Render chặn tạo DB Free mới hoặc rút ngắn hạn; nhóm có thẻ hoặc ngân sách cho DB trả phí; chuyển máy chủ sang Azure (ND-07); worker được sửa để Neon nằm trong hạn mức. Nếu chốt mục này thì Bảo đổi dòng `Trạng thái` của ADR-209 thành `thay thế bởi ADR-220`.
+
+<a id="adr-234"></a>
+## 2026-12-18 · ADR-234 — Query mặc định của web không thử lại lỗi 4xx, vẫn thử lại một lần khi hết giờ; thân lỗi JSON sai hình không được coi là `ApiErrorBody`
+
+**Loại:** quyết định · **Phạm vi:** web `core/queryClient.ts`, `core/http.ts`; mọi query không tự đặt `retry` (cả nhóm) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- `queryClient` thử lại mọi lỗi một lần, trừ 429 ([queryClient.ts:22 tại 88cb8c2](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/web/src/core/queryClient.ts#L22)): 400, 401, 403, 404, 409, 422 đều gọi máy chủ hai lần rồi khách mới thấy lỗi (BUG-022, issue #202).
+- Luật "chỉ thử lại lỗi tạm thời" đã có ở `shouldRetryRequest` ([request-errors.ts:46](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/web/src/core/request-errors.ts#L46)) nhưng chỉ query tự gắn mới dùng (`grep -rn "retry: shouldRetryRequest" apps/web/src` → 12 chỗ). Hàm này coi `TimeoutError` như yêu cầu bị huỷ nên không thử lại.
+- [ADR-115](../../LOG.md#adr-115) dựa vào lần thử lại sau 45 giây hết giờ để hai lần đọc dài hơn lúc staging thức dậy.
+- `http.ts` ép mọi JSON lỗi thành `ApiErrorBody` ([http.ts:132-146 tại 88cb8c2](https://github.com/F-R-E-Y-A/fashion-shop/blob/88cb8c2/apps/web/src/core/http.ts#L132-L146)). JSON lạ từ proxy, ví dụ `{"error":"Bad Gateway"}`, ra `ApiError` thiếu `statusCode` và `message`: không được thử lại, câu báo rỗng.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. `retry: shouldRetryRequest` nguyên văn, như hướng sửa trong #202 | Một luật cho mọi query | Hết giờ không còn thử lại: lần đọc đầu sau khi staging ngủ báo lỗi sau 45 giây thay vì khoảng 91 giây, trái ADR-115 | Được |
+| **B. `retryQuery`: theo `shouldRetryRequest`, riêng `TimeoutError` thử lại một lần (chọn)** | Bỏ thử lại 4xx và yêu cầu bị huỷ; giữ đúng ADR-115 | Hai luật cho hết giờ: query mặc định thử lại, query tự gắn `shouldRetryRequest` thì không | Được: một hàm trong `queryClient.ts` |
+| C. Sửa `shouldRetryRequest` cho thử lại `TimeoutError` | Một luật | Đổi hành vi 12 query đã chọn không thử lại khi hết giờ, gồm màn quản trị có hạn 15 giây | Được |
+| Không làm gì | Không đổi gì | Mỗi lỗi 4xx gọi hai lần; lỗi proxy ra câu rỗng | — |
+
+**Chọn B** vì sửa đúng lỗi mà không phá điều ADR-115 đã tính. Trade-off chấp nhận: 409 tạm thời (ví dụ `CONCURRENT_UPDATE`) không còn tự thử lại; query nào cần thì tự đặt `retry`.
+
+Thân lỗi kiểm từng trường thay vì ép kiểu. Không có `message` là chuỗi hay mảng chuỗi thì dựng lỗi `UNKNOWN` theo mã HTTP như khi thân không phải JSON: câu báo là "Không kết nối được tới máy chủ" và 5xx được thử lại một lần. Có `message` thì giữ câu; `statusCode` không phải số nguyên thì lấy mã HTTP, `code` không phải chuỗi thì `UNKNOWN`, thiếu `path` hay `timestamp` thì bù. Trang 502 JSON của nginx `{"statusCode":502,"code":"BAD_GATEWAY",...}` giữ nguyên mã và câu. Bản đầu đòi đủ cả ba trường mới nhận thân lỗi; `npm run check` đỏ năm bài web có thân lỗi giả thiếu `code` (`CartVariantSwitch.test.tsx`, `admin-promotions.test.tsx`), tức câu của máy chủ bị thay bằng "May chu tra ve ma 409". Máy chủ thật luôn gửi đủ ba trường (`AllExceptionsFilter`), nên kiểm từng trường không mất gì mà giữ được câu khi một proxy chỉ gửi `message`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5, 18/12): đọc ADR-115 thấy phương án A bỏ lần thử lại sau hết giờ, nên tách riêng `TimeoutError` | giữ |
+| AI sai | Claude Code (Opus 5.5, 18/12): bản đầu bỏ cả thân lỗi chỉ vì thiếu `code`, làm mất câu của máy chủ | `npm run check` đỏ năm bài web; sửa sang kiểm từng trường |
+
+**Kết luận:** query mặc định thử lại một lần với lỗi tạm thời (5xx, mất mạng, hết giờ), không bao giờ với 4xx hay yêu cầu bị huỷ.
+**Bằng chứng:** bốn bài `BUG-022` trong `apps/web/src/core/http.test.ts`, đỏ ở `88cb8c2` và xanh sau khi sửa (`npx vitest run src/core/http.test.ts` trong `apps/web`). Link theo mã commit điền khi đẩy.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: `npm run check` xanh; trên staging, mở một sản phẩm không tồn tại chỉ gọi `GET /api/products/:slug` một lần (DevTools, Network).
+Thực tế: (điền sau khi đẩy lên staging).
+
+### Điều kiện xem lại
+Staging rời gói có máy chủ ngủ (bỏ ngoại lệ hết giờ, dùng nguyên `shouldRetryRequest`); nhiều query cần tự thử lại một mã 4xx; nhóm đổi luật thử lại ở [ADR-115](../../LOG.md#adr-115) hay [ADR-128](../../LOG.md#adr-128).

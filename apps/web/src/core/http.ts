@@ -130,23 +130,51 @@ async function requestResponse(path: string, options: ApiRequestOptions): Promis
   });
 
   if (!response.ok) {
-    const body = (await response.json().catch(() => {
+    const body: unknown = await response.json().catch(() => {
       options.signal?.throwIfAborted();
       return null;
-    })) as ApiErrorBody | null;
-    throw new ApiError(
-      body ?? {
-        statusCode: response.status,
-        code: 'UNKNOWN',
-        message: `May chu tra ve ma ${response.status}`,
-        path,
-        timestamp: new Date().toISOString(),
-      },
-      retryAfterFrom(response),
-    );
+    });
+    throw new ApiError(apiErrorBodyFrom(body, response.status, path), retryAfterFrom(response));
   }
 
   return response;
+}
+
+/**
+ * Than loi tu JSON (BUG-022): kiem tung truong `{ statusCode, code, message }` thay vi ep kieu.
+ * Khong co `message` chuoi (hay mang chuoi) thi dung loi theo ma HTTP voi `code: UNKNOWN`, nhu
+ * than khong phai JSON. Co `message` thi giu; `statusCode` khong phai so nguyen thi lay ma HTTP,
+ * `code` khong phai chuoi thi `UNKNOWN`; thieu path/timestamp thi bu. Trang 502 JSON cua nginx
+ * `{ statusCode: 502, code: 'BAD_GATEWAY', ... }` giu nguyen.
+ */
+function apiErrorBodyFrom(value: unknown, status: number, path: string): ApiErrorBody {
+  const body =
+    typeof value === 'object' && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const { statusCode, code, message } = body;
+  const validMessage =
+    typeof message === 'string' ||
+    (Array.isArray(message) && message.every((item) => typeof item === 'string'));
+  const timestamp = new Date().toISOString();
+  if (!validMessage) {
+    return {
+      statusCode: status,
+      code: 'UNKNOWN',
+      message: `May chu tra ve ma ${status}`,
+      path,
+      timestamp,
+    };
+  }
+  return {
+    ...body,
+    statusCode:
+      typeof statusCode === 'number' && Number.isInteger(statusCode) ? statusCode : status,
+    code: typeof code === 'string' ? code : 'UNKNOWN',
+    message,
+    path: typeof body.path === 'string' ? body.path : path,
+    timestamp: typeof body.timestamp === 'string' ? body.timestamp : timestamp,
+  };
 }
 
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
