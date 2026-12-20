@@ -37,6 +37,56 @@ function isPoolExhausted(exception: unknown): boolean {
   );
 }
 
+/**
+ * BUG-017: loi cua body-parser (Express) khong phai HttpException, nen truoc day roi xuong 500.
+ * Chi anh xa cac `type` da biet, voi cau tieng Viet co dinh; loai khac van la 500 nhu cu.
+ * JSON hong (SyntaxError) da duoc ExpressAdapter cua Nest doi thanh 400 tu truoc.
+ */
+const BODY_PARSER_ERRORS: Readonly<Record<string, { status: HttpStatus; message: string }>> = {
+  'entity.too.large': {
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    message: 'Dữ liệu gửi lên quá lớn.',
+  },
+  'parameters.too.many': {
+    status: HttpStatus.PAYLOAD_TOO_LARGE,
+    message: 'Dữ liệu gửi lên có quá nhiều trường.',
+  },
+  'charset.unsupported': {
+    status: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+    message: 'Bảng mã của dữ liệu gửi lên không được hỗ trợ.',
+  },
+  'encoding.unsupported': {
+    status: HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+    message: 'Kiểu nén của dữ liệu gửi lên không được hỗ trợ.',
+  },
+  'request.aborted': {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Yêu cầu bị ngắt trước khi gửi xong dữ liệu.',
+  },
+  'request.size.invalid': {
+    status: HttpStatus.BAD_REQUEST,
+    message: 'Kích thước dữ liệu gửi lên không khớp với khai báo.',
+  },
+};
+
+function bodyParserError(exception: unknown): { status: HttpStatus; message: string } | undefined {
+  if (!(exception instanceof Error)) return undefined;
+  const type = (exception as { type?: unknown }).type;
+  return typeof type === 'string' && Object.hasOwn(BODY_PARSER_ERRORS, type)
+    ? BODY_PARSER_ERRORS[type]
+    : undefined;
+}
+
+/**
+ * BUG-006: query string co the mang secret (webhook GHN `?token=`, chu ky VNPAY), nen log va truong
+ * `path` chi giu phan duong dan truoc dau `?`.
+ */
+function pathWithoutQuery(request: Request): string {
+  const url = request.originalUrl || request.url || '';
+  const queryStart = url.indexOf('?');
+  return queryStart === -1 ? url : url.slice(0, queryStart);
+}
+
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
@@ -52,6 +102,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message: string | string[] = 'Lỗi không xác định phía máy chủ';
     let code = HttpStatus[status] ?? 'INTERNAL_SERVER_ERROR';
     let retryAfterSeconds: number | undefined;
+    const parserError = bodyParserError(exception);
 
     if (exception instanceof HttpException) {
       const payload = exception.getResponse();
@@ -66,6 +117,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
         // Chi dua len HEADER Retry-After (429/503); khong bao gio vao than phan hoi.
         if (typeof body.retryAfterSeconds === 'number') retryAfterSeconds = body.retryAfterSeconds;
       }
+    } else if (parserError) {
+      status = parserError.status;
+      code = HttpStatus[status];
+      message = parserError.message;
     } else if (isPoolExhausted(exception)) {
       // Het ket noi trong han cho: qua tai tam thoi, khach thu lai duoc, khong phai loi ma.
       status = HttpStatus.SERVICE_UNAVAILABLE;
@@ -84,18 +139,19 @@ export class AllExceptionsFilter implements ExceptionFilter {
       this.logger.error(exception.message, exception.stack);
     }
 
+    const path = pathWithoutQuery(request);
     const body: ApiErrorBody = {
       statusCode: status,
       code,
       message,
-      path: request.url,
+      path,
       timestamp: new Date().toISOString(),
     };
 
     if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(`${request.method} ${request.url} -> ${status}`);
+      this.logger.error(`${request.method} ${path} -> ${status}`);
     } else {
-      this.logger.warn(`${request.method} ${request.url} -> ${status}`);
+      this.logger.warn(`${request.method} ${path} -> ${status}`);
     }
 
     if (retryAfterSeconds !== undefined)

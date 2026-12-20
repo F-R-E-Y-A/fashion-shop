@@ -1,6 +1,6 @@
 ---
 title: Quy ước API chung
-updated: 2026-11-29
+updated: 2026-12-18
 status: đang dùng
 owner: Bảo
 ---
@@ -62,6 +62,8 @@ Mọi lỗi đi qua `AllExceptionsFilter` và ra đúng một hình dạng, nên
 
 `message` là chuỗi hoặc mảng chuỗi. Lỗi kiểm tra dữ liệu vào luôn trả mảng.
 
+`path` chỉ là đường dẫn, bỏ phần `?query`, vì query có thể chứa token webhook hay chữ ký thanh toán ([all-exceptions.filter.ts:44](../../apps/api/src/common/filters/all-exceptions.filter.ts#L44), BUG-006). Dòng log của bộ lọc cũng chỉ ghi đường dẫn.
+
 | Mã | Dùng khi |
 |---|---|
 | 400 | Dữ liệu vào sai, thiếu, hoặc có trường lạ |
@@ -69,6 +71,8 @@ Mọi lỗi đi qua `AllExceptionsFilter` và ra đúng một hình dạng, nên
 | 403 | Đã đăng nhập nhưng không đủ quyền |
 | 404 | Không tìm thấy |
 | 409 | Xung đột trạng thái, ví dụ hết hàng, đơn đã huỷ. Deadlock hay serialization mà service không tự retry ra `code: CONCURRENT_UPDATE`, khách thử lại được ([LOG#adr-124](../LOG.md#adr-124)) |
+| 413 | Thân yêu cầu quá giới hạn: 100 KB, riêng nhập CSV sản phẩm 1,5 MB (`code: PAYLOAD_TOO_LARGE`) |
+| 415 | Bảng mã hoặc kiểu nén của thân yêu cầu không hỗ trợ (`code: UNSUPPORTED_MEDIA_TYPE`) |
 | 422 | Đúng hình dạng nhưng phạm luật nghiệp vụ |
 | 429 | Gửi quá nhiều yêu cầu: `code` là `RATE_LIMITED`, một câu chung cho mọi giới hạn, số giây chờ nằm ở header `Retry-After` (không ở thân) |
 

@@ -1,6 +1,6 @@
 ---
 title: Hướng dẫn đọc sâu mã nguồn
-updated: 2026-10-04
+updated: 2026-12-18
 status: đang dùng
 owner: Bảo
 ---
@@ -122,7 +122,7 @@ Bảng này chính là thứ để ôn trước buổi bảo vệ. Cột cuối 
 | `src/core/format.ts` | Định dạng tiền và ngày | Mỗi trang định dạng một kiểu |
 | `src/ui/Feedback.tsx` | Ba trạng thái: đang tải, lỗi, rỗng | Người viết trang quên mất trạng thái lỗi, đúng chỗ hội đồng bấm thử |
 | `src/features/products/` | **Phân hệ mẫu** của giao diện | Không có khuôn để chép |
-| `nginx.conf` | Phục vụ tệp tĩnh, và **SPA fallback** | Tải lại trang chi tiết sản phẩm ra lỗi 404 |
+| `nginx.conf` | Phục vụ tệp tĩnh, **SPA fallback**, và chuyển `/api` tới `API_UPSTREAM` (BUG-018) | Tải lại trang chi tiết sản phẩm ra lỗi 404; image dựng với `VITE_API_URL=/api` nhận trang HTML thay cho dữ liệu |
 
 ### Cơ chế, `tools/` và `.github/`
 

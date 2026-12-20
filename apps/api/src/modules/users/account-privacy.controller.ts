@@ -27,6 +27,7 @@ import {
   clearRefreshCookieOptions,
   CurrentUser,
   type CurrentUserType,
+  isSecureCookieEnvironment,
   REFRESH_TOKEN_COOKIE_NAME,
 } from '../auth/index.js';
 import { AccountPrivacyService } from './account-privacy.service.js';
@@ -81,7 +82,9 @@ export class AccountPrivacyController {
     const result = await this.privacy.deleteMyAccount(user.id, body.password);
     response.clearCookie(
       REFRESH_TOKEN_COOKIE_NAME,
-      clearRefreshCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),
+      clearRefreshCookieOptions(
+        isSecureCookieEnvironment(this.config.get('NODE_ENV', { infer: true })),
+      ),
     );
     return result;
   }

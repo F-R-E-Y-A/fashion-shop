@@ -80,6 +80,7 @@ import {
 } from './oauth-cookie.js';
 import {
   clearRefreshCookieOptions,
+  isSecureCookieEnvironment,
   REFRESH_TOKEN_COOKIE_NAME,
   refreshCookieOptions,
   refreshTokenFromCookieHeader,
@@ -150,7 +151,7 @@ export class AuthController {
     await this.auth.logout(refreshTokenFromCookieHeader(request.headers.cookie), ip);
     response.clearCookie(
       REFRESH_TOKEN_COOKIE_NAME,
-      clearRefreshCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),
+      clearRefreshCookieOptions(this.secureCookies()),
     );
   }
 
@@ -298,7 +299,7 @@ export class AuthController {
     await this.auth.changePassword(user.id, request);
     response.clearCookie(
       REFRESH_TOKEN_COOKIE_NAME,
-      clearRefreshCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),
+      clearRefreshCookieOptions(this.secureCookies()),
     );
   }
 
@@ -433,7 +434,7 @@ export class AuthController {
     response.cookie(
       OAUTH_BINDING_COOKIE_NAME,
       result.bindingSecret,
-      oauthBindingCookieOptions(this.config.get('NODE_ENV', { infer: true }) === 'production'),
+      oauthBindingCookieOptions(this.secureCookies()),
     );
     return { url: result.url, state: result.state };
   }
@@ -452,14 +453,18 @@ export class AuthController {
     @Ip() ip: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ): Promise<OAuthLoginResponse> {
-    const isProduction = this.config.get('NODE_ENV', { infer: true }) === 'production';
+    const secure = this.secureCookies();
     const bindingSecret = oauthBindingFromCookieHeader(request.headers.cookie);
-    response.clearCookie(OAUTH_BINDING_COOKIE_NAME, clearOAuthBindingCookieOptions(isProduction));
+    response.clearCookie(OAUTH_BINDING_COOKIE_NAME, clearOAuthBindingCookieOptions(secure));
     const result = await this.oauth.handleCallback(provider, dto, bindingSecret, ip);
     if (result.refreshToken) {
       this.setRefreshCookie(response, result.refreshToken);
     }
     return result.response;
+  }
+
+  private secureCookies(): boolean {
+    return isSecureCookieEnvironment(this.config.get('NODE_ENV', { infer: true }));
   }
 
   private setRefreshCookie(response: Response, refreshToken: string): void {
@@ -468,7 +473,7 @@ export class AuthController {
       refreshToken,
       refreshCookieOptions(
         this.config.get('REFRESH_TOKEN_TTL', { infer: true }),
-        this.config.get('NODE_ENV', { infer: true }) === 'production',
+        this.secureCookies(),
       ),
     );
   }
