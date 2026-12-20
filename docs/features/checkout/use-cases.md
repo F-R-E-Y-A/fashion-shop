@@ -1,6 +1,6 @@
 ---
 title: UC-07 Đặt hàng và UC-12 Xử lý đơn — đặc tả use case
-updated: 2026-12-18
+updated: 2026-12-20
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -58,8 +58,8 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 |---|---|
 | BR1 | Giá và phí ship tính ở máy chủ; giá gửi từ client bị bỏ qua |
 | BR2 | Phí ship 30.000đ, miễn khi tiền hàng sau giảm giá từ 500.000đ. Giảm giá bằng 0 tới khi có PH-10 |
-| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:402](../../../apps/api/src/modules/checkout/checkout.service.ts#L402)) |
-| BR4 | COD tắt khi tổng vượt `COD_MAX_AMOUNT` (2.000.000đ), khách có từ `COD_MAX_FAILED_DELIVERIES` (2) lần giao thất bại, hoặc đã có `COD_MAX_PENDING_ORDERS` (3) đơn COD chờ xác nhận ([ADR-040](../../LOG.md#adr-040)) |
+| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:424](../../../apps/api/src/modules/checkout/checkout.service.ts#L424)) |
+| BR4 | COD tắt khi tổng vượt `COD_MAX_AMOUNT` (2.000.000đ), tài khoản **hoặc SĐT người nhận** có từ `COD_MAX_FAILED_DELIVERIES` (2) lần giao thất bại, hoặc đã có `COD_MAX_PENDING_ORDERS` (3) đơn COD chờ xác nhận ([ADR-040](../../LOG.md#adr-040); đếm theo SĐT: [ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250), đề xuất ở PR #250) |
 | BR5 | Cùng mã idempotency và cùng nội dung trả cùng đơn, kể cả đơn đã hủy; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó. Web giữ mã riêng cho từng cổng; mã trả về đơn đã hủy thì web đổi mã và gửi lại một lần; đơn đã thanh toán thì dẫn tới đơn đó ([ADR-232](LOG.md#adr-232)) |
 | BR6 | Tối đa 10 lần tạo đơn mỗi phút mỗi tài khoản; kho đếm (Redis) lỗi thì cho qua |
 | BR7 | Ai tạo đơn trước giữ hàng trước; preview không giữ. Hàng giữ theo hạn của đơn (trả trước 15 phút, COD 3 ngày); hết hạn thì nhả cho người sau. Tiền về sau khi hold đã nhả thì đơn vào `PAYMENT_REVIEW`, không bán vượt ([ADR-120](LOG.md#adr-120)) |
@@ -86,6 +86,8 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 - **AC16** (thuận) Qua trình duyệt: khách thêm hàng, chọn COD, xác nhận và tới trang đơn "Chờ xử lý"
 - **AC17** (biên) Khách đến sau trong cuộc tranh món cuối nhận 409 `OUT_OF_STOCK` nêu tên món (cùng lúc, sau khi người kia đã giữ, hoặc còn thiếu số lượng); giỏ đã tự bỏ chọn món hết (khách mở giỏ ở tab khác) vẫn nêu tên món nhờ web gửi kèm các dòng đã xác nhận; chỉ khi đơn chờ của chính khách giữ đúng món thiếu mới báo `PENDING_ORDER_EXISTS`; hold hết hạn thì người sau mua được
 - **UC-07.1/AC18** Qua trình duyệt, khách đổi tổ hợp và phân loại trong giỏ, rồi đặt COD đúng các dòng còn được chọn.
+- **AC19** (âm) Tài khoản khác giao tới SĐT đã đủ 2 lần giao COD thất bại: COD tắt, lý do nêu "Số điện thoại nhận hàng này"; SĐT khác vẫn dùng COD
+- **AC20** (biên) Đã có 3 đơn COD chờ xác nhận giao tới một SĐT: tài khoản khác dùng SĐT đó cũng tắt COD
 
 ---
 
