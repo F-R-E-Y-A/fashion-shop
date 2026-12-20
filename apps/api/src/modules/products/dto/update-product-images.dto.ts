@@ -8,6 +8,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -17,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { MEDIA_KEY_PATTERN } from '../../uploads/index.js';
 import { AdminProductImage } from './admin-product.response.js';
 import { IMAGE_KIND_VALUES, type ImageKindValue } from './catalog-enums.js';
 
@@ -46,6 +48,7 @@ export class ProductImageItemDto {
   @MinLength(1, { message: 'key không được để trống' })
   @MaxLength(255, { message: 'key tối đa 255 ký tự' })
   @NotContains('\0')
+  @Matches(MEDIA_KEY_PATTERN, { message: 'key không hợp lệ' })
   key?: string;
 
   @ApiPropertyOptional({

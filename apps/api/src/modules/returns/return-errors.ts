@@ -29,6 +29,14 @@ export const returnExists = (): ConflictException =>
     message: 'Đơn này đã có yêu cầu trả hàng. Theo dõi yêu cầu đó trong mục Trả hàng.',
   });
 
+/** Khach gui tra khi don con lenh hoan trang don chua ro ket qua (BUG-065); cung ma voi phia ADMIN. */
+export const returnRefundPending = (): ConflictException =>
+  new ConflictException({
+    error: 'REFUND_PENDING',
+    message:
+      'Đơn đang có lệnh hoàn tiền chờ cổng thanh toán xác nhận. Gửi yêu cầu trả hàng sau khi shop đối soát xong lệnh đó.',
+  });
+
 export const returnOpenOnOrder = (): ConflictException =>
   new ConflictException({
     error: 'RETURN_OPEN',

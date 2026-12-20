@@ -82,6 +82,25 @@ describe('GET /api/products (UC-03.1 Khám phá sản phẩm)', () => {
     expect(res.body.variants.length).toBeGreaterThan(0);
   });
 
+  it('BUG-068 chi tiet tra ho mau family cung khoa voi bo loc colors=', async () => {
+    const res = await t.http.get('/api/products/ao-polo-cotton-pique').expect(200);
+
+    // Ma xanh-navy cat tien to ra 'xanh'; ho that (va khoa bo loc colors=navy) la navy.
+    expect(res.body.colors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ code: 'xanh-navy', family: 'navy' }),
+        expect.objectContaining({ code: 'trang', family: 'trang' }),
+      ]),
+    );
+    const filtered = await t.http
+      .get('/api/products')
+      .query({ colors: 'navy', pageSize: 60 })
+      .expect(200);
+    expect(filtered.body.items.map((item: { slug: string }) => item.slug)).toContain(
+      'ao-polo-cotton-pique',
+    );
+  });
+
   it('UC-03.1/AC1 lọc danh mục gốc gồm cả ba nhóm áo con', async () => {
     const res = await t.http
       .get('/api/products')

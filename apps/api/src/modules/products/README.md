@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module products
-updated: 2026-12-13
+updated: 2026-12-18
 status: đang dùng; trạng thái admin chờ review
 owner: Bảo
 ---
@@ -121,7 +121,7 @@ Luật của `importProducts`, theo mô hình M2 ([erd.md](../../../../../docs/f
 
 PH-11 bổ sung transaction tuỳ chọn cho hai hàm đọc biến thể: Cart truyền transaction đang giữ khoá owner để đọc Catalog, ghi giỏ và dựng phản hồi cùng giao dịch; không truyền thì giữ cách gọi cũ. Lỗi truy vấn được truyền về caller, không tạo sản phẩm hay giá giả. Xem [ADR-031](../../../../../docs/LOG.md#adr-031).
 
-Catalog đọc tồn khả dụng qua cửa `inventory/index.ts`. Danh sách, tìm kiếm, gợi ý, sản phẩm liên quan và chi tiết nhận trạng thái tồn; chi tiết có tồn từng biến thể. Thiếu bản ghi Inventory nghĩa là chưa biết tồn, không đồng nghĩa hết hàng. SSE chỉ gửi revision công khai; Swagger là nguồn hình dạng HTTP.
+Catalog đọc tồn khả dụng qua cửa `inventory/index.ts`. Danh sách, tìm kiếm, gợi ý, sản phẩm liên quan và chi tiết nhận trạng thái tồn; chi tiết có tồn từng biến thể. Thiếu bản ghi Inventory nghĩa là chưa biết tồn, không đồng nghĩa hết hàng. Tìm kiếm và gợi ý không đọc tồn của cả catalog ở mỗi lượt: lọc cỡ và đếm facet hỏi `getOutOfStockVariantIds()`, trạng thái tồn trên thẻ chỉ đọc cho sản phẩm của trang ([ADR-235](../../../../../docs/features/products/LOG.md#adr-235)). SSE chỉ gửi revision công khai; Swagger là nguồn hình dạng HTTP.
 
 ## Làm giàu catalog V2.1 (ADR-216)
 
@@ -155,9 +155,9 @@ Thư mục `search/` chứa toàn bộ phần tìm kiếm. **`CatalogSearchServi
 
 | Tệp | Vai trò |
 |---|---|
-| `normalize-vi.ts`, `color-family.ts`, `price-buckets.ts`, `dictionary.ts`, `parse-query.ts`, `catalog-engine.ts`, `audience.ts` | Hàm thuần: đọc câu, họ màu, mốc giá, từ điển, lọc và xếp hạng. Mỗi tệp có `.spec.ts`; `golden-queries.json` là 47 câu mẫu |
+| `normalize-vi.ts`, `color-family.ts`, `price-buckets.ts`, `dictionary.ts`, `typo-correction.ts`, `vi-syllable.ts`, `parse-query.ts`, `catalog-engine.ts`, `audience.ts` | Hàm thuần: đọc câu, sửa từ gõ sai, họ màu, mốc giá, từ điển, lọc và xếp hạng. Mỗi tệp có `.spec.ts`; `golden-queries.json` là 47 câu mẫu |
 | `uses-search-engine.ts` | Hàm thuần: query có tham số nào cần đường tìm kiếm không |
-| `catalog-search.service.ts` | Nạp sản phẩm hiển thị, chạy bộ máy, dựng `interpretation`, `relaxed`, `facets`; ghi `search_query_logs` không chờ |
+| `catalog-search.service.ts` | Nạp sản phẩm hiển thị, chạy bộ máy, dựng `interpretation`, `relaxed`, `unmatched`, `related`, `facets`; ghi `search_query_logs` không chờ |
 | `search-dictionary.service.ts` | Đọc từ điển mở rộng từ `search_configurations`, nhớ tạm 60 giây |
 | `suggest-rate-limit.service.ts` | 60 lần mỗi phút mỗi IP; Redis lỗi thì cho qua |
 | `search.controller.ts` | `GET /api/search/suggest` |

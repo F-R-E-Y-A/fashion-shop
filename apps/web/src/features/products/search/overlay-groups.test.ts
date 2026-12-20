@@ -73,6 +73,26 @@ describe('describeUnderstanding', () => {
     );
   });
 
+  it('UC-03.2/AC18 tu go sai da sua: noi dang tim theo tu nao truoc dong da hieu', () => {
+    const fixed = {
+      ...suggestion,
+      interpretation: {
+        ...suggestion.interpretation,
+        chips: [],
+        corrections: [{ from: 'khaoc', to: 'khoác', token: 1 }],
+      },
+    };
+    expect(describeUnderstanding(fixed)).toBe('Đang tìm “khoác” thay cho “khaoc” · Tìm theo chữ');
+  });
+
+  it('UC-03.2/AC19 khong con ket qua vi mot cum khong khop: noi cum do', () => {
+    expect(describeUnderstanding({ ...suggestion, total: 0, unmatched: ['hoodie'] })).toBe(
+      'Không tìm thấy “hoodie”',
+    );
+    // Con ket qua (da noi) thi van la dong da hieu nhu cu.
+    expect(describeUnderstanding({ ...suggestion, unmatched: ['tây'] })).toMatch(/^Đã hiểu: /);
+  });
+
   it('UC-03.2/AC15 hang cua hang chua ban: noi thang thay cho dong da hieu', () => {
     expect(describeUnderstanding({ ...suggestion, unavailable: ['túi xách', 'giày'] })).toBe(
       'Cửa hàng chưa bán túi xách, giày',

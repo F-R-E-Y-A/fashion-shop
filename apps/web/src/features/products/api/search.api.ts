@@ -24,6 +24,13 @@ export interface InterpretationChip {
   tokens: number[];
 }
 
+/** Mot tu go sai may chu da sua truoc khi hieu cau (UC-03.2/AC18). */
+export interface QueryCorrection {
+  from: string;
+  to: string;
+  token: number;
+}
+
 export interface SearchInterpretation {
   categorySlugs: string[];
   audience: 'nam' | 'nu' | null;
@@ -35,6 +42,8 @@ export interface SearchInterpretation {
   termGroups: string[][];
   chips: InterpretationChip[];
   ignored: string[];
+  /** API cu chua co truong nay. */
+  corrections?: QueryCorrection[];
 }
 
 export interface FacetAudience {
@@ -97,6 +106,8 @@ export interface SuggestResponse {
   relaxed: string[];
   /** API cu chua co truong nay. */
   unavailable?: string[];
+  /** Cum tu khong san pham nao khop (UC-03.2/AC19); API cu chua co truong nay. */
+  unmatched?: string[];
   products: Product[];
   categories: SuggestCategory[];
   queries: SuggestQuery[];

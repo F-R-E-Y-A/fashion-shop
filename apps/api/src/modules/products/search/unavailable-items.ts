@@ -51,6 +51,9 @@ const PHRASES: readonly Phrase[] = ITEM_TYPES.flatMap((type) =>
   })),
 ).sort((a, b) => b.low.length - a.low.length);
 
+/** Cum loai hang trong danh sach tren; bo sua go sai dung de khong sua "váy" thanh tu khac. */
+export const UNAVAILABLE_PHRASES: readonly string[] = PHRASES.map((p) => p.text);
+
 /** San pham "la" gi: ten va danh muc. Khong xet mo ta, vi mo ta hay viet "phoi cung giay". */
 interface Searchable {
   name: string;

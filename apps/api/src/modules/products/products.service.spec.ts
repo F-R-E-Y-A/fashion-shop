@@ -161,6 +161,46 @@ describe('ProductsService (UC-03.1 catalog)', () => {
     );
   });
 
+  it('BUG-068 chi tiet tra ho mau `family` cho tung mau, phan theo ten nhu bo loc', async () => {
+    const color = (code: string, name: string, hex: string | null) => ({ code, name, hex });
+    const variant = (id: string, c: ReturnType<typeof color>) => ({
+      id,
+      sku: id.toUpperCase(),
+      sizeId: 's-m',
+      listPrice: new Prisma.Decimal('299000'),
+      salePrice: null,
+      color: c,
+      size: { code: 'M', sortOrder: 30 },
+    });
+    prisma.product.findFirst.mockResolvedValue({
+      ...row(),
+      priceFrom: new Prisma.Decimal('299000'),
+      material: null,
+      careInstructions: null,
+      fit: null,
+      occasions: [],
+      sizeChart: null,
+      category: { name: 'Ao', slug: 'ao', parent: null, defaultSizeChart: null },
+      images: [],
+      variants: [
+        // Ma nguon yody-* khong mang ten ho; xanh-navy cat tien to ra 'xanh' nhung ho la navy.
+        variant('v-coban', color('yody-xanh-coban', 'Xanh coban', '#2A52BE')),
+        variant('v-navy', color('xanh-navy', 'Xanh navy', '#1F2A44')),
+        variant('v-reu', color('yody-reu', 'Xanh rêu', null)),
+        variant('v-den', color('den', 'Đen', '#111111')),
+      ],
+    });
+
+    const detail = await service.findBySlug('ao-thun-co-tron-basic');
+
+    expect(detail.colors).toEqual([
+      { code: 'den', name: 'Đen', hex: '#111111', family: 'den' },
+      { code: 'xanh-navy', name: 'Xanh navy', hex: '#1F2A44', family: 'navy' },
+      { code: 'yody-reu', name: 'Xanh rêu', hex: null, family: 'xanh-la' },
+      { code: 'yody-xanh-coban', name: 'Xanh coban', hex: '#2A52BE', family: 'xanh-duong' },
+    ]);
+  });
+
   it('Issue #7: returns null for a missing variant and skips a query for an empty cart', async () => {
     prisma.productVariant.findMany.mockResolvedValue([]);
 

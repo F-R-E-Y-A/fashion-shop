@@ -126,6 +126,28 @@ describe('UploadsService — product upload purpose (UC-04.2/AC41, AC42, AC43)',
     expect(storage.inspect).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['..', `freya/products/${adminId}/../../reviews/${adminId}/img1`],
+    ['.', `freya/products/${adminId}/./img1`],
+    ['rỗng giữa', `freya/products/${adminId}//img1`],
+    ['rỗng cuối', `freya/products/${adminId}/img1/`],
+    ['dấu chấm', `freya/products/${adminId}/img1.jpg`],
+  ])(
+    'UC-04.2/AC43 BUG-020 khóa có đoạn %s dù qua tiền tố và còn phiếu chờ: 422 sai phiên, không đọc sổ, không hỏi kho',
+    async (_case, key) => {
+      // Phòng thủ sâu: kể cả khi sổ media_uploads (giả) báo còn phiếu chờ cho khóa này.
+      prisma.mediaUpload.count.mockResolvedValue(1);
+      const error: unknown = await service.resolveMedia(adminId, 'product', [key]).catch((e) => e);
+      expect(error).toBeInstanceOf(UnprocessableEntityException);
+      expect((error as UnprocessableEntityException).getResponse()).toEqual({
+        error: 'INVALID_MEDIA',
+        message: 'Ảnh không thuộc phiên tải lên của bạn.',
+      });
+      expect(prisma.mediaUpload.count).not.toHaveBeenCalled();
+      expect(storage.inspect).not.toHaveBeenCalled();
+    },
+  );
+
   it('BUG-056 khóa không còn phiếu chờ của người này: 422, không hỏi kho ảnh', async () => {
     prisma.mediaUpload.count.mockResolvedValueOnce(0);
     await expect(

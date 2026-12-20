@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
+import { COLOR_FAMILY_KEYS, type ColorFamily } from '../search/color-family.js';
 import { SizeChartResponse } from '../sizing/sizing.dto.js';
 import {
   IMAGE_KIND_VALUES,
@@ -18,6 +19,14 @@ export class ProductColorResponse {
   @ApiProperty() code!: string;
   @ApiProperty() name!: string;
   @ApiPropertyOptional({ nullable: true }) hex!: string | null;
+  @ApiProperty({
+    enum: COLOR_FAMILY_KEYS,
+    enumName: 'ColorFamily',
+    example: 'xanh-duong',
+    description:
+      'Ho mau phan theo ten mau, cung khoa voi bo loc colors= (BUG-068): trang chi tiet mo tu ket qua loc theo ho thi chon mau co family nay',
+  })
+  family!: ColorFamily;
 }
 
 export class ProductImageResponse {

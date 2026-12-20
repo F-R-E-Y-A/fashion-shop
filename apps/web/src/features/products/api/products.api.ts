@@ -36,6 +36,11 @@ export interface ProductColor {
   code: string;
   name: string;
   hex: string | null;
+  /**
+   * Ho mau do may chu phan theo ten mau (xanh-duong, navy...), cung khoa voi bo loc `colors=`.
+   * Tuy chon de du lieu mau cu van hop kieu.
+   */
+  family?: string;
 }
 export type ImageKind = 'MODEL' | 'FLAT' | 'DETAIL';
 export interface ProductImage {
@@ -122,12 +127,24 @@ export type ListProductsParams = {
   /** false: khong ghi cau tim vao nhat ky, danh cho the co dinh tren trang chu (khong phai khach tim). */
   log?: boolean;
 };
+/** Vai goi y khi cau tim chi con danh muc hay doi tuong sau khi bo cum khong khop (UC-03.2/AC19). */
+export interface RelatedProducts {
+  items: Product[];
+  /** So san pham cua phan con lai cua cau. */
+  total: number;
+  /** Phan con lai cua cau, vd "áo"; rong khi phan con lai la bo loc khach tu bam. */
+  query: string;
+}
 /** Trang san pham; interpretation va relaxed chi co khi co search, facets chi co khi xin. */
 export interface ProductPage extends Page<Product> {
   interpretation?: SearchInterpretation;
   relaxed?: string[];
   /** Loai hang trong cau ma cua hang chua ban (UC-03.2/AC15); co thi items rong. */
   unavailable?: string[];
+  /** Cum tu trong cau khong san pham nao khop (UC-03.2/AC19). */
+  unmatched?: string[];
+  /** Co thi items rong: day la goi y, khong phai ket qua. */
+  related?: RelatedProducts;
   facets?: CatalogFacets;
 }
 export const productKeys = {

@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-15
+updated: 2026-12-18
 status: đang làm
 owner: Bảo
 ---
@@ -62,7 +62,7 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 
 **Đợt 2 (30/09)** thêm, hình dạng đầy đủ xem Swagger `/api/docs`:
 
-- `GET /api/products` nhận thêm `categories`, `audience`, `colors`, `sizes`, `minPrice`, `maxPrice`, `facets`, `sort=relevance`, `log`; có `search` thì trả thêm `interpretation` và `relaxed`; có `facets=true` thì trả `facets`. Mỗi sản phẩm có thêm `hoverImageUrl`, `colorSwatches`, `colorCount`.
+- `GET /api/products` nhận thêm `categories`, `audience`, `colors`, `sizes`, `minPrice`, `maxPrice`, `facets`, `sort=relevance`, `log`; có `search` thì trả thêm `interpretation`, `relaxed`, `unmatched` và (khi chỉ còn gợi ý, UC-03.2/AC19) `related`; có `facets=true` thì trả `facets`. Mỗi sản phẩm có thêm `hoverImageUrl`, `colorSwatches`, `colorCount`.
 - `GET /api/search/suggest?q=`: gợi ý cho ô tìm kiếm toàn cục, giới hạn 60 lần mỗi phút mỗi IP.
 - `GET /api/categories`: mỗi nút có `productCount` (danh mục cha bằng tổng của nó và các con).
 - Lý do, phương án và số đo: [ADR-019](LOG.md#adr-019). Cột `products.audience` (nam, nữ, unisex) do migration `20260930090000_ph01_search_audience` thêm và điền từ slug nguồn; `importProducts` ghi cột này từ lần nạp sau.
@@ -112,7 +112,7 @@ Chữ ký thật và trạng thái ở [README của module](../../../apps/api/s
 | `/` | `HomePage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): hero nền Ivory với biểu tượng thương hiệu (video giới thiệu lặp, nghỉ ở biểu tượng giữa hai vòng, có nút tạm dừng, [ADR-221](LOG.md#adr-221), đề xuất) và ô tìm câu nói, ô dịp mặc, hàng mới về, dải bộ phối "Mặc cùng nhau", ô danh mục, các khối sản phẩm còn lại; công tắc `visibility` và khối rỗng thì ẩn. Thứ tự và luật ẩn: [storefront-v21.md](storefront-v21.md) | `home` (một lời gọi, [ADR-218](../../LOG.md#adr-218)), `search/hints` | Phải có |
 | `/tim-kiem` | `SearchPage`: thanh công cụ dính gồm nút Lọc, ô tìm, lối tắt Nữ/Nam, sắp xếp (không còn ô nhập lớn riêng); chip "Đã hiểu" bỏ được, bộ lọc có số đếm mở thành lớp nổi, phân trang; trạng thái nằm trên URL (`q`, `audience`, `categories`, `colors`, `sizes`, `minPrice`, `maxPrice`, `sort`, `page`) | `products?search=&facets=true&…` | Phải có |
 | `/danh-muc/:slug` | `CategoryPage`: đường dẫn phân cấp, cùng thanh công cụ với `/tim-kiem`; ô "Tìm trong <danh mục>" lọc tại chỗ, giữ `q` trên URL của trang danh mục và hiện chip "Đã hiểu" khi API trả `interpretation`; chip danh mục con ghi số món (`children[].productCount`, ô "Tất cả" lấy từ cây danh mục); chip bộ lọc gỡ được, lưới, phân trang | `categories`, `categories/:slug`, `products?categorySlug=&search=&facets=true&…` | Phải có |
-| `/san-pham/:slug` | `ProductDetailPage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): bộ ảnh `detail/ProductGallery` dính bên trái từ 768px (thêm cột ảnh thu nhỏ từ 1280px, vuốt ngang trên điện thoại, phóng to bằng `Lightbox`), cột thông tin có số hiệu `No.NNN`, chọn màu rồi cỡ, số lượng, giá, dòng "chất liệu · dáng" và chip "Hợp để mặc" dẫn tới `/tim-kiem?occasions=<mã>`; các mục gập `detail/Accordion` ("Mô tả" mở sẵn, "Chất liệu và thông số", "Bảng cỡ và gợi ý cỡ", "Giao hàng và đổi trả"); thanh mua dính `detail/BuyBar` có ảnh thu nhỏ và chọn màu; đánh giá; "Gợi ý phối đồ" (tối đa 2 bộ chứa món đang xem, ẩn khi không có, [ADR-217](LOG.md#adr-217)); liên quan. `ArcGallery` ([ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127)) không còn được dùng [TBD — hỏi Bảo: xoá mã cũ] | `products/:slug`, `products/:slug/looks?limit=2`, `products/:slug/related` | Có thể trượt |
+| `/san-pham/:slug` | `ProductDetailPage` theo chuẩn V2.1 ([ADR-215](../../LOG.md#adr-215), đề xuất): bộ ảnh `detail/ProductGallery` dính bên trái từ 768px (thêm cột ảnh thu nhỏ từ 1280px, vuốt ngang trên điện thoại, phóng to bằng `Lightbox`: Tab xoay vòng trong lớp, Esc và ←/→ chạy cả khi tiêu điểm rời ảnh), cột thông tin có số hiệu `No.NNN`, chọn màu rồi cỡ, số lượng, giá, dòng "chất liệu · dáng" và chip "Hợp để mặc" dẫn tới `/tim-kiem?occasions=<mã>`; các mục gập `detail/Accordion` ("Mô tả" mở sẵn, "Chất liệu và thông số", "Bảng cỡ và gợi ý cỡ", "Giao hàng và đổi trả"); thanh mua dính `detail/BuyBar` có ảnh thu nhỏ và chọn màu; đánh giá; "Gợi ý phối đồ" (tối đa 2 bộ chứa món đang xem, ẩn khi không có, [ADR-217](LOG.md#adr-217)); liên quan. `ArcGallery` ([ADR-126](LOG.md#adr-126), [ADR-127](LOG.md#adr-127)) không còn được dùng [TBD — hỏi Bảo: xoá mã cũ] | `products/:slug`, `products/:slug/looks?limit=2`, `products/:slug/related` | Có thể trượt |
 | `/san-pham` | `ProductListPage` hiện có, trang mẫu cho nhóm chép | `products?search=` | Giữ |
 | `*` | Trang không tìm thấy | — | Phải có |
 
@@ -140,7 +140,7 @@ Trang chủ                               Chi tiết sản phẩm
                                          └──────────────────────────────────────┘
 ```
 
-Chọn biến thể: chọn màu trước thì ảnh lọc theo màu đó (không có ảnh riêng thì dùng ảnh chung), cỡ không có biến thể đang bán với màu đã chọn thì hiện mờ và không bấm được; đủ màu và cỡ thì giá và mã hàng đổi theo. Thành phần dùng ở từ hai trang trở lên đặt trong `features/products/components/`; khối riêng của trang chủ trong `home/`, ô tìm kiếm trong `search/`, bộ lọc trong `filters/`. Mỗi thành phần một `*.module.css` theo [shared/design.md](../../shared/design.md) và [ADR-020](LOG.md#adr-020); `Catalog.module.css` đã tách và xoá.
+Chọn biến thể: chọn màu trước thì ảnh lọc theo màu đó (không có ảnh riêng thì dùng ảnh chung), cỡ không có biến thể đang bán với màu đã chọn thì hiện mờ và không bấm được; đủ màu và cỡ thì giá và mã hàng đổi theo. Màu và cỡ đang chọn nằm trên URL (`?color=&size=`, ghi bằng `replace`) và trang đọc thẳng từ đó, nên Back/Forward giữa hai sản phẩm hiện lại đúng màu, cỡ và ảnh của từng món; sang sản phẩm khác thì số lượng, ảnh đang xem và `Lightbox` về đầu vì trang dựng lại theo `key={slug}` ([ProductDetailPage.tsx](../../../apps/web/src/features/products/pages/ProductDetailPage.tsx), BUG-069). Mở từ kết quả lọc một họ màu (`?color=xanh-duong`) thì chọn màu đầu tiên có `family` trùng; `GET /products/:slug` trả `family` cho từng màu bằng cùng hàm `colorFamily` của bộ lọc, web không đoán họ từ mã màu (BUG-068). Thành phần dùng ở từ hai trang trở lên đặt trong `features/products/components/`; khối riêng của trang chủ trong `home/`, ô tìm kiếm trong `search/`, bộ lọc trong `filters/`. Mỗi thành phần một `*.module.css` theo [shared/design.md](../../shared/design.md) và [ADR-020](LOG.md#adr-020); `Catalog.module.css` đã tách và xoá.
 
 ## Task của PH-01
 

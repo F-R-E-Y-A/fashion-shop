@@ -411,12 +411,8 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     } as unknown as SearchDictionaryService;
     const inventory = {
       getStockStatuses: vi.fn().mockResolvedValue(new Map([['range-p', 'IN_STOCK']])),
-      getAvailableQuantities: vi.fn().mockResolvedValue(
-        new Map([
-          ['v-m-oos', 0],
-          ['v-l-ok', 5],
-        ]),
-      ),
+      getOutOfStockVariantIds: vi.fn().mockResolvedValue(new Set(['v-m-oos'])),
+      getAvailableQuantities: vi.fn(),
       getSoldQuantitiesByVariants: vi.fn().mockResolvedValue(new Map([['v-l-ok', 12]])),
     } as unknown as InventoryService;
     const semantic = {
@@ -431,16 +427,21 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     expect(all.items[0]?.price).toBe('199000');
     expect(all.items[0]?.stockStatus).toBe('IN_STOCK');
     expect(all.facets?.sizes).toEqual([{ code: 'L', count: 1 }]);
-    // Tai su dung ket qua getAvailableQuantities cua withLiveStock, khong truy van ton kho lan hai.
-    expect(inventory.getAvailableQuantities).toHaveBeenCalledTimes(1);
-    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
+    // Ca catalog chi hoi danh sach bien the het hang; ton cua the chi hoi cho san pham cua trang,
+    // khong doc so luong cua moi bien the o moi luot (ADR-235).
+    expect(inventory.getOutOfStockVariantIds).toHaveBeenCalledTimes(1);
+    expect(inventory.getStockStatuses).toHaveBeenCalledTimes(1);
+    expect(inventory.getStockStatuses).toHaveBeenCalledWith([
+      { id: 'range-p', variantIds: ['v-m-oos', 'v-l-ok'] },
+    ]);
+    expect(inventory.getAvailableQuantities).not.toHaveBeenCalled();
 
     const sizeM = await service.list(query({ sizes: ['M'] }));
     expect(sizeM.total).toBe(0);
 
     const sizeL = await service.list(query({ sizes: ['L'] }));
     expect(sizeL.items.map((item) => item.id)).toEqual(['range-p']);
-    expect(inventory.getStockStatuses).not.toHaveBeenCalled();
+    expect(inventory.getAvailableQuantities).not.toHaveBeenCalled();
 
     const hintsRes = await service.hints();
     expect(hintsRes.hints.length).toBeGreaterThan(0);

@@ -35,17 +35,29 @@ interface GroupInput {
   examples?: readonly string[];
 }
 
+const quoted = (items: readonly string[]): string => items.map((item) => `“${item}”`).join(', ');
+
 /** Dong "Da hieu: ..." va phan noi truy van; rong khi khong co y nao duoc hieu. */
 export function describeUnderstanding(suggestion: SuggestResponse | undefined): string {
   if (!suggestion) return '';
   // UC-03.2/AC15: cau hoi loai hang cua hang chua ban thi noi thang, khong liet ke y da hieu.
   const unavailable = suggestion.unavailable ?? [];
   if (unavailable.length > 0) return `Cửa hàng chưa bán ${unavailable.join(', ')}`;
+  // UC-03.2/AC18: tu go sai da sua thi noi ra, de khach biet cua hang dang tim theo tu nao.
+  const fixes = suggestion.interpretation.corrections ?? [];
+  const fixed = fixes.length
+    ? `Đang tìm ${quoted(fixes.map((fix) => fix.to))} thay cho ${quoted(fixes.map((fix) => fix.from))} · `
+    : '';
+  // UC-03.2/AC19: khong con ket qua vi mot cum khong khop thi noi cum do.
+  const unmatched = suggestion.unmatched ?? [];
+  if (suggestion.total === 0 && unmatched.length > 0) {
+    return `${fixed}Không tìm thấy ${quoted(unmatched)}`;
+  }
   const labels = suggestion.interpretation.chips.map((chip) => chip.label).join(' · ');
   const understood = labels ? `Đã hiểu: ${labels}` : 'Tìm theo chữ';
   return suggestion.relaxed.length > 0
-    ? `${understood} · đã ${suggestion.relaxed.join(', ')}`
-    : understood;
+    ? `${fixed}${understood} · đã ${suggestion.relaxed.join(', ')}`
+    : `${fixed}${understood}`;
 }
 
 /**

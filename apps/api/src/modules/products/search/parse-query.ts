@@ -1,6 +1,7 @@
 import { DEFAULT_DICTIONARY, type DictEntry, isStopWord } from './dictionary.js';
 import { ascii, hasAccent, lower } from './normalize-vi.js';
 import { formatPrice } from './price-buckets.js';
+import { correctWord, type Lexicon } from './typo-correction.js';
 
 /**
  * Hieu cau tim kiem tieng Viet: bien mot cau ("polo nữ trắng dưới 100k") thanh cac y co cau truc
@@ -44,6 +45,16 @@ export interface IntentChip {
   source: string;
 }
 
+/** Mot tu khach go sai da duoc sua truoc khi hieu cau (UC-03.2/AC18). */
+export interface QueryCorrection {
+  /** Tu khach go, chu thuong. */
+  from: string;
+  /** Tu cua hang hieu thanh. */
+  to: string;
+  /** Vi tri tu trong cau, tach theo khoang trang. */
+  idx: number;
+}
+
 export interface SearchIntent {
   categorySlugs: string[];
   audience: IntentAudience | null;
@@ -55,6 +66,7 @@ export interface SearchIntent {
   groups: TermGroup[];
   chips: IntentChip[];
   ignored: string[];
+  corrections: QueryCorrection[];
 }
 
 /** Hinh dang gui ra API (truong `interpretation`). */
@@ -76,6 +88,8 @@ export interface SearchInterpretation {
     tokens: number[];
   }>;
   ignored: string[];
+  /** Tu go sai da sua: giao dien noi "Dang tim «to» thay cho «from»". */
+  corrections: Array<{ from: string; to: string; token: number }>;
 }
 
 interface Token {
@@ -214,6 +228,8 @@ const range = (from: number, to: number): number[] =>
 export function parseQuery(
   q: string,
   dict: readonly DictEntry[] = DEFAULT_DICTIONARY,
+  /** Tu vung de sua tu go sai; khong truyen thi cau duoc hieu dung nhu khach go. */
+  lexicon?: Lexicon | null,
 ): SearchIntent {
   const toks = tokenize(q);
   const intent: SearchIntent = {
@@ -227,6 +243,7 @@ export function parseQuery(
     groups: [],
     chips: [],
     ignored: [],
+    corrections: [],
   };
   const use = (idx: number[]): void => idx.forEach((k) => (toks[k].used = true));
   const chip = (kind: ChipKind, value: string, label: string, idx: number[]): void => {
@@ -333,6 +350,20 @@ export function parseQuery(
     }
   }
 
+  // 2b. Sua tu go sai, sau gia va co (so va ma co khong phai tu), truoc tu dien de tu da sua con
+  // khop duoc danh muc, kieu dang. Tu goc giu o `raw` nen chip van chi dung tu khach go.
+  if (lexicon) {
+    for (const t of toks) {
+      if (t.used) continue;
+      const fixed = correctWord(t.low, lexicon);
+      if (!fixed) continue;
+      intent.corrections.push({ from: t.low, to: fixed.low, idx: t.idx });
+      t.low = fixed.low;
+      t.asc = fixed.asc;
+      t.acc = fixed.low !== fixed.asc;
+    }
+  }
+
   // 3. Cum tu tu dien, dai truoc ngan sau tai moi vi tri.
   for (let i = 0; i < toks.length; i++) {
     if (toks[i].used) continue;
@@ -390,7 +421,8 @@ export function parseQuery(
       if (!intent.groups.some((g) => g.kind === 'free' && g.value === term)) {
         intent.groups.push({ kind: 'free', value: term, label: `“${term}”`, terms: [term] });
       }
-      chip('free', term, `“${t.raw.replace(/[^\p{L}\p{N}]+$/u, '')}”`, [t.idx]);
+      const fixed = intent.corrections.some((c) => c.idx === t.idx);
+      chip('free', term, `“${fixed ? t.low : t.raw.replace(/[^\p{L}\p{N}]+$/u, '')}”`, [t.idx]);
     } else {
       intent.ignored.push(t.raw);
       t.used = true;
@@ -422,5 +454,6 @@ export function describeIntent(intent: SearchIntent): SearchInterpretation {
       tokens: c.idx,
     })),
     ignored: intent.ignored,
+    corrections: intent.corrections.map((c) => ({ from: c.from, to: c.to, token: c.idx })),
   };
 }

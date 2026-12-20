@@ -30,6 +30,7 @@
     "sizing:sync": "tsx scripts/sync-size-charts.ts",
     "search:eval": "npm run build && tsx scripts/search-eval/run.ts",
     "search:eval:v2": "npm run build && tsx scripts/search-eval/run-v2.ts",
+    "search:eval:typo": "npm run build && tsx scripts/search-eval/typo-bench.ts",
     "search:labels": "tsx scripts/search-eval/export-labels.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "ghn:sync-areas": "tsx scripts/sync-ghn-areas.ts",

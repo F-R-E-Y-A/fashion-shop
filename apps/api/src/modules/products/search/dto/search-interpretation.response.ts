@@ -29,6 +29,13 @@ export class InterpretationChipResponse {
   tokens!: number[];
 }
 
+/** Mot tu go sai da duoc sua truoc khi hieu cau (UC-03.2/AC18). */
+export class QueryCorrectionResponse {
+  @ApiProperty({ description: 'Tu khach go, chu thuong, vd "khaoc"' }) from!: string;
+  @ApiProperty({ description: 'Tu cua hang da hieu thanh, vd "khoác"' }) to!: string;
+  @ApiProperty({ description: 'Vi tri tu do trong cau (tach theo khoang trang)' }) token!: number;
+}
+
 /** Nhung gi bo hieu truy van doc ra tu cau tim kiem (UC-03.2). */
 export class SearchInterpretationResponse {
   @ApiProperty({ type: [String] }) categorySlugs!: string[];
@@ -48,4 +55,9 @@ export class SearchInterpretationResponse {
   @ApiProperty({ type: [InterpretationChipResponse] }) chips!: InterpretationChipResponse[];
   @ApiProperty({ type: [String], description: 'Cac tu qua ngan nen bi bo qua' })
   ignored!: string[];
+  @ApiProperty({
+    type: [QueryCorrectionResponse],
+    description: 'Tu go sai da sua; rong khi cau duoc hieu dung nhu khach go (UC-03.2/AC18)',
+  })
+  corrections!: QueryCorrectionResponse[];
 }

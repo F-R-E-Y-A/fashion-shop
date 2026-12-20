@@ -26,6 +26,11 @@ export class SuggestResponse {
     description: 'Loai hang trong cau ma cua hang chua ban; rong neu khong co (UC-03.2/AC15)',
   })
   unavailable!: string[];
+  @ApiProperty({
+    type: [String],
+    description: 'Cum tu trong cau khong san pham nao khop; rong neu khong co (UC-03.2/AC19)',
+  })
+  unmatched!: string[];
   @ApiProperty({ type: [ProductResponse] }) products!: ProductResponse[];
   @ApiProperty({ type: [SuggestCategoryResponse] }) categories!: SuggestCategoryResponse[];
   @ApiProperty({ type: [SuggestQueryResponse] }) queries!: SuggestQueryResponse[];

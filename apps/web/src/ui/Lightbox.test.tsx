@@ -46,6 +46,38 @@ describe('Lightbox (PH-01)', () => {
     expect(screen.getByText('3 / 3')).toBeInTheDocument();
   });
 
+  it('BUG-074 RT-22 Tab xoay vong trong lightbox, khong thoat ra trang nen', () => {
+    render(
+      <>
+        <button type="button">Nút nền</button>
+        <TestHost />
+      </>,
+    );
+    const close = screen.getByRole('button', { name: 'Đóng thư viện' });
+    const next = screen.getByRole('button', { name: 'Ảnh tiếp theo' });
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(next).toHaveFocus();
+    fireEvent.keyDown(next, { key: 'Tab' });
+    expect(close).toHaveFocus();
+    // Focus da roi ra nen (bam vao anh, trinh duyet dua focus ve body): Tab keo ve lightbox.
+    screen.getByRole('button', { name: 'Nút nền' }).focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Tab' });
+    expect(close).toHaveFocus();
+  });
+
+  it('BUG-074 RT-22 Esc va mui ten van chay khi focus da roi khoi backdrop', () => {
+    render(<TestHost />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(document.body).toHaveFocus();
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' });
+    expect(screen.getByText('1 / 3')).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('khoa cuon trang nen khi mo va tra lai khi dong', () => {
     const { unmount } = render(<TestHost />);
     expect(document.body.style.overflow).toBe('hidden');
