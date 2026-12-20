@@ -1,6 +1,7 @@
 import {
   ImageStorage,
   type StoredImage,
+  type StoredImagePage,
   type UploadTicket,
 } from '../../src/infra/storage/image-storage.js';
 
@@ -33,6 +34,19 @@ export class FakeImageStorage extends ImageStorage {
   inspect(key: string): Promise<StoredImage | null> {
     if (this.failInspect) return Promise.reject(new Error('kho anh gia lap loi'));
     return Promise.resolve(this.images.get(key) ?? null);
+  }
+
+  readonly listCalls: string[] = [];
+
+  list(prefix: string, cursor?: string | null, max = 50): Promise<StoredImagePage> {
+    this.listCalls.push(prefix);
+    const all = [...this.images.values()].filter((i) => i.key.startsWith(`${prefix}/`)).reverse();
+    const start = cursor ? Number(cursor) : 0;
+    const end = start + max;
+    return Promise.resolve({
+      items: all.slice(start, end),
+      nextCursor: end < all.length ? String(end) : null,
+    });
   }
 
   deliveryUrl(key: string): string {
@@ -73,6 +87,7 @@ export class FakeImageStorage extends ImageStorage {
     this.images.clear();
     this.removed.length = 0;
     this.removeCalls.length = 0;
+    this.listCalls.length = 0;
     this.failInspect = false;
     this.failRemove = false;
     this.gate = null;

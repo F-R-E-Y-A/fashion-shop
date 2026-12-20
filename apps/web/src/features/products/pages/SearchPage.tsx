@@ -77,7 +77,7 @@ export function SearchPage() {
   const activeCount =
     countActiveFilters(params) +
     (interpretation?.chips.filter((chip) => FILTER_CHIP_KINDS.has(chip.kind)).length ?? 0);
-  const sort: ProductSort = params.sort ?? interpretation?.sort ?? (q ? 'relevance' : 'newest');
+  const sort: ProductSort = params.sort ?? interpretation?.sort ?? (q ? 'relevance' : 'featured');
   const title = q ? `Kết quả cho “${q}”` : filters.length ? 'Sản phẩm đã lọc' : 'Tất cả sản phẩm';
   const terms = interpretation?.termGroups.flat();
   const corrections = interpretation?.corrections ?? [];

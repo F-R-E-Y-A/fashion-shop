@@ -1367,3 +1367,32 @@ Thực tế: (điền sau khi đo trên staging).
 
 ### Điều kiện xem lại
 Staging vẫn chậm sau khi gộp (khi đó đo phần nạp lại catalog mỗi 30 giây, hiện tốn khoảng 100 ms và 80 ms CPU ở máy đo); Inventory đổi cách tính tồn khả dụng; số biến thể hết hàng lên tới hàng nghìn; tìm kiếm chuyển sang SQL hoặc pgvector.
+
+<a id="adr-228"></a>
+## 2026-12-18 · ADR-228 — Danh sách sản phẩm mặc định xếp "Đề xuất": xen kẽ danh mục con, xáo ổn định theo ngày
+
+**Loại:** quyết định · **Phạm vi:** products (bộ máy tìm kiếm `catalog-engine`), trang danh mục và trang tìm kiếm · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+
+- Trang danh mục gửi `sort=newest` khi khách chưa chọn (`apps/web/src/features/products/pages/CategoryPage.tsx`); bộ máy xếp theo thứ tự nạp `created_at` giảm dần (`apps/api/src/modules/products/search/catalog-engine.ts`, `SORTS.newest`).
+- Dữ liệu nạp theo từng lô danh mục nên các món cùng loại có `created_at` sát nhau: trang Nữ/Nam ra một khối quần rồi mới tới áo.
+
+### Phương án
+
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Xáo ngẫu nhiên mỗi lần gọi | Đơn giản | Phân trang lặp hoặc sót món; danh sách nhảy khi bấm lại | Có |
+| **B. "Đề xuất": trong mỗi danh mục con xếp nổi bật, bán chạy, mới; rồi lấy luân phiên mỗi danh mục một món; món cùng vòng xáo bằng băm FNV-1a (id + ngày UTC) (chọn)** | Xen kẽ thật; đổi mỗi ngày nhưng ổn định trong ngày nên phân trang đúng; không thêm cột | Danh mục ít món cạn sớm, cuối danh sách còn khối danh mục nhiều món | Có, đổi mặc định về `newest` |
+| C. Cột điểm nổi bật cho admin xếp tay | Kiểm soát hoàn toàn | Thêm migration, việc nhập tay | Có |
+
+**Chọn B.** Trade-off chấp nhận: "Mới nhất" vẫn còn trong hộp sắp xếp cho khách muốn xem hàng mới.
+
+### Kết quả mong đợi → thực tế
+
+Mong đợi: `catalog-engine.spec.ts` (mục ADR-228) xanh; trên staging trang Nữ/Nam xen kẽ áo, quần.
+Thực tế: 18/12 kiểm thử đơn vị xanh trên máy; chưa xem trên staging.
+
+### Điều kiện xem lại
+
+Có dữ liệu hành vi đủ lớn để xếp theo mức quan tâm thật, hoặc nhóm làm phương án C.

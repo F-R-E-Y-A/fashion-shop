@@ -101,7 +101,7 @@ export interface CategoryDetail {
   children: CategoryChild[];
 }
 export type ProductSort =
-  'relevance' | 'newest' | 'bestselling' | 'rating' | 'price_asc' | 'price_desc';
+  'featured' | 'relevance' | 'newest' | 'bestselling' | 'rating' | 'price_asc' | 'price_desc';
 export type Audience = 'nam' | 'nu';
 export type ListProductsParams = {
   page?: number;

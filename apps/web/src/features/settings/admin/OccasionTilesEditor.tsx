@@ -1,6 +1,9 @@
+import { useState } from 'react';
+
 import type { ActiveOccasion } from '../settings.api.js';
 import { type HomepageOccasionTileConfig, isSafeSettingUrl } from '../settings.types.js';
 import styles from './AdminSettingsPage.module.css';
+import { type LoadLibrary, MediaLibraryPicker } from './MediaLibraryPicker.js';
 
 /** Cung gioi han voi UpdateHomepageOccasionTileDto va MAX_OCCASION_TILES cua may chu (ADR-218). */
 export const MAX_OCCASION_TILES = 8;
@@ -50,6 +53,8 @@ export function OccasionTilesEditor({
   occasionsFailed,
   disabled,
   onChange,
+  loadLibrary,
+  libraryKey,
 }: {
   tiles: HomepageOccasionTileConfig[];
   /** undefined: dang tai danh sach dip. */
@@ -57,7 +62,11 @@ export function OccasionTilesEditor({
   occasionsFailed: boolean;
   disabled: boolean;
   onChange: (tiles: HomepageOccasionTileConfig[]) => void;
+  /** Khong truyen (kho anh tat): chi con o dan URL. */
+  loadLibrary?: LoadLibrary;
+  libraryKey?: readonly unknown[];
 }) {
+  const [pickingId, setPickingId] = useState<string | null>(null);
   const nameOf = (code: string) => occasions?.find((o) => o.code === code)?.name;
   const unused = (occasions ?? []).filter((o) => !tiles.some((t) => t.occasionCode === o.code));
   const canAdd = !disabled && tiles.length < MAX_OCCASION_TILES && unused.length > 0;
@@ -191,20 +200,68 @@ export function OccasionTilesEditor({
                   <span className={styles.hint}>Để trống thì dùng tên dịp.</span>
                 </label>
 
-                <label className={styles.fieldFull}>
-                  <span>Ảnh ô (URL, tùy chọn)</span>
-                  <input
-                    type="text"
-                    maxLength={OCCASION_TILE_URL_MAX}
-                    placeholder="https://… hoặc /images/…"
-                    value={tile.imageUrl}
-                    disabled={disabled}
-                    onChange={(e) => update(index, { imageUrl: e.target.value })}
-                  />
+                <div className={styles.fieldFull}>
+                  <label className={styles.field}>
+                    <span>Ảnh ô (URL, tùy chọn)</span>
+                    <input
+                      type="text"
+                      maxLength={OCCASION_TILE_URL_MAX}
+                      placeholder="https://… hoặc /images/…"
+                      value={tile.imageUrl}
+                      disabled={disabled}
+                      onChange={(e) => update(index, { imageUrl: e.target.value })}
+                    />
+                  </label>
+                  <div className={styles.tileImageRow}>
+                    {tile.imageUrl.trim() && isSafeSettingUrl(tile.imageUrl) && (
+                      <img
+                        className={styles.tilePreview}
+                        src={tile.imageUrl.trim()}
+                        alt={`Ảnh đang chọn cho ô ${title}`}
+                        width={64}
+                        height={64}
+                        decoding="async"
+                      />
+                    )}
+                    {loadLibrary && libraryKey && (
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        disabled={disabled}
+                        aria-expanded={pickingId === tile.id}
+                        onClick={() => setPickingId(pickingId === tile.id ? null : tile.id)}
+                      >
+                        Chọn từ thư viện ảnh
+                      </button>
+                    )}
+                    {tile.imageUrl && (
+                      <button
+                        type="button"
+                        className={styles.smallButton}
+                        disabled={disabled}
+                        onClick={() => update(index, { imageUrl: '' })}
+                      >
+                        Bỏ ảnh
+                      </button>
+                    )}
+                  </div>
                   <span className={styles.hint}>
-                    Để trống thì trang chủ tự lấy ảnh món bán chạy của dịp này.
+                    Chọn ảnh có sẵn trên kho hoặc dán URL. Để trống thì trang chủ tự lấy ảnh món bán
+                    chạy của dịp này.
                   </span>
-                </label>
+                </div>
+                {pickingId === tile.id && loadLibrary && libraryKey && (
+                  <MediaLibraryPicker
+                    load={loadLibrary}
+                    queryKeyBase={libraryKey}
+                    selectedUrl={tile.imageUrl}
+                    onPick={(url) => {
+                      update(index, { imageUrl: url });
+                      setPickingId(null);
+                    }}
+                    onClose={() => setPickingId(null)}
+                  />
+                )}
               </div>
             </div>
           );

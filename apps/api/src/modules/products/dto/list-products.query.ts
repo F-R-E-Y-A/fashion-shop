@@ -24,6 +24,7 @@ import { COLOR_FAMILY_KEYS } from '../search/color-family.js';
 import { ATTR_KEY_PATTERN } from '../search/product-attributes.js';
 
 export const PRODUCT_SORTS = [
+  'featured',
   'newest',
   'price_asc',
   'price_desc',
@@ -221,7 +222,7 @@ export class ListProductsQuery extends PageQuery {
   @ApiPropertyOptional({
     enum: PRODUCT_SORTS,
     description:
-      'Mac dinh: moi nhat; khi co search thi theo do lien quan. relevance chi co y nghia khi co search',
+      'Mac dinh: de xuat (xen ke danh muc con, ADR-228); khi co search thi theo do lien quan. relevance chi co y nghia khi co search',
   })
   @IsIn(PRODUCT_SORTS)
   @IsOptional()

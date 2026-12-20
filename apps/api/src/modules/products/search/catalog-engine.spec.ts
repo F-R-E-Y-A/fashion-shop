@@ -226,10 +226,11 @@ describe('search: hieu cau va loc', () => {
     expect(r.intent.groups).toEqual([]);
   });
 
-  it('khong co cau hoi va khong co bo loc thi tra ca danh sach theo thu tu nap', () => {
-    const r = search(CATALOG);
-    expect(ids(r)).toEqual(CATALOG.map((p) => p.id));
-    expect(r.sort).toBe('newest');
+  it('khong co cau hoi va khong co bo loc thi tra ca danh sach, mac dinh "de xuat"', () => {
+    const r = search(CATALOG, { seed: 's' });
+    expect([...ids(r)].sort()).toEqual(CATALOG.map((p) => p.id).sort());
+    expect(r.sort).toBe('featured');
+    expect(ids(search(CATALOG, { sort: 'newest' }))).toEqual(CATALOG.map((p) => p.id));
   });
 });
 
@@ -347,7 +348,7 @@ describe('search: gop hang luat va ngu nghia (ADR-048)', () => {
     const prices = byPrice.items.map((p) => p.price);
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
     const onlyPrice = search(CATALOG, { q: 'dưới 100k' }, undefined, sim);
-    expect(onlyPrice.sort).toBe('newest');
+    expect(onlyPrice.sort).toBe('featured');
     expect(onlyPrice.semantic.applied).toBe(false);
   });
 
@@ -442,6 +443,41 @@ describe('PH-01 Issue #192: BUG-030 (ND-14 loc co ton kho + mau x co) va viec 73
       'one5',
       'unrated',
     ]);
+  });
+});
+
+describe('ADR-228 thu tu "de xuat": xen ke danh muc con, xao on dinh theo ngay', () => {
+  // Nap theo lo danh muc: 4 quan roi 4 ao, dung nhu du lieu staging.
+  const LOTS = prepareProducts([
+    ...[1, 2, 3, 4].map((k) => row({ id: `q${k}`, name: `Quần ${k}`, cat: 'quan-jeans' })),
+    ...[1, 2, 3, 4].map((k) => row({ id: `a${k}`, name: `Áo ${k}`, cat: 'ao-thun' })),
+  ]);
+  const catOf = (id: string) => (id.startsWith('q') ? 'q' : 'a');
+
+  it('khong con hai mon cung danh muc dung canh nhau khi hai danh muc bang so mon', () => {
+    const order = ids(search(LOTS, { seed: '2026-12-18' }));
+    expect(order).toHaveLength(8);
+    for (let i = 1; i < order.length; i += 1) {
+      if (i % 2 === 1) expect(catOf(order[i]!)).not.toBe(catOf(order[i - 1]!));
+    }
+  });
+
+  it('cung seed thi cung thu tu (phan trang on dinh); seed khac co the doi thu tu trong vong', () => {
+    const a = ids(search(LOTS, { seed: 'x' }));
+    expect(ids(search(LOTS, { seed: 'x' }))).toEqual(a);
+    const seeds = ['d1', 'd2', 'd3', 'd4', 'd5', 'd6'].map(
+      (seed) => ids(search(LOTS, { seed }))[0],
+    );
+    expect(new Set(seeds).size).toBeGreaterThan(1);
+  });
+
+  it('trong mot danh muc: noi bat roi ban chay dung truoc mon moi hon', () => {
+    const products = prepareProducts([
+      row({ id: 'new', name: 'Áo mới', cat: 'ao-thun' }),
+      row({ id: 'sold', name: 'Áo bán chạy', cat: 'ao-thun', soldCount: 9 }),
+      row({ id: 'star', name: 'Áo nổi bật', cat: 'ao-thun', featured: true }),
+    ]);
+    expect(ids(search(products, { seed: 's' }))).toEqual(['star', 'sold', 'new']);
   });
 });
 
