@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-12-06
+updated: 2026-12-18
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -90,7 +90,7 @@ Là một **khách vãng lai**, tôi muốn **nhập từ khoá và thấy sản
 ### Luồng phụ và ngoại lệ
 | Mã | Tình huống | Hệ thống xử lý |
 |---|---|---|
-| E1 | Không có kết quả | API nới dần phần hiểu từ câu hỏi (bỏ từ khoá, dịp mặc, màu, cỡ, giá) và ghi rõ đã bỏ gì trong `relaxed`; màu, cỡ, khoảng giá khách tự bấm giữ nguyên; hết ràng buộc mà vẫn rỗng thì trả rỗng. Giao diện gợi ý các danh mục gốc và câu mẫu |
+| E1 | Không có kết quả | API nới dần phần hiểu từ câu hỏi (bỏ từ khoá không khớp gì trước, rồi các từ khoá còn lại, dịp mặc, màu, cỡ, giá), ghi đã bỏ gì trong `relaxed` và cụm không sản phẩm nào khớp trong `unmatched`; màu, cỡ, khoảng giá khách tự bấm giữ nguyên; hết ràng buộc mà vẫn rỗng thì trả rỗng. Bỏ cụm không khớp mà câu chỉ còn danh mục hay đối tượng thì không trả cả danh mục (AC19). Giao diện gợi ý các danh mục gốc và câu mẫu |
 | E2 | Từ khoá dưới 2 ký tự | Trả 400 |
 | E3 | Từ khoá quá 120 ký tự | Trả 400 (giới hạn hiện có trong DTO liệt kê) |
 
@@ -98,11 +98,11 @@ Là một **khách vãng lai**, tôi muốn **nhập từ khoá và thấy sản
 | Mã | Quy tắc |
 |---|---|
 | BR1 | Không phân biệt chữ hoa, chữ thường |
-| BR2 | Phạm vi tìm: tên, danh mục, màu và mô tả; chịu lỗi gõ một hai chữ với từ từ 4 ký tự; có dấu so bản có dấu, không dấu so bản không dấu. Thương hiệu để sau (0 sản phẩm có thương hiệu) |
+| BR2 | Phạm vi tìm: tên, danh mục, màu và mô tả; có dấu so bản có dấu, không dấu so bản không dấu. Chịu lỗi gõ hai lớp: sửa từ gõ sai trước khi hiểu câu (AC18, ngưỡng theo độ dài ở [ADR-230](LOG.md#adr-230)), rồi so gần đúng một hai chữ trong từng sản phẩm với từ không dấu từ 4 ký tự. Thương hiệu để sau (0 sản phẩm có thương hiệu) |
 | BR3 | Chỉ trả sản phẩm thoả UC-03.1/BR1 |
 
 ### Đường dẫn API
-Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tránh hai đường liệt kê, và tránh chữ `search` bị hiểu thành một slug. Gợi ý cho ô tìm kiếm toàn cục: `GET /api/search/suggest?q=` (giới hạn 60 lần mỗi phút mỗi IP, `429` kèm `Retry-After`). Hình dạng phản hồi (`interpretation`, `relaxed`, `facets`) theo Swagger `/api/docs`.
+Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tránh hai đường liệt kê, và tránh chữ `search` bị hiểu thành một slug. Gợi ý cho ô tìm kiếm toàn cục: `GET /api/search/suggest?q=` (giới hạn 60 lần mỗi phút mỗi IP, `429` kèm `Retry-After`). Hình dạng phản hồi (`interpretation`, `relaxed`, `unmatched`, `related`, `facets`) theo Swagger `/api/docs`.
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) `?search=áo` trả sản phẩm liên quan
@@ -122,6 +122,9 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC15** (âm) Câu hỏi loại hàng mà không sản phẩm đang bán nào có trong tên hay danh mục ("túi xách nữ", "giày thể thao nam", "áo dài truyền thống") trả rỗng, không nới, `facets` cũng rỗng; phản hồi có `unavailable` ghi loại hàng theo cách khách gõ, giao diện nói "Cửa hàng chưa bán …" ([ADR-223](LOG.md#adr-223))
 - **AC16** (thuận) Câu ý định mùa lạnh ("áo giữ ấm mùa đông") ra đồ nỉ, áo khoác; tên kiểu gõ sai hay gõ tiếng Anh ("bay tee", "jogger") ra đúng kiểu
 - **AC17** (thuận) Câu có màu ("áo tím than") đưa sản phẩm có tên màu đó trong tên lên trước khi xếp theo độ liên quan; khách tự chọn cách sắp thì giữ thứ tự khách chọn
+- **AC18** (thuận) Từ gõ sai được sửa trước khi hiểu câu, theo từ vựng của từ điển và tên sản phẩm đang bán: đảo hai chữ kề nhau, thiếu, thừa hay sai một chữ ("ao khaoc nu", "quan jen nam", "legin tap nu"), dấu thiếu hay đặt sai, lẫn hỏi ngã ("thăt lung da", "áo nử"); phản hồi ghi `interpretation.corrections`, giao diện nói "Đang tìm “khoác” thay cho “khaoc”". Không sửa chữ đang gõ dở ("kho"), âm tiết tiếng Việt đúng chính tả ("tiệc", "sọt") và loại hàng chưa bán ([ADR-230](LOG.md#adr-230))
+- **AC19** (âm) Câu có cụm không sản phẩm nào khớp mà bỏ cụm đó chỉ còn danh mục hay đối tượng ("áo hoodie", "áo đi phỏng vấn", "đồ đi học cho nữ") trả `items: []`, `total: 0`, không nới; `unmatched` ghi cụm đó theo cách khách gõ và `related` đưa tối đa 8 gợi ý của phần còn lại (xếp theo độ gần nghĩa khi bật ngữ nghĩa, không thì theo bán chạy) kèm tổng số và câu còn lại. Giao diện nói "Không tìm thấy “hoodie”" và bày gợi ý ở khối riêng. Không còn danh mục hay đối tượng thì trả rỗng như AC3
+- **AC20** (biên) Nới vì giá, màu hay cỡ chứ không vì thiếu hàng ("polo nữ trắng dưới 1k") vẫn trả kết quả kèm `relaxed`, `unmatched` rỗng; câu còn từ khoá khớp được thì chỉ bỏ từ không khớp ("sơ mi nữ dài tây" bỏ "tây", vẫn ra sơ mi dài tay)
 
 ---
 
@@ -191,6 +194,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 | BR3 | Cỡ không có biến thể đang bán cho màu đã chọn, hoặc hết hàng, vẫn hiện nhưng mờ và không chọn được |
 | BR4 | Có `sale_price` thì gạch `list_price` và làm nổi `sale_price` |
 | BR5 | Nút cỡ xếp theo `sizes.sort_order`; ô màu vẽ bằng `colors.hex` |
+| BR6 | Màu, cỡ đang chọn nằm trên đường dẫn (`?color=&size=`): Back/Forward hiện lại đúng màu, cỡ và ảnh của mục lịch sử đó; sang sản phẩm khác không mang lựa chọn cũ. Mở từ kết quả lọc một họ màu thì chọn màu đầu tiên có họ trùng, họ do máy chủ phân theo tên màu như UC-03.3 (trường `family` của từng màu) |
 
 ### Đường dẫn API
 | Phương thức | Đường dẫn | Việc | Lỗi |

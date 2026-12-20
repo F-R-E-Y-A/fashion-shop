@@ -6,7 +6,9 @@ export type ReturnStatus =
 export type ReturnReason =
   'SIZE_MISMATCH' | 'NOT_AS_EXPECTED' | 'DEFECTIVE' | 'WRONG_ITEM' | 'CHANGED_MIND';
 export type RefundMethod = 'GATEWAY' | 'BANK_TRANSFER' | 'VOUCHER';
-export type ReturnBlocker = 'NOT_DELIVERED' | 'WINDOW_CLOSED' | 'RETURN_EXISTS' | 'NOT_PAID';
+/** REFUND_PENDING: trang don da hien "Đang xử lý hoàn tiền", nen nut tra hang chi an di. */
+export type ReturnBlocker =
+  'NOT_DELIVERED' | 'WINDOW_CLOSED' | 'RETURN_EXISTS' | 'NOT_PAID' | 'REFUND_PENDING';
 
 export interface EligibleItem {
   orderItemId: string;

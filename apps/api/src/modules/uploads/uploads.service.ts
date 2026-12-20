@@ -24,6 +24,7 @@ import type {
   UploadPurpose,
   UploadTicketResponse,
 } from './dto/upload.dto.js';
+import { MEDIA_KEY_PATTERN } from './media-key.js';
 
 /** Moi nguoi mot thu muc: khoa cua nguoi khac khong bao gio qua duoc buoc kiem tien to. */
 export const REVIEW_MEDIA_ROOT = 'freya/reviews';
@@ -135,7 +136,13 @@ export class UploadsService {
     this.assertEnabled();
     if (new Set(keys).size !== keys.length) throw invalidMedia('Một ảnh bị gửi hai lần.');
     const prefix = `${MEDIA_ROOTS[purpose]}/${userId}/`;
-    if (keys.some((key) => !key.startsWith(prefix) || key.length === prefix.length)) {
+    // Mau khoa chan `.`/`..`/doan rong truoc ca so lan kho (BUG-020): qua tien to chua du.
+    if (
+      keys.some(
+        (key) =>
+          !MEDIA_KEY_PATTERN.test(key) || !key.startsWith(prefix) || key.length === prefix.length,
+      )
+    ) {
       throw invalidMedia('Ảnh không thuộc phiên tải lên của bạn.');
     }
     // Khoa tu che hoac da gan thi khong ton lenh Admin API (BUG-056): chi hoi kho khi con phieu cho.

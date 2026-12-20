@@ -3,6 +3,7 @@
   min-width: 0;
 }
 .hint,
+.corrected,
 .relaxed {
   margin: 12px var(--gutter);
   font-size: 0.86rem;

@@ -54,8 +54,18 @@ export function signCloudinaryParams(
     .digest('hex');
 }
 
-/** public_id co dau `/` (thu muc): ma hoa tung doan, giu dau `/`. */
-const encodeKey = (key: string) => key.split('/').map(encodeURIComponent).join('/');
+/**
+ * public_id co dau `/` (thu muc): ma hoa tung doan, giu dau `/`. Doan `.`, `..` hay rong thi nem
+ * (BUG-020): URL chuan hoa `..` (ca `%2e%2e`) nen khoa do leo khoi `resources/image/upload` sang
+ * cua Admin API khac, mang theo Basic auth.
+ */
+const encodeKey = (key: string) => {
+  const segments = key.split('/');
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    throw new Error('Khoa anh khong hop le');
+  }
+  return segments.map(encodeURIComponent).join('/');
+};
 
 export class CloudinaryImageStorage extends ImageStorage {
   readonly enabled = true;

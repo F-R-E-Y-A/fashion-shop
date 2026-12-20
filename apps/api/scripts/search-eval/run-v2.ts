@@ -49,9 +49,11 @@ process.env.SEARCH_SEMANTIC = useModel ? 'local' : 'off';
 // Danh gia chat luong khong de qua han cat ngang; do tre do rieng o duoi.
 process.env.SEARCH_SEMANTIC_TIMEOUT_MS = '5000';
 
-const { queries } = JSON.parse(
+const { queries, duyet } = JSON.parse(
   readFileSync(new URL('./bo-cau-v2.json', import.meta.url), 'utf8'),
-) as { queries: EvalQuery[] };
+) as { queries: EvalQuery[]; duyet?: string };
+// Ai duyet nhan ghi o truong `duyet` cua bo cau; khong co thi nhan con la nhap.
+const labelNote = duyet ? 'nguoi duyet: truong duyet cua bo-cau-v2.json' : 'chua duyet';
 const f3 = (x: number): string => x.toFixed(3).replace('.', ',');
 const ms = (x: number): string => `${x.toFixed(1).replace('.', ',')} ms`;
 
@@ -142,7 +144,7 @@ async function main(): Promise<void> {
   const out: string[] = ['# Danh gia tim kiem v2: luat / ngu nghia / lai\n'];
   const sets = setArg === 'all' ? (['dev', 'test'] as const) : ([setArg] as ('dev' | 'test')[]);
   out.push(
-    `Xuat bang \`npm run search:eval:v2 -w apps/api\` tai commit \`${sha}\`${dirty}, ngay ${new Date().toISOString().slice(0, 10)}. ${slugs.size} san pham, ${queries.length} cau trong \`bo-cau-v2.json\`, nhan status: ${[...new Set(queries.map((c) => c.status))].join(', ')} (chua duyet). Mo hinh: ${useModel ? `${model}, nap va nhung catalog ${(warmup / 1000).toFixed(1)} s` : 'khong dung'}.\n`,
+    `Xuat bang \`npm run search:eval:v2 -w apps/api\` tai commit \`${sha}\`${dirty}, ngay ${new Date().toISOString().slice(0, 10)}. ${slugs.size} san pham, ${queries.length} cau trong \`bo-cau-v2.json\`, nhan status: ${[...new Set(queries.map((c) => c.status))].join(', ')} (${labelNote}). Mo hinh: ${useModel ? `${model}, nap va nhung catalog ${(warmup / 1000).toFixed(1)} s` : 'khong dung'}.\n`,
   );
   out.push(
     `Recall@${EVAL_K} = lien quan trong ${EVAL_K} dau / min(tong lien quan, ${EVAL_K}); MRR = 1/hang lien quan dau tien; nDCG@${EVAL_K} theo nhan 2/1. Trung binh tren cau co nhan; cau am tinh rieng. Che do lai = luat roi xep lai bang ngu nghia (hanh vi hien tai); ngu nghia = cosine thuan tren ca catalog, chua co nguong nen luon tra du ${EVAL_K} san pham.\n`,

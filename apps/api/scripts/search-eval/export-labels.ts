@@ -9,8 +9,9 @@ import { PrismaClient } from '../../src/generated/prisma/client.js';
 import { prismaConnection } from '../../src/infra/prisma/connection.js';
 
 /**
- * Xuat bo-cau-v2.json thanh tep Markdown de Bao duyet: moi cau kem ten san pham da gan nhan (ten
- * lay tu CSDL theo slug). Ghi ra duyet-nhan.md canh bo cau.
+ * Xuat bo-cau-v2.json thanh tep Markdown de nguoi doc soat nhan: moi cau kem ten san pham da gan nhan
+ * (ten lay tu CSDL theo slug). Ghi ra duyet-nhan.md canh bo cau. Dong dau ghi ai da duyet, lay tu
+ * truong `duyet` cua tep JSON; khong co truong do thi nhan con la nhap.
  *
  *   npm run search:labels -w apps/api
  */
@@ -35,14 +36,17 @@ async function main(): Promise<void> {
   try {
     const products = await prisma.product.findMany({ select: { slug: true, name: true } });
     const names = new Map(products.map((p) => [p.slug, p.name]));
-    const { queries } = JSON.parse(
+    const { queries, duyet } = JSON.parse(
       readFileSync(new URL('./bo-cau-v2.json', import.meta.url), 'utf8'),
-    ) as { queries: EvalQuery[] };
+    ) as { queries: EvalQuery[]; duyet?: string };
+    const reviewed = duyet ? `Nhãn đã duyệt: ${duyet}` : 'Nhãn NHÁP, chờ Bảo duyệt.';
 
     const out: string[] = [
       '# Duyệt nhãn bộ đánh giá tìm kiếm v2',
       '',
-      'Nhãn NHÁP, chờ Bảo duyệt. Sinh từ `bo-cau-v2.json` bằng `npm run search:labels -w apps/api`; sửa nhãn trong tệp JSON rồi sinh lại, không sửa tay tệp này.',
+      reviewed,
+      '',
+      'Sinh từ `bo-cau-v2.json` bằng `npm run search:labels -w apps/api`; sửa nhãn trong tệp JSON rồi sinh lại, không sửa tay tệp này.',
       'Mức 2 = đúng ý, mức 1 = chấp nhận được; sản phẩm không liệt kê = không liên quan. Câu không có nhãn là câu shop không bán (kỳ vọng 0 kết quả).',
       `Mỗi mức chỉ hiện tối đa ${MAX_SHOWN} sản phẩm đầu; danh sách đầy đủ nằm trong JSON.`,
       '',

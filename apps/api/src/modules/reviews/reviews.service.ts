@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import type { PageQuery } from '../../common/pagination/page.query.js';
 import { type Page, skipOf, toPage } from '../../common/pagination/page.response.js';
-import type { FitFeedback, Prisma } from '../../generated/prisma/client.js';
+import type { FitFeedback, Prisma, ReviewStatus } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { OrdersService, type PurchasedItem } from '../orders/index.js';
 import { ProductsService } from '../products/index.js';
@@ -333,6 +333,14 @@ export class ReviewsService {
     let row: MyReviewRow;
     try {
       row = await this.prisma.$transaction(async (transaction) => {
+        // Khoa dong reviews truoc dong products nhu remove (ADR-054) va doc trang thai DUOI khoa:
+        // quan tri co the vua duyet sau lan doc `current` o tren, ma duyet khong doi editCount. Quyet
+        // dinh tinh lai diem theo ban do, khong theo ban doc truoc (BUG-058).
+        const [locked] = await transaction.$queryRaw<{ moderation_status: ReviewStatus }[]>`
+          SELECT moderation_status FROM public.reviews
+          WHERE id = ${reviewId}::uuid AND deleted_at IS NULL
+          FOR UPDATE`;
+        if (!locked) throw reviewNotEditable();
         const claimed = await transaction.review.updateMany({
           where: {
             id: reviewId,
@@ -374,7 +382,7 @@ export class ReviewsService {
             });
           }
         }
-        if (current.moderationStatus === 'APPROVED' || status === 'APPROVED') {
+        if (locked.moderation_status === 'APPROVED' || status === 'APPROVED') {
           await this.ratings.recompute(current.productId, transaction);
         }
         return transaction.review.findUniqueOrThrow({

@@ -1,6 +1,6 @@
 ---
 title: UC-04.2 — tạo sản phẩm từ quản trị viên
-updated: 2026-11-20
+updated: 2026-12-18
 status: đề xuất, đang triển khai Đợt 4
 owner: Tài
 ---
@@ -25,7 +25,7 @@ Tại `/admin/products/new`, ADMIN chọn danh mục lá, thương hiệu (tùy 
 - [ ] **AC54** (thuận) Tạo sản phẩm thành công với `isActive = false`, `adminDisabled = true`, `isCustom = true`, lưu `createPayloadHash`, `ProductVariant[]`, `ProductImage[]`, tính đúng `priceFrom`; storefront công khai chưa lộ sản phẩm mới.
 - [ ] **AC55** (biên) Idempotency & cạnh tranh cùng UUID: gửi lại cùng `id` + payload ban đầu sau timeout (ngay cả khi sản phẩm đã sửa hoặc ticket đã gắn) replay `200/201` không gọi lại `resolveMedia`; cùng `id` khác payload trả `409 IDEMPOTENCY_PAYLOAD_MISMATCH`; hai request cùng UUID chạy đồng thời được tuần tự hóa, không sinh hai bản ghi và không tiêu thụ ticket hai lần.
 - [ ] **AC56** (âm/biên) Danh mục không tồn tại `404`; danh mục cha (có con) `422 CATEGORY_NOT_LEAF`; khóa cạnh tranh với luồng thêm danh mục con bảo toàn bất biến sản phẩm chỉ gắn danh mục lá.
-- [ ] **AC57** (âm) Trùng `slug` trả `409 SLUG_EXISTS`, trùng SKU toàn cục trả `409 SKU_EXISTS`. Trùng `(colorId, sizeId)`, giá không hợp lệ hoặc vượt 8 ảnh trả `400`. Phiếu ảnh sai chủ, sai mục đích hoặc quá hạn 1 giờ trả `422 INVALID_MEDIA`. Yêu cầu bị từ chối không tạo sản phẩm hoặc tiêu thụ phiếu ảnh.
+- [ ] **AC57** (âm) Trùng `slug` trả `409 SLUG_EXISTS`, trùng SKU toàn cục trả `409 SKU_EXISTS`. Trùng `(colorId, sizeId)`, giá không hợp lệ, vượt 8 ảnh hoặc khóa ảnh sai hình (đoạn `.`, `..`, rỗng; BUG-020) trả `400`. Phiếu ảnh sai chủ, sai mục đích hoặc quá hạn 1 giờ trả `422 INVALID_MEDIA`. Yêu cầu bị từ chối không tạo sản phẩm hoặc tiêu thụ phiếu ảnh.
 - [ ] **AC58** (thuận/âm) Công bố sản phẩm tạo tay (`isCustom = true`) qua `PATCH /status`: chặn thiếu biến thể active (`422`), thiếu ảnh (`422 NO_IMAGES_FOR_ACTIVE_PRODUCT`), danh mục lá hoặc danh mục cha đang ẩn (`422 CATEGORY_HIDDEN_FOR_ACTIVE_PRODUCT`, có khóa chống race ẩn danh mục); giữ nguyên hành vi cũ của sản phẩm import (`isCustom = false`).
 - [ ] **AC59** (thuận/biên) `importProducts` từ chối ghi đè sản phẩm `isCustom = true` trùng SKU; tạo sản phẩm mới không tạo bản ghi `inventory`, trạng thái tồn vẫn là `UNKNOWN`.
 - [ ] **AC60** (thuận/biên) Giao diện `/admin/products/new`: AdminKit, CSS Modules, tiếng Việt có dấu, 360px/1280px, validation tại form, danh mục cha bị khóa chọn, khi kho ảnh tắt (`enabled: false`) vẫn tạo được sản phẩm không ảnh ở trạng thái ẩn.

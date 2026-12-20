@@ -58,25 +58,32 @@ export function OrderPage() {
     if (order && order.status !== 'PENDING_PAYMENT' && order.checkoutFingerprint)
       forgetCheckout(user!.id, order.checkoutFingerprint);
   }, [order, user]);
+  const applyOrder = (data: OrderView) => {
+    client.setQueryData(key, data);
+    void client.invalidateQueries({ queryKey: cartKeys.all });
+  };
   const action = useMutation({
-    mutationFn: (input: { name: 'payments' | 'cancel' | 'reconcile' }) =>
+    mutationFn: (input: { name: 'payments' | 'cancel' }) =>
       request<OrderView>(`/orders/${order!.id}/${input.name}`, {
         method: 'POST',
         ...(input.name === 'payments' ? { body: { idempotencyKey: crypto.randomUUID() } } : {}),
       }),
-    onSuccess: (data) => {
-      client.setQueryData(key, data);
-      void client.invalidateQueries({ queryKey: cartKeys.all });
-    },
+    onSuccess: applyOrder,
   });
-  const reconcile = action.mutate;
+  // BUG-078: doi soat ngam tach khoi thao tac cua khach; loi cua no chi con nghia khi don con cho.
+  const reconcile = useMutation({
+    mutationFn: (orderId: string) =>
+      request<OrderView>(`/orders/${orderId}/reconcile`, { method: 'POST' }),
+    onSuccess: applyOrder,
+  });
+  const startReconcile = reconcile.mutate;
   const returnOrderId = reference ? order?.id : undefined;
   useEffect(() => {
     if (returnOrderId && reconciledReturn.current !== reference) {
       reconciledReturn.current = reference!;
-      reconcile({ name: 'reconcile' });
+      startReconcile(returnOrderId);
     }
-  }, [reference, returnOrderId, reconcile]);
+  }, [reference, returnOrderId, startReconcile]);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
@@ -93,8 +100,11 @@ export function OrderPage() {
   const codPending = order?.status === 'PENDING_CONFIRMATION';
   // Đối soát là việc của hệ thống: chạy ngầm khi khách quay về từ cổng, worker nền lo phần còn lại.
   // Khách không bao giờ phải tự bấm "kiểm tra thanh toán" — chuẩn Stripe/Shopee.
-  const verifying = action.isPending && action.variables?.name === 'reconcile';
+  const verifying = reconcile.isPending;
+  const busy = action.isPending || verifying;
   const gatewayCancelled = pending && !verifying && latestPayment?.status === 'FAILED';
+  // Don da roi PENDING_PAYMENT (IPN/worker chot) thi loi doi soat ngam het y nghia, khong giu alert do.
+  const actionError = action.error ?? (pending ? reconcile.error : null);
   const paymentUrl =
     latestPayment && ['PENDING', 'PROCESSING'].includes(latestPayment.status)
       ? latestPayment.checkoutUrl
@@ -452,15 +462,16 @@ export function OrderPage() {
             )}
             {/* Thanh toan lai/huy ma khong biet ket qua: KHONG moi bam lai (moi lan "thanh toan lai"
                 mang khoa moi), chi cho doc lai trang thai don tu may chu. */}
-            {action.error && (
+            {actionError && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
-                {requestErrorText(action.error, 'mutation')}{' '}
-                {classifyRequestError(action.error, 'mutation') === 'unknown' && (
+                {requestErrorText(actionError, 'mutation')}{' '}
+                {classifyRequestError(actionError, 'mutation') === 'unknown' && (
                   <button
                     type="button"
                     className={styles.sectionLink}
                     onClick={() => {
                       action.reset();
+                      reconcile.reset();
                       void result.refetch();
                     }}
                   >
@@ -478,7 +489,7 @@ export function OrderPage() {
               {pending && canRetry && !paymentUrl && (
                 <button
                   className={styles.cta}
-                  disabled={action.isPending}
+                  disabled={busy}
                   onClick={() => action.mutate({ name: 'payments' })}
                 >
                   Thanh toán lại
@@ -496,7 +507,7 @@ export function OrderPage() {
                 <button
                   ref={cancelButton}
                   className={styles.textButton}
-                  disabled={action.isPending}
+                  disabled={busy}
                   onClick={() => setConfirmingCancel(true)}
                 >
                   {action.isPending && action.variables?.name === 'cancel'

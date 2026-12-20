@@ -26,6 +26,7 @@ import {
 import { useCatalogUrl } from '../lib/useCatalogUrl.js';
 import { EmptyResults } from '../search/EmptyResults.js';
 import { InterpretationChips } from '../search/InterpretationChips.js';
+import { RelatedResults } from '../search/RelatedResults.js';
 import { MIN_QUERY_LENGTH } from '../search/search-content.js';
 import { SearchForm } from '../search/SearchForm.js';
 import styles from './SearchPage.module.css';
@@ -33,6 +34,8 @@ import styles from './SearchPage.module.css';
 const PAGE_SIZE = 20;
 const FILTER_CHIP_KINDS = new Set(['category', 'color', 'size', 'audience', 'price']);
 const FILTERS_ID = 'search-filters';
+
+const quoted = (items: readonly string[]): string => items.map((item) => `“${item}”`).join(', ');
 
 export function SearchPage() {
   const [params, setParams] = useCatalogUrl();
@@ -77,6 +80,8 @@ export function SearchPage() {
   const sort: ProductSort = params.sort ?? interpretation?.sort ?? (q ? 'relevance' : 'featured');
   const title = q ? `Kết quả cho “${q}”` : filters.length ? 'Sản phẩm đã lọc' : 'Tất cả sản phẩm';
   const terms = interpretation?.termGroups.flat();
+  const corrections = interpretation?.corrections ?? [];
+  const unmatched = data?.unmatched ?? [];
   const clearAll = () => setParams(emptyCatalogParams);
 
   /** Loc dang chi con DUNG MOT mau (ke ca mau do do query-understanding chi ra qua interpretation)
@@ -151,6 +156,12 @@ export function SearchPage() {
             {params.q.length === 1 && (
               <p className={styles.hint}>Nhập ít nhất 2 ký tự để tìm theo câu.</p>
             )}
+            {corrections.length > 0 && (
+              <p className={styles.corrected}>
+                Đang tìm {quoted(corrections.map((fix) => fix.to))} thay cho{' '}
+                {quoted(corrections.map((fix) => fix.from))}.
+              </p>
+            )}
             <InterpretationChips
               interpretation={interpretation}
               filters={filters}
@@ -161,8 +172,10 @@ export function SearchPage() {
             />
             {data?.relaxed && data.relaxed.length > 0 && (
               <p className={styles.relaxed}>
-                Không có sản phẩm nào khớp đủ mọi ý của câu. Cửa hàng đã {data.relaxed.join(', ')}{' '}
-                và hiện các sản phẩm gần nhất.
+                {unmatched.length > 0
+                  ? `Không tìm thấy ${quoted(unmatched)}.`
+                  : 'Không có sản phẩm nào khớp đủ mọi ý của câu.'}{' '}
+                Cửa hàng đã {data.relaxed.join(', ')} và hiện các sản phẩm gần nhất.
               </p>
             )}
           </>
@@ -172,7 +185,14 @@ export function SearchPage() {
         {products.isError && !data && (
           <ErrorNote label="Không tải được kết quả." onRetry={() => void products.refetch()} />
         )}
-        {data?.items.length === 0 && <EmptyResults unavailable={data.unavailable} />}
+        {data?.items.length === 0 && (
+          <EmptyResults
+            unavailable={data.unavailable}
+            unmatched={unmatched}
+            withRelated={Boolean(data.related)}
+          />
+        )}
+        {data?.items.length === 0 && data.related && <RelatedResults related={data.related} />}
         {data && data.items.length > 0 && (
           <div className={products.isPlaceholderData ? styles.stale : undefined}>
             <ProductGrid

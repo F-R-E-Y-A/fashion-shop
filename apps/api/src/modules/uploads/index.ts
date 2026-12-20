@@ -5,6 +5,7 @@ export {
   type UploadPurpose,
   UploadTicketResponse,
 } from './dto/upload.dto.js';
+export { MEDIA_KEY_PATTERN } from './media-key.js';
 export { UploadsModule } from './uploads.module.js';
 export {
   HOMEPAGE_MEDIA_ROOT,

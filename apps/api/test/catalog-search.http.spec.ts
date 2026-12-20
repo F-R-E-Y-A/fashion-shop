@@ -260,6 +260,33 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
       expect(sold.body.total).toBeGreaterThan(0);
     });
 
+    it('UC-03.2/AC18 tu go sai duoc sua va bao lai trong interpretation.corrections', async () => {
+      const res = await list({ search: 'ao khaoc' }).expect(200);
+      expect(slugs(res.body.items)).toEqual(expected((p) => p.categorySlug === 'ao-khoac'));
+      expect(res.body.relaxed).toEqual([]);
+      expect(res.body.interpretation.corrections).toEqual([
+        { from: 'khaoc', to: 'khoác', token: 1 },
+      ]);
+      const right = await list({ search: 'ao khoac' }).expect(200);
+      expect(right.body.interpretation.corrections).toEqual([]);
+      expect(slugs(right.body.items)).toEqual(slugs(res.body.items));
+    });
+
+    it('UC-03.2/AC19 cum khong khop ma chi con danh muc: items rong, kem unmatched va related', async () => {
+      const res = await list({ search: 'áo hoodie' }).expect(200);
+      expect(res.body).toMatchObject({ items: [], total: 0, relaxed: [], unmatched: ['hoodie'] });
+      const shirts = PRODUCTS.filter((p) => rootOf(p.categorySlug) === 'ao');
+      expect(res.body.related.total).toBe(shirts.length);
+      expect(res.body.related.query).toBe('áo');
+      expect(res.body.related.items.length).toBe(Math.min(8, shirts.length));
+      for (const item of res.body.related.items as Item[]) {
+        expect(rootOf(item.categorySlug)).toBe('ao');
+      }
+      const matched = await list({ search: 'áo thun' }).expect(200);
+      expect(matched.body.unmatched).toEqual([]);
+      expect(matched.body.related).toBeUndefined();
+    });
+
     it('UC-03.2/AC4 san pham ngung ban khong xuat hien', async () => {
       const target = PRODUCTS.find((p) => p.slug === 'mu-bucket-canvas');
       if (!target) throw new Error('Fixture thieu mu-bucket-canvas');
@@ -287,9 +314,11 @@ describe('GET /api/products: tim kiem va loc (UC-03.2, UC-03.3)', () => {
     });
 
     it('UC-03.2 khong khop du cac y thi noi dan va noi ro da bo gi', async () => {
-      const res = await list({ search: 'polo nữ trắng dưới 1k' }).expect(200);
+      // Noi vi gia va mau, khong vi thieu hang: van la ket qua, khong co cum khong khop (AC19).
+      const res = await list({ search: 'áo thun trắng dưới 1k' }).expect(200);
       expect(res.body.relaxed.length).toBeGreaterThan(0);
       expect(res.body.total).toBeGreaterThan(0);
+      expect(res.body.unmatched).toEqual([]);
     });
 
     it('UC-03.2 "áo rẻ nhất" la y sap xep: gia tang dan', async () => {
@@ -572,6 +601,11 @@ describe('GET /api/search/suggest (UC-03.2)', () => {
     for (const q of res.body.queries as Array<{ text: string; count: number }>) {
       expect(q.count).toBeGreaterThan(0);
     }
+  });
+
+  it('UC-03.2/AC19 goi y cung bao cum khong khop', async () => {
+    const res = await t.http.get('/api/search/suggest').query({ q: 'áo hoodie' }).expect(200);
+    expect(res.body).toMatchObject({ total: 0, products: [], unmatched: ['hoodie'] });
   });
 
   it('UC-03.2 goi y khong ghi search_query_logs', async () => {

@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module inventory
-updated: 2026-11-27
+updated: 2026-12-18
 status: đang dùng
 owner: Duy
 ---
@@ -10,8 +10,9 @@ owner: Duy
 
 Phân hệ khác import qua `index.ts`. Cart, Catalog và Notifications chỉ đọc; Checkout dùng các hàm ghi trong transaction chung. Quyết định: [ADR-031](../../../../../docs/LOG.md#adr-031), [ADR-032](../../../../../docs/LOG.md#adr-032).
 
-- `getAvailableQuantities(variantIds, transaction?)`: ton vat ly tru reservation chua release va chua het han, toi thieu 0. Khong co dong inventory thi tra `null` (chua biet), khong gia dinh het hang hoac tu sinh ton.
+- `getAvailableQuantities(variantIds, transaction?)`: ton vat ly tru reservation chua release va chua het han, toi thieu 0. Khong co dong inventory thi tra `null` (chua biet), khong gia dinh het hang hoac tu sinh ton. Ton va tong hold doc trong mot cau SQL nen cung mot snapshot (BUG-042).
 - `getStockStatuses(groups)`: tong hop cac bien the dang ban thanh `IN_STOCK`, `OUT_OF_STOCK`, `UNKNOWN`.
+- `getOutOfStockVariantIds()`: tập mã biến thể đã hết khả dụng (có dòng tồn, tồn vật lý trừ giữ hàng còn hiệu lực không còn dương), cùng điều kiện với `getAvailableQuantities`; biến thể chưa có dòng tồn không nằm trong tập. Một câu lệnh cho cả kho, không nhận danh sách mã. Catalog dùng để lọc cỡ và đếm facet khi tìm kiếm ([ADR-235](../../../../../docs/features/products/LOG.md#adr-235)); không trả số lượng hay thông tin đơn.
 - `getAvailabilityRevision()`: hash của tồn khả dụng để Catalog và worker báo có hàng ([ADR-194](../../../../../docs/features/inventory/LOG.md#adr-194)) phát hiện thay đổi; không công bố thông tin đơn hay reservation.
 - `listHeldVariants(userIds)`: cặp khách và biến thể đang có hold còn hạn, cùng điều kiện với `getAvailableQuantities`. Notifications dùng để không báo "sắp hết" cho món chính khách đang giữ cho đơn chưa xong ([ADR-195](../../../../../docs/features/notifications/LOG.md#adr-195)); không trả số lượng hay mã đơn.
 - Transaction tuy chon cho phep Cart doc ton bang chinh connection dang giu khoa owner; khong mo transaction long nhau.

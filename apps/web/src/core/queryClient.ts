@@ -1,6 +1,16 @@
 import { QueryClient } from '@tanstack/react-query';
 
-import { isRateLimited } from './request-errors.js';
+import { shouldRetryRequest } from './request-errors.js';
+
+/**
+ * Thu lai mac dinh cua query (BUG-022): theo shouldRetryRequest, khong thu lai 4xx (ke ca 429,
+ * ADR-128) hay yeu cau bi huy; mot lan voi 5xx va mat mang. Rieng het gio cua apiRequest van thu
+ * lai mot lan nhu truoc, de hai lan doc 45 giay vuot qua luc staging thuc day (ADR-115).
+ */
+function retryQuery(failureCount: number, error: unknown): boolean {
+  if (error instanceof DOMException && error.name === 'TimeoutError') return failureCount < 1;
+  return shouldRetryRequest(failureCount, error);
+}
 
 /**
  * Cấu hình mặc định cho các query mang tiền tố ['uncertain'].
@@ -18,8 +28,7 @@ export function configureUncertainQueryDefaults(client: QueryClient): void {
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Thu lai mot lan nhu cu, tru 429: gui lai ngay chi them mot lan bi chan (ADR-128).
-      retry: (failureCount, error) => !isRateLimited(error) && failureCount < 1,
+      retry: retryQuery,
       refetchOnWindowFocus: false,
       staleTime: 30_000,
     },

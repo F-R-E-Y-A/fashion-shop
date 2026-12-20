@@ -90,6 +90,24 @@ describe('Cloudinary: ky phieu tai len va doc anh (ADR-055)', () => {
     );
   });
 
+  it.each([
+    ['..', 'freya/products/u1/../../../../usage'],
+    ['.', 'freya/products/u1/./a'],
+    ['rong giua', 'freya/products/u1//a'],
+    ['rong cuoi', 'freya/products/u1/'],
+    ['rong dau', '/freya/products/u1/a'],
+  ])(
+    'BUG-020 khoa co doan %s thi nem, khong goi Admin API va khong dung URL anh',
+    async (_case, key) => {
+      const fetcher = vi.fn().mockResolvedValue(Response.json({ public_id: key, format: 'jpg' }));
+      const storage = new CloudinaryImageStorage(credentials, fetcher as unknown as typeof fetch);
+      await expect(storage.inspect(key)).rejects.toThrow('Khoa anh khong hop le');
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(() => storage.deliveryUrl(key)).toThrow('Khoa anh khong hop le');
+      expect(() => storage.thumbnailUrl(key)).toThrow('Khoa anh khong hop le');
+    },
+  );
+
   it('URL phat giu dau / cua thu muc va gan bien doi thu nho', () => {
     const storage = new CloudinaryImageStorage(credentials);
     expect(storage.deliveryUrl('freya/reviews/u1/a b')).toBe(

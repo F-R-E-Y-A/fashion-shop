@@ -313,7 +313,7 @@ describe('PH-11: Cart doc gia/ton that, khong giu hang', () => {
     expect((await add().expect(201)).body.itemCount).toBe(2);
   });
 
-  it('ton kha dung tru reservation con han; bo qua da release/het han', async () => {
+  it('ton kha dung tru reservation con han; bo qua da release/het han; danh sach het hang cung dieu kien', async () => {
     const order = await t.prisma.order.create({
       data: {
         orderCode: 'HOLD-TEST',
@@ -337,15 +337,31 @@ describe('PH-11: Cart doc gia/ton that, khong giu hang', () => {
     });
     const inventory = t.app.get(InventoryService);
     expect((await inventory.getAvailableQuantities([id])).get(id)).toBe(3);
+    expect((await inventory.getOutOfStockVariantIds()).has(id)).toBe(false);
+    // Giu het phan con lai: het kha dung, vao danh sach het hang ma Catalog dung de loc co (ADR-235).
+    await t.prisma.inventoryReservation.update({
+      where: { id: reservation.id },
+      data: { quantity: 10 },
+    });
+    expect((await inventory.getAvailableQuantities([id])).get(id)).toBe(0);
+    expect((await inventory.getOutOfStockVariantIds()).has(id)).toBe(true);
     await t.prisma.inventoryReservation.update({
       where: { id: reservation.id },
       data: { releasedAt: new Date() },
     });
     expect((await inventory.getAvailableQuantities([id])).get(id)).toBe(10);
+    expect((await inventory.getOutOfStockVariantIds()).has(id)).toBe(false);
     await t.prisma.inventoryReservation.update({
       where: { id: reservation.id },
       data: { releasedAt: null, expiresAt: new Date(Date.now() - 1000) },
     });
     expect((await inventory.getAvailableQuantities([id])).get(id)).toBe(10);
+    expect((await inventory.getOutOfStockVariantIds()).has(id)).toBe(false);
+    // Ton vat ly ve 0: het hang du khong co giu cho nao con hieu luc.
+    await t.prisma.inventory.update({
+      where: { productVariantId: id },
+      data: { quantityOnHand: 0 },
+    });
+    expect((await inventory.getOutOfStockVariantIds()).has(id)).toBe(true);
   });
 });

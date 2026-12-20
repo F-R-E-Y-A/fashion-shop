@@ -113,6 +113,8 @@ export const RETURN_BLOCKERS = [
   'WINDOW_CLOSED',
   'RETURN_EXISTS',
   'NOT_PAID',
+  /** Con lenh hoan qua cong (tu trang don) chua ro ket qua: shop doi soat xong moi gui duoc. */
+  'REFUND_PENDING',
 ] as const;
 export type ReturnBlocker = (typeof RETURN_BLOCKERS)[number];
 

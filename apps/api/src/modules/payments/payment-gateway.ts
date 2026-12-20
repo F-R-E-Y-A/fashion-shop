@@ -47,6 +47,11 @@ export interface PaymentGateway {
   query(reference: string, checkoutUrl: string | null): Promise<PaymentEvent | null>;
   /** Hoan tien phia cong; tung adapter tu quyet dinh ho tro hay khong (VNPAY, MoMo Refund API). */
   refund?(input: RefundRequest): Promise<{ requestId: string; payload: Record<string, string> }>;
+  /**
+   * Quy tac so tien hoan cua cong, kiem cuc bo TRUOC khi ghi lenh hoan (BUG-048): tra ly do khi cong
+   * chac chan tu choi so nay, null khi hop le. Khong co thi cong nhan moi so duong.
+   */
+  refundAmountError?(amount: string): string | null;
   /** Tra lenh hoan theo refundId da gui (MoMo /refund/query); khong co thi admin chot tay. */
   refundStatus?(input: { refundId: string; amount: string }): Promise<RefundStatus>;
 }

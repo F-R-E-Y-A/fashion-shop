@@ -425,6 +425,32 @@ describe('UC-04.2 Tạo sản phẩm mới từ Admin HTTP API (Đợt 4, Postgr
     expect(await t.prisma.category.count({ where: { parentId: freshCatId } })).toBe(0);
   });
 
+  it('UC-04.2/AC57 BUG-020 khóa ảnh có đoạn "..", "." hoặc rỗng bị chặn 400 ở DTO, không tới sổ ảnh hay kho', async () => {
+    const validKey = await issueUploadedKey();
+    const folder = validKey.slice(0, validKey.lastIndexOf('/'));
+    const inspect = vi.spyOn(storage, 'inspect');
+
+    for (const key of [
+      `${folder}/../../reviews/x/img1`,
+      `${folder}/./img1`,
+      `${folder}//img1`,
+      `${folder}/img1/`,
+    ]) {
+      const payload = makePayload({ images: [{ id: randomUUID(), key, alt: null }] });
+      const res = await t.http
+        .post('/api/admin/products')
+        .set(adminAuth())
+        .send(payload)
+        .expect(400);
+      expect(res.body.message).toEqual([expect.stringMatching(/^images\.0\..*key không hợp lệ$/)]);
+      expect(await t.prisma.product.findUnique({ where: { id: payload.id } })).toBeNull();
+    }
+    expect(inspect).not.toHaveBeenCalled();
+    expect(
+      await t.prisma.mediaUpload.findUnique({ where: { storageKey: validKey } }),
+    ).toMatchObject({ status: 'PENDING' });
+  });
+
   it('UC-04.2/AC57 kiểm trùng slug/SKU và từ chối ticket product quá hạn 1 giờ, rollback sạch không tiêu thụ ticket hợp lệ', async () => {
     const expiredKey = await issueUploadedKey();
     const validKey = await issueUploadedKey();

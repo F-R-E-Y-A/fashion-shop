@@ -33,16 +33,17 @@ export function isDefaultOnly(values: string[], defaultCode: string): boolean {
   return new Set(values).size === 1 && values[0] === defaultCode;
 }
 /**
- * Mau mo san: gia tri tu URL hay bo loc co the la ma chinh xac (den-than) hoac ca ho mau (den, vi bo
- * loc dung ho mau). Khop chinh xac truoc; khong thi lay mau dau tien cung ho (tien to truoc dau
- * gach); khong nua thi ve mau dau tien.
+ * Mau mo san: gia tri tu URL hay bo loc co the la ma chinh xac (den-than) hoac ca ho mau (xanh-duong,
+ * vi bo loc dung ho mau). Khop ma chinh xac truoc; khong thi lay mau dau tien co `family` do may chu
+ * tra (ho phan theo ten mau, khong doan tu ma: yody-xanh-coban van la xanh-duong); khong nua thi ve
+ * mau dau tien.
  */
 export function resolveColorCode(
-  choices: ReadonlyArray<{ code: string }>,
+  choices: ReadonlyArray<{ code: string; family?: string }>,
   wanted: string | null | undefined,
 ): string | null {
   const first = choices[0]?.code ?? null;
   if (!wanted) return first;
   if (choices.some((choice) => choice.code === wanted)) return wanted;
-  return choices.find((choice) => choice.code.split('-')[0] === wanted)?.code ?? first;
+  return choices.find((choice) => choice.family === wanted)?.code ?? first;
 }

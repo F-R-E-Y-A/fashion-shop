@@ -140,6 +140,83 @@ describe('SearchPage (UC-03.2, UC-03.3)', () => {
     expect(await screen.findByRole('link', { name: 'Áo' })).toHaveAttribute('href', '/danh-muc/ao');
   });
 
+  it('UC-03.2/AC18 tu go sai da sua: noi ro dang tim theo tu nao', async () => {
+    stubFetch(() =>
+      jsonResponse(
+        productPage([product({ name: 'Khoác nỉ nữ' })], {
+          interpretation: {
+            ...interpretation,
+            corrections: [{ from: 'khaoc', to: 'khoác', token: 1 }],
+          },
+          relaxed: [],
+          facets,
+        }),
+      ),
+    );
+    renderPage(`/tim-kiem?${new URLSearchParams({ q: 'ao khaoc nu' })}`);
+    expect(await screen.findByText('Đang tìm “khoác” thay cho “khaoc”.')).toBeInTheDocument();
+  });
+
+  it('UC-03.2/AC19 cum khong khop: bao khong tim thay, goi y tach rieng, co loi xem ca phan con lai', async () => {
+    stubFetch(() =>
+      jsonResponse(
+        productPage([], {
+          interpretation,
+          relaxed: [],
+          unmatched: ['hoodie'],
+          related: { items: [product({ name: 'Áo nỉ có mũ' })], total: 186, query: 'áo' },
+          facets,
+        }),
+      ),
+    );
+    renderPage(`/tim-kiem?${new URLSearchParams({ q: 'áo hoodie' })}`);
+    expect(
+      await screen.findByRole('heading', { name: 'Không tìm thấy “hoodie”.' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/không phải kết quả tìm kiếm/)).toBeInTheDocument();
+    expect(screen.getByText('0 sản phẩm')).toBeInTheDocument();
+    const related = screen.getByRole('region', { name: 'Gợi ý gần nhất' });
+    expect(
+      within(related).getByRole('heading', { name: 'Áo nỉ có mũ', level: 3 }),
+    ).toBeInTheDocument();
+    expect(
+      within(related).getByRole('link', { name: 'Xem tất cả 186 sản phẩm cho “áo”' }),
+    ).toHaveAttribute('href', `/tim-kiem?q=${encodeURIComponent('áo')}`);
+    // Da co goi y rieng thi khong lap lai danh muc goc va cau mau.
+    expect(screen.queryByRole('link', { name: 'Quần' })).not.toBeInTheDocument();
+  });
+
+  it('UC-03.2/AC19 cum khong khop ma khong co goi y: van goi y danh muc goc', async () => {
+    stubFetch(() =>
+      jsonResponse(productPage([], { interpretation, relaxed: [], unmatched: ['hoodie'], facets })),
+    );
+    renderPage('/tim-kiem?q=hoodie');
+    expect(
+      await screen.findByRole('heading', { name: 'Không tìm thấy “hoodie”.' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gợi ý gần nhất' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Áo' })).toHaveAttribute('href', '/danh-muc/ao');
+  });
+
+  it('UC-03.2/E1 noi truy van vi mot cum khong khop: noi ro cum do', async () => {
+    stubFetch(() =>
+      jsonResponse(
+        productPage([product()], {
+          interpretation,
+          relaxed: ['bỏ từ khoá tự do'],
+          unmatched: ['tây'],
+          facets,
+        }),
+      ),
+    );
+    renderPage(`/tim-kiem?${new URLSearchParams({ q: 'sơ mi nữ dài tây' })}`);
+    expect(
+      await screen.findByText(
+        'Không tìm thấy “tây”. Cửa hàng đã bỏ từ khoá tự do và hiện các sản phẩm gần nhất.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('chip "Da hieu" lay tu interpretation; bam x bo dung nhung chu da sinh ra chip', async () => {
     stubFetch(() => jsonResponse(results()));
     renderPage(`/tim-kiem?${new URLSearchParams({ q: 'polo nữ trắng dưới 100k' })}`);

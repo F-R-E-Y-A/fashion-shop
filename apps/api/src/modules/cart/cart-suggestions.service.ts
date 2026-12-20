@@ -40,7 +40,8 @@ export class CartSuggestionsService {
       this.looks.companionsOf(productIds),
       this.products.suggestionPool({
         excludeProductIds: productIds,
-        excludeRootSlugs: filters.cartRoots,
+        // Lay ca danh muc goc gio da co: nhom 3 du phong dung khi nhom 1, 2 khong du.
+        excludeRootSlugs: [],
         audiences: filters.audiences,
         // Du cho ca khi vai mon het hang bi loai.
         perRoot: limit * 2,

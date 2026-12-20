@@ -20,6 +20,7 @@ import {
   passesAttrs,
   type ProductAttrs,
 } from './product-attributes.js';
+import { buildLexicon, type Lexicon } from './typo-correction.js';
 import { unavailableItems } from './unavailable-items.js';
 
 /**
@@ -447,11 +448,51 @@ export interface SearchResult {
   relaxed: string[];
   /** Loai hang trong cau ma catalog khong co (UC-03.2/AC15): co thi tra rong, khong noi. */
   unavailable: string[];
+  /** Cum tu trong cau khong san pham nao khop, theo cach khach go (UC-03.2/AC19). */
+  unmatched: string[];
+  /**
+   * Goi y khi bo `unmatched` di thi cau chi con danh muc hay doi tuong (UC-03.2/AC19): vai san pham
+   * cua phan con lai do, tach khoi `items`. `relatedQuery` la phan con lai cua cau ("áo nam").
+   */
+  related: PreparedProduct[];
+  relatedTotal: number;
+  relatedQuery: string;
   sort: SortKey;
   items: PreparedProduct[];
   total: number;
   facets: FacetCounts;
   semantic: SemanticInfo;
+}
+
+/** So goi y toi da khi tu choi bay ca danh muc: du hai hang luoi, khong thanh mot trang ket qua. */
+export const RELATED_MAX = 8;
+
+// Tu vung sua go sai dung lai theo danh sach san pham va tu dien: ca hai chi doi khi catalog nap lai.
+const LEXICONS = new WeakMap<readonly PreparedProduct[], WeakMap<readonly DictEntry[], Lexicon>>();
+export function lexiconFor(
+  products: readonly PreparedProduct[],
+  dict: readonly DictEntry[],
+): Lexicon {
+  let byDict = LEXICONS.get(products);
+  if (!byDict) LEXICONS.set(products, (byDict = new WeakMap()));
+  let lexicon = byDict.get(dict);
+  if (!lexicon) byDict.set(dict, (lexicon = buildLexicon(products, dict)));
+  return lexicon;
+}
+
+/** Ghep cac tu dung canh nhau thanh mot cum, theo thu tu trong cau ("phỏng" + "vấn"). */
+function phrasesAt(q: string, idx: readonly number[]): string[] {
+  const words = q.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  let last = -2;
+  for (const i of [...new Set(idx)].sort((a, b) => a - b)) {
+    const word = (words[i] ?? '').replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    if (!word) continue;
+    if (i === last + 1 && out.length) out[out.length - 1] += ` ${word}`;
+    else out.push(word);
+    last = i;
+  }
+  return out;
 }
 
 /**
@@ -477,9 +518,14 @@ export function search(
   dict: readonly DictEntry[] = DEFAULT_DICTIONARY,
   /** Cosine giua cau hoi va tung san pham (SemanticIndexService); khong co thi chi theo luat. */
   sim?: ReadonlyMap<string, number> | null,
+  /**
+   * Tu vung sua go sai. Noi goi tao mang san pham moi moi lan (gan ton kho) thi truyen tu vung da
+   * dung san tu mang goc (`lexiconFor`), khong thi moi lan tim lai dung lai tu vung.
+   */
+  lexicon?: Lexicon | null,
 ): SearchResult {
   const q = state.q ?? '';
-  const intent = parseQuery(q, dict);
+  const intent = parseQuery(q, dict, q.trim() ? (lexicon ?? lexiconFor(products, dict)) : null);
   const unavailable = unavailableItems(q, products);
   const given = state.filters ?? {};
   const ex: EngineFilters = {
@@ -520,6 +566,20 @@ export function search(
   let hits = collect();
   let relaxed: string[] = [];
   let gaveUp = false;
+  let dropped: TermGroup[] = [];
+  let unmatched: string[] = [];
+  let related: PreparedProduct[] = [];
+  let relatedTotal = 0;
+  let relatedQuery = '';
+  /** Rieng nhom tu nay cung khong co san pham nao trong pham vi bo loc dang ap dung. */
+  const matchesNothing = (g: TermGroup): boolean => {
+    const own = scoreAll(products, [g]);
+    return !products.some((p, i) => own[i] !== null && passes(p, f, null));
+  };
+  const groupTokens = (list: readonly TermGroup[]): number[] =>
+    intent.chips
+      .filter((c) => list.some((g) => g.kind === c.kind && g.value === c.value))
+      .flatMap((c) => c.idx);
   const constrained = (): boolean =>
     groups.length > 0 ||
     f.categories.length > 0 ||
@@ -542,18 +602,30 @@ export function search(
     hits = [];
     scores = products.map(() => null);
   } else if (!hits.length && q.trim()) {
+    const loose = (g: TermGroup): boolean => g.kind === 'free' || g.kind === 'term';
     const steps: Array<[string, () => boolean, () => void]> = [
       [
+        // Truoc het chi bo tu khong khop gi ("sơ mi nữ dài tây" bo "tây", giu "dài").
         'bỏ từ khoá tự do',
-        () => groups.some((g) => g.kind === 'free' || g.kind === 'term'),
+        () => groups.some((g) => loose(g) && matchesNothing(g)),
         () => {
-          groups = groups.filter((g) => g.kind !== 'free' && g.kind !== 'term');
+          dropped = groups.filter((g) => loose(g) && matchesNothing(g));
+          groups = groups.filter((g) => !dropped.includes(g));
+        },
+      ],
+      [
+        'bỏ từ khoá tự do',
+        () => groups.some(loose),
+        () => {
+          dropped = [...dropped, ...groups.filter(loose)];
+          groups = groups.filter((g) => !loose(g));
         },
       ],
       [
         'bỏ dịp mặc và kiểu dáng',
         () => groups.length > 0,
         () => {
+          dropped = [...dropped, ...groups];
           groups = [];
         },
       ],
@@ -584,7 +656,7 @@ export function search(
     for (const [label, when, apply] of steps) {
       if (!when()) continue;
       apply();
-      relaxed.push(label);
+      if (!relaxed.includes(label)) relaxed.push(label);
       if (!constrained()) {
         gaveUp = true;
         break;
@@ -592,6 +664,35 @@ export function search(
       scores = scoreAll(products, groups);
       hits = collect();
       if (hits.length) break;
+    }
+    // Noi ro cum nao khong khop: nhom da bo ma rieng no cung khong co san pham nao trong phan con
+    // lai. "polo nữ trắng dưới 1k" bo "polo" vi gia chu khong phai vi thieu polo, nen khong tinh.
+    unmatched = phrasesAt(q, groupTokens(dropped.filter(matchesNothing)));
+    // Bo cum khong khop roi ma cau chi con danh muc hay doi tuong thi khong bay ca danh muc nhu ket
+    // qua (UC-03.2/AC19): bao khong tim thay cum do, chi dua vai goi y, tach khoi ket qua. Co diem
+    // ngu nghia thi goi y xep theo do gan nghia, nhung van la goi y (AC8).
+    const bare =
+      groups.length === 0 &&
+      f.colors.length === 0 &&
+      f.sizes.length === 0 &&
+      f.minPrice === null &&
+      f.maxPrice === null &&
+      !f.featured &&
+      !hasAttrFilters(f.attrs);
+    if (hits.length && unmatched.length && bare) {
+      const near = (h: Hit): number => sim?.get(h.p.id) ?? 0;
+      related = [...hits]
+        .sort((a, b) => near(b) - near(a) || SORTS.bestselling(a, b))
+        .slice(0, RELATED_MAX)
+        .map((h) => h.p);
+      relatedTotal = hits.length;
+      // Phan con lai cua cau: dung cac chu da thanh danh muc va doi tuong, theo thu tu khach go.
+      relatedQuery = intent.chips
+        .filter((c) => c.kind === 'category' || c.kind === 'audience')
+        .sort((a, b) => a.idx[0] - b.idx[0])
+        .map((c) => c.source)
+        .join(' ');
+      gaveUp = true;
     }
   }
   if (gaveUp) {
@@ -641,6 +742,10 @@ export function search(
     groups,
     relaxed,
     unavailable,
+    unmatched,
+    related,
+    relatedTotal,
+    relatedQuery,
     sort,
     items: hits.map((h) => h.p),
     total: hits.length,
