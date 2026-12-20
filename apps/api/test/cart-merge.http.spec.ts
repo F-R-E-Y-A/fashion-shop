@@ -46,8 +46,21 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
     });
   }
 
-  function merge(user: Awaited<ReturnType<typeof account>>, token = 'guest-token') {
-    return t.http.post('/api/cart/merge').set(user.headers).set('x-guest-token', token);
+  function merge(
+    user: Awaited<ReturnType<typeof account>>,
+    token = 'guest-token',
+    body?: Record<string, unknown>,
+  ) {
+    const request = t.http.post('/api/cart/merge').set(user.headers).set('x-guest-token', token);
+    return body ? request.send(body) : request;
+  }
+
+  function setStock(variantId: string, quantityOnHand: number) {
+    return t.prisma.inventory.upsert({
+      where: { productVariantId: variantId },
+      create: { productVariantId: variantId, quantityOnHand },
+      update: { quantityOnHand },
+    });
   }
 
   async function stored(userId: string) {
@@ -99,7 +112,7 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
       .expect(401);
   });
 
-  it('UC-05.5/AC2 gop variants trung va rieng, xoa nguon, retry tuan tu khong cong lai', async () => {
+  it('UC-05.5/AC2 AC4 gop variants trung (lay so lon hon, ADR-237) va rieng, xoa nguon, retry tuan tu khong cong lai', async () => {
     const a = await account('merge');
     const source = await guest();
     await t.prisma.cartItem.create({
@@ -109,15 +122,24 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
       data: { userId: a.id, items: { create: { productVariantId: variants[0]!, quantity: 3 } } },
     });
     const first = await merge(a).expect(201);
-    expect(first.body.itemCount).toBe(9);
+    expect(first.body.itemCount).toBe(7);
     expect(first.body.items).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ variantId: variants[0], quantity: 5 }),
+        expect.objectContaining({ variantId: variants[0], quantity: 3 }),
         expect.objectContaining({ variantId: variants[1], quantity: 4 }),
       ]),
     );
+    expect(first.body.merge).toEqual({
+      intent: 'browse',
+      mergedLines: 2,
+      selectedLines: 0,
+      reducedLines: [],
+    });
     expect(await t.prisma.cart.findUnique({ where: { id: source.id } })).toBeNull();
-    expect((await merge(a).expect(201)).body).toEqual(first.body);
+    const { merge: _summary, ...cart } = first.body;
+    const retry = await merge(a).expect(201);
+    expect(retry.body).toMatchObject(cart);
+    expect(retry.body.merge.mergedLines).toBe(0);
     expect((await stored(a.id))?.guestToken).toBeNull();
   });
 
@@ -170,14 +192,14 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
     ).toEqual([0, 2]);
   });
 
-  it('hai nguon merge dong thoi cung account chua co gio: mot dich, du hang', async () => {
+  it('hai nguon merge dong thoi cung account chua co gio: mot dich, mon trung lay so lon hon', async () => {
     const a = await account('two-sources');
     await guest('guest-one', 2);
     await guest('guest-two', 3);
     const replies = await Promise.all([merge(a, 'guest-one'), merge(a, 'guest-two')]);
     expect(replies.map((reply) => reply.status)).toEqual([201, 201]);
     expect(await t.prisma.cart.count({ where: { userId: a.id } })).toBe(1);
-    expect((await stored(a.id))?.items).toMatchObject([{ quantity: 5 }]);
+    expect((await stored(a.id))?.items).toMatchObject([{ quantity: 3 }]);
   });
 
   it('loi sau khi ghi va xoa nguon van rollback ca dich moi va nguon', async () => {
@@ -208,7 +230,7 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
     expect((await merge(a).expect(201)).body.itemCount).toBe(2);
   });
 
-  it('tran so luong tra 409 va giu nguyen ca hai gio', async () => {
+  it('ADR-237 lay so lon hon nen dich o tran Int van gop duoc, giu so dich, xoa nguon', async () => {
     const a = await account('overflow');
     const source = await guest();
     await t.prisma.cart.create({
@@ -217,11 +239,73 @@ describe('PH-02 regression: merge atomically with real PostgreSQL', () => {
         items: { create: { productVariantId: variants[0]!, quantity: 2_147_483_647 } },
       },
     });
-    await merge(a).expect(409);
+    await merge(a).expect(201);
     expect((await stored(a.id))?.items).toMatchObject([{ quantity: 2_147_483_647 }]);
-    expect(
-      await t.prisma.cart.findUnique({ where: { id: source.id }, include: { items: true } }),
-    ).toMatchObject({ items: [{ quantity: 2 }] });
+    expect(await t.prisma.cart.findUnique({ where: { id: source.id } })).toBeNull();
+  });
+
+  it('UC-05.5/AC5 vuot ton bi kep va bao lai; khong ha so tai khoan da co', async () => {
+    const a = await account('clamp');
+    await setStock(variants[0]!, 4);
+    await setStock(variants[1]!, 5);
+    const source = await guest('guest-token', 6);
+    await t.prisma.cartItem.create({
+      data: { cartId: source.id, productVariantId: variants[1]!, quantity: 2 },
+    });
+    await t.prisma.cart.create({
+      data: { userId: a.id, items: { create: { productVariantId: variants[1]!, quantity: 7 } } },
+    });
+    const body = (await merge(a).expect(201)).body;
+    expect(body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ variantId: variants[0], quantity: 4 }),
+        expect.objectContaining({ variantId: variants[1], quantity: 7 }),
+      ]),
+    );
+    expect(body.merge.reducedLines).toEqual([
+      { variantId: variants[0], requested: 6, quantity: 4 },
+    ]);
+  });
+
+  it('UC-05.5/AC6 intent checkout (Mua ngay roi dang nhap): chi mon dang chon cua phien khach duoc chon, dung so luong; mon cu bo chon nhung con trong gio', async () => {
+    const a = await account('checkout-intent');
+    await setStock(variants[0]!, 10);
+    await setStock(variants[1]!, 10);
+    await t.prisma.cart.create({
+      data: {
+        userId: a.id,
+        items: {
+          create: [
+            { productVariantId: variants[0]!, quantity: 3, isSelected: true },
+            { productVariantId: variants[1]!, quantity: 2, isSelected: true },
+          ],
+        },
+      },
+    });
+    await t.prisma.cart.create({
+      data: {
+        guestToken: 'guest-token',
+        items: { create: { productVariantId: variants[0]!, quantity: 1, isSelected: true } },
+      },
+    });
+    const body = (await merge(a, 'guest-token', { intent: 'checkout' }).expect(201)).body;
+    expect(body.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ variantId: variants[0], quantity: 1, isSelected: true }),
+        expect.objectContaining({ variantId: variants[1], quantity: 2, isSelected: false }),
+      ]),
+    );
+    expect(body).toMatchObject({ selectedItemCount: 1, itemCount: 3 });
+    expect(body.merge).toMatchObject({ intent: 'checkout', mergedLines: 1, selectedLines: 1 });
+  });
+
+  it('intent la tra 400 va khong dong vao hai gio', async () => {
+    const a = await account('bad-intent');
+    const source = await guest();
+    await merge(a, 'guest-token', { intent: 'buy-now' }).expect(400);
+    await merge(a, 'guest-token', { intent: 'browse', extra: true }).expect(400);
+    expect(await t.prisma.cart.findUnique({ where: { id: source.id } })).not.toBeNull();
+    expect(await stored(a.id)).toBeNull();
   });
 
   it('guest add va merge dong thoi khong mat/copy trung hang hoac loi FK', async () => {

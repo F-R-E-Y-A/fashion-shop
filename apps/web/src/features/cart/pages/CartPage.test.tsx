@@ -448,6 +448,23 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
   const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
   afterEach(() => onlineManager.setOnline(true));
 
+  it('UC-05.5/AC4 ADR-237 sau khi dang nhap gop gio: hien "Da gop N mon" mot lan roi xoa', async () => {
+    sessionStorage.setItem(
+      'cartMergeNotice',
+      JSON.stringify({
+        intent: 'browse',
+        mergedLines: 2,
+        selectedLines: 0,
+        reducedLines: [{ variantId: 'v1', requested: 6, quantity: 4 }],
+      }),
+    );
+    renderCart(async () => ok(fixture()));
+    expect(await screen.findByTestId('cart-merge-notice')).toHaveTextContent(
+      'Đã gộp 2 món từ giỏ trước khi đăng nhập. 1 món giảm số lượng vì cửa hàng chỉ còn đủ chừng đó.',
+    );
+    expect(sessionStorage.getItem('cartMergeNotice')).toBeNull();
+  });
+
   it('mở giỏ lúc đang mất mạng (truy vấn bị treo, chưa có dữ liệu): báo đang tải, không nói giỏ trống; có mạng lại thì hiện giỏ', async () => {
     onlineManager.setOnline(false);
     renderCart(async () => ok(fixture()));

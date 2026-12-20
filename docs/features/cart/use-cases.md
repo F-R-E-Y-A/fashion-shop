@@ -1,6 +1,6 @@
 ---
 title: UC-05 Giỏ hàng — đặc tả use case
-updated: 2026-12-07
+updated: 2026-12-20
 status: đang dùng
 owner: Duy
 ---
@@ -104,9 +104,14 @@ Là một **khách vãng lai vừa đăng nhập**, tôi muốn **giữ lại c�
 - Đã đăng nhập (có Bearer JWT token) và có giỏ hàng khách vãng lai (`x-guest-token`).
 
 ### Điều kiện sau
-- Các sản phẩm từ giỏ khách được chuyển sang giỏ tài khoản; nếu trùng biến thể thì cộng dồn số lượng; giỏ khách cũ được dọn dẹp sạch trong CSDL.
+- Các sản phẩm từ giỏ khách được chuyển sang giỏ tài khoản theo ý định lúc đăng nhập ([ADR-237](https://github.com/F-R-E-Y-A/fashion-shop/pull/250), đề xuất ở PR #250); giỏ khách cũ được dọn dẹp sạch trong CSDL.
+  - `browse` (mặc định): món trùng lấy số lớn hơn, không cộng dồn; số của giỏ khách kẹp theo tồn; không hạ số lượng tài khoản đã có.
+  - `checkout` (đăng nhập từ trang thanh toán, kể cả sau Mua ngay): món đang chọn ở phiên khách giữ đúng số lượng phiên khách và là các món duy nhất được chọn; món cũ của tài khoản vẫn trong giỏ nhưng bỏ chọn. Phiên khách không chọn món nào thì gộp như `browse`.
 
 ### Tiêu chí chấp nhận
 - [x] **AC1** (âm) `POST /api/cart/merge` chưa đăng nhập trả 401 Unauthorized
 - [x] **AC2** (thuận) Có token và `x-guest-token` hợp lệ sẽ gộp đầy đủ các món vào giỏ tài khoản và xóa giỏ khách
 - [x] **AC3** (biên) Khi giỏ khách có token, trình duyệt gửi token đó lúc gộp. Giỏ tài khoản không tạo token khách mới.
+- [x] **AC4** (thuận) `browse`: món trùng lấy số lớn hơn (tài khoản 3, khách 2 thì còn 3), gộp lại không cộng thêm; trang giỏ hiện "Đã gộp N món" một lần
+- [x] **AC5** (biên) Số của giỏ khách vượt tồn thì kẹp về tồn và phản hồi kê món bị giảm; món hết hàng hay chưa có dòng tồn giữ số cũ để giỏ hiện lý do
+- [x] **AC6** (thuận) `checkout`: khách Mua ngay 1 món rồi đăng nhập ở trang thanh toán thì chỉ món đó được chọn, đúng số lượng; món cũ của tài khoản bỏ chọn nhưng còn trong giỏ. `intent` khác `browse`, `checkout` trả 400
