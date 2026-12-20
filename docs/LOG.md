@@ -1345,7 +1345,7 @@ Thêm nguồn script, kết nối hay khung ngoài (analytics, cổng thanh toá
 2. Đơn khách có `userId` trống và một mã truy cập ngẫu nhiên; DB chỉ lưu bản băm. Xem đơn, huỷ đơn chờ, quay về từ VNPAY đều bằng mã này; web giữ mã trong `sessionStorage`, không đưa vào URL gửi cổng.
 3. Tra cứu đơn: mã đơn + email → OTP qua email → mã truy cập ngắn hạn. Dùng lại chính sách OTP đang có (6 số, 10 phút, 5 lần thử, 60 giây mới gửi lại).
 4. Đơn chỉ gắn vào tài khoản khi email đã xác minh (đăng ký + OTP, hoặc Google/Zalo có email đã xác minh).
-5. Chống bom COD đếm theo SĐT người nhận đã chuẩn hoá **hoặc** theo tài khoản, bên nào chạm ngưỡng trước thì chặn; thêm cột `orders.customer_phone` có chỉ mục, điền lại từ snapshot đơn cũ. Ngưỡng giữ nguyên `COD_MAX_*`.
+5. Chống bom COD đếm theo SĐT người nhận **hoặc** theo tài khoản, bên nào chạm ngưỡng trước thì chặn. SĐT đọc từ bản chụp địa chỉ của đơn (`orders.shipping_address_snapshot->phone`) bằng bộ lọc JSON, không thêm cột: bảng `orders` thuộc Duy, thêm cột hay chỉ mục phải đề xuất kèm số đo ([CONTRIBUTING](CONTRIBUTING.md), luật 2). Dạng SĐT đã đồng nhất `0` + 9 số nhờ kiểm ở DTO ([contact-fields.ts:19](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/users/dto/contact-fields.ts#L19)). Chỉ mục biểu thức để sau, khi có số đo (`ND-30` ở PR A1). Ngưỡng giữ nguyên `COD_MAX_*`.
 6. Mã voucher chỉ dành cho thành viên; khuyến mãi tự động áp cho mọi người.
 7. Đổi trả và đánh giá yêu cầu lưu đơn vào tài khoản trước.
 8. Mọi đơn (khách và thành viên) nhận email xác nhận kèm link xem đơn, ghi vào hàng đợi email trong cùng giao dịch tạo đơn ([email-outbox.service.ts:52](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/notifications/email-outbox.service.ts#L52)).
@@ -1368,6 +1368,7 @@ Nguồn đọc ngày 20/12/2026.
 |---|---|---|
 | Câu hỏi phản biện | Bảo hỏi 20/12: vì sao đề xuất B "chỉ vì chống bom COD", trong khi A vẫn chống bom COD được? | Đổi sang A; lý do thật của B là thời gian, không phải chống bom |
 | AI sai | Claude Code (Opus 5.5) viết "cách bắt tài khoản của Shopee hợp với sàn có app" mà không có nguồn | Bảo bắt 20/12; viết lại bằng lý do có nguồn (sàn giữ tiền hộ). Chưa cấp mã `H` |
+| AI sai | Bản kế hoạch đầu của Claude Code thêm cột `orders.customer_phone` kèm migration vào bảng của Duy, trái CONTRIBUTING luật 2 | Claude Code tự bắt 20/12 khi làm PR A1; đổi sang lọc JSON trên bản chụp địa chỉ, không migration. Chưa cấp mã `H` |
 | Người phản biện | Duy (`cart`, `orders`), Tài (`auth`) | [TBD — hỏi khi mở PR] |
 
 **Kết luận:** khách mua được bằng email và SĐT; luật COD chặt hơn hiện tại vì đếm theo SĐT.
