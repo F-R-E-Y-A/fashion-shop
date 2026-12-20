@@ -20,6 +20,14 @@ export class AddToCartDto {
   @Min(1)
   @Max(2_147_483_647)
   quantity!: number;
+
+  @ApiPropertyOptional({
+    description:
+      'Mua ngay: chỉ chọn đúng biến thể này với số lượng đã chọn và bỏ chọn các món khác trong giỏ',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  buyNow?: boolean;
 }
 
 export class UpdateCartItemDto {
