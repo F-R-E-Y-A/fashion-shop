@@ -17,11 +17,11 @@ Phân hệ khác nhập qua [index.ts](index.ts): `CartService` và kiểu `Cust
 | [`lockForCheckout(userId, tx)`](cart.service.ts#L52) | Khoá advisory theo chủ giỏ trong transaction của caller, cùng khoá mà mọi thao tác giỏ dùng | [checkout.service.ts:679](../checkout/checkout.service.ts#L679), [:951](../checkout/checkout.service.ts#L951) |
 | [`checkoutItems(userId, tx)`](cart.service.ts#L82) | Mọi món trong giỏ, kể cả món đã bỏ chọn, để Checkout giải thích vì sao báo giá đổi ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)) | [checkout.service.ts:574](../checkout/checkout.service.ts#L574), [:627](../checkout/checkout.service.ts#L627) |
 | [`checkoutSelection(userId, tx)`](cart.service.ts#L94) | Món khách đã chọn mua, giữ cả món vừa hết hàng hay đổi giá để Checkout báo rõ món nào | [checkout.service.ts:426](../checkout/checkout.service.ts#L426) |
-| [`consumePurchased(userId, items, tx)`](cart.service.ts#L89) | Gỡ hoặc trừ số lượng món đã mua khi đơn được xác nhận | [settlement.service.ts:112](../checkout/settlement.service.ts#L112), [order-admin.service.ts:53](../checkout/order-admin.service.ts#L53) |
-| [`reselectReleased(userId, variantIds, tx)`](cart.service.ts#L113) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:912](../checkout/checkout.service.ts#L912) |
-| [`getCart(userId?, guestToken?)`](cart.service.ts#L297) | Giỏ đúng như API giỏ trả về | [promotions.controller.ts:87](../promotions/promotions.controller.ts#L87) |
-| [`listCustomerCarts(after, take)`](cart.service.ts#L127) | Giỏ tài khoản có ít nhất một dòng, phân trang theo id giỏ; mỗi dòng chỉ có id, biến thể và giá khách đã xác nhận | [cart-alerts.service.ts:73](../notifications/cart-alerts.service.ts#L73) |
-| [`holdItems(itemIds, tx)`](cart.service.ts#L167) | Giữ các dòng giỏ còn tồn tại tới hết transaction của caller, trả id giữ được | [cart-alerts.service.ts:91](../notifications/cart-alerts.service.ts#L91) |
+| [`consumePurchased(userId, items, tx)`](cart.service.ts#L112) | Gỡ hoặc trừ số lượng món đã mua khi đơn được xác nhận | [settlement.service.ts:112](../checkout/settlement.service.ts#L112), [order-admin.service.ts:138](../checkout/order-admin.service.ts#L138) |
+| [`reselectReleased(userId, variantIds, tx)`](cart.service.ts#L136) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:1018](../checkout/checkout.service.ts#L1018) |
+| [`getCart(userId?, guestToken?)`](cart.service.ts#L328) | Giỏ đúng như API giỏ trả về | [promotions.controller.ts:89](../promotions/promotions.controller.ts#L89) |
+| [`listCustomerCarts(after, take)`](cart.service.ts#L150) | Giỏ tài khoản có ít nhất một dòng, phân trang theo id giỏ; mỗi dòng chỉ có id, biến thể và giá khách đã xác nhận | [cart-alerts.service.ts:73](../notifications/cart-alerts.service.ts#L73) |
+| [`holdItems(itemIds, tx)`](cart.service.ts#L190) | Giữ các dòng giỏ còn tồn tại tới hết transaction của caller, trả id giữ được | [cart-alerts.service.ts:91](../notifications/cart-alerts.service.ts#L91) |
 
 ## Luật
 
