@@ -13,7 +13,7 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 ## Luật
 
 1. **Lấy khoá theo đúng thứ tự trong bảng chuỗi đơn hàng.** Bỏ bậc được, đảo bậc thì không.
-2. **Nhiều khoá cùng loại thì sắp theo khoá**, như giỏ (`cart-transaction.ts:18`), biến thể (`inventory-operations.ts:8`) và danh mục (`category-visibility.ts:81`, `ORDER BY id`).
+2. **Nhiều khoá cùng loại thì sắp theo khoá**, như giỏ (`cart-transaction.ts:18`), biến thể (`inventory-operations.ts:12`) và danh mục (`category-visibility.ts:93`, `ORDER BY id`).
 3. **Trạng thái dùng để quyết định phải đọc sau khi đã có khoá.** Đọc trước khoá rồi mới quyết là lỗi đọc cũ. `cancel` từng mắc lỗi này ([ADR-125](../features/checkout/LOG.md#adr-125)).
 4. **Deadlock hoặc lỗi tuần tự hoá còn sót** (P2034, hoặc P2010 kèm 40P01/40001) thì chạy lại transaction nếu đường đó có retry. Đường không có retry trả 409 `CONCURRENT_UPDATE`, không trả 500 ([ADR-124](../LOG.md#adr-124), `infra/prisma/db-errors.ts:35`).
 
@@ -23,23 +23,23 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 |---|---|---|---|
 | 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:645` | chỉ tạo đơn |
 | 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:646`; `withOrder` `:928`; CRUD và merge giỏ `cart-transaction.ts:37` |
-| 3 | advisory `order:<id>` | `orders.service.ts:175` | `withOrder` `checkout.service.ts:929`; vận chuyển `shipping.service.ts:326, 471, 524, 585, 873` |
+| 3 | advisory `order:<id>` | `orders.service.ts:175` | `withOrder` `checkout.service.ts:929`; vận chuyển `shipping.service.ts:704, 852, 905, 966, 1254` |
 | 3b | advisory `cod-phone:<sha256(SĐT)>` | `cod-phone.ts:25` | chỉ tạo đơn COD, sau báo giá và trước voucher: `checkout.service.ts:710` rồi đếm lại `codBlock` ([ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)) |
 | 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:598` | tạo đơn ghi lượt voucher `checkout.service.ts:759` |
-| 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:7-10` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:33, 56, 73, 100`; chỉnh tồn `admin-inventory.service.ts:188` |
+| 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:11-15` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:32, 60, 77, 104`; chỉnh tồn `admin-inventory.service.ts:329` |
 | 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1513` | ghi hoàn chuyển khoản, sau bậc 2–3 |
 
 `withOrder` (`checkout.service.ts:919-936`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
 
 - Khách huỷ, gồm cả huỷ-và-hoàn: `:951`, `:981`.
 - IPN, return và query của cổng: `settlement.service.ts:87`.
-- Worker hết hạn: `settlement.service.ts:188` gọi `cancel(…, true)`.
-- Quản trị đơn: `order-admin.service.ts:137`.
-- Trả hàng: `returns.service.ts:107, 199` và `admin-returns.service.ts:303`.
+- Worker hết hạn: `settlement.service.ts:203` gọi `cancel(…, true)`.
+- Quản trị đơn: `order-admin.service.ts:275`.
+- Trả hàng: `returns.service.ts:117, 222` và `admin-returns.service.ts:349`.
 
 Vì cả ba bên IPN, khách huỷ và worker cùng xếp hàng trên khoá giỏ của chủ đơn, kết cục chỉ phụ thuộc ai lấy khoá trước. Bài `PH-11 Pha 3` trong [checkout-payment.http.spec.ts](../../apps/api/test/checkout-payment.http.spec.ts) ép từng thứ tự (`UC-07.4/AC8`, `UC-08.2/AC10`).
 
-Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1183`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
+Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1591, 1608`. Sau đó nó xoá lượt voucher ở `:1594, 1610`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
 
 ### Vì sao huỷ đơn không ngược chiều với tạo đơn ở voucher và kho
 
