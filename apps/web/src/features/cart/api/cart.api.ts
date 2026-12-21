@@ -103,6 +103,16 @@ export const addToCart = (variantId: string, quantity = 1): Promise<Cart> => {
   });
 };
 
+/** Mua ngay: chi chon rieng bien the nay voi so luong da chon, giu lai cac mon khac o trang thai bo chon. */
+export const buyNowCartItem = (variantId: string, quantity = 1): Promise<Cart> => {
+  ensureGuestToken();
+  return apiOptionalAuthRequest<Cart>('/cart/items', {
+    method: 'POST',
+    body: { variantId, quantity, buyNow: true },
+    headers: cartHeaders(),
+  });
+};
+
 export const updateCartItem = (variantId: string, quantity: number): Promise<Cart> =>
   apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
     method: 'PATCH',

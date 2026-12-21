@@ -182,7 +182,15 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
     expect(screen.getByText('Đã hủy')).toBeInTheDocument();
     expect(screen.getByText('50%')).toBeInTheDocument();
 
-    // 5. Bang Top san pham
+    // 5. Bang Top san pham ban chay
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Top 10 sản phẩm bán chạy' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Tính theo số lượng trong các đơn đã giao thành công (DELIVERED) trong kỳ (chưa trừ hàng trả/hoàn)',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText('Áo sơ mi oxford trắng')).toBeInTheDocument();
     expect(screen.getByText('Quần tây nam slim fit')).toBeInTheDocument();
     expect(screen.getByText('4.500.000 đ')).toBeInTheDocument();

@@ -641,10 +641,11 @@ export function AdminReportsPage() {
               <div className={styles.panelHeader}>
                 <div>
                   <h2 id="top-products-heading" className={styles.panelTitle}>
-                    Top {queryParams.top} sản phẩm đã giao thành công
+                    Top {queryParams.top} sản phẩm bán chạy
                   </h2>
                   <p className={styles.panelSubtitle}>
-                    Sản phẩm trong đơn được giao đến tay khách hàng (DELIVERED) trong kỳ
+                    Tính theo số lượng trong các đơn đã giao thành công (DELIVERED) trong kỳ (chưa
+                    trừ hàng trả/hoàn)
                   </p>
                 </div>
               </div>

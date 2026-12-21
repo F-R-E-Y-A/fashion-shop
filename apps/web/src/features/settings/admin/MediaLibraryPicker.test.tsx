@@ -60,6 +60,32 @@ describe('MediaLibraryPicker: chon anh co san tren kho cho o CMS', () => {
     expect(load).toHaveBeenLastCalledWith('homepage', null, expect.anything());
   });
 
+  it('bam Tai lai: goi lai voi fresh=true de bo cache may chu, lan sau tro ve fresh=false', async () => {
+    const load = vi
+      .fn<LoadLibrary>()
+      .mockResolvedValueOnce({ items: [image(1)], nextCursor: null })
+      .mockResolvedValueOnce({ items: [image(1), image(4)], nextCursor: null })
+      .mockResolvedValueOnce({ items: [], nextCursor: null });
+    setup(load);
+    await screen.findByRole('button', { name: 'Ảnh 1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Tải lại' }));
+    expect(await screen.findByRole('button', { name: 'Ảnh 4' })).toBeInTheDocument();
+    expect(load).toHaveBeenNthCalledWith(
+      2,
+      'product',
+      null,
+      expect.objectContaining({ fresh: true }),
+    );
+    await userEvent.click(screen.getByRole('tab', { name: 'Ảnh trang chủ' }));
+    expect(await screen.findByText('Thư mục này chưa có ảnh nào.')).toBeInTheDocument();
+    expect(load).toHaveBeenNthCalledWith(
+      3,
+      'homepage',
+      null,
+      expect.objectContaining({ fresh: false }),
+    );
+  });
+
   it('kho loi: bao loi, khong chan dan URL', async () => {
     setup(vi.fn<LoadLibrary>().mockRejectedValue(new Error('503')));
     expect(await screen.findByRole('alert')).toHaveTextContent('Vẫn dán URL ảnh được');
