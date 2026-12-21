@@ -322,3 +322,33 @@ Thực tế: [điền sau]
 
 ### Điều kiện xem lại
 Có client thứ hai (ứng dụng di động) gọi tạo đơn, hoặc cần đổi cổng trên đơn đang chờ.
+
+<a id="adr-242"></a>
+## 2026-12-21 · ADR-242 — Email của đơn khách dẫn tới tra cứu bằng OTP, không mang mã xem đơn
+
+**Loại:** quyết định · **Phạm vi:** `checkout` (Bảo), `notifications` (Duy), email xác nhận và email đổi trạng thái của đơn khách · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- ADR-236 luật 8 ([PR #250](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)) ghi mọi đơn nhận email xác nhận "kèm link xem đơn".
+- Mã truy cập đơn khách là 32 byte ngẫu nhiên, DB chỉ giữ SHA-256 ([checkout.service.ts:954](../../../apps/api/src/modules/checkout/checkout.service.ts#L954), [guest-access.ts:21](../../../apps/api/src/modules/checkout/guest-access.ts#L21)). Email gửi qua hàng đợi, có khi vài ngày sau lúc đơn đổi trạng thái; lúc đó không còn mã gốc để gắn vào link.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Lưu mã gốc để gắn vào email | Bấm là xem đơn | DB lộ là lộ mọi đơn khách; mã sống mãi | Có, nhưng mã đã gửi thì không thu hồi được |
+| B. Link ký HMAC (id đơn + hạn) không lưu DB | Không lưu mã gốc | Email chuyển tiếp là lộ đơn tới hết hạn; hạn ngắn thì email trạng thái sau đó hỏng, hạn dài thì như A | Có |
+| **C. Link tới `/tra-cuu-don?don=<mã đơn>`, xem đơn sau khi nhập email và OTP (chọn)** | Không mã nào sống lâu; email chuyển tiếp không đủ để mở đơn | Khách thêm một bước nhập mã 6 số | Có |
+
+**Chọn C.** Mã từ tra cứu hết hạn sau 60 phút. Tab vừa đặt đơn vẫn xem thẳng bằng mã lúc đặt giữ trong `sessionStorage`.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5) chọn C khi làm PR A2, vì A trái luật 2 của ADR-236 (DB chỉ lưu bản băm) | Chờ Bảo |
+| Người phản biện | Duy (`notifications`) | [TBD — hỏi khi mở PR A2] |
+
+**Kết luận:** chờ Bảo chốt.
+**Bằng chứng:** `customerOrderLink` ([notifications.service.ts:42](../../../apps/api/src/modules/notifications/notifications.service.ts#L42)); bài `UC-07.1/AC23` ở [guest-checkout.http.spec.ts](../../../apps/api/test/guest-checkout.http.spec.ts) kiểm email có link tra cứu và không có mã.
+
+### Điều kiện xem lại
+Khách phàn nàn bước OTP, hoặc có kênh SMS để gửi mã ngắn hạn ngay trong tin.

@@ -133,7 +133,7 @@ dùng mutex trong bộ nhớ tiến trình.
 ## Giao diện web hiện tại
 
 - `/tai-khoan` chuyển tới `/tai-khoan/ho-so`; `/tai-khoan/ho-so` hiển thị hồ sơ và
-  `/tai-khoan/dia-chi` hiển thị sổ địa chỉ ([routes.tsx:54](../../../apps/web/src/app/routes.tsx#L54)).
+  `/tai-khoan/dia-chi` hiển thị sổ địa chỉ ([routes.tsx:55](../../../apps/web/src/app/routes.tsx#L55)).
 - `RequireAuth` đợi khôi phục phiên, rồi chuyển khách chưa đăng nhập tới `/login` và lưu đường dẫn cùng query
   trong `state.from` ([RequireAuth.tsx:9](../../../apps/web/src/features/account/RequireAuth.tsx#L9)). Đăng nhập
   thành công quay về đường dẫn nội bộ đó; thiếu `state.from` hoặc giá trị không hợp lệ như `//evil.example` thì
@@ -150,13 +150,13 @@ dùng mutex trong bộ nhớ tiến trình.
 - Form gọi `GET /api/administrative-areas` để lấy tỉnh và `GET /api/administrative-areas?parentId=<id tỉnh>`
   để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo
   địa chỉ; địa chỉ đã lưu vẫn có thể sửa các trường khác mà không gửi lại `administrativeAreaId`
-  ([AddressForm.tsx:40](../../../apps/web/src/features/account/components/AddressForm.tsx#L40),
-  [AddressForm.tsx:129](../../../apps/web/src/features/account/components/AddressForm.tsx#L129),
+  ([AddressForm.tsx:47](../../../apps/web/src/features/account/components/AddressForm.tsx#L47),
+  [AddressForm.tsx:136](../../../apps/web/src/features/account/components/AddressForm.tsx#L136),
   [AddressPage.tsx:38](../../../apps/web/src/features/account/pages/AddressPage.tsx#L38)).
 - Lỗi nằm dưới đúng ô: kiểm tại chỗ theo cùng luật với API ([address-rules.ts](../../../apps/web/src/features/account/components/address-rules.ts)),
   và mã `ADDRESS_*_REJECTED` của API được đặt dưới ô số, ô xã hay ô địa chỉ chi tiết; ô có lỗi mang
-  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:48](../../../apps/web/src/features/account/components/AddressForm.tsx#L48),
-  [AddressForm.tsx:115](../../../apps/web/src/features/account/components/AddressForm.tsx#L115)).
+  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:55](../../../apps/web/src/features/account/components/AddressForm.tsx#L55),
+  [AddressForm.tsx:122](../../../apps/web/src/features/account/components/AddressForm.tsx#L122)).
 - Khi xoá phiên đăng nhập, React Query bỏ riêng cache `profile` và `addresses`; dữ liệu khu vực hành chính là
   tham chiếu công khai nên vẫn được giữ
   ([AuthProvider.tsx:70](../../../apps/web/src/features/account/AuthProvider.tsx#L70)).
@@ -165,7 +165,7 @@ dùng mutex trong bộ nhớ tiến trình.
 
 Sổ địa chỉ là **dữ liệu nguồn** cho bước đặt hàng. Đơn hàng không có khoá ngoại tới `addresses`: `orders`
 giữ `shipping_address_snapshot` (JSONB bắt buộc, [data-model.md](../../shared/data-model.md)). Sửa hay xoá địa
-chỉ sau khi đặt không đổi đơn cũ. PH-11 đã công bố `CheckoutAddressService.get(userId, id, transaction?)` qua `modules/users/index.ts`, kiểm đúng chủ và xã/tỉnh hoạt động, trả snapshot địa chỉ ([checkout-address.service.ts:11](../../../apps/api/src/modules/users/checkout-address.service.ts#L11)). Hợp đồng ở [README module](../../../apps/api/src/modules/users/README.md), luồng ở [Checkout](../checkout/README.md).
+chỉ sau khi đặt không đổi đơn cũ. PH-11 đã công bố `CheckoutAddressService.get(userId, id, transaction?)` qua `modules/users/index.ts`, kiểm đúng chủ và xã/tỉnh hoạt động, trả snapshot địa chỉ ([checkout-address.service.ts:58](../../../apps/api/src/modules/users/checkout-address.service.ts#L58)). Hợp đồng ở [README module](../../../apps/api/src/modules/users/README.md), luồng ở [Checkout](../checkout/README.md).
 
 ## Kiểm thử
 
