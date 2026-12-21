@@ -96,20 +96,35 @@ export class HomeService {
       revision === null || this.ttlMs <= 0 ? null : `${revision}|${settings.updatedAt ?? ''}`;
     if (!key) return this.build(settings.homepage);
 
+    // Cung khoa ma qua han: tra ban dang co ngay, dung lai o nen (ADR-240). Truoc day request qua
+    // han phai cho dung lai ca trang chu, gom nhieu lan doc catalog, khoang 4 giay tren staging.
     const cached = this.cache;
-    if (cached?.key === key && Date.now() - cached.builtAt < this.ttlMs) return cached.value;
-    if (this.building?.key === key) return this.building.promise;
+    if (cached?.key === key) {
+      if (Date.now() - cached.builtAt >= this.ttlMs) {
+        void this.rebuild(key, settings.homepage).catch((error: unknown) => {
+          this.logger.warn(`Khong dung lai duoc trang chu o nen: ${(error as Error).message}`);
+        });
+      }
+      return cached.value;
+    }
+    return this.rebuild(key, settings.homepage);
+  }
 
+  /** Dung trang chu cho mot khoa; cung khoa dang dung thi dung chung lan dung do. */
+  private rebuild(key: string, config: HomepageCmsConfig): Promise<HomeResponse> {
+    if (this.building?.key === key) return this.building.promise;
     const builtAt = Date.now();
-    const building = { key, promise: this.build(settings.homepage) };
-    this.building = building;
-    try {
-      const value = await building.promise;
+    const promise = this.build(config).then((value) => {
       this.cache = { key, builtAt, value };
       return value;
-    } finally {
+    });
+    const building = { key, promise };
+    this.building = building;
+    const clear = () => {
       if (this.building === building) this.building = null;
-    }
+    };
+    promise.then(clear, clear);
+    return promise;
   }
 
   /** Bo cache ngay (vd sau khi ghi ngoai luong revision). */
