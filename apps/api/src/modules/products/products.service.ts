@@ -575,30 +575,6 @@ export class ProductsService {
     };
   }
 
-  async related(slug: string, limit: number): Promise<ProductResponse[]> {
-    const current = await this.prisma.product.findFirst({
-      where: {
-        slug,
-        isActive: true,
-        category: visibleCategory,
-        variants: { some: { isActive: true } },
-      },
-      select: { id: true, categoryId: true },
-    });
-    if (!current) throw new NotFoundException(`Không tìm thấy sản phẩm: ${slug}`);
-    const rows = await this.prisma.product.findMany({
-      where: storefrontProductWhere({ id: { not: current.id }, categoryId: current.categoryId }),
-      include: storefrontProductInclude,
-      orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-      take: limit,
-    });
-    return withProductStock(
-      rows.map((product) => toProductResponse(product)),
-      rows,
-      this.inventory,
-    );
-  }
-
   /** Context for sizing uses the same public visibility and chart resolution as the PDP. */
   async findSizingContext(productId: string, colorCode?: string) {
     const row = await this.prisma.product.findFirst({

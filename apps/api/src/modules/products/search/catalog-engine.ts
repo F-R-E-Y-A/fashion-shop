@@ -1,7 +1,8 @@
 import type { Audience } from './audience.js';
+import { BM25F_PARAMS, type Bm25fParams } from './bm25f.js';
 import { type ColorFamily, colorFamily } from './color-family.js';
 import { DEFAULT_DICTIONARY, type DictEntry } from './dictionary.js';
-import { ascii, hasAccent, lower } from './normalize-vi.js';
+import { ascii, lower } from './normalize-vi.js';
 import {
   type IntentAudience,
   parseQuery,
@@ -20,13 +21,15 @@ import {
   passesAttrs,
   type ProductAttrs,
 } from './product-attributes.js';
+import { type IndexDoc, InvertedIndex, type SearchIndex } from './search-index.js';
 import { buildLexicon, type Lexicon } from './typo-correction.js';
 import { unavailableItems } from './unavailable-items.js';
 
 /**
  * Bo may loc va xep hang tren danh sach san pham da nap vao bo nho. Ham thuan, khong doc DB:
- * CatalogSearchService nap hang, engine loc, xep, dem facet. Voi vai tram san pham thi nap het roi
- * loc trong tien trinh la du nhanh (do p95 o cong nghiem thu); nguong nang cap ghi o ADR-019.
+ * CatalogSearchService nap hang, engine loc, xep, dem facet. Khop tu qua chi muc nguoc va cham diem
+ * BM25F (ADR-242, search-index.ts, bm25f.ts); loc va dem facet van quet danh sach trong tien trinh.
+ * Nguong nang cap ghi o ADR-019 va ADR-242.
  */
 
 /** Bien the dang ban cua san pham, giu cap (ho mau, co, ton) de loc khong cheo bien the (BUG-030). */
@@ -75,12 +78,11 @@ export interface PreparedProduct extends CatalogRow {
   /** Thu tu nap (created_at giam dan roi id): dung de xep "moi nhat" va lam chuan khi hoa. */
   i: number;
   families: ColorFamily[];
-  // Bon ban van ban duoc chen dau cach hai dau de khop nguyen tu bang includes(" tu").
+  // Ten va van ban da chuan hoa, chen dau cach hai dau de khop nguyen tu bang includes(" tu"):
+  // ten de dua san pham co ten mau len truoc (AC17), van ban de dung tu vung sua go sai.
   nameLow: string;
   nameAsc: string;
   textLow: string;
-  textAsc: string;
-  words: string[];
 }
 
 export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] {
@@ -97,7 +99,6 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       row.attrWords ?? '',
       row.description ?? '',
     ].join(' ');
-    const textAsc = ascii(text).replace(/[^a-z0-9]+/g, ' ');
     return {
       ...row,
       i,
@@ -106,40 +107,35 @@ export function prepareProducts(rows: readonly CatalogRow[]): PreparedProduct[] 
       nameLow: pad(lower(name).replace(/[^\p{L}\p{N}]/gu, ' ')),
       nameAsc: pad(ascii(name).replace(/[^a-z0-9]/g, ' ')),
       textLow: pad(lower(text).replace(/[^\p{L}\p{N}]+/gu, ' ')),
-      textAsc: pad(textAsc),
-      words: [...new Set(textAsc.split(' ').filter((w) => w.length >= 3))],
     };
   });
 }
 
-function levenshtein(a: string, b: string): number {
-  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= a.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= b.length; j++) {
-      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-    }
-    prev = cur;
-  }
-  return prev[b.length];
+/** Bon truong cua chi muc: ten, danh muc, thuoc tinh (doi tuong, mau, chat lieu, phom), mo ta. */
+export function indexDocOf(row: CatalogRow): IndexDoc {
+  const audienceWord = row.audience === 'nu' ? 'nữ' : row.audience === 'nam' ? 'nam' : '';
+  return {
+    id: row.id,
+    fields: {
+      name: row.name,
+      category: `${row.catName} ${row.rootName}`,
+      attrs: [audienceWord, row.colors.join(' '), row.attrWords ?? ''].join(' '),
+      description: row.description ?? '',
+    },
+  };
 }
 
-/** Diem mot tu: 3 neu khop dau mot tu trong ten, 1 neu trong van ban, 0,6 neu go sai mot hai chu. */
-export function matchTerm(p: PreparedProduct, term: string): number {
-  const accented = hasAccent(term);
-  const needle = ` ${accented ? lower(term) : ascii(term)}`;
-  if ((accented ? p.nameLow : p.nameAsc).includes(needle)) return 3;
-  if ((accented ? p.textLow : p.textAsc).includes(needle)) return 1;
-  if (!accented) {
-    const a = ascii(term);
-    if (a.length >= 4 && !a.includes(' ')) {
-      const limit = a.length >= 7 ? 2 : 1;
-      for (const w of p.words) {
-        if (Math.abs(w.length - a.length) <= limit && levenshtein(a, w) <= limit) return 0.6;
-      }
-    }
+// Chi muc dung lai theo mang san pham, nhu tu vung sua go sai. Service giu mot chi muc rieng, cap
+// nhat tung phan khi catalog nap lai, va truyen vao `search` qua `options.index`.
+const INDEXES = new WeakMap<readonly PreparedProduct[], SearchIndex>();
+export function indexFor(products: readonly PreparedProduct[]): SearchIndex {
+  let index = INDEXES.get(products);
+  if (!index) {
+    index = new InvertedIndex();
+    index.sync(products.map(indexDocOf));
+    INDEXES.set(products, index);
   }
-  return 0;
+  return index;
 }
 
 export interface EngineFilters {
@@ -216,24 +212,41 @@ function passes(p: PreparedProduct, f: EngineFilters, skip: Skip): boolean {
   return true;
 }
 
-const FEATURED_BONUS = 0.5;
+const NAME_AND_CATEGORY = ['name', 'category'] as const;
 
-/** Moi nhom la HOAC giua cac tu, cac nhom la VA. Diem null = khong qua nhom nao do. */
-function scoreAll(products: PreparedProduct[], groups: TermGroup[]): Array<number | null> {
+interface Scoring {
+  index: SearchIndex;
+  params: Bm25fParams;
+}
+
+/**
+ * Moi nhom la HOAC giua cac tu, cac nhom la VA (cong diem). Diem null = khong qua nhom nao do. Diem
+ * moi nhom la BM25F tren chi muc, ca nhom tinh nhu mot tu (ADR-242).
+ */
+function scoreAll(
+  products: PreparedProduct[],
+  groups: TermGroup[],
+  { index, params }: Scoring,
+): Array<number | null> {
+  const perGroup = groups.map((g) => {
+    if (g.kind !== 'occasion') return index.scoreTerms(g.terms, params);
+    // Dip trong cau ("do cong so") khop thang dip da gan cho san pham (product_occasions, ADR-216),
+    // ke ca khi ten va mo ta khong chua tu nao cua nhom: nhan la mot truong ao cua BM25F. Ca nhom
+    // nhan occasionScale de y dip khong lan at loai hang trong cau.
+    const ids = new Set(
+      products.filter((p) => p.attrs?.occasions.includes(g.value)).map((p) => p.id),
+    );
+    const scored = index.scoreTerms(g.terms, params, { ids, tf: params.occasionTag });
+    return new Map([...scored].map(([id, s]) => [id, s * params.occasionScale]));
+  });
   return products.map((p) => {
     let s = 0;
-    for (const g of groups) {
-      // Dip trong cau ("do cong so") khop thang dip da gan cho san pham (product_occasions, ADR-216),
-      // ke ca khi ten va mo ta khong chua tu nao cua nhom.
-      let best = g.kind === 'occasion' && p.attrs?.occasions.includes(g.value) ? 1.5 : 0;
-      for (const t of g.terms) {
-        if (best >= 3) break;
-        best = Math.max(best, matchTerm(p, t));
-      }
-      if (!best) return null;
-      s += g.kind === 'occasion' ? Math.min(best, 1.5) : best;
+    for (const best of perGroup) {
+      const g = best.get(p.id);
+      if (!g) return null;
+      s += g;
     }
-    return s + (p.featured ? FEATURED_BONUS : 0);
+    return s + (p.featured ? params.featuredBonus : 0);
   });
 }
 
@@ -403,6 +416,7 @@ function hybridRank(
   products: PreparedProduct[],
   f: EngineFilters,
   sim: ReadonlyMap<string, number>,
+  featuredBonus: number,
 ): { hits: Hit[]; extra: Set<string> } {
   const inHits = new Set(hits.map((h) => h.p.id));
   const pool = products.filter((p) => sim.has(p.id) && passes(p, f, null));
@@ -414,7 +428,7 @@ function hybridRank(
 
   // Hang luat tinh tren diem khop tu, bo phan thuong "noi bat": khi luat da noi bo het tu khoa thi
   // moi san pham deu bang hang va phan ngu nghia quyet dinh.
-  const match = (h: Hit): number => h.s - (h.p.featured ? FEATURED_BONUS : 0);
+  const match = (h: Hit): number => h.s - (h.p.featured ? featuredBonus : 0);
   const levels = [...new Set(hits.map(match))].sort((a, b) => b - a);
   const ruleRank = new Map(hits.map((h) => [h.p.id, levels.indexOf(match(h)) + 1]));
   const all: Hit[] = [...hits, ...extras.map((p) => ({ p, s: 0 }))];
@@ -508,6 +522,16 @@ function colorPhrases(
     .map((e) => ({ low: e.low.join(' '), asc: e.accentOnly ? null : e.asc.join(' ') }));
 }
 
+export interface SearchOptions {
+  /**
+   * Chi muc dung tu mang goc cua catalog (service giu mot chi muc cap nhat tung phan). Mang
+   * `products` phai cung thu tu va cung id voi mang da dung chi muc; vang mat thi dung `indexFor`.
+   */
+  index?: SearchIndex | null;
+  /** Tham so BM25F; vang mat thi dung BM25F_PARAMS (script hoc tham so truyen bo khac). */
+  params?: Bm25fParams;
+}
+
 /**
  * Bo loc tuong minh gop voi thuc the hieu tu cau hoi: tap hop thi hop lai; gia tri don thi tuong
  * minh thang cau hoi (audience, minPrice, maxPrice).
@@ -523,10 +547,21 @@ export function search(
    * dung san tu mang goc (`lexiconFor`), khong thi moi lan tim lai dung lai tu vung.
    */
   lexicon?: Lexicon | null,
+  options: SearchOptions = {},
 ): SearchResult {
   const q = state.q ?? '';
+  const scoring: Scoring = {
+    index: options.index ?? indexFor(products),
+    params: options.params ?? BM25F_PARAMS,
+  };
   const intent = parseQuery(q, dict, q.trim() ? (lexicon ?? lexiconFor(products, dict)) : null);
-  const unavailable = unavailableItems(q, products);
+  const unavailable = unavailableItems(
+    q,
+    products,
+    (low, asc) =>
+      scoring.index.countIn(low, NAME_AND_CATEGORY) > 0 ||
+      scoring.index.countIn(asc, NAME_AND_CATEGORY) > 0,
+  );
   const given = state.filters ?? {};
   const ex: EngineFilters = {
     categories: given.categories ?? [],
@@ -557,7 +592,7 @@ export function search(
     attrs: copyAttrFilters(asked.attrs),
   };
   let groups = intent.groups;
-  let scores = scoreAll(products, groups);
+  let scores = scoreAll(products, groups, scoring);
   const collect = (): Hit[] =>
     products.flatMap((p, i) => {
       const s = scores[i];
@@ -573,7 +608,7 @@ export function search(
   let relatedQuery = '';
   /** Rieng nhom tu nay cung khong co san pham nao trong pham vi bo loc dang ap dung. */
   const matchesNothing = (g: TermGroup): boolean => {
-    const own = scoreAll(products, [g]);
+    const own = scoreAll(products, [g], scoring);
     return !products.some((p, i) => own[i] !== null && passes(p, f, null));
   };
   const groupTokens = (list: readonly TermGroup[]): number[] =>
@@ -661,7 +696,7 @@ export function search(
         gaveUp = true;
         break;
       }
-      scores = scoreAll(products, groups);
+      scores = scoreAll(products, groups, scoring);
       hits = collect();
       if (hits.length) break;
     }
@@ -706,7 +741,7 @@ export function search(
       sizes: [...asked.sizes],
       attrs: copyAttrFilters(asked.attrs),
     });
-    scores = scoreAll(products, groups);
+    scores = scoreAll(products, groups, scoring);
   }
 
   const sort: SortKey =
@@ -716,7 +751,7 @@ export function search(
   let extra = new Set<string>();
   const semantic: SemanticInfo = { applied: false, added: 0 };
   if (sim && sim.size && q.trim() && hits.length && sort === 'relevance') {
-    ({ hits, extra } = hybridRank(hits, products, f, sim));
+    ({ hits, extra } = hybridRank(hits, products, f, sim, scoring.params.featuredBonus));
     semantic.applied = true;
     semantic.added = extra.size;
   } else if (sort === 'featured') {
@@ -735,6 +770,7 @@ export function search(
       );
     hits = [...hits.filter((h) => mentions(h.p)), ...hits.filter((h) => !mentions(h.p))];
   }
+  let facets: FacetCounts | undefined;
   return {
     intent,
     asked,
@@ -749,7 +785,11 @@ export function search(
     sort,
     items: hits.map((h) => h.p),
     total: hits.length,
-    facets: countFacets(products, f, scores, extra),
+    // Dem facet quet ca catalog sau lan; chi tinh khi noi goi doc (trang co bo loc), khong tinh cho goi
+    // y o o tim kiem hay chip goi y.
+    get facets(): FacetCounts {
+      return (facets ??= countFacets(products, f, scores, extra));
+    },
     semantic,
   };
 }

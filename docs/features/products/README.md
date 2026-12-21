@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm — bản đồ và kế hoạch PH-01
-updated: 2026-12-18
+updated: 2026-12-21
 status: đang làm
 owner: Bảo
 ---
@@ -65,7 +65,7 @@ Theo [shared/api.md](../../shared/api.md) và [ADR-008](LOG.md#adr-008). Năm đ
 - `GET /api/products` nhận thêm `categories`, `audience`, `colors`, `sizes`, `minPrice`, `maxPrice`, `facets`, `sort=relevance`, `log`; có `search` thì trả thêm `interpretation`, `relaxed`, `unmatched` và (khi chỉ còn gợi ý, UC-03.2/AC19) `related`; có `facets=true` thì trả `facets`. Mỗi sản phẩm có thêm `hoverImageUrl`, `colorSwatches`, `colorCount`.
 - `GET /api/search/suggest?q=`: gợi ý cho ô tìm kiếm toàn cục, giới hạn 60 lần mỗi phút mỗi IP.
 - `GET /api/categories`: mỗi nút có `productCount` (danh mục cha bằng tổng của nó và các con).
-- Lý do, phương án và số đo: [ADR-019](LOG.md#adr-019). Cột `products.audience` (nam, nữ, unisex) do migration `20260930090000_ph01_search_audience` thêm và điền từ slug nguồn; `importProducts` ghi cột này từ lần nạp sau.
+- Lý do, phương án và số đo: [ADR-019](LOG.md#adr-019); xếp hạng BM25F trên chỉ mục ngược cập nhật từng phần (`npm run search:tune`, `npm run search:scale`): [ADR-242](LOG.md#adr-242); `products/:slug/related` chọn theo TF-IDF và MMR: [ADR-243](LOG.md#adr-243). Cột `products.audience` (nam, nữ, unisex) do migration `20260930090000_ph01_search_audience` thêm và điền từ slug nguồn; `importProducts` ghi cột này từ lần nạp sau.
 - Kiểm thử HTTP: `apps/api/test/catalog-search.http.spec.ts`.
 
 ## Nạp dữ liệu thật trên máy mới

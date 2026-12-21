@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type CatalogRow, HYBRID, matchTerm, prepareProducts, search } from './catalog-engine.js';
+import { type CatalogRow, HYBRID, prepareProducts, search } from './catalog-engine.js';
 
 type Row = Partial<CatalogRow> & Pick<CatalogRow, 'id' | 'name'>;
 
@@ -267,15 +267,36 @@ describe('search: facet', () => {
   });
 });
 
-describe('matchTerm', () => {
-  it('UC-03.2 diem: 3 trong ten, 1 trong van ban, 0,6 go sai, 0 neu khong khop', () => {
-    const [p] = prepareProducts([
-      row({ id: 'x', name: 'Áo Polo Nữ', description: 'chất liệu cotton' }),
+describe('search: xep hang BM25F (ADR-242)', () => {
+  const items = (products: ReturnType<typeof prepareProducts>, q: string) =>
+    search(products, { q }).items.map((p) => p.id);
+
+  it('UC-03.2 tu trong ten dung truoc tu chi co trong mo ta', () => {
+    const products = prepareProducts([
+      row({ id: 'mo-ta', name: 'Áo thun trơn', description: 'chất liệu cotton thoáng' }),
+      row({ id: 'ten', name: 'Áo thun cotton' }),
     ]);
-    expect(matchTerm(p, 'polo')).toBe(3);
-    expect(matchTerm(p, 'cotton')).toBe(1);
-    expect(matchTerm(p, 'poloo')).toBe(0.6);
-    expect(matchTerm(p, 'jeans')).toBe(0);
+    expect(items(products, 'cotton')).toEqual(['ten', 'mo-ta']);
+  });
+
+  it('UC-03.2 tu hiem nang diem hon tu pho bien khi cau co hai tu tu do', () => {
+    const products = prepareProducts([
+      row({ id: 'pho-bien', name: 'Áo thun basic cotton', description: 'mềm' }),
+      row({ id: 'hiem', name: 'Áo thun basic lyocell', description: 'mềm' }),
+      row({ id: 'p3', name: 'Áo thun basic cotton cổ tròn', description: 'mềm' }),
+    ]);
+    // "cotton" o 2/3 san pham, "lyocell" o 1/3: san pham co tu hiem dung dau.
+    const ranked = search(products, { q: 'basic lyocell' }).items.map((p) => p.id);
+    expect(ranked).toEqual(['hiem']);
+    expect(items(products, 'basic')[0]).not.toBe('p3');
+  });
+
+  it('UC-03.2 go sai mot chu van ra nhung xep sau san pham khop dung', () => {
+    const products = prepareProducts([
+      row({ id: 'dung', name: 'Áo Polo Nữ' }),
+      row({ id: 'sai', name: 'Áo Pollo Nữ' }),
+    ]);
+    expect(items(products, 'polo')).toEqual(['dung', 'sai']);
   });
 });
 
@@ -287,11 +308,13 @@ describe('search: gop hang luat va ngu nghia (ADR-048)', () => {
   it('UC-03.2/AC5 cau theo y dinh: san pham gan nghia nhat len dau, semantic.applied', () => {
     // Luat phai khop duoc y cua cau; cum khong khop gi thi thanh goi y chu khong con la ket qua (AC19).
     const rules = search(CATALOG, { q: 'áo đi làm' });
-    const hybrid = search(CATALOG, { q: 'áo đi làm' }, undefined, simOf({ p5: 0.9 }));
     expect(rules.relaxed).toEqual([]);
     expect(rules.total).toBeGreaterThan(1);
-    expect(ids(rules)[0]).not.toBe('p5');
-    expect(ids(hybrid)[0]).toBe('p5');
+    // San pham luat xep cuoi lai gan nghia nhat: gop hang dua no len dau.
+    const last = ids(rules).at(-1)!;
+    const hybrid = search(CATALOG, { q: 'áo đi làm' }, undefined, simOf({ [last]: 0.9 }));
+    expect(ids(rules)[0]).not.toBe(last);
+    expect(ids(hybrid)[0]).toBe(last);
     expect(hybrid.semantic.applied).toBe(true);
     expect(rules.semantic).toEqual({ applied: false, added: 0 });
   });
