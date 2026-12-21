@@ -16,6 +16,8 @@ export interface ApiErrorBody {
   statusCode: number;
   code: string;
   message: string | string[];
+  /** Chi tiet ky thuat may chu chu dong dua ra (vd. nguyen van loi GHN cho admin, ADR-239). */
+  detail?: string;
   path: string;
   timestamp: string;
 }

@@ -13,7 +13,7 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 ## Luật
 
 1. **Lấy khoá theo đúng thứ tự trong bảng chuỗi đơn hàng.** Bỏ bậc được, đảo bậc thì không.
-2. **Nhiều khoá cùng loại thì sắp theo khoá**, như giỏ (`cart-transaction.ts:18`), biến thể (`inventory-operations.ts:8`) và danh mục (`category-visibility.ts:81`, `ORDER BY id`).
+2. **Nhiều khoá cùng loại thì sắp theo khoá**, như giỏ (`cart-transaction.ts:18`), biến thể (`inventory-operations.ts:12`) và danh mục (`category-visibility.ts:93`, `ORDER BY id`).
 3. **Trạng thái dùng để quyết định phải đọc sau khi đã có khoá.** Đọc trước khoá rồi mới quyết là lỗi đọc cũ. `cancel` từng mắc lỗi này ([ADR-125](../features/checkout/LOG.md#adr-125)).
 4. **Deadlock hoặc lỗi tuần tự hoá còn sót** (P2034, hoặc P2010 kèm 40P01/40001) thì chạy lại transaction nếu đường đó có retry. Đường không có retry trả 409 `CONCURRENT_UPDATE`, không trả 500 ([ADR-124](../LOG.md#adr-124), `infra/prisma/db-errors.ts:35`).
 
@@ -21,28 +21,28 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 | Bậc | Khoá | Ở đâu | Ai lấy |
 |---|---|---|---|
-| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:460` | chỉ tạo đơn |
-| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:461`; `withOrder` `:694`; CRUD và merge giỏ `cart-transaction.ts:37` |
-| 3 | advisory `order:<id>` | `orders.service.ts:144` | `withOrder` `checkout.service.ts:695`; vận chuyển `shipping.service.ts:326, 471, 524, 585, 873` |
-| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:272` | tạo đơn ghi lượt voucher `checkout.service.ts:549` |
-| 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:7-10` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:33, 56, 73, 100`; chỉnh tồn `admin-inventory.service.ts:188` |
-| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1227` | ghi hoàn chuyển khoản, sau bậc 2–3 |
+| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:678` | chỉ tạo đơn |
+| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:679`; `withOrder` `:951`; CRUD và merge giỏ `cart-transaction.ts:37` |
+| 3 | advisory `order:<id>` | `orders.service.ts:175` | `withOrder` `checkout.service.ts:952`; vận chuyển `shipping.service.ts:704, 858, 911, 985, 1273` |
+| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:598` | tạo đơn ghi lượt voucher `checkout.service.ts:782` |
+| 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:11-15` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:32, 60, 77, 104`; chỉnh tồn `admin-inventory.service.ts:329` |
+| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1536` | ghi hoàn chuyển khoản, sau bậc 2–3 |
 
-`withOrder` (`checkout.service.ts:685-702`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
+`withOrder` (`checkout.service.ts:942-959`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
 
-- Khách huỷ, gồm cả huỷ-và-hoàn: `:717`, `:747`.
+- Khách huỷ, gồm cả huỷ-và-hoàn: `:974`, `:1004`.
 - IPN, return và query của cổng: `settlement.service.ts:87`.
-- Worker hết hạn: `settlement.service.ts:188` gọi `cancel(…, true)`.
-- Quản trị đơn: `order-admin.service.ts:137`.
-- Trả hàng: `returns.service.ts:107, 199` và `admin-returns.service.ts:303`.
+- Worker hết hạn: `settlement.service.ts:203` gọi `cancel(…, true)`.
+- Quản trị đơn: `order-admin.service.ts:275`.
+- Trả hàng: `returns.service.ts:117, 222` và `admin-returns.service.ts:349`.
 
 Vì cả ba bên IPN, khách huỷ và worker cùng xếp hàng trên khoá giỏ của chủ đơn, kết cục chỉ phụ thuộc ai lấy khoá trước. Bài `PH-11 Pha 3` trong [checkout-payment.http.spec.ts](../../apps/api/test/checkout-payment.http.spec.ts) ép từng thứ tự (`UC-07.4/AC8`, `UC-08.2/AC10`).
 
-Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1183`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
+Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1610, 1627`. Sau đó nó xoá lượt voucher ở `:1613, 1629`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
 
 ### Vì sao huỷ đơn không ngược chiều với tạo đơn ở voucher và kho
 
-Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:549` rồi `:575`). Huỷ thì nhả kho trước (`checkout.service.ts:760`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:332-336`) và không khoá dòng `vouchers`.
+Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:782` rồi `:808`). Huỷ thì nhả kho trước (`checkout.service.ts:1017`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:663-667`) và không khoá dòng `vouchers`.
 
 Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một dòng `voucher_usages`, nên không có vòng chờ (suy luận theo cách PostgreSQL kiểm khoá ngoại; chưa có bài đo riêng). Nếu sau này huỷ đơn cần khoá dòng voucher, ví dụ để cộng lại lượt dùng, thì phải gọi trước `inventory.release`.
 
@@ -54,7 +54,7 @@ Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một
 | Tạo sản phẩm | advisory `product-create:<id>` → danh mục | `admin-products.service.ts:363`, `:380` | |
 | Đánh giá → sản phẩm | dòng `reviews` FOR UPDATE → dòng `products` FOR UPDATE khi tính điểm | `admin-reviews.service.ts:203`, `reviews.service.ts:390`, `products.service.ts:591` | Cùng thứ tự cho khách và quản trị (ADR-054) |
 | Khuyến mãi | dòng `promotions` FOR UPDATE; tạo theo id thì advisory `hashtext(id)` | `promotion-concurrency.ts:13`, `promotions.service.ts:743` | Chỉ thao tác quản trị; tạo đơn không khoá dòng khuyến mãi |
-| Sổ địa chỉ | advisory `user-addresses:<userId>` | `addresses.service.ts:185` | Chỉ trong `addresses.service.ts:84, 116, 155` |
+| Sổ địa chỉ | advisory `user-addresses:<userId>` | `addresses.service.ts:257` | Chỉ trong `addresses.service.ts:96, 116, 155` |
 | OTP | advisory HMAC `otp-issue:<purpose>:<email>` | `otp.service.ts:122-125` | Băm để email không vào tham số SQL |
 | Phiên đăng nhập | dòng `users` FOR SHARE (tạo/xoay phiên), FOR NO KEY UPDATE (đăng xuất, đổi mật khẩu) | `user-session-lock.ts:31, 50`; `auth.service.ts:423, 501` | |
 | Báo cáo | `pg_try_advisory_xact_lock` | `reporting-aggregator.service.ts:42` | Không chờ: không lấy được thì bỏ lượt |

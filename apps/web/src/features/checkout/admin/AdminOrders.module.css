@@ -86,6 +86,19 @@
   composes: notice from '../../../ui/AdminKit.module.css';
 }
 
+/* Nguyen van loi doi tac duoi cau chinh (ADR-239). */
+.errorDetail {
+  margin: -4px 0 12px;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+.errorDetail code {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .detailGrid {
   composes: detailGrid from '../../../ui/AdminKit.module.css';
 }

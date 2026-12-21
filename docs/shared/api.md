@@ -1,6 +1,6 @@
 ---
 title: Quy ước API chung
-updated: 2026-12-18
+updated: 2026-12-21
 status: đang dùng
 owner: Bảo
 ---
@@ -62,7 +62,9 @@ Mọi lỗi đi qua `AllExceptionsFilter` và ra đúng một hình dạng, nên
 
 `message` là chuỗi hoặc mảng chuỗi. Lỗi kiểm tra dữ liệu vào luôn trả mảng.
 
-`path` chỉ là đường dẫn, bỏ phần `?query`, vì query có thể chứa token webhook hay chữ ký thanh toán ([all-exceptions.filter.ts:44](../../apps/api/src/common/filters/all-exceptions.filter.ts#L44), BUG-006). Dòng log của bộ lọc cũng chỉ ghi đường dẫn.
+`detail` chỉ có khi service chủ động đưa chi tiết kỹ thuật cho người vận hành, ví dụ nguyên văn lỗi GHN cho admin ([all-exceptions.filter.ts:125](../../apps/api/src/common/filters/all-exceptions.filter.ts#L125), [ADR-239](../LOG.md#adr-239)). Câu chính vẫn ở `message`; lỗi nội bộ không phải `HttpException` không bao giờ có `detail`.
+
+`path` chỉ là đường dẫn, bỏ phần `?query`, vì query có thể chứa token webhook hay chữ ký thanh toán ([all-exceptions.filter.ts:49](../../apps/api/src/common/filters/all-exceptions.filter.ts#L49), BUG-006). Dòng log của bộ lọc cũng chỉ ghi đường dẫn.
 
 | Mã | Dùng khi |
 |---|---|

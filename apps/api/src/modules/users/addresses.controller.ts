@@ -57,7 +57,10 @@ export class AddressesController {
   @ApiOperation({ summary: 'Them dia chi; dia chi dau tien tu thanh mac dinh' })
   @ApiCreatedResponse({ type: AddressResponse })
   @ApiBadRequestResponse({ description: 'Du lieu sai hoac co truong khong duoc phep' })
-  @ApiUnprocessableEntityResponse({ description: 'INVALID_ADMINISTRATIVE_AREA' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'INVALID_ADMINISTRATIVE_AREA; GHN từ chối địa chỉ (ADR-239): ADDRESS_PHONE_REJECTED, ADDRESS_AREA_REJECTED, ADDRESS_DETAIL_REJECTED',
+  })
   create(
     @CurrentUser() user: CurrentUserType,
     @Body() request: CreateAddressRequest,
@@ -72,7 +75,10 @@ export class AddressesController {
   @ApiConflictResponse({
     description: 'DEFAULT_ADDRESS_REQUIRED: bo mac dinh ma khong co thay the',
   })
-  @ApiUnprocessableEntityResponse({ description: 'INVALID_ADMINISTRATIVE_AREA' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'INVALID_ADMINISTRATIVE_AREA; GHN từ chối địa chỉ (ADR-239): ADDRESS_PHONE_REJECTED, ADDRESS_AREA_REJECTED, ADDRESS_DETAIL_REJECTED',
+  })
   update(
     @CurrentUser() user: CurrentUserType,
     @Param() { id }: AddressIdParam,
