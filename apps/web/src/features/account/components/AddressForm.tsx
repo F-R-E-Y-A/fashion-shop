@@ -30,6 +30,7 @@ export function AddressForm({
   title,
   submitLabel = 'Lưu địa chỉ',
   allowDefault = true,
+  rejection,
 }: {
   address?: Address;
   isSaving: boolean;
@@ -39,6 +40,8 @@ export function AddressForm({
   title?: string;
   submitLabel?: string;
   allowDefault?: boolean;
+  /** Loi don vi van chuyen tu choi dia chi nay (ADR-239), vd tu trang thanh toan: hien san duoi dung o. */
+  rejection?: unknown;
 }) {
   const [recipientName, setRecipientName] = useState(address?.recipientName ?? '');
   const [phone, setPhone] = useState(address?.phone ?? '');
@@ -48,7 +51,10 @@ export function AddressForm({
   const [postalCode, setPostalCode] = useState(address?.postalCode ?? '');
   const [isDefault, setIsDefault] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>(() => {
+    const field = addressRejectionField(rejection);
+    return field && rejection instanceof Error ? { [field]: rejection.message } : {};
+  });
   const idPrefix = useId();
   const errorId = (field: AddressField) => `${idPrefix}-${field}-error`;
   // ADR-239: loi nam duoi dung o, o do co aria-invalid va tro toi cau loi de trinh doc man hinh doc.
@@ -146,7 +152,8 @@ export function AddressForm({
           {address ? 'Bạn vẫn có thể sửa các thông tin khác.' : 'Chưa thể tạo địa chỉ.'}
         </p>
       )}
-      <form className={styles.form} onSubmit={(event) => void onSubmit(event)}>
+      {/* Tu kiem moi o bang cau tieng Viet duoi tung o (fieldErrors), khong dung popup cua trinh duyet. */}
+      <form className={styles.form} noValidate onSubmit={(event) => void onSubmit(event)}>
         <div className={styles.formGrid}>
           <div className={styles.fieldGroup}>
             <label className={styles.label}>

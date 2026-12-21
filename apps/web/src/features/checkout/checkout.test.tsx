@@ -18,8 +18,21 @@ const { request, addresses, createAddress, updateAddress, AddressFormStub, authS
     addresses: vi.fn(),
     createAddress: vi.fn(),
     updateAddress: vi.fn(),
-    AddressFormStub: ({ onSave }: { onSave: (data: unknown) => Promise<void> }) =>
-      createElement('button', { type: 'button', onClick: () => void onSave({}) }, 'Lưu địa chỉ'),
+    AddressFormStub: ({
+      onSave,
+      rejection,
+    }: {
+      onSave: (data: unknown) => Promise<void>;
+      rejection?: unknown;
+    }) =>
+      createElement(
+        'div',
+        null,
+        rejection instanceof Error
+          ? createElement('p', { 'data-testid': 'form-rejection' }, rejection.message)
+          : null,
+        createElement('button', { type: 'button', onClick: () => void onSave({}) }, 'Lưu địa chỉ'),
+      ),
   }),
 );
 vi.mock('@/features/account', () => ({
@@ -558,6 +571,11 @@ describe('PH-11 checkout UI', () => {
     expect(screen.queryByRole('link', { name: 'Về giỏ hàng để kiểm tra' })).not.toBeInTheDocument();
 
     fireEvent.click(within(notice).getByRole('button', { name: 'Sửa địa chỉ' }));
+    // Lỗi đi theo vào form sửa để hiện dưới đúng ô; form thêm (nếu đang mở) đóng lại.
+    expect(await screen.findByTestId('form-rejection')).toHaveTextContent(
+      'không nhận số điện thoại này',
+    );
+    expect(screen.getAllByRole('button', { name: 'Lưu địa chỉ' })).toHaveLength(1);
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu địa chỉ' }));
     await waitFor(() => expect(updateAddress).toHaveBeenCalledWith(request, 'a1', {}));
     expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();

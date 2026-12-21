@@ -96,7 +96,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 - **UC-07.1/AC25** (âm) Khách không tài khoản giao tới SĐT đã có đủ đơn COD chờ: COD tắt, như thành viên
 - **UC-07.1/AC27** (biên) Bốn tài khoản (hay khách không tài khoản) cùng đặt COD tới một SĐT đồng thời: đúng 3 đơn được tạo, đơn thứ tư 409 `COD_UNAVAILABLE` (khoá theo SĐT, [lock-order](../../shared/lock-order.md))
 - **UC-07.1/AC28** (âm) SĐT rỗng hay sai dạng không khớp các đơn đã ẩn danh (`phone` rỗng), chỉ đếm theo tài khoản; SĐT dạng `+84` hay có dấu cách khớp SĐT lưu dạng `0xxxxxxxxx`
-- **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lưu xong đơn dự kiến tính lại và nút đặt mở
+- **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lỗi hiện sẵn dưới đúng ô của form sửa, form thêm và form sửa không mở cùng lúc; lưu xong đơn dự kiến tính lại và nút đặt mở
 
 ---
 

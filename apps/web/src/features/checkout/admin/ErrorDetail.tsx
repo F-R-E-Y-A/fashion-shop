@@ -8,7 +8,7 @@ import styles from './AdminOrders.module.css';
  */
 export function ErrorDetail({ error }: { error: unknown }) {
   const detail = error instanceof ApiError ? error.body.detail : undefined;
-  if (!detail) return null;
+  if (typeof detail !== 'string' || !detail) return null;
   return (
     <details className={styles.errorDetail}>
       <summary>Chi tiết kỹ thuật</summary>

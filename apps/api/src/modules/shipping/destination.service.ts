@@ -125,6 +125,9 @@ export class ShippingDestinationService {
       const preview = await this.ghn.previewOrder(input);
       if (!preview) {
         // GHN da dong bo nhung xa nay khong khop: GHN khong giao toi day theo danh muc hien tai.
+        this.logger.warn(
+          `GHN từ chối địa chỉ giao: areaId=${input.administrativeAreaId} chưa có mã GHN`,
+        );
         return {
           status: 'REJECTED',
           rejection: rejectionFor('area', 'Xã chưa có mã GHN trong bảng ánh xạ.'),
@@ -133,7 +136,15 @@ export class ShippingDestinationService {
       return { status: 'ACCEPTED' };
     } catch (err) {
       const rejection = err instanceof GhnApiRejectedError ? err.rejection : null;
-      if (rejection) return { status: 'REJECTED', rejection };
+      if (rejection) {
+        // Khong log SDT, dia chi hay nguyen van GHN (cau GHN co the nhac lai SDT). Nhieu dong nay cung
+        // luc thuong la GHN_FROM_* cau hinh sai chu khong phai khach nhap sai.
+        const ghnCode = err instanceof GhnApiRejectedError ? (err.codeMessage ?? '') : '';
+        this.logger.warn(
+          `GHN từ chối địa chỉ giao: areaId=${input.administrativeAreaId} errorCode=${rejection.errorCode} ghnCode=${ghnCode}`,
+        );
+        return { status: 'REJECTED', rejection };
+      }
       const reason = err instanceof Error ? err.message : String(err);
       this.logger.warn(`GHN không kiểm được địa chỉ giao, cho qua theo bảng giá: ${reason}`);
       return { status: 'UNVERIFIED', reason };

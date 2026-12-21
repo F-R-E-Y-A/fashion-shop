@@ -55,11 +55,25 @@ function normalize(text: string): string {
     .toLowerCase();
 }
 
-// Loi ve nguoi gui (from_*, return_*) la cau hinh shop sai: chan khach vi no se chan moi don.
-const SENDER_SIDE = /\b(from|return) (phone|address|ward|province|district|name)\b|nguoi gui/u;
+// Loi ve nguoi gui, kho lay hang hay shop (from_*, return_*, pick_*, shop_*) la cau hinh shop sai:
+// chan khach thi chan moi don, nen khong chan.
+const SENDER_SIDE =
+  /\b(from|return|pick) (phone|address|ward|province|district|name)\b|\bpick\b|\bshop\b|nguoi gui|lay hang/u;
+const SENDER_CODE = /^(FROM|RETURN|PICK|SHOP)_/u;
 
 function isSenderSide(text: string | undefined): boolean {
   return Boolean(text && SENDER_SIDE.test(normalize(text)));
+}
+
+// Loi xac thuc, sai duong dan, sai phuong thuc hay bi gioi han tan suat la loi phia shop hoac GHN.
+const SERVICE_STATUSES = new Set([401, 403, 404, 405, 429]);
+
+/** GHN loi may chu, token hay gioi han, o HTTP status hay o `code` trong JSON (GHN hay tra HTTP 200). */
+function isServiceFailure(err: GhnFailure, code: string): boolean {
+  if (err.httpStatus >= 500 && err.ghnCode !== 400) return true;
+  if ((err.ghnCode ?? 0) >= 500) return true;
+  if (SERVICE_STATUSES.has(err.httpStatus) || SERVICE_STATUSES.has(err.ghnCode ?? 0)) return true;
+  return code.startsWith('SERVER_ERROR');
 }
 
 function fieldFromText(text: string): DestinationField | null {
@@ -86,11 +100,11 @@ export interface GhnFailure {
 
 /** Loi GHN noi ro o nao sai thi tra cach sua; con lai tra null (khong du can cu de chan). */
 export function classifyGhnFailure(err: GhnFailure): GhnRejection | null {
-  // 5xx la GHN loi, khong phai du lieu khach sai.
-  if (err.httpStatus >= 500 && err.ghnCode !== 400) return null;
   const code = err.codeMessage?.trim().toUpperCase() ?? '';
+  // GHN loi, khong phai du lieu khach sai: giu nguyen tac fail-open, khong chan khach.
+  if (isServiceFailure(err, code)) return null;
   const detail = [code, err.rawMessage].filter(Boolean).join(': ') || `HTTP ${err.httpStatus}`;
-  if (isSenderSide(err.rawMessage)) return null;
+  if (SENDER_CODE.test(code) || isSenderSide(err.rawMessage)) return null;
   if (code === 'PHONE_INVALID') return rejectionFor('phone', detail);
   if (AREA_CODES.has(code)) return rejectionFor('area', detail);
   if (code === 'CLIENT_NOT_OWNER_OF_SHOP') return null;

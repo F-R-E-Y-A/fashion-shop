@@ -39,7 +39,7 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 Vì cả ba bên IPN, khách huỷ và worker cùng xếp hàng trên khoá giỏ của chủ đơn, kết cục chỉ phụ thuộc ai lấy khoá trước. Bài `PH-11 Pha 3` trong [checkout-payment.http.spec.ts](../../apps/api/test/checkout-payment.http.spec.ts) ép từng thứ tự (`UC-07.4/AC8`, `UC-08.2/AC10`).
 
-Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1196`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
+Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1202`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
 
 ### Vì sao huỷ đơn không ngược chiều với tạo đơn ở voucher và kho
 
@@ -55,7 +55,7 @@ Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một
 | Tạo sản phẩm | advisory `product-create:<id>` → danh mục | `admin-products.service.ts:363`, `:380` | |
 | Đánh giá → sản phẩm | dòng `reviews` FOR UPDATE → dòng `products` FOR UPDATE khi tính điểm | `admin-reviews.service.ts:203`, `reviews.service.ts:390`, `products.service.ts:591` | Cùng thứ tự cho khách và quản trị (ADR-054) |
 | Khuyến mãi | dòng `promotions` FOR UPDATE; tạo theo id thì advisory `hashtext(id)` | `promotion-concurrency.ts:13`, `promotions.service.ts:743` | Chỉ thao tác quản trị; tạo đơn không khoá dòng khuyến mãi |
-| Sổ địa chỉ | advisory `user-addresses:<userId>` | `addresses.service.ts:237` | Chỉ trong `addresses.service.ts:90, 116, 155` |
+| Sổ địa chỉ | advisory `user-addresses:<userId>` | `addresses.service.ts:257` | Chỉ trong `addresses.service.ts:96, 116, 155` |
 | OTP | advisory HMAC `otp-issue:<purpose>:<email>` | `otp.service.ts:122-125` | Băm để email không vào tham số SQL |
 | Phiên đăng nhập | dòng `users` FOR SHARE (tạo/xoay phiên), FOR NO KEY UPDATE (đăng xuất, đổi mật khẩu) | `user-session-lock.ts:31, 50`; `auth.service.ts:423, 501` | |
 | Báo cáo | `pg_try_advisory_xact_lock` | `reporting-aggregator.service.ts:42` | Không chờ: không lấy được thì bỏ lượt |
