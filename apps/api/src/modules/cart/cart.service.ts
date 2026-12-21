@@ -10,7 +10,14 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { InventoryService } from '../inventory/index.js';
 import { ProductsService } from '../products/index.js';
-import { cartOwnerKey, cartTransaction, lockCartOwners } from './cart-transaction.js';
+import {
+  type CartOwner,
+  cartOwnerKey,
+  cartOwnerWhere,
+  cartTransaction,
+  checkoutOwnerKey,
+  lockCartOwners,
+} from './cart-transaction.js';
 import {
   CartItemResponse,
   CartMergeIntent,
@@ -55,16 +62,21 @@ export class CartService {
     private readonly inventory: InventoryService,
   ) {}
 
-  lockForCheckout(userId: string, tx: Prisma.TransactionClient) {
-    return lockCartOwners(tx, [cartOwnerKey(userId)]);
+  lockForCheckout(owner: CartOwner, tx: Prisma.TransactionClient) {
+    return lockCartOwners(tx, [checkoutOwnerKey(owner)]);
+  }
+
+  /** Gio cua chu cho checkout; khong nem 409 nhu luong CRUD khi token khach da gan tai khoan. */
+  private checkoutCart(owner: CartOwner, tx: Prisma.TransactionClient) {
+    return tx.cart.findFirst({ where: cartOwnerWhere(owner), select: { id: true } });
   }
 
   /** Doc nhe tong so luong va gia tri cac mon dang chon (khong khoa, khong sua gio, khong goi Products) de bao gia phi ship ngoai transaction. */
   async selectedPackageSnapshot(
-    userId: string,
+    owner: CartOwner,
   ): Promise<{ totalQuantity: number; estimatedValue: string }> {
-    const cart = await this.prisma.cart.findUnique({
-      where: { userId },
+    const cart = await this.prisma.cart.findFirst({
+      where: cartOwnerWhere(owner),
       select: {
         items: {
           where: { isSelected: true },
@@ -85,9 +97,9 @@ export class CartService {
   }
 
   /** Moi mon trong gio, ke ca mon da bo chon, de Checkout giai thich vi sao bao gia doi (ADR-120). */
-  async checkoutItems(userId: string, tx: Prisma.TransactionClient) {
-    await this.lockForCheckout(userId, tx);
-    const cart = await this.findExistingCart(tx, userId);
+  async checkoutItems(owner: CartOwner, tx: Prisma.TransactionClient) {
+    await this.lockForCheckout(owner, tx);
+    const cart = await this.checkoutCart(owner, tx);
     if (!cart) return [];
     return (await this.readCart(tx, cart)).items;
   }
@@ -97,9 +109,9 @@ export class CartService {
    * de mon vua bi nguoi khac giu het van tra ve voi availability OUT_OF_STOCK, Checkout bao ro mon
    * nao het thay vi am tham bo mon (ADR-120). Mon ngung ban van bi bo nhu cu.
    */
-  async checkoutSelection(userId: string, tx: Prisma.TransactionClient) {
-    await this.lockForCheckout(userId, tx);
-    const cart = await this.findExistingCart(tx, userId);
+  async checkoutSelection(owner: CartOwner, tx: Prisma.TransactionClient) {
+    await this.lockForCheckout(owner, tx);
+    const cart = await this.checkoutCart(owner, tx);
     if (!cart) return [];
     const chosen = new Set(
       (
@@ -116,12 +128,12 @@ export class CartService {
   }
 
   async consumePurchased(
-    userId: string,
+    owner: CartOwner,
     items: { variantId: string; quantity: number }[],
     tx: Prisma.TransactionClient,
   ) {
-    await this.lockForCheckout(userId, tx);
-    const cart = await tx.cart.findUnique({ where: { userId } });
+    await this.lockForCheckout(owner, tx);
+    const cart = await this.checkoutCart(owner, tx);
     if (!cart) return;
     for (const item of items) {
       const where = {
@@ -139,9 +151,9 @@ export class CartService {
    * het hang (hang dang giu cho chinh khach) va da bo chon ben vung; khong chon lai thi khach phai
    * tu tick lai moi dat duoc.
    */
-  async reselectReleased(userId: string, variantIds: string[], tx: Prisma.TransactionClient) {
-    await this.lockForCheckout(userId, tx);
-    const cart = await tx.cart.findUnique({ where: { userId } });
+  async reselectReleased(owner: CartOwner, variantIds: string[], tx: Prisma.TransactionClient) {
+    await this.lockForCheckout(owner, tx);
+    const cart = await this.checkoutCart(owner, tx);
     if (!cart || !variantIds.length) return;
     await tx.cartItem.updateMany({
       where: { cartId: cart.id, productVariantId: { in: variantIds } },

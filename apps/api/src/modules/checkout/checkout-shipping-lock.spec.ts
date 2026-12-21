@@ -224,6 +224,7 @@ describe('CheckoutService & OrderAdminService — khóa hai chiều giữa hoàn
       },
       selfRefundablePayment: vi.fn().mockReturnValue(null),
       view: vi.fn().mockReturnValue({ id: 'ord-1' }),
+      ownerOf: vi.fn().mockResolvedValue('user-1'),
       withOrder: vi
         .fn()
         .mockImplementation(

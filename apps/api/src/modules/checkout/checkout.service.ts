@@ -15,7 +15,7 @@ import { Decimal } from 'decimal.js';
 import { type OrderStatus, Prisma } from '../../generated/prisma/client.js';
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { CartService } from '../cart/index.js';
+import { type CartOwner, CartService } from '../cart/index.js';
 import { InventoryService, StockShortageError } from '../inventory/index.js';
 import {
   attachPostCommitHooks,
@@ -41,7 +41,8 @@ import {
   ShippingDestinationService,
   ShippingService,
 } from '../shipping/index.js';
-import { CheckoutAddressService } from '../users/index.js';
+import { CheckoutAddressService, type InlineAddressInput } from '../users/index.js';
+import { hashGuestOrderToken, newGuestOrderToken } from './guest-access.js';
 import {
   humanizeGatewayError,
   paymentsHoldingMoney,
@@ -151,7 +152,8 @@ export type RefundIntentState = 'MISSING' | 'RECEIVED' | 'PROCESSED' | 'FAILED';
 /** Lenh hoan da ghi RECEIVED duoi khoa don (claimRefund), cho gui ra cong (sendRefund). */
 export interface RefundClaim {
   orderId: string;
-  userId: string;
+  /** Chu don de khoa gio khi chot hoan: id tai khoan, hoac gio khach vang lai (ADR-236). */
+  owner: CartOwner;
   gateway: string;
   intentId: string;
   payload: {
@@ -165,6 +167,42 @@ export interface RefundClaim {
   checkoutUrl: string;
   transactionNo?: string;
 }
+
+/**
+ * Nguoi mua o buoc thanh toan (ADR-236): thanh vien chon dia chi trong so; khach vang lai nhap email va
+ * dia chi ngay tai trang, dinh danh bang gio khach (`x-guest-token`).
+ */
+export type CheckoutBuyer =
+  | { userId: string; addressId: string }
+  | { guestToken: string; email: string; address: InlineAddressInput };
+
+/** Khach vang lai dat don: lien he, dia chi va lua chon nhan khuyen mai (o dong y du lieu da bat buoc o DTO). */
+export interface GuestBuyer {
+  guestToken: string;
+  email: string;
+  address: InlineAddressInput;
+  marketingOptIn: boolean;
+}
+
+/** Phan chung cua lenh dat don, ca thanh vien lan khach vang lai. */
+export type CreateInput = {
+  fingerprint: string;
+  idempotencyKey: string;
+  gateway?: GatewayCode;
+  items?: { variantId: string; quantity: number }[];
+} & DiscountInput;
+
+function ownerOfBuyer(buyer: CheckoutBuyer): CartOwner {
+  return 'userId' in buyer ? buyer.userId : { guestToken: buyer.guestToken };
+}
+
+/** Id tai khoan ghi vao lich su don; khach vang lai khong co nen de trong. */
+function accountOf(owner: CartOwner): string | undefined {
+  return typeof owner === 'string' ? owner : undefined;
+}
+
+/** Nguoi bam huy khi khach vang lai tu huy don da tra: ghi vao lenh hoan gui cong, khong phai id tai khoan. */
+const GUEST_ACTOR = 'guest';
 
 /** Khach chon toi da mot uu dai cho mot don (UC-07.2). */
 export interface DiscountInput {
@@ -289,13 +327,19 @@ export class CheckoutService {
    * Loi nghiep vu cua module promotions (400/404) doi thanh 422 DISCOUNT_INVALID de web hien ly do.
    */
   async discount(
-    userId: string,
+    owner: CartOwner,
     subtotal: string,
     items: NonNullable<EvaluatePromotionsDto['items']>,
     input: DiscountInput,
   ): Promise<AppliedDiscount | null> {
     if (input.voucherCode && input.promotionId)
       throw discountInvalid('Mỗi đơn chỉ áp dụng một ưu đãi.');
+    // ADR-236 diem 5: ma giam gia la quyen loi thanh vien; khuyen mai tu dong van ap cho moi nguoi.
+    if (input.voucherCode && typeof owner !== 'string')
+      throw discountInvalid(
+        'Mã giảm giá dành cho thành viên. Đăng nhập để dùng mã, hoặc bỏ mã để mua không cần tài khoản.',
+      );
+    const userId = accountOf(owner);
     try {
       if (input.voucherCode) {
         const voucher = await this.promotions.validateVoucher(
@@ -345,18 +389,21 @@ export class CheckoutService {
    * Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
    */
   async codBlock(
-    owner: { userId: string; phone: string },
+    owner: { userId?: string; phone: string },
     total: string,
     db: Prisma.TransactionClient,
   ) {
     const max = this.config.get('COD_MAX_AMOUNT', { infer: true });
     if (new Decimal(total).gt(max))
       return `Đơn trên ${new Intl.NumberFormat('vi-VN').format(max)}đ cần thanh toán trước.`;
-    const byAccount = { userId: owner.userId };
-    const byPhone = { shippingAddressSnapshot: { path: ['phone'], equals: owner.phone } };
+    // Khach vang lai khong co tai khoan: chi dem theo SDT (khong truyen userId undefined, Prisma se bo loc).
+    const byAccount: Prisma.OrderWhereInput | null = owner.userId ? { userId: owner.userId } : null;
+    const byPhone: Prisma.OrderWhereInput = {
+      shippingAddressSnapshot: { path: ['phone'], equals: owner.phone },
+    };
     const limit = this.config.get('COD_MAX_FAILED_DELIVERIES', { infer: true });
-    const failed = (order: typeof byAccount | typeof byPhone) =>
-      db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } });
+    const failed = (order: Prisma.OrderWhereInput | null) =>
+      order ? db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } }) : 0;
     const [failedByAccount, failedByPhone] = await Promise.all([
       failed(byAccount),
       failed(byPhone),
@@ -367,8 +414,8 @@ export class CheckoutService {
       return `Số điện thoại nhận hàng này có ${failedByPhone} đơn COD giao không thành công, vui lòng thanh toán trước.`;
     // ADR-040: don COD cho xac nhan khong chan don moi nhu don tra truoc, nhung co tran.
     const maxPending = this.config.get('COD_MAX_PENDING_ORDERS', { infer: true });
-    const pending = (where: typeof byAccount | typeof byPhone) =>
-      db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } });
+    const pending = (where: Prisma.OrderWhereInput | null) =>
+      where ? db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } }) : 0;
     const [pendingByAccount, pendingByPhone] = await Promise.all([
       pending(byAccount),
       pending(byPhone),
@@ -385,10 +432,14 @@ export class CheckoutService {
    * Chi doc nhe gio (khong sua isSelected) va dia chi; sai lech giua buoc nay va transaction se bi
    * bo qua an toan de luong trong transaction quyet dinh.
    */
-  private async prepareCarrierQuote(
-    userId: string,
-    addressId: string,
-  ): Promise<PreparedCarrier | undefined> {
+  /** Dia chi giao cua nguoi mua: so dia chi cua thanh vien, hoac dia chi khach vang lai nhap tai cho. */
+  private buyerAddress(buyer: CheckoutBuyer, tx?: Prisma.TransactionClient) {
+    return 'userId' in buyer
+      ? this.addresses.get(buyer.userId, buyer.addressId, tx)
+      : this.addresses.fromInput(buyer.address, tx);
+  }
+
+  private async prepareCarrierQuote(buyer: CheckoutBuyer): Promise<PreparedCarrier | undefined> {
     if (
       typeof this.shipping.resolveCarrierQuote !== 'function' ||
       typeof this.cart.selectedPackageSnapshot !== 'function' ||
@@ -398,8 +449,8 @@ export class CheckoutService {
     }
     try {
       const [snapshot, address] = await Promise.all([
-        this.cart.selectedPackageSnapshot(userId),
-        this.addresses.get(userId, addressId),
+        this.cart.selectedPackageSnapshot(ownerOfBuyer(buyer)),
+        this.buyerAddress(buyer),
       ]);
       if (snapshot.totalQuantity <= 0) return undefined;
       const weightGrams = Math.max(
@@ -439,13 +490,13 @@ export class CheckoutService {
   }
 
   async quote(
-    userId: string,
-    addressId: string,
+    buyer: CheckoutBuyer,
     tx: Prisma.TransactionClient,
     discountInput: DiscountInput = {},
     prefetchedCarrier?: PreparedCarrier,
   ) {
-    const items = (await this.cart.checkoutSelection(userId, tx)).sort((a, b) =>
+    const owner = ownerOfBuyer(buyer);
+    const items = (await this.cart.checkoutSelection(owner, tx)).sort((a, b) =>
       a.variantId.localeCompare(b.variantId),
     );
     const short = items.filter(
@@ -468,7 +519,7 @@ export class CheckoutService {
         error: 'SELECTION_REQUIRED',
         message: 'Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán.',
       });
-    const address = await this.addresses.get(userId, addressId, tx);
+    const address = await this.buyerAddress(buyer, tx);
     const destination = prefetchedCarrier?.destination;
     // Chi tin ket qua kiem cua dung dia chi vua doc: khach sua dia chi giua hai buoc thi bo qua.
     if (
@@ -484,7 +535,7 @@ export class CheckoutService {
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
-    const rawAppliedDiscount = await this.discount(userId, subtotalAmount, items, discountInput);
+    const rawAppliedDiscount = await this.discount(owner, subtotalAmount, items, discountInput);
     // BUG-050: kep so tien giam trong [0, subtotal] va chan don tong <= 0 (422) truoc CHECK DB payments_amount_positive_ck.
     const clampedDiscount = rawAppliedDiscount
       ? Decimal.min(
@@ -515,11 +566,18 @@ export class CheckoutService {
         message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
       });
     }
-    const codBlocked = await this.codBlock({ userId, phone: address.phone }, totalAmount, tx);
+    const codBlocked = await this.codBlock(
+      { userId: accountOf(owner), phone: address.phone },
+      totalAmount,
+      tx,
+    );
     const fingerprint = createHash('sha256')
       .update(
         JSON.stringify({
-          userId,
+          // Thanh vien giu nguyen khoa `userId` nhu truoc de fingerprint cua don dang cho khong doi.
+          ...('userId' in buyer
+            ? { userId: buyer.userId }
+            : { guestToken: buyer.guestToken, email: buyer.email }),
           address,
           items: items.map(({ variantId, price, quantity }) => ({
             variantId,
@@ -564,13 +622,25 @@ export class CheckoutService {
     };
   }
 
-  async preview(userId: string, input: { addressId: string } & DiscountInput) {
-    const addressId = input.addressId.trim().toLowerCase();
-    const prefetchedCarrier = await this.prepareCarrierQuote(userId, addressId);
+  preview(userId: string, input: { addressId: string } & DiscountInput) {
+    return this.previewFor({ userId, addressId: input.addressId.trim().toLowerCase() }, input);
+  }
+
+  /** Bao gia cho khach vang lai (ADR-236): dia chi nhap tai cho, gio theo `x-guest-token`. */
+  previewGuest(guest: Omit<GuestBuyer, 'marketingOptIn'>, input: DiscountInput) {
+    return this.previewFor(
+      { guestToken: guest.guestToken, email: guest.email, address: guest.address },
+      input,
+    );
+  }
+
+  private async previewFor(buyer: CheckoutBuyer, input: DiscountInput) {
+    const owner = ownerOfBuyer(buyer);
+    const prefetchedCarrier = await this.prepareCarrierQuote(buyer);
     return this.prisma.$transaction(async (tx) => {
-      const pending = await this.orders.pending(userId, tx);
+      const pending = await this.orders.pending(owner, tx);
       try {
-        const quote = await this.quote(userId, addressId, tx, input, prefetchedCarrier);
+        const quote = await this.quote(buyer, tx, input, prefetchedCarrier);
         const { carrierShippingFee: _carrierShippingFee, ...customerQuote } = quote;
         return {
           ...customerQuote,
@@ -579,7 +649,7 @@ export class CheckoutService {
       } catch (error) {
         // Mon het vi chinh don cho cua khach nay giu: chi ra don do, khong noi "khach khac".
         if (error instanceof OutOfStockConflict)
-          throw await this.ownHold(userId, pending, error, tx);
+          throw await this.ownHold(owner, pending, error, tx);
         // Don cho dang giu don vi cuoi nen gio thay het hang: chi ra don do, khong bao khach chon lai gio.
         if (!(error instanceof UnprocessableEntityException)) throw error;
         // Loi uu dai, tong don <= 0 hay GHN tu choi dia chi khong lien quan don cho: tra nguyen ly do,
@@ -593,7 +663,7 @@ export class CheckoutService {
           });
         // Don COD chi bi chi ra khi no giu dung mon gio tu bo chon (het hang, ngung ban) (ADR-120).
         if (!isSelectionRequired(error)) throw error;
-        const soldOut = (await this.cart.checkoutItems(userId, tx))
+        const soldOut = (await this.cart.checkoutItems(owner, tx))
           .filter(
             (item) =>
               !item.isSelected &&
@@ -606,7 +676,7 @@ export class CheckoutService {
             available: 0,
           }));
         const own = soldOut.length
-          ? await this.ownHold(userId, null, new OutOfStockConflict(soldOut), tx)
+          ? await this.ownHold(owner, null, new OutOfStockConflict(soldOut), tx)
           : null;
         throw own && !(own instanceof OutOfStockConflict) ? own : error;
       }
@@ -615,7 +685,7 @@ export class CheckoutService {
 
   /** Don cho cua chinh khach dang giu mon thieu thi chi ra don do; khong thi giu OUT_OF_STOCK. */
   private async ownHold(
-    userId: string,
+    owner: CartOwner,
     pending: { orderCode: string; items: { productVariantId: string }[] } | null,
     error: OutOfStockConflict,
     tx: Prisma.TransactionClient,
@@ -627,7 +697,7 @@ export class CheckoutService {
         error: 'PENDING_ORDER_EXISTS',
         message: `Bạn còn đơn ${pending.orderCode} đang chờ thanh toán và đang giữ hàng trong giỏ. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.`,
       });
-    const cod = (await this.orders.pendingCod(userId, tx)).find(holds);
+    const cod = (await this.orders.pendingCod(owner, tx)).find(holds);
     if (cod)
       return new ConflictException({
         error: 'PENDING_ORDER_EXISTS',
@@ -641,12 +711,12 @@ export class CheckoutService {
    * OUT_OF_STOCK neu ten mon. Dong chi dung de giai thich, khong dung tinh gia (ADR-120).
    */
   private async lostLines(
-    userId: string,
+    owner: CartOwner,
     lines: { variantId: string; quantity: number }[] | undefined,
     tx: Prisma.TransactionClient,
   ) {
     if (!lines?.length) return null;
-    const items = await this.cart.checkoutItems(userId, tx);
+    const items = await this.cart.checkoutItems(owner, tx);
     // Mon con chon thi quote da tu bao thieu; chi xet mon gio vua tu bo chon vi het hang, de khach
     // tu giam so luong o tab khac van nhan QUOTE_CHANGED thay vi "chi con N".
     const short = lines.flatMap((line) => {
@@ -661,60 +731,78 @@ export class CheckoutService {
         },
       ];
     });
-    return short.length ? this.ownHold(userId, null, new OutOfStockConflict(short), tx) : null;
+    return short.length ? this.ownHold(owner, null, new OutOfStockConflict(short), tx) : null;
   }
 
   async create(
     user: { id: string; email: string },
-    input: {
-      addressId: string;
-      fingerprint: string;
-      idempotencyKey: string;
-      gateway?: GatewayCode;
-      items?: { variantId: string; quantity: number }[];
-    } & DiscountInput,
+    input: { addressId: string } & CreateInput,
     ip: string,
   ) {
+    const buyer = { userId: user.id, addressId: input.addressId.trim().toLowerCase() };
+    return (await this.createFor(buyer, user.email, input, ip)).view;
+  }
+
+  /**
+   * Dat don khong can tai khoan (ADR-236). Tra kem `accessToken` mot lan duy nhat: web giu trong
+   * sessionStorage de xem, huy, thanh toan lai don; DB chi luu ban bam.
+   */
+  async createGuest(guest: GuestBuyer, input: CreateInput, ip: string) {
+    const buyer = { guestToken: guest.guestToken, email: guest.email, address: guest.address };
+    const { view, accessToken } = await this.createFor(buyer, guest.email, input, ip, {
+      marketingOptIn: guest.marketingOptIn,
+    });
+    return { ...view, accessToken: accessToken! };
+  }
+
+  private async createFor(
+    buyer: CheckoutBuyer,
+    email: string,
+    input: CreateInput,
+    ip: string,
+    guest?: { marketingOptIn: boolean },
+  ) {
+    const owner = ownerOfBuyer(buyer);
+    const addressId = 'addressId' in buyer ? buyer.addressId : null;
     const code = input.gateway ?? 'VNPAY';
     const idempotencyKey = input.idempotencyKey.trim().toLowerCase();
-    const addressId = input.addressId.trim().toLowerCase();
     const promotionId = input.promotionId?.trim().toLowerCase();
     const confirmedItems = input.items?.map((item) => ({
       ...item,
       variantId: item.variantId.trim().toLowerCase(),
     }));
-    const normalizedInput = {
-      ...input,
-      idempotencyKey,
-      addressId,
-      promotionId,
-      items: confirmedItems,
-    };
-    const prefetchedCarrier = await this.prepareCarrierQuote(user.id, addressId);
+    const normalizedInput = { ...input, idempotencyKey, promotionId, items: confirmedItems };
+    const prefetchedCarrier = await this.prepareCarrierQuote(buyer);
     const postCommitHooks: PostCommitHook[] = [];
-    let result: ReturnType<CheckoutService['view']>;
+    // Don khach: moi lan tra don (tao moi hay gui lai cung noi dung) cap mot ma truy cap moi.
+    const access = async (orderId: string, tx: Prisma.TransactionClient) =>
+      typeof owner === 'string' ? undefined : this.grantGuestAccess(orderId, null, tx);
+    let result: { view: ReturnType<CheckoutService['view']>; accessToken?: string };
     try {
       result = await this.prisma.$transaction(
         async (tx) => {
           attachPostCommitHooks(tx, postCommitHooks);
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`checkout:${idempotencyKey}`}, 0))`;
-          await this.cart.lockForCheckout(user.id, tx);
+          await this.cart.lockForCheckout(owner, tx);
           const prior = await this.orders.byKey(idempotencyKey, tx);
           if (prior) {
             if (
-              prior.userId !== user.id ||
+              !(await this.ownsOrder(prior, owner, tx)) ||
               prior.checkoutFingerprint !== input.fingerprint ||
-              (prior.shippingAddressSnapshot as { id?: string }).id?.toLowerCase() !== addressId ||
+              // Don khach: dia chi va email da nam trong fingerprint.
+              (addressId !== null &&
+                (prior.shippingAddressSnapshot as { id?: string }).id?.toLowerCase() !==
+                  addressId) ||
               prior.payments[0]?.gateway !== code
             )
               throw keyReused();
             // Cung noi dung thi tra lai dung don cu, ke ca da huy/het han: web tu nhan ra don da
             // ket thuc va xoay khoa (BUG-075), may chu giu nghia idempotency.
-            return this.view(prior);
+            return { view: this.view(prior), accessToken: await access(prior.id, tx) };
           }
           // Gui lai cung gio voi key moi: tra don dang cho thay vi tao don trung.
-          const pending = await this.orders.pending(user.id, tx);
-          const same = [pending, ...(await this.orders.pendingCod(user.id, tx))].find(
+          const pending = await this.orders.pending(owner, tx);
+          const same = [pending, ...(await this.orders.pendingCod(owner, tx))].find(
             (order) => order?.checkoutFingerprint === input.fingerprint,
           );
           if (same) {
@@ -722,7 +810,7 @@ export class CheckoutService {
               throw new ConflictException(
                 'Đơn chờ đang dùng cổng khác. Tiếp tục đơn đó hoặc hủy trước khi đổi cổng.',
               );
-            return this.view(same);
+            return { view: this.view(same), accessToken: await access(same.id, tx) };
           }
           // Mot don tra truoc moi khach: don thu hai co the bi tra tien cung luc va mua trung. Don
           // COD cho xac nhan khong chan o day; tran so don COD nam trong codBlock (ADR-040).
@@ -732,23 +820,19 @@ export class CheckoutService {
               message:
                 'Bạn còn một đơn đang chờ thanh toán. Tiếp tục hoặc hủy đơn đó trước khi đặt đơn mới.',
             });
-          const quote = await this.quote(
-            user.id,
-            addressId,
-            tx,
-            normalizedInput,
-            prefetchedCarrier,
-          ).catch(async (error) => {
-            // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
-            if (isSelectionRequired(error))
-              throw (await this.lostLines(user.id, confirmedItems, tx)) ?? error;
-            if (error instanceof OutOfStockConflict)
-              throw await this.ownHold(user.id, null, error, tx);
-            throw error;
-          });
+          const quote = await this.quote(buyer, tx, normalizedInput, prefetchedCarrier).catch(
+            async (error) => {
+              // Gio da tu bo chon mon het (khach mo gio o tab khac): dua vao dong khach da xac nhan.
+              if (isSelectionRequired(error))
+                throw (await this.lostLines(owner, confirmedItems, tx)) ?? error;
+              if (error instanceof OutOfStockConflict)
+                throw await this.ownHold(owner, null, error, tx);
+              throw error;
+            },
+          );
           if (quote.fingerprint !== input.fingerprint)
             throw (
-              (await this.lostLines(user.id, confirmedItems, tx)) ??
+              (await this.lostLines(owner, confirmedItems, tx)) ??
               new ConflictException({
                 error: 'QUOTE_CHANGED',
                 message: 'Giá, giỏ hàng hoặc địa chỉ đã đổi. Kiểm tra và xác nhận lại.',
@@ -766,8 +850,8 @@ export class CheckoutService {
           );
           const order = await this.orders.create(
             {
-              userId: user.id,
-              email: user.email,
+              userId: accountOf(owner) ?? null,
+              email,
               key: idempotencyKey,
               fingerprint: quote.fingerprint,
               due,
@@ -805,7 +889,7 @@ export class CheckoutService {
                 {
                   voucherId: quote.appliedDiscount.id,
                   orderId: order.id,
-                  userId: user.id,
+                  userId: accountOf(owner),
                   discountAmount: quote.discountAmount,
                 },
                 tx,
@@ -842,7 +926,11 @@ export class CheckoutService {
               true,
             );
           });
-          return this.view(await this.orders.get(order.id, user.id, tx));
+          const accessToken =
+            typeof owner === 'string'
+              ? undefined
+              : await this.grantGuestAccess(order.id, { ...owner, ...guest! }, tx);
+          return { view: this.view(await this.orders.get(order.id, undefined, tx)), accessToken };
         },
         { timeout: 15_000 },
       );
@@ -850,9 +938,83 @@ export class CheckoutService {
       if (isCheckoutKeyUniqueViolation(error)) throw keyReused();
       throw error;
     }
-    if (code !== 'COD') await this.payments.launchLatest(result.id, ip);
+    if (code !== 'COD') await this.payments.launchLatest(result.view.id, ip);
     await runPostCommitHooks(postCommitHooks);
-    return this.view(await this.orders.get(result.id, user.id));
+    return {
+      view: this.view(await this.orders.get(result.view.id)),
+      accessToken: result.accessToken,
+    };
+  }
+
+  /**
+   * Ghi quyen truy cap don khach (ADR-236). `guest` co gia tri khi vua tao don: ghi dong `guest_orders`
+   * (gio luc dat, moc dong y du lieu, lua chon khuyen mai). Moi lan cap mot ma moi; `expiresAt` trong la
+   * ma khong het han (ma luc dat), ma tu tra cuu OTP co han. Tra ma goc, DB chi giu SHA-256.
+   */
+  async grantGuestAccess(
+    orderId: string,
+    guest: { guestToken: string; marketingOptIn: boolean } | null,
+    tx: Prisma.TransactionClient,
+    expiresAt: Date | null = null,
+  ) {
+    if (guest)
+      await tx.guestOrder.create({
+        data: {
+          orderId,
+          guestToken: guest.guestToken,
+          dataConsentAt: new Date(),
+          marketingOptIn: guest.marketingOptIn,
+        },
+      });
+    const token = newGuestOrderToken();
+    await tx.guestOrderToken.create({
+      data: { orderId, tokenHash: hashGuestOrderToken(token), expiresAt },
+    });
+    return token;
+  }
+
+  /**
+   * Don thuoc chu: tai khoan so userId; khach vang lai so gio luc dat. Khong chan don vua gan tai khoan
+   * o day: IPN hay het han da doc chu truoc khi khach gan don van chot duoc. Cua cho khach
+   * (GuestOrdersService.ownerByToken) moi tu choi don da gan.
+   */
+  private async ownsOrder(
+    order: { id: string; userId: string | null },
+    owner: CartOwner,
+    db: Prisma.TransactionClient,
+  ) {
+    if (typeof owner === 'string') return order.userId === owner;
+    const guest = await db.guestOrder.findUnique({
+      where: { orderId: order.id },
+      select: { guestToken: true },
+    });
+    return guest?.guestToken === owner.guestToken;
+  }
+
+  /** Doc don cua chu; khong phai cua chu thi 404 nhu don khong ton tai (khong lo don co that). */
+  async ownedOrder(id: string, owner: CartOwner, tx?: Prisma.TransactionClient) {
+    if (typeof owner === 'string') return this.orders.get(id, owner, tx);
+    const order = await this.orders.get(id, undefined, tx);
+    if (!(await this.ownsOrder(order, owner, tx ?? this.prisma)))
+      throw new NotFoundException('Không tìm thấy đơn hàng.');
+    return order;
+  }
+
+  /**
+   * Chu cua don cho luong khong co nguoi mua dang nhap (IPN, het han, admin, hoan tien): tai khoan,
+   * hoac gio khach vang lai luc dat (ADR-236). Don khong co ca hai thi 409 nhu truoc.
+   */
+  async ownerOf(
+    order: { id: string; userId: string | null },
+    db: Prisma.TransactionClient = this.prisma,
+  ): Promise<CartOwner> {
+    if (order.userId) return order.userId;
+    const guest = await db.guestOrder.findUnique({
+      where: { orderId: order.id },
+      select: { guestToken: true },
+    });
+    if (!guest) throw new ConflictException('Đơn không có chủ sở hữu.');
+    return { guestToken: guest.guestToken };
   }
 
   /**
@@ -963,16 +1125,16 @@ export class CheckoutService {
 
   async withOrder<T>(
     id: string,
-    userId: string,
+    owner: CartOwner,
     work: (order: OrderDetails, tx: Prisma.TransactionClient) => Promise<T>,
   ) {
     const postCommitHooks: PostCommitHook[] = [];
     const result = await this.prisma.$transaction(
       async (tx) => {
         attachPostCommitHooks(tx, postCommitHooks);
-        await this.cart.lockForCheckout(userId, tx);
+        await this.cart.lockForCheckout(owner, tx);
         await this.orders.lock(id, tx);
-        return work(await this.orders.get(id, userId, tx), tx);
+        return work(await this.ownedOrder(id, owner, tx), tx);
       },
       { timeout: 15_000 },
     );
@@ -992,8 +1154,9 @@ export class CheckoutService {
    * don tra hang ve kho va chuyen CANCELLED, roi goi hoan toan bo ngoai transaction. Cong khong
    * xac nhan thi don van huy, lenh hoan nam o tab "Can xu ly" cho ADMIN doi soat.
    */
-  async cancelAndRefund(id: string, ownerId: string, actor: string, reason: string) {
-    const paymentId = await this.withOrder(id, ownerId, async (order, tx) => {
+  /** `actor` null: khach vang lai tu huy (khong co tai khoan de ghi vao lich su don). */
+  async cancelAndRefund(id: string, owner: CartOwner, actor: string | null, reason: string) {
+    const paymentId = await this.withOrder(id, owner, async (order, tx) => {
       if (order.shipment)
         throw new ConflictException(
           'Đơn hàng đang trong quá trình khởi tạo hoặc đối soát vận đơn, tạm thời chưa thể hủy. Vui lòng kiểm tra lại sau ít phút.',
@@ -1005,14 +1168,14 @@ export class CheckoutService {
         );
       await this.inventory.restock(id, this.stockItems(order), tx);
       await this.promotions.releaseVoucherUsage(id, tx);
-      await this.orders.transition(id, 'CANCELLED', tx, actor, {
-        cancelSource: actor === ownerId ? 'CUSTOMER' : 'ADMIN',
+      await this.orders.transition(id, 'CANCELLED', tx, actor ?? undefined, {
+        cancelSource: actor === null || actor === owner ? 'CUSTOMER' : 'ADMIN',
         reason,
       });
       return paid.id;
     });
     try {
-      await this.refundPayment(paymentId, actor, { reason });
+      await this.refundPayment(paymentId, actor ?? GUEST_ACTOR, { reason });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Order ${id} cancelled, refund not confirmed: ${message}`);
@@ -1020,10 +1183,10 @@ export class CheckoutService {
   }
 
   /** Huy don cua khach. Don cho tra/cho xac nhan COD: nha hang giu; don da tra: cancelAndRefund. */
-  async cancel(id: string, userId: string, expired = false) {
+  async cancel(id: string, owner: CartOwner, expired = false) {
     // Doc trang thai DUOI khoa don: IPN co the chot CONFIRMED ngay truoc khi khach lay duoc khoa;
     // khi do di nhanh huy-va-hoan nhu khach bam huy sau khi da tra (ADR-125).
-    const paid = await this.withOrder(id, userId, async (order, tx) => {
+    const paid = await this.withOrder(id, owner, async (order, tx) => {
       if (!expired && order.status === 'CONFIRMED') return true;
       const cancellable =
         order.status === 'PENDING_PAYMENT' || order.status === 'PENDING_CONFIRMATION';
@@ -1038,19 +1201,20 @@ export class CheckoutService {
       const items = this.stockItems(order);
       await this.inventory.release(id, items, tx);
       await this.cart.reselectReleased(
-        userId,
+        owner,
         items.map((item) => item.variantId),
         tx,
       );
       await this.payments.expire(id, expired ? 'EXPIRED' : 'CANCELLED', tx);
       await this.promotions.releaseVoucherUsage(id, tx);
-      await this.orders.transition(id, 'CANCELLED', tx, expired ? undefined : userId, {
+      await this.orders.transition(id, 'CANCELLED', tx, expired ? undefined : accountOf(owner), {
         cancelSource: expired ? 'EXPIRED' : 'CUSTOMER',
       });
       return false;
     });
-    if (paid) await this.cancelAndRefund(id, userId, userId, CUSTOMER_CANCEL_REASON);
-    return this.view(await this.orders.get(id, userId));
+    if (paid)
+      await this.cancelAndRefund(id, owner, accountOf(owner) ?? null, CUSTOMER_CANCEL_REASON);
+    return this.view(await this.ownedOrder(id, owner));
   }
 
   /**
@@ -1068,13 +1232,13 @@ export class CheckoutService {
     actor: string,
     input: { amount?: string; reason?: string; intentId?: string },
   ) {
-    const { order, userId } = await this.refundTarget(paymentId);
-    const claim = await this.withOrder(order.id, userId, async (_current, tx) => {
+    const { order, owner } = await this.refundTarget(paymentId);
+    const claim = await this.withOrder(order.id, owner, async (_current, tx) => {
       for (const guard of this.refundGuards) await guard(order.id, tx);
       return this.claimRefund(paymentId, actor, input, tx);
     });
     await this.sendRefund(claim);
-    return this.view(await this.orders.get(order.id, userId));
+    return this.view(await this.orders.get(order.id));
   }
 
   /**
@@ -1104,7 +1268,7 @@ export class CheckoutService {
       where: { id: payment.orderId },
       include: { shipment: true },
     });
-    if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    const owner = await this.ownerOf(order, tx);
     // Hoan thang don chua roi kho thi hang van ghi da ban, voucher khong tra lai (BUG-044).
     if (order.status === 'CONFIRMED')
       throw new ConflictException('Đơn chưa rời kho: dùng Hủy và hoàn tiền.');
@@ -1163,7 +1327,7 @@ export class CheckoutService {
     });
     return {
       orderId: order.id,
-      userId: order.userId,
+      owner,
       gateway: payment.gateway!,
       intentId,
       payload,
@@ -1203,7 +1367,7 @@ export class CheckoutService {
         message: `${message} Lệnh hoàn được giữ chờ đối soát; kiểm tra trên cổng rồi chốt kết quả trước khi hoàn tiếp.`,
       });
     }
-    await this.settleRefund(claim.orderId, claim.userId, gateway, intentId, payload.actor, {
+    await this.settleRefund(claim.orderId, claim.owner, gateway, intentId, payload.actor, {
       receipt: `REFUND:${result.requestId}`,
       payload: result.payload,
     });
@@ -1233,9 +1397,9 @@ export class CheckoutService {
     input: { amount?: string; reason?: string; transferReference: string },
     recordProof: (tx: Prisma.TransactionClient, amount: string, receipt: string) => Promise<void>,
   ) {
-    const { order, userId, adapter } = await this.refundTarget(paymentId);
+    const { order, owner, adapter } = await this.refundTarget(paymentId);
     assertManualRefundState(order.status, adapter.code);
-    await this.withOrder(order.id, userId, async (current, tx) => {
+    await this.withOrder(order.id, owner, async (current, tx) => {
       assertManualRefundState(current.status, adapter.code);
       for (const guard of this.refundGuards) await guard(order.id, tx);
       const payment = await tx.payment.findUniqueOrThrow({ where: { id: paymentId } });
@@ -1255,7 +1419,7 @@ export class CheckoutService {
       );
       await recordProof(tx, amount, receipt);
     });
-    return this.view(await this.orders.get(order.id, userId));
+    return this.view(await this.orders.get(order.id));
   }
 
   /**
@@ -1267,7 +1431,7 @@ export class CheckoutService {
     actor: string,
     input: { outcome: 'SUCCEEDED' | 'FAILED'; note: string },
   ) {
-    const { order, userId } = await this.refundTarget(paymentId);
+    const { order, owner } = await this.refundTarget(paymentId);
     const pending = (await this.refundLedger(paymentId, this.prisma)).pending;
     if (!pending) throw new ConflictException('Không có lệnh hoàn nào chờ đối soát.');
     // Lenh chua co lastError va con moi co the van dang cho cong: chot luc nay roi hoan lai la hoan trung.
@@ -1283,7 +1447,7 @@ export class CheckoutService {
     if (input.outcome === 'SUCCEEDED')
       await this.settleRefund(
         order.id,
-        userId,
+        owner,
         pending.gateway,
         pending.externalTransactionId,
         actor,
@@ -1293,7 +1457,7 @@ export class CheckoutService {
         },
       );
     else
-      await this.withOrder(order.id, userId, async (_current, tx) => {
+      await this.withOrder(order.id, owner, async (_current, tx) => {
         const changed = await tx.paymentTransaction.updateMany({
           where: { id: pending.id, status: 'RECEIVED' },
           data: {
@@ -1326,7 +1490,7 @@ export class CheckoutService {
         // Lenh treo vua dong co the la thu cuoi cung giu don thu thua o lai PAYMENT_REVIEW (ADR-165).
         await this.balanceReview(await this.orders.get(order.id, undefined, tx), tx, actor);
       });
-    return this.view(await this.orders.get(order.id, userId));
+    return this.view(await this.orders.get(order.id));
   }
 
   /**
@@ -1335,7 +1499,7 @@ export class CheckoutService {
    * sendRefund; con lai giu RECEIVED va tra loi giai cho admin chot tay, khong tu dong FAILED.
    */
   async checkRefund(paymentId: string, actor: string) {
-    const { order, userId, adapter } = await this.refundTarget(paymentId);
+    const { order, owner, adapter } = await this.refundTarget(paymentId);
     const pending = (await this.refundLedger(paymentId, this.prisma)).pending;
     if (!pending) throw new ConflictException('Không có lệnh hoàn nào chờ đối soát.');
     const claim = pending.payload as {
@@ -1362,7 +1526,7 @@ export class CheckoutService {
       try {
         await this.settleRefund(
           order.id,
-          userId,
+          owner,
           pending.gateway,
           pending.externalTransactionId,
           actor,
@@ -1380,7 +1544,7 @@ export class CheckoutService {
     return {
       settled: status.state === 'SUCCEEDED' && detail === null,
       detail,
-      order: this.view(await this.orders.get(order.id, userId)),
+      order: this.view(await this.orders.get(order.id)),
     };
   }
 
@@ -1388,9 +1552,9 @@ export class CheckoutService {
     const payment = await this.prisma.payment.findUnique({ where: { id: paymentId } });
     if (!payment) throw new ConflictException('Không tìm thấy thanh toán.');
     const order = await this.orders.get(payment.orderId);
-    if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
+    const owner = await this.ownerOf(order);
     const adapter = this.payments.gateways.get(payment.gateway as GatewayCode);
-    return { order, userId: order.userId, adapter };
+    return { order, owner, adapter };
   }
 
   /** Tong da hoan chi dem REFUND:* (da xac nhan); intent RECEIVED la lenh chua ro ket qua. */
@@ -1415,13 +1579,13 @@ export class CheckoutService {
 
   private settleRefund(
     orderId: string,
-    userId: string,
+    owner: CartOwner,
     gateway: string,
     intentId: string,
     actor: string,
     result: { receipt: string; payload: Record<string, string> },
   ) {
-    return this.withOrder(orderId, userId, async (current, tx) => {
+    return this.withOrder(orderId, owner, async (current, tx) => {
       const intent = await tx.paymentTransaction.findUniqueOrThrow({
         where: intentKey(gateway, intentId),
       });
@@ -1640,9 +1804,9 @@ export class CheckoutService {
     return true;
   }
 
-  async retry(id: string, userId: string, key: string, ip: string) {
+  async retry(id: string, owner: CartOwner, key: string, ip: string) {
     const normalizedKey = key.trim().toLowerCase();
-    await this.withOrder(id, userId, async (order, tx) => {
+    await this.withOrder(id, owner, async (order, tx) => {
       if (
         order.status !== 'PENDING_PAYMENT' ||
         !order.paymentDueAt ||
@@ -1666,10 +1830,10 @@ export class CheckoutService {
           (current?.gateway ?? 'VNPAY') as GatewayCode,
           true,
         );
-      return this.view(await this.orders.get(id, userId, tx));
+      return this.view(await this.ownedOrder(id, owner, tx));
     });
     await this.payments.launchLatest(id, ip);
-    return this.view(await this.orders.get(id, userId));
+    return this.view(await this.ownedOrder(id, owner));
   }
 }
 

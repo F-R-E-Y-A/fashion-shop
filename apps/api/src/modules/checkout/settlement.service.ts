@@ -83,10 +83,12 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
     )
       return 'MISMATCH';
     const initial = await orders.get(payment.orderId);
-    if (!initial.userId) return 'UNKNOWN';
+    // Don khach vang lai (ADR-236) khong co userId: chu la gio khach luc dat.
+    const owner = await this.checkout.ownerOf(initial).catch(() => null);
+    if (!owner) return 'UNKNOWN';
     const result = await this.checkout.withOrder<Result | RefundClaim>(
       initial.id,
-      initial.userId,
+      owner,
       async (order, tx) => {
         const current = await payments.byReference(event.reference, tx);
         if (current!.status === 'SUCCEEDED') return 'DUPLICATE';
@@ -109,7 +111,7 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
           order.paymentDueAt > new Date();
         if (validHold && (await inventory.commit(order.id, items, tx))) {
           await orders.transition(order.id, 'CONFIRMED', tx);
-          await cart.consumePurchased(order.userId!, items, tx);
+          await cart.consumePurchased(owner, items, tx);
         } else {
           await inventory.release(order.id, items, tx);
           // Don cho tra (qua han ma worker chua huy, hay khong chot duoc kho) vao PAYMENT_REVIEW thi chi
@@ -200,7 +202,9 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
         deadline,
         (skip) => this.checkout.orders.due(skip),
         async (order) => {
-          if (order.userId) await this.checkout.cancel(order.id, order.userId, true);
+          // Ca don khach vang lai: truoc ADR-236 don khong userId bi bo qua, giu hang toi mai.
+          const owner = await this.checkout.ownerOf(order).catch(() => null);
+          if (owner) await this.checkout.cancel(order.id, owner, true);
         },
       );
       await this.drain(

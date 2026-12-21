@@ -14,6 +14,27 @@ export function cartOwnerKey(userId?: string, guestToken?: string): string {
   return `guest:${guestToken}`;
 }
 
+/**
+ * Chu gio ma checkout dung: id tai khoan (chuoi) hoac gio khach vang lai theo `x-guest-token`
+ * (ADR-236). Mot kieu chung de checkout khong phai truyen `userId: undefined`, vi Prisma bo qua
+ * dieu kien `undefined` va se khop gio cua nguoi khac.
+ */
+export type CartOwner = string | { guestToken: string };
+
+export function checkoutOwnerKey(owner: CartOwner): string {
+  return typeof owner === 'string'
+    ? cartOwnerKey(owner)
+    : cartOwnerKey(undefined, owner.guestToken);
+}
+
+/** Dieu kien tim gio cua chu; gio khach chi khop dong chua gan tai khoan. */
+export function cartOwnerWhere(owner: CartOwner): Prisma.CartWhereInput {
+  checkoutOwnerKey(owner);
+  return typeof owner === 'string'
+    ? { userId: owner }
+    : { guestToken: owner.guestToken, userId: null };
+}
+
 export async function lockCartOwners(tx: Prisma.TransactionClient, owners: string[]) {
   for (const owner of [...new Set(owners)].sort()) {
     const key = createHash('sha256').update(`cart:${owner}`).digest('hex');

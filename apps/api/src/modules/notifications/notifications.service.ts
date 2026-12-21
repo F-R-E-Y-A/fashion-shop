@@ -35,6 +35,16 @@ export interface OrderStatusNotificationContext {
   fromCarrierWebhook?: boolean;
 }
 
+/**
+ * Link don trong email cua khach: don co tai khoan mo trang don; don khach vang lai (ADR-236) mo trang
+ * tra cuu dien san ma don, vi DB chi giu ban bam ma truy cap nen email sau khong mang ma duoc.
+ */
+function customerOrderLink(order: { id: string; orderCode: string; userId?: string | null }) {
+  return order.userId
+    ? `/don-hang/${order.id}`
+    : `/tra-cuu-don?don=${encodeURIComponent(order.orderCode)}`;
+}
+
 export interface OrderEmailInfo {
   id: string;
   orderCode: string;
@@ -248,7 +258,7 @@ export class NotificationsService {
   ): Promise<string[]> {
     const context = contextOverride ?? order.context;
     const statusMeta = this.getOrderStatusMeta(order, newStatus, context);
-    const customerLink = `/don-hang/${order.id}`;
+    const customerLink = customerOrderLink(order);
     const adminLink = `/admin/orders/${order.id}`;
     const notificationType =
       STATUS_NOTIFICATION_TYPE[newStatus] ?? NotificationType.ORDER_STATUS_CHANGED;
@@ -340,7 +350,7 @@ export class NotificationsService {
     const items: CreateNotificationInput[] = [];
     let email: MailMessage | undefined;
     const carrier = shipment.carrierName || 'GHN';
-    const customerLink = `/don-hang/${order.id}`;
+    const customerLink = customerOrderLink(order);
     const title = `Đơn hàng ${order.orderCode} đã được tạo vận đơn ${carrier}`;
     const modeNote = shipment.isMock ? ' (mô phỏng sandbox)' : '';
     const message =
@@ -392,7 +402,7 @@ export class NotificationsService {
     const items: CreateNotificationInput[] = [];
     let email: MailMessage | undefined;
     const carrier = info.carrierName || 'GHN';
-    const customerLink = `/don-hang/${info.id}`;
+    const customerLink = customerOrderLink(info);
     const adminLink = `/admin/orders/${info.id}`;
     const reasonText = info.note?.trim() || 'Đơn vị vận chuyển chưa liên lạc được người nhận.';
     const title = `Đơn hàng ${info.orderCode} giao hàng chưa thành công`;

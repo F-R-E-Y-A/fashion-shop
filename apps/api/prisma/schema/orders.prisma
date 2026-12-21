@@ -161,6 +161,7 @@ model Order {
   codReconciliation     CodReconciliation?
   payments              Payment[]
   voucherUsage          VoucherUsage?
+  guestOrder            GuestOrder?
   returns               Return[]
   notifications         Notification[]
 

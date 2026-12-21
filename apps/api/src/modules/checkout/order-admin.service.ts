@@ -135,7 +135,7 @@ export class OrderAdminService {
           'Hàng giữ cho đơn đã hết hạn hoặc không còn đủ tồn. Báo khách đặt lại.',
         );
       await this.checkout.orders.transition(id, 'PROCESSING', tx, actor);
-      await this.checkout.cart.consumePurchased(order.userId!, items, tx);
+      await this.checkout.cart.consumePurchased(await this.checkout.ownerOf(order, tx), items, tx);
     });
   }
 
@@ -163,8 +163,8 @@ export class OrderAdminService {
    */
   async cancelRefund(id: string, actor: string, reason: string) {
     const order = await this.checkout.orders.get(id);
-    if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
-    await this.checkout.cancelAndRefund(id, order.userId, actor, reason);
+    // Don khach vang lai (ADR-236) cung huy-hoan duoc: chu la gio khach luc dat.
+    await this.checkout.cancelAndRefund(id, await this.checkout.ownerOf(order), actor, reason);
     return this.detail(id);
   }
 
@@ -271,8 +271,7 @@ export class OrderAdminService {
     work: (order: OrderDetails, tx: Prisma.TransactionClient) => Promise<void>,
   ) {
     const initial = await this.checkout.orders.get(id);
-    if (!initial.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
-    await this.checkout.withOrder(id, initial.userId, work);
+    await this.checkout.withOrder(id, await this.checkout.ownerOf(initial), work);
     return this.detail(id);
   }
 

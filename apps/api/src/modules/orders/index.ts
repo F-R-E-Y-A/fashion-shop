@@ -4,6 +4,7 @@ export {
   type AdminOrderQuery,
   attachPostCommitHooks,
   type OrderDetails,
+  type OrderOwner,
   OrdersService,
   POST_COMMIT_HOOKS,
   type PostCommitHook,
