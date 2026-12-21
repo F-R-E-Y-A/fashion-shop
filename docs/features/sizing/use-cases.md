@@ -20,6 +20,7 @@ owner: Bảo
 | UC-03.5/AC6 | Khách đăng nhập chủ động đồng ý để lưu hồ sơ, chỉ xem hoặc dùng hồ sơ của mình, có thể xoá hồ sơ. |
 | UC-03.5/AC7 | Khách dùng bàn phím để mở và chọn tab bảng cỡ. Luồng tìm cỡ có hai bước, lưu theo lựa chọn và hiện chip gợi ý cạnh nút chọn cỡ. |
 | UC-03.5/AC8 | Thanh độ vừa dùng phản hồi của đánh giá đã duyệt, chưa xoá. Khi đủ mẫu và tỷ lệ chật hoặc rộng vượt ngưỡng, dịch tối đa một cỡ cho bước hiệu chỉnh và giải thích lý do. |
+| UC-03.5/AC9 | Khách chưa đăng nhập tìm cỡ xong được mời đăng nhập để lưu số đo; đăng nhập xong quay lại trang sản phẩm, số đo vừa nhập được lưu vào hồ sơ có đồng ý, không phải nhập lại ([quyền lợi thành viên](../checkout/member-benefits.md#4-lưu-số-đo-vào-tài-khoản)). |
 
 ## UC-04.2 · Quản lý thông tin sản phẩm, phần bảng cỡ
 

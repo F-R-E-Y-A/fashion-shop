@@ -155,3 +155,37 @@ Thực tế: `npm run test:http -w apps/api -- checkout-voucher` → `Tests 8 pa
 ### Điều kiện xem lại
 
 Khi cho cộng dồn ưu đãi, hoặc khi gợi ý cần chỉ ra món cụ thể nên thêm.
+
+<a id="adr-243"></a>
+## 2026-12-21 · ADR-243 — Mã chào mừng là cờ trên voucher, chặn theo SĐT lưu ở lượt dùng, công khai chỉ số tiền, email phát từ sự kiện của auth
+
+**Loại:** quyết định · **Phạm vi:** `promotions` (Duy), `auth`, `settings` (Tài), `notifications` (Duy), `checkout` (Bảo); chi tiết thi hành quyền lợi 5 của [ADR-238](https://github.com/F-R-E-Y-A/fashion-shop/pull/250) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- ADR-238 điểm 5 chốt luật (đơn đầu tiên đặt bằng tài khoản, mỗi SĐT nhận hàng và mỗi tài khoản một lần, email sau khi xác minh) nhưng chưa nói lưu ở đâu, kiểm ở đâu, hiện cho ai.
+- Luật "đơn đầu" sẵn có của `CHAOBANMOI` đếm mọi đơn qua `getCustomerMetrics`, gồm cả đơn khách vừa gắn vào tài khoản (đọc `promotions.service.ts`, 21/12); dùng lại thì khách mua không cần tài khoản rồi tạo tài khoản ở trang cảm ơn mất mã vừa được hứa.
+- `notifications` đã import `promotions` ([notifications.module.ts](../../../apps/api/src/modules/notifications/notifications.module.ts)), nên `promotions` hay `auth` không gọi ngược sang `notifications` được.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Viết cứng theo mã như `CHAOBANMOI` | Không đổi schema | Admin không tạo mã chào mừng khác được; đếm cả đơn khách đã gắn | Có |
+| **B. Cờ `vouchers.is_welcome`, cột `voucher_usages.recipient_phone`, đơn "bằng tài khoản" là đơn của tài khoản không có dòng `guest_orders` và chưa hủy (chọn)** | Admin bật ở form; SĐT kiểm lại dưới khoá `FOR UPDATE` của dòng voucher nên hai tài khoản cùng SĐT đặt cùng lúc chỉ một đơn được | Một migration chạm bảng của Duy; thêm một truy vấn đếm khi kiểm mã | Có (cột cho phép null, cờ mặc định false) |
+| C. Bảng riêng cho mã chào mừng | Tách hẳn khỏi voucher | Lặp luật hạn, lượt, đơn tối thiểu | Có |
+
+**Chọn B.** Kèm ba điểm:
+1. Danh sách mã công khai không có mã chào mừng; giỏ chỉ hiện và tự áp khi thành viên dùng được, hoặc khi tự gõ mã. `GET /api/promotions/welcome-offer` trả số tiền và đơn tối thiểu cho khối quyền lợi, không trả mã.
+2. Email chào mừng: `auth` có `AuthEventsService.onEmailVerified`; `notifications` đăng ký lúc khởi động và gửi qua hàng đợi email với khoá `welcome:<userId>`. Phát sau khi transaction xác minh commit; listener lỗi chỉ ghi log.
+3. `CHAOBANMOI` giữ nguyên luật cũ; trùng vai với `CHAOMUNG50` thì Duy quyết có tắt không.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5) chọn B khi làm PR A3; đảo chiều phụ thuộc bằng sự kiện để không tạo vòng import | Chờ Bảo |
+| Người phản biện | Duy (`promotions`, `notifications`), Tài (`auth`) | [TBD — hỏi khi mở PR A3] |
+
+**Kết luận:** chờ Bảo chốt.
+**Bằng chứng:** `welcomeDenial` ([promotions.service.ts:588](../../../apps/api/src/modules/promotions/promotions.service.ts#L588)), kiểm lại SĐT khi ghi lượt ([promotions.service.ts:754](../../../apps/api/src/modules/promotions/promotions.service.ts#L754)), listener ([welcome-email.listener.ts:40](../../../apps/api/src/modules/notifications/welcome-email.listener.ts#L40)); bài `UC-07.2/AC9`, `UC-07.2/AC10` ở [member-benefits.http.spec.ts](../../../apps/api/test/member-benefits.http.spec.ts).
+
+### Điều kiện xem lại
+Mã chào mừng bị lạm dụng bằng SĐT khác nhau; có kênh SMS để xác minh SĐT; cần nhiều sự kiện auth hơn (khi đó dùng bus sự kiện chung).

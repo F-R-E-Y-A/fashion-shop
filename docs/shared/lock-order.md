@@ -21,14 +21,14 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 | Bậc | Khoá | Ở đâu | Ai lấy |
 |---|---|---|---|
-| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:519` | chỉ tạo đơn |
-| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:520`; `withOrder` `:694`; CRUD và merge giỏ `cart-transaction.ts:37` |
-| 3 | advisory `order:<id>` | `orders.service.ts:144` | `withOrder` `checkout.service.ts:755`; vận chuyển `shipping.service.ts:326, 471, 524, 585, 873` |
-| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:272` | tạo đơn ghi lượt voucher `checkout.service.ts:609` |
+| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:521` | chỉ tạo đơn |
+| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:522`; `withOrder` `:694`; CRUD và merge giỏ `cart-transaction.ts:37` |
+| 3 | advisory `order:<id>` | `orders.service.ts:144` | `withOrder` `checkout.service.ts:767`; vận chuyển `shipping.service.ts:332, 471, 524, 585, 873` |
+| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:289` | tạo đơn ghi lượt voucher `checkout.service.ts:620` |
 | 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:7-10` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:33, 56, 73, 100`; chỉnh tồn `admin-inventory.service.ts:188` |
-| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1287` | ghi hoàn chuyển khoản, sau bậc 2–3 |
+| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1300` | ghi hoàn chuyển khoản, sau bậc 2–3 |
 
-`withOrder` (`checkout.service.ts:745-762`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
+`withOrder` (`checkout.service.ts:757-774`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
 
 - Khách huỷ, gồm cả huỷ-và-hoàn: `:717`, `:747`.
 - IPN, return và query của cổng: `settlement.service.ts:87`.
@@ -38,11 +38,11 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 Vì cả ba bên IPN, khách huỷ và worker cùng xếp hàng trên khoá giỏ của chủ đơn, kết cục chỉ phụ thuộc ai lấy khoá trước. Bài `PH-11 Pha 3` trong [checkout-payment.http.spec.ts](../../apps/api/test/checkout-payment.http.spec.ts) ép từng thứ tự (`UC-07.4/AC8`, `UC-08.2/AC10`).
 
-Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1196`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
+Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.service.ts:1208`. Sau đó nó xoá lượt voucher ở `:1186`. Bỏ bậc 2 vẫn đúng luật 1, vì không đường nào giữ bậc 3 rồi mới xin bậc 2.
 
 ### Vì sao huỷ đơn không ngược chiều với tạo đơn ở voucher và kho
 
-Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:609` rồi `:575`). Huỷ thì nhả kho trước (`checkout.service.ts:820`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:332-336`) và không khoá dòng `vouchers`.
+Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:620` rồi `:575`). Huỷ thì nhả kho trước (`checkout.service.ts:832`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:349-353`) và không khoá dòng `vouchers`.
 
 Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một dòng `voucher_usages`, nên không có vòng chờ (suy luận theo cách PostgreSQL kiểm khoá ngoại; chưa có bài đo riêng). Nếu sau này huỷ đơn cần khoá dòng voucher, ví dụ để cộng lại lượt dùng, thì phải gọi trước `inventory.release`.
 
@@ -53,10 +53,10 @@ Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một
 | Danh mục → sản phẩm | dòng `categories` FOR UPDATE, sắp theo id; rồi dòng `products` FOR UPDATE | `category-visibility.ts:79-91`, `product-status.ts:24`; đổi trạng thái `admin-products.service.ts:887-907` | Luôn danh mục trước. Đường này có retry `runCategoryTxWithRetry` |
 | Tạo sản phẩm | advisory `product-create:<id>` → danh mục | `admin-products.service.ts:363`, `:380` | |
 | Đánh giá → sản phẩm | dòng `reviews` FOR UPDATE → dòng `products` FOR UPDATE khi tính điểm | `admin-reviews.service.ts:203`, `reviews.service.ts:390`, `products.service.ts:591` | Cùng thứ tự cho khách và quản trị (ADR-054) |
-| Khuyến mãi | dòng `promotions` FOR UPDATE; tạo theo id thì advisory `hashtext(id)` | `promotion-concurrency.ts:13`, `promotions.service.ts:743` | Chỉ thao tác quản trị; tạo đơn không khoá dòng khuyến mãi |
+| Khuyến mãi | dòng `promotions` FOR UPDATE; tạo theo id thì advisory `hashtext(id)` | `promotion-concurrency.ts:13`, `promotions.service.ts:861` | Chỉ thao tác quản trị; tạo đơn không khoá dòng khuyến mãi |
 | Sổ địa chỉ | advisory `user-addresses:<userId>` | `addresses.service.ts:237` | Chỉ trong `addresses.service.ts:90, 116, 155` |
 | OTP | advisory HMAC `otp-issue:<purpose>:<email>` | `otp.service.ts:122-125` | Băm để email không vào tham số SQL |
-| Phiên đăng nhập | dòng `users` FOR SHARE (tạo/xoay phiên), FOR NO KEY UPDATE (đăng xuất, đổi mật khẩu) | `user-session-lock.ts:31, 50`; `auth.service.ts:423, 501` | |
+| Phiên đăng nhập | dòng `users` FOR SHARE (tạo/xoay phiên), FOR NO KEY UPDATE (đăng xuất, đổi mật khẩu) | `user-session-lock.ts:31, 50`; `auth.service.ts:429, 501` | |
 | Báo cáo | `pg_try_advisory_xact_lock` | `reporting-aggregator.service.ts:42` | Không chờ: không lấy được thì bỏ lượt |
 | Dọn ảnh mồ côi | `FOR UPDATE SKIP LOCKED` | `media-cleanup.service.ts:125` | Không chờ |
 
@@ -68,5 +68,5 @@ Tạo đơn chèn dòng tham chiếu `users`, nên lấy FOR KEY SHARE trên dò
 
 - Thao tác trên một đơn đã có thì đi qua `CheckoutService.withOrder`, đừng tự lấy `orders.lock`, trừ khi chắc chắn không bao giờ cần khoá giỏ (như vận chuyển).
 - Cần khoá mới thì đặt nó vào đúng bậc trong bảng và cập nhật tài liệu này trong cùng pull request.
-- Khoá advisory mới đặt tiền tố miền, như `<miền>:<id>`, và dùng `hashtextextended(…, 0)`. Riêng `promotions.service.ts:743` còn dùng `hashtext(id)` không tiền tố. Không gây lỗi đúng, chỉ là không cùng khuôn.
+- Khoá advisory mới đặt tiền tố miền, như `<miền>:<id>`, và dùng `hashtextextended(…, 0)`. Riêng `promotions.service.ts:861` còn dùng `hashtext(id)` không tiền tố. Không gây lỗi đúng, chỉ là không cùng khuôn.
 - Có tranh chấp thì viết bài HTTP ép thứ tự bằng khoá, như `inOrder` trong bài `PH-11 Pha 3`. Không dựa vào `Promise.all` chạy may rủi, và luôn kiểm ngược bằng cách bỏ khoá xem bài có đỏ không.
