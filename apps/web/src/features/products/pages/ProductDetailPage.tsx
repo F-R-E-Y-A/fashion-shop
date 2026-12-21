@@ -3,7 +3,7 @@ import { type CSSProperties, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { ApiError, formatPrice, pageTitle } from '@/core';
-import { AddToCartButton } from '@/features/cart';
+import { AddToCartButton, BuyNowButton } from '@/features/cart';
 import { BackInStockButton } from '@/features/notifications';
 import { FitFeedbackBar, ProductReviews, RatingBadge } from '@/features/reviews';
 import { usePublicShopSettings } from '@/features/settings';
@@ -408,6 +408,14 @@ function ProductDetailContent({ slug }: { slug: string }) {
                   variantId={variant?.id}
                   availableQuantity={stock}
                   quantity={quantity}
+                  secondaryAction={
+                    <BuyNowButton
+                      className={styles.buyNow}
+                      variantId={variant?.id}
+                      availableQuantity={stock}
+                      quantity={quantity}
+                    />
+                  }
                 />
               )}
             </div>

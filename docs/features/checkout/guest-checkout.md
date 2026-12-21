@@ -8,7 +8,7 @@ owner: Bảo
 
 **Chức năng:** Khách vãng lai đặt, xem, hủy, thanh toán lại và tra cứu đơn thế nào; đơn gắn vào tài khoản khi nào.
 
-Quyết định: [ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250) (đề xuất ở PR #250). Tiêu chí chấp nhận: UC-07.1/AC23–AC25, AC27, UC-07.3/AC12–AC14, UC-07.4/AC9 ở [use-cases.md](use-cases.md); UC-08.2/AC12–AC13 ở [payments](../payments/use-cases.md).
+Quyết định: [ADR-236](../../LOG.md#adr-236) (đề xuất ở PR #250). Tiêu chí chấp nhận: UC-07.1/AC23–AC25, AC27, UC-07.3/AC12–AC14, UC-07.4/AC9 ở [use-cases.md](use-cases.md); UC-08.2/AC12–AC13 ở [payments](../payments/use-cases.md).
 
 ## Đặt đơn
 
@@ -35,7 +35,7 @@ Mã truy cập là 32 byte ngẫu nhiên dạng base64url, trả đúng một l�
 
 - Web giữ mã trong `sessionStorage` của thẻ, không đưa vào URL nào, kể cả URL gửi cổng ([guest-orders.ts:43](../../../apps/web/src/features/checkout/guest-orders.ts#L43)). Trang quay về từ cổng dùng đơn vừa đặt gần nhất.
 - `GET /api/guest-orders/:id`, `by-payment/:reference`, `POST :id/cancel`, `:id/payments`, `:id/reconcile` nhận header `x-order-token`. Sai dạng, sai mã, hết hạn, mã của đơn khác hay đơn đã gắn tài khoản đều trả cùng một 404 ([guest-orders.service.ts:53](../../../apps/api/src/modules/checkout/guest-orders.service.ts#L53)).
-- Trang đơn dùng chung giao diện với thành viên, khác nguồn dữ liệu ([OrderPage.tsx:46](../../../apps/web/src/features/checkout/OrderPage.tsx#L46)). Khách không có đánh giá, đổi trả, chọn kênh hoàn; trang mời lưu đơn vào tài khoản bằng email đặt hàng ([OrderPage.tsx:303](../../../apps/web/src/features/checkout/OrderPage.tsx#L303), [quyền lợi thành viên](member-benefits.md)). Không có mã trong thẻ thì mời tra cứu.
+- Trang đơn dùng chung giao diện với thành viên, khác nguồn dữ liệu ([OrderPage.tsx:53](../../../apps/web/src/features/checkout/OrderPage.tsx#L53)). Khách không có đánh giá, đổi trả, chọn kênh hoàn; trang mời lưu đơn vào tài khoản bằng email đặt hàng ([OrderPage.tsx:389](../../../apps/web/src/features/checkout/OrderPage.tsx#L389), [quyền lợi thành viên](member-benefits.md)). Không có mã trong thẻ thì mời tra cứu.
 - IPN, vòng quét hết hạn, xác nhận COD và hủy-hoàn của admin tìm chủ đơn bằng `ownerOf`: tài khoản, hoặc giỏ khách lúc đặt ([checkout.service.ts:1034](../../../apps/api/src/modules/checkout/checkout.service.ts#L1034)). Trước A2 vòng quét bỏ qua đơn không có `userId` và IPN trả `UNKNOWN` ([settlement.service.ts:87](../../../apps/api/src/modules/checkout/settlement.service.ts#L87), [settlement.service.ts:206](../../../apps/api/src/modules/checkout/settlement.service.ts#L206)).
 - Email xác nhận đơn và email đổi trạng thái của đơn khách dẫn tới `/tra-cuu-don?don=<mã đơn>`, không mang mã truy cập: DB chỉ giữ bản băm nên lúc gửi email không còn mã gốc để gắn ([notifications.service.ts:42](../../../apps/api/src/modules/notifications/notifications.service.ts#L42)). Đây là chỗ A2 làm khác ADR-236 luật 8 ("link xem đơn"), lý do ở [ADR-242](LOG.md#adr-242).
 
@@ -48,7 +48,7 @@ OTP dùng chung `OtpService` của auth: 6 số, 10 phút, 5 lần thử, 60 gi�
 
 ## Gắn đơn vào tài khoản
 
-`POST /api/orders/claim` (cần đăng nhập) gắn mọi đơn khách có cùng email vào tài khoản, chỉ khi email tài khoản đã xác minh; chưa xác minh thì 403 `EMAIL_NOT_VERIFIED` ([guest-orders.service.ts:131](../../../apps/api/src/modules/checkout/guest-orders.service.ts#L131)). Ghi `orders.user_id` qua `OrdersService.attachGuestOrders` của Duy ([orders.service.ts:222](../../../apps/api/src/modules/orders/orders.service.ts#L222)); email đã xác minh đọc qua `CheckoutAddressService.verifiedEmail` của Tài ([checkout-address.service.ts:24](../../../apps/api/src/modules/users/checkout-address.service.ts#L24)). Web gọi một lần mỗi phiên khi mở "Đơn hàng của tôi", trước khi đọc danh sách ([use-order-history.ts:35](../../../apps/web/src/features/checkout/use-order-history.ts#L35)). Tài khoản Zalo không có email thật nên không gắn được.
+`POST /api/orders/claim` (cần đăng nhập) gắn mọi đơn khách có cùng email vào tài khoản, chỉ khi email tài khoản đã xác minh; chưa xác minh thì 403 `EMAIL_NOT_VERIFIED` ([guest-orders.service.ts:131](../../../apps/api/src/modules/checkout/guest-orders.service.ts#L131)). Ghi `orders.user_id` qua `OrdersService.attachGuestOrders` của Duy ([orders.service.ts:222](../../../apps/api/src/modules/orders/orders.service.ts#L222)); email đã xác minh đọc qua `CheckoutAddressService.verifiedEmail` của Tài ([checkout-address.service.ts:24](../../../apps/api/src/modules/users/checkout-address.service.ts#L24)). Web gọi một lần mỗi phiên khi mở "Đơn hàng của tôi", trước khi đọc danh sách ([use-order-history.ts:57](../../../apps/web/src/features/checkout/use-order-history.ts#L57)). Tài khoản Zalo không có email thật nên không gắn được.
 
 Kiểm tra quyền sở hữu nội bộ (`ownsOrder`) so giỏ khách, không chặn đơn vừa gắn: IPN hay vòng quét đã đọc chủ trước lúc khách gắn đơn vẫn chốt được. Cửa cho khách (`ownerByToken`) mới từ chối đơn đã gắn.
 

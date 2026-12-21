@@ -8,7 +8,7 @@ owner: Duy
 
 **Chức năng:** Phạm vi ghi đơn hàng, snapshot và trạng thái trước/sau thanh toán.
 
-OrdersService sở hữu Order, OrderItem, OrderStatusHistory; public contract ở [README module](../../../apps/api/src/modules/orders/README.md). Đơn tạo bằng checkout có snapshot địa chỉ, tên/biến thể/giá và tiền ship; không đọc lại giá hiện tại để sửa đơn đã tạo ([orders.service.ts:379](../../../apps/api/src/modules/orders/orders.service.ts#L379)).
+OrdersService sở hữu Order, OrderItem, OrderStatusHistory; public contract ở [README module](../../../apps/api/src/modules/orders/README.md). Đơn tạo bằng checkout có snapshot địa chỉ, tên/biến thể/giá và tiền ship; không đọc lại giá hiện tại để sửa đơn đã tạo ([orders.service.ts:382](../../../apps/api/src/modules/orders/orders.service.ts#L382)).
 
 | Trạng thái | Ý nghĩa của luồng PH-11 |
 |---|---|

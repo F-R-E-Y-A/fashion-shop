@@ -24,7 +24,7 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 | 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:800` | chỉ tạo đơn (thành viên và khách) |
 | 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:38-41` | tạo đơn `checkout.service.ts:801`; `withOrder` `:1162`; CRUD và merge giỏ `cart-transaction.ts:58` |
 | 3 | advisory `order:<id>` | `orders.service.ts:192` | `withOrder` `checkout.service.ts:1163`; vận chuyển `shipping.service.ts:716, 870, 923, 997, 1285` |
-| 3b | advisory `cod-phone:<sha256(SĐT)>` | `cod-phone.ts:25` | chỉ tạo đơn COD, sau báo giá và trước voucher: `checkout.service.ts:865` rồi đếm lại `codBlock` ([ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)) |
+| 3b | advisory `cod-phone:<sha256(SĐT)>` | `cod-phone.ts:25` | chỉ tạo đơn COD, sau báo giá và trước voucher: `checkout.service.ts:865` rồi đếm lại `codBlock` ([ADR-236](../LOG.md#adr-236)) |
 | 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:705` | tạo đơn ghi lượt voucher `checkout.service.ts:914` |
 | 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:11-15` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:32, 60, 77, 104`; chỉnh tồn `admin-inventory.service.ts:329` |
 | 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1749` | ghi hoàn chuyển khoản, sau bậc 2–3 |

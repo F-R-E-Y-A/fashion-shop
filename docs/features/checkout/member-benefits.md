@@ -8,13 +8,13 @@ owner: Bảo
 
 **Chức năng:** Năm quyền lợi khi mua bằng tài khoản hoạt động ra sao, luật nằm ở đâu trong mã, kiểm bằng bài nào.
 
-Căn cứ và so sánh nền tảng (Nike, Shopee, Baymard, NN/g, WCAG 2.2) ở [ADR-238](https://github.com/F-R-E-Y-A/fashion-shop/pull/250). Hai chi tiết thi hành còn chờ chốt: mã chào mừng ([ADR-243](../promotions/LOG.md#adr-243)) và ngưỡng freeship thành viên ([ADR-244](../settings/LOG.md#adr-244)).
+Căn cứ và so sánh nền tảng (Nike, Shopee, Baymard, NN/g, WCAG 2.2) ở [ADR-238](../../LOG.md#adr-238). Hai chi tiết thi hành còn chờ chốt: mã chào mừng ([ADR-243](../promotions/LOG.md#adr-243)) và ngưỡng freeship thành viên ([ADR-244](../settings/LOG.md#adr-244)).
 
 ## 1. Freeship từ mức thấp hơn
 
 - Cài đặt có thêm `memberFreeShipThreshold`, mặc định 350.000đ; ngưỡng chung (khách) giữ 500.000đ. Đọc ra luôn kẹp không cao hơn ngưỡng chung ([shop-settings.service.ts:58](../../../apps/api/src/modules/settings/shop-settings.service.ts#L58)); admin gửi ngưỡng thành viên cao hơn thì 400 ([shop-settings.service.ts:402](../../../apps/api/src/modules/settings/shop-settings.service.ts#L402)). Trang `/admin/settings` có ô riêng và chặn trước ở trình duyệt ([AdminSettingsPage.tsx:142](../../../apps/web/src/features/settings/admin/AdminSettingsPage.tsx#L142)).
 - Báo giá chọn ngưỡng theo người đặt: checkout truyền `member` khi đơn đặt bằng tài khoản ([checkout.service.ts:574](../../../apps/api/src/modules/checkout/checkout.service.ts#L574)), shipping đọc cả hai ngưỡng ([shipping.service.ts:650](../../../apps/api/src/modules/shipping/shipping.service.ts#L650)). `freeShippingThreshold` trong báo giá là ngưỡng áp cho người mua đó; `memberFreeShippingThreshold` để trang của khách mời đăng nhập.
-- Giỏ: thành viên thấy thanh tiến độ theo ngưỡng thành viên; khách thấy thêm dòng "Đăng nhập để được miễn phí giao hàng từ …" khi ngưỡng thành viên thấp hơn ([CartPage.tsx:346](../../../apps/web/src/features/cart/pages/CartPage.tsx#L346)). Trang thanh toán thành viên và trang sản phẩm nêu mức thành viên.
+- Giỏ: thành viên thấy thanh tiến độ theo ngưỡng thành viên; khách thấy thêm dòng "Đăng nhập để được miễn phí giao hàng từ …" khi ngưỡng thành viên thấp hơn ([CartPage.tsx:352](../../../apps/web/src/features/cart/pages/CartPage.tsx#L352)). Trang thanh toán thành viên và trang sản phẩm nêu mức thành viên.
 
 ## 2. Trang cảm ơn: lưu đơn vào tài khoản
 

@@ -47,7 +47,7 @@ phân trang, theo tiền lệ cây danh mục của `products`.
 
 GHN đang bật và đã đồng bộ ít nhất một xã thì danh sách xã chỉ còn xã có mã GHN, để khách không chọn được nơi
 GHN không giao ([administrative-areas.service.ts:43](../../../apps/api/src/modules/users/administrative-areas.service.ts#L43),
-[ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)). Chưa đồng bộ xã nào thì trả đủ, vì lọc lúc đó làm không ai nhập được địa chỉ. Điều kiện này không
+[ADR-239](../../LOG.md#adr-239)). Chưa đồng bộ xã nào thì trả đủ, vì lọc lúc đó làm không ai nhập được địa chỉ. Điều kiện này không
 gộp vào luật "xã giao được" của thanh toán: địa chỉ cũ ở xã chưa có mã vẫn đọc được để báo "chọn lại xã".
 
 ### Dữ liệu tỉnh/xã
@@ -94,7 +94,7 @@ thực hiện quy hoạch kho số ở Thông tư 22/2014/TT-BTTTT), còn số c
 5–255 ký tự và phải có chữ cái: địa chỉ toàn số như "12345" không đủ để shipper tìm nhà (giả định, chưa có số
 đo). `postalCode` tối đa 10 chữ, số, dấu cách hay gạch ngang, `null` khi sửa thì xoá.
 
-**Kiểm với GHN khi lưu** ([ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)). Tạo, hoặc sửa một trong bốn trường GHN đọc (tên, số, xã, địa chỉ chi
+**Kiểm với GHN khi lưu** ([ADR-239](../../LOG.md#adr-239)). Tạo, hoặc sửa một trong bốn trường GHN đọc (tên, số, xã, địa chỉ chi
 tiết), thì gọi GHN Preview trước khi mở giao dịch ([addresses.service.ts:201](../../../apps/api/src/modules/users/addresses.service.ts#L201)).
 Xã không hợp lệ, hay bỏ mặc định của địa chỉ mặc định, thì không hỏi GHN mà trả `422 INVALID_ADMINISTRATIVE_AREA` hay `409 DEFAULT_ADDRESS_REQUIRED` như khi GHN tắt ([addresses.service.ts:87](../../../apps/api/src/modules/users/addresses.service.ts#L87), `:218`).
 GHN nói rõ ô sai thì `422` mã `ADDRESS_PHONE_REJECTED`, `ADDRESS_AREA_REJECTED` hoặc `ADDRESS_DETAIL_REJECTED`

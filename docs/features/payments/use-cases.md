@@ -74,7 +74,7 @@ Là một **khách hàng**, tôi muốn **trả tiền đơn qua VNPAY hoặc Mo
 - **AC11** (âm) Không đi tới `payUrl` lạ dù cổng báo thành công; chọn MoMo không dùng lại mã idempotency của VNPAY
 - **AC12** (thuận) Quay về từ cổng: web tự đối soát qua máy chủ và đơn chuyển sang đã thanh toán, khách không phải thao tác
 - **AC13** MoMo ví và ATM gửi thời lượng link còn lại, tối đa 12 phút. [Adapter:28](../../../apps/api/src/modules/payments/momo.adapter.ts#L28)
-- **AC14** Trang chờ đếm ngược tới hạn giữ, dùng lại lượt còn hiệu lực và cho tạo link mới khi lượt thất bại hoặc đã hết hạn, còn ít nhất một phút. [Trang đơn:89](../../../apps/web/src/features/checkout/OrderPage.tsx#L153)
+- **AC14** Trang chờ đếm ngược tới hạn giữ, dùng lại lượt còn hiệu lực và cho tạo link mới khi lượt thất bại hoặc đã hết hạn, còn ít nhất một phút. [Trang đơn:89](../../../apps/web/src/features/checkout/OrderPage.tsx#L148)
 
 ---
 

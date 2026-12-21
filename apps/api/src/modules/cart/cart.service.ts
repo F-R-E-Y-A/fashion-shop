@@ -375,11 +375,36 @@ export class CartService {
     quantity: number,
     userId?: string,
     guestToken?: string,
+    buyNow = false,
   ): Promise<CartResponse> {
     if (quantity < 1 || !Number.isInteger(quantity)) {
       throw new BadRequestException('Số lượng vượt giới hạn hỗ trợ.');
     }
     return this.withCart(userId, guestToken, async (transaction, cart) => {
+      if (buyNow) {
+        // Kiem ton truoc khi bo chon cac dong khac: loi ton kho se giu nguyen trang thai gio cu.
+        const variant = await this.ensureStockForTargetQuantity(transaction, variantId, quantity);
+        await transaction.cartItem.updateMany({
+          where: { cartId: cart.id, productVariantId: { not: variantId } },
+          data: { isSelected: false },
+        });
+        await transaction.cartItem.upsert({
+          where: { cartId_productVariantId: { cartId: cart.id, productVariantId: variantId } },
+          create: {
+            cartId: cart.id,
+            productVariantId: variantId,
+            quantity,
+            isSelected: true,
+            acknowledgedPrice: variant.price,
+          },
+          update: {
+            quantity,
+            isSelected: true,
+            acknowledgedPrice: variant.price,
+          },
+        });
+        return this.readCart(transaction, cart);
+      }
       const existing = await transaction.cartItem.findUnique({
         where: { cartId_productVariantId: { cartId: cart.id, productVariantId: variantId } },
       });

@@ -314,4 +314,30 @@ describe('thông báo trong transaction, publish sau commit', () => {
     expect(executeRaw).toHaveBeenCalledTimes(1);
     expect(executeRaw.mock.calls[0]?.[1]).toBe(`order:${upper.toLowerCase()}`);
   });
+
+  it('PH-02 (#246) OrdersService.list áp dụng bộ lọc trạng thái cho cả findMany và count khi có statuses', async () => {
+    const findMany = vi.fn().mockReturnValue('findMany-op');
+    const count = vi.fn().mockReturnValue('count-op');
+    const $transaction = vi.fn().mockResolvedValue([[], 0]);
+    const service = new OrdersService({
+      order: { findMany, count },
+      $transaction,
+    } as never);
+
+    await service.list('u1', { page: 1, pageSize: 10, statuses: ['PROCESSING', 'SHIPPED'] });
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: 'u1', status: { in: ['PROCESSING', 'SHIPPED'] } },
+      }),
+    );
+    expect(count).toHaveBeenCalledWith({
+      where: { userId: 'u1', status: { in: ['PROCESSING', 'SHIPPED'] } },
+    });
+
+    findMany.mockClear();
+    count.mockClear();
+    await service.list('u1', { page: 1, pageSize: 10 });
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1' } }));
+    expect(count).toHaveBeenCalledWith({ where: { userId: 'u1' } });
+  });
 });

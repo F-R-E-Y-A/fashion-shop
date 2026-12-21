@@ -235,8 +235,11 @@ export class OrdersService {
   }
 
   /** Don cua mot khach theo trang, moi nhat truoc; id giu thu tu on dinh khi trung createdAt. */
-  async list(userId: string, query: PageInput) {
-    const where = { userId };
+  async list(userId: string, query: PageInput & { statuses?: readonly OrderStatus[] }) {
+    const where: Prisma.OrderWhereInput = {
+      userId,
+      ...(query.statuses?.length ? { status: { in: [...query.statuses] } } : {}),
+    };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
