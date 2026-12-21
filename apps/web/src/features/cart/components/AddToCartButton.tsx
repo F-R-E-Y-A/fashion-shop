@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { announceCartAdded, requestErrorText } from '@/core';
 
 import { addToCart } from '../api/cart.api.js';
@@ -8,12 +10,15 @@ export function AddToCartButton({
   availableQuantity,
   quantity = 1,
   className,
+  secondaryAction,
 }: {
   variantId?: string;
   availableQuantity?: number | null;
   /** So luong them mot lan (bo chon so luong o trang chi tiet); mac dinh 1 nhu truoc. */
   quantity?: number;
   className?: string;
+  /** Nut phu (vd "Mua ngay") dat ngay duoi nut chinh, tren dong trang thai/loi. */
+  secondaryAction?: ReactNode;
 }) {
   const mutation = useCartMutation((id: string) => addToCart(id, quantity));
   return (
@@ -48,6 +53,7 @@ export function AddToCartButton({
               ? 'Đang thêm…'
               : 'Thêm vào giỏ'}
       </button>
+      {secondaryAction}
       <div style={{ minHeight: '2.4em' }}>
         {!variantId && <small>Chọn cỡ để thêm vào giỏ.</small>}
         {variantId && (availableQuantity === null || availableQuantity === undefined) && (

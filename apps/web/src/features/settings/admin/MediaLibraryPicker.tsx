@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import styles from './AdminSettingsPage.module.css';
 
@@ -48,10 +48,12 @@ export function MediaLibraryPicker({
   onClose: () => void;
 }) {
   const [folder, setFolder] = useState<LibraryFolder>('product');
-  const [fresh, setFresh] = useState(false);
+  // Ref, khong phai state: refetch() chay ngay bang queryFn cua lan render truoc, nen state vua dat
+  // chua kip vao closure va may chu van tra cache 5 phut. Ref doc gia tri luc goi.
+  const fresh = useRef(false);
   const query = useInfiniteQuery({
     queryKey: [...queryKeyBase, 'media-library', folder],
-    queryFn: ({ pageParam, signal }) => load(folder, pageParam, { signal, fresh }),
+    queryFn: ({ pageParam, signal }) => load(folder, pageParam, { signal, fresh: fresh.current }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     staleTime: 300_000,
@@ -60,8 +62,10 @@ export function MediaLibraryPicker({
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
 
   const reload = () => {
-    setFresh(true);
-    void query.refetch().finally(() => setFresh(false));
+    fresh.current = true;
+    void query.refetch().finally(() => {
+      fresh.current = false;
+    });
   };
 
   return (

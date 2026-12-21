@@ -1,6 +1,6 @@
 ---
 title: UC-07 Đặt hàng và UC-12 Xử lý đơn — đặc tả use case
-updated: 2026-12-18
+updated: 2026-12-21
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -64,7 +64,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | BR5 | Cùng mã idempotency và cùng nội dung trả cùng đơn, kể cả đơn đã hủy; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó. Web giữ mã riêng cho từng cổng; mã trả về đơn đã hủy thì web đổi mã và gửi lại một lần; đơn đã thanh toán thì dẫn tới đơn đó ([ADR-232](LOG.md#adr-232)) |
 | BR6 | Tối đa 10 lần tạo đơn mỗi phút mỗi tài khoản; kho đếm (Redis) lỗi thì cho qua |
 | BR7 | Ai tạo đơn trước giữ hàng trước; preview không giữ. Hàng giữ theo hạn của đơn (trả trước 15 phút, COD 3 ngày); hết hạn thì nhả cho người sau. Tiền về sau khi hold đã nhả thì đơn vào `PAYMENT_REVIEW`, không bán vượt ([ADR-120](LOG.md#adr-120)) |
-| BR8 | GHN bật và đã đồng bộ xã: preview và tạo đơn hỏi GHN Preview về người nhận song song với tính phí, ngoài transaction ([checkout.service.ts:390](../../../apps/api/src/modules/checkout/checkout.service.ts#L390)). Chỉ chặn khi GHN nói rõ ô sai; GHN tắt, hết giờ, lỗi cấu hình shop hay lỗi không rõ ô thì không chặn, phí vẫn lấy từ API tính phí hoặc bảng giá ([ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)) |
+| BR8 | GHN bật và đã đồng bộ xã: preview và tạo đơn hỏi GHN Preview về người nhận song song với tính phí, ngoài transaction ([checkout.service.ts:390](../../../apps/api/src/modules/checkout/checkout.service.ts#L390)). Chỉ chặn khi GHN nói rõ ô sai; GHN tắt, hết giờ, lỗi cấu hình shop hay lỗi không rõ ô thì không chặn, phí vẫn lấy từ API tính phí hoặc bảng giá ([ADR-239](../../LOG.md#adr-239)) |
 
 ### Đường dẫn API
 `POST /api/checkout/preview`, `POST /api/checkout/orders`. Hình dạng ở Swagger `/api/docs`.

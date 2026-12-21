@@ -22,7 +22,6 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
-import { PageQuery } from '../../common/pagination/page.query.js';
 import { toPage } from '../../common/pagination/page.response.js';
 import { SkipGlobalRateLimit } from '../../common/rate-limit/skip-global-rate-limit.decorator.js';
 import {
@@ -45,6 +44,8 @@ import {
 } from './dto/admin-orders.dto.js';
 import {
   CreateCheckoutDto,
+  ListMyOrdersQuery,
+  MY_ORDER_TAB_STATUSES,
   PreviewDto,
   ResolveRefundDto,
   RetryPaymentDto,
@@ -101,8 +102,14 @@ export class OrdersController {
   @ApiOkResponse({ type: OrderPageResponse })
   @Get()
   @Header('Cache-Control', 'no-store')
-  async list(@CurrentUser() user: CurrentUserType, @Query() query: PageQuery) {
-    const { items, total } = await this.checkout.orders.list(user.id, query);
+  async list(@CurrentUser() user: CurrentUserType, @Query() query: ListMyOrdersQuery) {
+    const statuses =
+      query.tab && query.tab !== 'all' ? MY_ORDER_TAB_STATUSES[query.tab] : undefined;
+    const { items, total } = await this.checkout.orders.list(user.id, {
+      page: query.page,
+      pageSize: query.pageSize,
+      statuses,
+    });
     const views = items.map((order) => this.checkout.view(order));
     return toPage(await this.checkout.withProductLinks(views), total, query);
   }

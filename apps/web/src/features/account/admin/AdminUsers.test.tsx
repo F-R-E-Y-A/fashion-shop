@@ -119,23 +119,28 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
     expect(location()).toHaveTextContent('/admin?tab=1#tong-quan');
     expect(location()).toHaveAttribute('data-navigation', 'REPLACE');
 
-    const links = within(nav() as HTMLElement).getAllByRole('link');
+    const user = userEvent.setup();
+    const sidebarNav = nav() as HTMLElement;
+    for (const groupName of ['Sản phẩm & Kho', 'Tiếp thị', 'Hệ thống']) {
+      await user.click(within(sidebarNav).getByRole('button', { name: new RegExp(groupName) }));
+    }
+    const links = within(sidebarNav).getAllByRole('link');
     expect(links.map((link) => link.textContent)).toEqual([
       'Tổng quan',
       'Báo cáo',
-      'Tồn kho',
-      'Danh mục',
-      'Sản phẩm',
-      'Bộ phối',
-      'Bảng cỡ',
-      'Khuyến mãi',
-      'Mã giảm giá',
-      'Người dùng',
       'Đơn hàng',
-      'Đánh giá',
       'Trả hàng',
       'Hoàn tiền',
       'Đối soát COD',
+      'Đánh giá',
+      'Sản phẩm',
+      'Danh mục',
+      'Tồn kho',
+      'Bảng cỡ',
+      'Bộ phối',
+      'Khuyến mãi',
+      'Mã giảm giá',
+      'Người dùng',
       'Nhật ký',
       'Bảo mật 2FA',
       'Cài đặt',

@@ -12,6 +12,7 @@ import {
   ListAdminOrdersQuery,
   UpdateOrderInternalNoteDto,
 } from './dto/admin-orders.dto.js';
+import { ListMyOrdersQuery, MY_ORDER_TAB_STATUSES, MY_ORDER_TABS } from './dto/checkout.dto.js';
 
 describe('ListAdminOrdersQuery', () => {
   it('danh sach trang thai khai lai khop enum OrderStatus cua Prisma', () => {
@@ -113,5 +114,18 @@ describe('ListAdminOrdersQuery', () => {
       internalNote: 'a'.repeat(2001),
     });
     expect(validateSync(tooLong).length).toBeGreaterThan(0);
+  });
+
+  it('PH-02 (#246) ListMyOrdersQuery và MY_ORDER_TAB_STATUSES bao phủ đủ mọi OrderStatus không trùng lặp', () => {
+    const mapped = Object.values(MY_ORDER_TAB_STATUSES).flat();
+    expect(new Set(mapped).size).toBe(mapped.length);
+    expect([...mapped].sort()).toEqual(Object.values(OrderStatus).sort());
+
+    for (const tab of MY_ORDER_TABS) {
+      const ok = plainToInstance(ListMyOrdersQuery, { tab, page: '1', pageSize: '10' });
+      expect(validateSync(ok)).toHaveLength(0);
+    }
+    const invalid = plainToInstance(ListMyOrdersQuery, { tab: 'unknown' });
+    expect(validateSync(invalid).map((e) => e.property)).toEqual(['tab']);
   });
 });

@@ -1319,3 +1319,220 @@ Thực tế: [TBD — đo sau khi gộp].
 
 ### Điều kiện xem lại
 Thêm nguồn script, kết nối hay khung ngoài (analytics, cổng thanh toán nhúng, bản đồ); tắt Swagger ở production thì CSP cho `/api/docs` chỉ còn dùng ở staging; chuyển web khỏi Vercel (image nginx ở [BUG-018](../apps/web/nginx.conf) chưa gắn bộ header này).
+
+<a id="adr-236"></a>
+## 2026-12-20 · ADR-236 — Khách mua được không cần tài khoản; chống bom COD đếm theo SĐT người nhận cho cả khách lẫn thành viên
+
+**Loại:** quyết định · **Phạm vi:** `checkout`, `orders` (Bảo, Duy), `cart` (Duy), `auth` (Tài), web trang thanh toán và trang đơn · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+Đo trên `develop` [97afcac](https://github.com/F-R-E-Y-A/fashion-shop/commit/97afcac), ngày 20/12:
+- Bảng đơn đã cho phép đơn không gắn tài khoản: `userId String?`, `customerEmail` bắt buộc, địa chỉ chụp vào `shippingAddressSnapshot` ([orders.prisma:134-142](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/prisma/schema/orders.prisma#L134-L142)). Giỏ khách có `guestToken` ([orders.prisma:101](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/prisma/schema/orders.prisma#L101)).
+- Nhưng thanh toán và đơn bắt đăng nhập: `@UseGuards(AuthGuard)` trên `checkout` và `orders` ([checkout.controller.ts:64](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/checkout/checkout.controller.ts#L64), [:93](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/checkout/checkout.controller.ts#L93)); route `/thanh-toan` nằm trong `RequireAuth` ([routes.tsx:163-166](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/src/app/routes.tsx#L163-L166)).
+- Chống bom COD ([ADR-038](#adr-038), [ADR-040](#adr-040)) đếm theo tài khoản ([checkout.service.ts:317](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/checkout/checkout.service.ts#L317); ngưỡng ở [env.ts:137-140](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/infra/config/env.ts#L137-L140)). Tạo tài khoản bằng email khác là đếm lại từ đầu (suy luận từ khoá đếm `userId`).
+- SĐT của tài khoản tuỳ chọn, không duy nhất ([identity.prisma:38](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/prisma/schema/identity.prisma#L38)); SĐT của địa chỉ bắt buộc ([identity.prisma:264](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/prisma/schema/identity.prisma#L264)).
+- Chưa gửi email xác nhận đơn: `git grep -n -i -E "order.*(confirm|placed)|đặt hàng thành công" 97afcac -- apps/api/src/modules/notifications` không ra dòng nào.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **A. Mua không cần tài khoản đầy đủ: thanh toán, xem và tra cứu đơn, lưu đơn vào tài khoản sau (chọn)** | Bỏ rào lớn nhất ở thanh toán; dùng lại cột đã có | Thêm mã truy cập đơn, trang tra cứu, OTP tra cứu; chặn COD theo SĐT chặn chung người cùng nhà dùng một số | Được: bật lại guard là quay về |
+| B. Chỉ rút gọn đăng ký ngay trong thanh toán (tạo tài khoản bằng OTP rồi mua) | Ít mã hơn A | Vẫn bắt tài khoản, vẫn là rào Baymard đo được | Được |
+| Không làm gì (bắt tài khoản như Shopee) | Không tốn công | Giữ lý do bỏ đơn phổ biến; lý do của sàn không áp cho shop một thương hiệu (xem So sánh) | |
+
+**Chọn A.** Luật chính:
+1. Khách nhập email, họ tên, SĐT và địa chỉ ngay trong trang thanh toán; có ô đồng ý xử lý dữ liệu cá nhân, không tick sẵn, link `/chinh-sach/bao-mat` (Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, hiệu lực 01/01/2026). Ô nhận khuyến mãi tách riêng, không tick sẵn.
+2. Đơn khách có `userId` trống và một mã truy cập ngẫu nhiên; DB chỉ lưu bản băm. Xem đơn, huỷ đơn chờ, quay về từ VNPAY đều bằng mã này; web giữ mã trong `sessionStorage`, không đưa vào URL gửi cổng.
+3. Tra cứu đơn: mã đơn + email → OTP qua email → mã truy cập ngắn hạn. Dùng lại chính sách OTP đang có (6 số, 10 phút, 5 lần thử, 60 giây mới gửi lại).
+4. Đơn chỉ gắn vào tài khoản khi email đã xác minh (đăng ký + OTP, hoặc Google/Zalo có email đã xác minh).
+5. Chống bom COD đếm theo SĐT người nhận **hoặc** theo tài khoản, bên nào chạm ngưỡng trước thì chặn. SĐT đọc từ bản chụp địa chỉ của đơn (`orders.shipping_address_snapshot->phone`) bằng bộ lọc JSON, không thêm cột: bảng `orders` thuộc Duy, thêm cột hay chỉ mục phải đề xuất kèm số đo ([CONTRIBUTING](CONTRIBUTING.md), luật 2). Dạng SĐT đã đồng nhất `0` + 9 số nhờ kiểm ở DTO ([contact-fields.ts:19](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/users/dto/contact-fields.ts#L19)). Chỉ mục biểu thức để sau, khi có số đo (`ND-30` ở PR A1). Ngưỡng giữ nguyên `COD_MAX_*`.
+6. Mã voucher chỉ dành cho thành viên; khuyến mãi tự động áp cho mọi người.
+7. Đổi trả và đánh giá yêu cầu lưu đơn vào tài khoản trước.
+8. Mọi đơn (khách và thành viên) nhận email xác nhận kèm link xem đơn, ghi vào hàng đợi email trong cùng giao dịch tạo đơn ([email-outbox.service.ts:52](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/notifications/email-outbox.service.ts#L52)).
+
+Trade-off chấp nhận: người cùng nhà dùng chung số bị tính chung lượt COD thất bại (cùng lý do `User.phone` không duy nhất); họ vẫn trả trước bằng VNPAY được.
+
+### So sánh nền tảng: học gì, tránh gì, cải tiến gì
+Nguồn đọc ngày 20/12/2026.
+
+| Nền tảng | Làm thế nào | Học | Tránh |
+|---|---|---|---|
+| Shopee | Bắt tài khoản để mua ([blog Shopee](https://shopee.vn/blog/?p=37069)); đăng nhập bằng OTP qua SMS, Zalo, cuộc gọi ([blog](https://shopee.vn/blog/?p=191706)); tắt COD khi có 3 đơn giao thất bại trong 90 ngày ([blog](https://shopee.vn/blog/shopee-khong-cho-thanh-toan-khi-nhan-hang/)); giữ tiền tới khi người mua bấm "Đã nhận được hàng" hoặc ngày thứ 4 sau giao ([MISA eShop](https://www.misaeshop.vn/40941/shopee-tra-tien-cho-nguoi-ban-nhu-the-nao/)) | Chặn COD theo lịch sử giao thất bại; OTP thay mật khẩu | Bắt tài khoản: sàn cần tài khoản vì giữ tiền hộ và xử lý tranh chấp giữa người mua và nhiều người bán; shop một thương hiệu tự bán, tự giao, không có vai trung gian đó |
+| Shopify | Mặc định cho mua không tài khoản ([help](https://help.shopify.com/manual/checkout-settings/checkout-form-options)); tài khoản kiểu mới đăng nhập bằng mã 6 số qua email, không mật khẩu ([help](https://help.shopify.com/en/manual/customers/customer-accounts)) | Khách vãng lai là đường mặc định; OTP email cho tra cứu đơn | |
+| Baymard | 18% người bỏ đơn vì bị bắt tạo tài khoản (khảo sát 2025, 1.026 người Mỹ, [nguồn](https://baymard.com/blog/cart-abandonment-rate)); 62% site làm khuất lựa chọn mua không tài khoản ([nguồn](https://baymard.com/blog/current-state-of-checkout-ux)); mời tạo tài khoản ở trang cảm ơn ([nguồn](https://baymard.com/research-articles/delayed-account-creation)) | Báo trước ở đầu thanh toán, mời ở trang cảm ơn | Giấu nút khách vãng lai |
+
+**Cải tiến của mình:** Shopee đếm COD thất bại theo tài khoản, mình đếm theo cả SĐT người nhận nên tạo tài khoản mới không lách được; khách vãng lai cũng bị áp cùng luật.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi 20/12: vì sao đề xuất B "chỉ vì chống bom COD", trong khi A vẫn chống bom COD được? | Đổi sang A; lý do thật của B là thời gian, không phải chống bom |
+| AI sai | Claude Code (Opus 5.5) viết "cách bắt tài khoản của Shopee hợp với sàn có app" mà không có nguồn | Bảo bắt 20/12; viết lại bằng lý do có nguồn (sàn giữ tiền hộ). Chưa cấp mã `H` |
+| AI sai | Bản kế hoạch đầu của Claude Code thêm cột `orders.customer_phone` kèm migration vào bảng của Duy, trái CONTRIBUTING luật 2 | Claude Code tự bắt 20/12 khi làm PR A1; đổi sang lọc JSON trên bản chụp địa chỉ, không migration. Chưa cấp mã `H` |
+| Người phản biện | Duy (`cart`, `orders`), Tài (`auth`) | [TBD — hỏi khi mở PR] |
+
+**Kết luận:** khách mua được bằng email và SĐT; luật COD chặt hơn hiện tại vì đếm theo SĐT.
+**Bằng chứng:** hiện trạng ở trên (link theo `97afcac`). Mã thi hành: [TBD — PR A1, A2].
+
+### Kết quả mong đợi → thực tế
+Mong đợi: bài Playwright "khách thêm giỏ → thanh toán COD → trang đơn → tra cứu" xanh; bài HTTP "mã truy cập đơn A không đọc được đơn B", "hai tài khoản cùng SĐT bị chặn COD chung" xanh; staging đặt được đơn khách sau khi gộp.
+Thực tế: [TBD — điền sau khi gộp].
+
+### Điều kiện xem lại
+Tỷ lệ đơn COD giao thất bại tăng sau khi mở cho khách; luật dữ liệu cá nhân hay nghị định hướng dẫn đổi yêu cầu đồng ý; shop ra ứng dụng di động.
+
+<a id="adr-237"></a>
+## 2026-12-20 · ADR-237 — Gộp giỏ khách vào giỏ tài khoản theo ý định: đang xem thì lấy số lớn hơn, đang thanh toán thì chỉ chọn món của phiên khách
+
+**Loại:** quyết định · **Phạm vi:** `cart` (Duy), web `AuthProvider` và trang thanh toán · **Trạng thái:** đề xuất · **Người quyết:** Bảo, Duy · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- `mergeCarts` cộng dồn món trùng (`quantity: { increment }`), `isSelected` và `acknowledgedPrice` giữ theo giỏ tài khoản; món chỉ có ở giỏ khách giữ `isSelected` của giỏ khách; không kiểm tồn, chỉ chặn tràn số ([cart.service.ts:551-597](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/cart/cart.service.ts#L551-L597)).
+- Web gộp ngay khi có `user.id` và `guestToken`, không biết người dùng đăng nhập từ đâu ([AuthProvider.tsx:283-305](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/src/features/account/AuthProvider.tsx#L283-L305)).
+- PR #247 (Duy, chưa gộp) thêm "Mua ngay": ghi đè số lượng dòng, bỏ chọn các dòng khác. Khách chưa đăng nhập bấm Mua ngay rồi phải đăng nhập ở thanh toán thì món đó bị cộng vào số cũ của tài khoản và các món cũ đang chọn vẫn được chọn (suy luận từ hai đoạn mã trên).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Cộng dồn (hiện tại) | Không mất món nào | Số lượng phình; Mua ngay rồi đăng nhập ra đơn sai | Được |
+| B. Giỏ khách ghi đè dòng trùng | Đúng ý phiên vừa xong | Mất số lượng khách đã để trong tài khoản | Được |
+| C. Lấy số lớn hơn | Không phình, không mất | Vẫn sai khi khách đang thanh toán một món | Được |
+| **D. Theo ý định (chọn)** | Đúng cả hai tình huống | Web phải gửi thêm `intent` | Được |
+
+**Chọn D:**
+- `intent: 'browse'` (đăng nhập từ đầu trang, trang tài khoản): món trùng lấy số lớn hơn, kẹp theo tồn; trả số món đã gộp và món bị giảm vì tồn để web hiện "Đã gộp N món".
+- `intent: 'checkout'` (đăng nhập từ trang thanh toán hoặc sau Mua ngay): chỉ chọn các món đang chọn ở phiên khách, đúng số lượng phiên khách; món cũ của tài khoản vẫn trong giỏ nhưng bỏ chọn.
+- Không gửi `intent` thì coi là `browse`.
+
+### So sánh nền tảng: học gì, tránh gì, cải tiến gì
+| Nền tảng | Làm thế nào | Học | Tránh |
+|---|---|---|---|
+| commercetools | "two identical Line Items with different keys will be merged, with the higher quantity retained"; có hai chế độ `MergeWithExistingCustomerCart` và `UseAsNewActiveCustomerCart` ([docs](https://docs.commercetools.com/learning-implement-carts-and-shopping-lists/manage-signups-and-signins/cart-merge-strategies)) | Lấy số lớn hơn; tách chế độ theo tình huống | |
+| Magento | Cộng dồn khi gộp quote (theo bản tóm tắt [Quote.php](https://raw.githubusercontent.com/magento/magento2/2.4-develop/app/code/Magento/Quote/Model/Quote.php), chưa đọc nguyên văn hàm `merge`) | | Cộng dồn làm phình số lượng |
+| WooCommerce | Dòng của phiên khách đè dòng đã lưu, suy từ `array_merge($saved_cart, $cart)` trong [class-wc-cart-session.php](https://raw.githubusercontent.com/woocommerce/woocommerce/trunk/plugins/woocommerce/includes/class-wc-cart-session.php) | | Mất số lượng đã lưu |
+| Shopify | Nút thanh toán nhanh bỏ qua giỏ, một biến thể ([help](https://help.shopify.com/en/manual/online-store/themes/dynamic-checkout)) | Ý định "mua ngay" khác "thêm vào giỏ" | Để giai đoạn sau (cần phiên thanh toán không qua giỏ) |
+
+**Cải tiến của mình:** commercetools để người lập trình chọn một chế độ cho cả hệ thống; mình chọn theo chỗ khách bấm đăng nhập, và ở chế độ thanh toán không xoá món cũ, chỉ bỏ chọn.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi 20/12: gộp giỏ cộng dồn hay ghi đè, thiết kế nói lại rõ ràng | Ra D |
+| Người phản biện | Duy (chủ `cart`, tác giả #247) | [TBD — hỏi khi mở PR] |
+
+**Kết luận:** gộp giỏ không còn phình số lượng và không làm sai đơn Mua ngay.
+**Bằng chứng:** hiện trạng ở trên. Mã thi hành: [TBD — PR A1].
+
+### Kết quả mong đợi → thực tế
+Mong đợi: bài kiểm thử "gộp trùng lấy số lớn", "vượt tồn bị kẹp", "intent checkout chỉ chọn món phiên khách" xanh.
+Thực tế: [TBD].
+
+### Điều kiện xem lại
+Làm "Mua ngay bỏ qua giỏ" (lúc đó `intent: 'checkout'` có thể bỏ); khách phàn nàn mất món đã chọn.
+
+<a id="adr-238"></a>
+## 2026-12-20 · ADR-238 — Năm quyền lợi để khách muốn tạo tài khoản: freeship thấp hơn, lời mời ở trang cảm ơn, liệt kê quyền lợi, lưu số đo, mã chào mừng
+
+**Loại:** quyết định · **Phạm vi:** `settings`, `auth` (Tài), `shipping`, `promotions` (Duy), `sizing`, `checkout` (Bảo), web · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Một ngưỡng freeship cho mọi người ([shipping.service.ts:642-645](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/shipping/shipping.service.ts#L642-L645)); staging 20/12: `GET /api/settings/public` trả `freeShipThreshold: 500000.00`.
+- Không có câu nào về quyền lợi thành viên ở trang đăng ký, đăng nhập, tài khoản; không có lời mời sau khi mua (đọc `apps/web/src/features/account`, 20/12).
+- Voucher có `perUserLimit` ([catalog.prisma:433](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/prisma/schema/catalog.prisma#L433)), không có điều kiện "đơn đầu" hay giới hạn theo SĐT.
+- Gợi ý cỡ dùng được khi chưa đăng nhập (`OptionalSizingAuth`, [sizing.controller.ts:84](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/sizing/sizing.controller.ts#L84)); hồ sơ số đo `users/me/body-profile` cần đăng nhập ([sizing.controller.ts:41-43](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/sizing/sizing.controller.ts#L41-L43)).
+
+### Quyết định
+1. **Freeship thành viên:** thêm `memberFreeShipThreshold` vào cài đặt shop và trang cài đặt admin; khách giữ 500.000đ, thành viên 350.000đ (giả định theo tỉ lệ 50/75 của Nike, admin đổi được). Giỏ của khách hiện "Đăng nhập để được freeship từ …".
+2. **Trang cảm ơn "Lưu đơn vào tài khoản":** tiêu đề tính theo chính đơn vừa đặt, chỉ hiện câu đúng với đơn đó: có phí giao và tổng đơn ≥ ngưỡng thành viên → "Là thành viên, đơn này đã được miễn 30.000đ phí giao"; còn lại → "Tạo tài khoản, nhận ngay mã 50.000đ cho đơn sau". Ba dòng quyền lợi lấy số từ cài đặt, trượt vào lần lượt **một lần** (tổng dưới 1 giây, không lặp, tắt khi `prefers-reduced-motion`). Form: email điền sẵn, một ô mật khẩu, hoặc Google/Zalo; dòng "Để sau" rõ ràng. Không dùng chữ xoay vòng.
+3. **Liệt kê quyền lợi** ở trang đăng ký, đăng nhập, đầu trang thanh toán của khách và trang cảm ơn, số lấy từ cài đặt.
+4. **Lưu số đo:** ở gợi ý cỡ, khách chưa đăng nhập thấy "Lưu số đo vào tài khoản để lần sau gợi ý ngay"; đăng nhập xong thì lưu số đo đang nhập.
+5. **Mã chào mừng:** giảm 50.000đ cho đơn từ 300.000đ (giả định, mốc Shopee, admin đổi được), dùng cho đơn đầu tiên đặt bằng tài khoản; mỗi SĐT nhận hàng và mỗi tài khoản chỉ dùng một lần. Gửi trong email chào mừng sau khi xác minh email.
+
+### So sánh nền tảng: học gì, tránh gì, cải tiến gì
+Nguồn đọc ngày 20/12/2026.
+
+| Nền tảng | Làm thế nào | Học | Tránh |
+|---|---|---|---|
+| Nike | Thành viên miễn phí giao từ $50, khách từ $75 ([help](https://www.nike.com/us/help/a/free-shipping), [quyền lợi](https://www.nike.com/help/a/member-benefits)) | Ngưỡng freeship riêng cho thành viên | |
+| H&M | Tham gia miễn phí, tích điểm theo chi tiêu ([trang thành viên](https://www2.hm.com/en_au/member/info.html)) | | Tích điểm và hạng: để giai đoạn sau |
+| Uniqlo Việt Nam | Giá ưu đãi chỉ cho thành viên ứng dụng ([trang](https://www.uniqlo.com/vn/vi/special-feature/app)) | Quyền lợi giá chỉ cho thành viên | |
+| Shopee | Ưu đãi người mới: giảm cho đơn đầu và freeship ([blog](https://shopee.vn/blog/uu-dai-khach-hang-moi-shopee/)) | Mã chào mừng có điều kiện | |
+| Baymard | Nêu 3–5 lợi ích cạnh lời mời tạo tài khoản ở trang cảm ơn; chỉ một ô mật khẩu khi email là tên đăng nhập ([1](https://baymard.com/research-articles/delayed-account-creation), [2](https://baymard.com/research-articles/order-confirmation-page)) | Bố cục trang cảm ơn | Chỉ để một ô mật khẩu với câu chung chung |
+| NN/g, W3C | Nội dung tự xoay làm người dùng bỏ lỡ và bị tưởng là quảng cáo ([NN/g 2013](https://www.nngroup.com/articles/auto-forwarding/)); chuyển động tự chạy quá 5 giây cạnh nội dung khác phải có nút dừng ([WCAG 2.2 SC 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide)) | | Chữ xoay vòng ở trang cảm ơn |
+| Coresight | 53% thương hiệu nêu cỡ, độ vừa là lý do trả hàng chính; tỷ lệ trả hàng online ngành may mặc trung bình 24,4% ([2023](https://coresight.com/research/the-true-cost-of-apparel-returns/)) | Số đo là quyền lợi có giá trị thật | |
+
+**Cải tiến của mình:** tiêu đề trang cảm ơn là số tiền thật của chính đơn vừa đặt, không phải câu chung; lời mời lưu số đo gắn đúng chỗ khách đang cần gợi ý cỡ.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo hỏi 20/12: logic tăng tỷ lệ khách đăng ký là gì, hệ thống đã có gì đủ hấp dẫn chưa? | Chưa có; ra năm quyền lợi |
+| Câu hỏi phản biện | Bảo 20/12: trang cảm ơn cần chữ ngắn bắt mắt, có thể chạy vào | Giữ hiệu ứng chạy vào một lần, bỏ xoay vòng (NN/g, WCAG) |
+| AI sai | Bản kế hoạch đầu của Claude Code đặt điều kiện mã chào mừng "SĐT chưa có đơn": khách vừa đặt rồi tạo tài khoản ở trang cảm ơn sẽ mất mã vừa được hứa | Claude Code tự bắt 20/12; đổi thành "mỗi SĐT dùng một lần". Chưa cấp mã `H` |
+| Người phản biện | Duy (`promotions`, `shipping`), Tài (`settings`, `auth`) | [TBD — hỏi khi mở PR] |
+
+**Kết luận:** có năm lý do cụ thể để tạo tài khoản, con số do admin chỉnh.
+**Bằng chứng:** hiện trạng ở trên. Mã thi hành: [TBD — PR A3].
+
+### Kết quả mong đợi → thực tế
+Mong đợi: bài kiểm thử ngưỡng freeship theo thành viên, tiêu đề trang cảm ơn theo đơn, mã chào mừng bị từ chối lần hai cùng SĐT xanh. Đo tỷ lệ khách lưu đơn vào tài khoản trên staging khi có dữ liệu.
+Thực tế: [TBD].
+
+### Điều kiện xem lại
+Mã chào mừng bị lạm dụng dù đã chặn theo SĐT; làm tích điểm và hạng thành viên; số liệu cho thấy khách không bấm lời mời.
+
+<a id="adr-239"></a>
+## 2026-12-20 · ADR-239 — Kiểm địa chỉ với GHN ngay lúc nhập bằng Preview Order; câu lỗi dễ hiểu cho khách và admin
+
+**Loại:** quyết định · **Phạm vi:** `shipping` (Duy), `users` (Tài), `checkout` admin đơn (Bảo), web form địa chỉ, thanh toán, chi tiết đơn admin · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+Bảo báo 20/12: nhập sai địa chỉ thì tới lúc admin tạo vận đơn mới thấy GHN báo lỗi, câu lỗi khó hiểu. Lần trong mã:
+- Danh sách xã của form chỉ lọc "đang hoạt động", không lọc "đã có mã GHN" ([administrative-areas.service.ts:19-23](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/users/administrative-areas.service.ts#L19-L23)).
+- Báo giá nuốt lỗi: xã chưa ánh xạ hay GHN trả lỗi thì lặng lẽ dùng bảng giá ([shipping.service.ts:567-608](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/shipping/shipping.service.ts#L567-L608)); khách vẫn đặt được.
+- Lỗi chỉ lộ khi tạo vận đơn: `GHN Sandbox từ chối hoặc gặp lỗi: <nguyên văn GHN>` ([ghn.carrier.ts:625](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/shipping/ghn.carrier.ts#L625)), hoặc bảo admin chạy `npm run ghn:sync-areas -w apps/api` ([ghn.carrier.ts:92](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/shipping/ghn.carrier.ts#L92)).
+- Kiểm tại chỗ lỏng: SĐT chỉ cần `^0\d{9}$` ([contact-fields.ts:19](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/users/dto/contact-fields.ts#L19)), nên `0000000000` qua; địa chỉ cụ thể 1–255 ký tự ([:36](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/users/dto/contact-fields.ts#L36)).
+- `admin/orders` không có thao tác sửa địa chỉ giao (danh sách route ở [checkout.controller.ts:219-317](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/checkout/checkout.controller.ts#L219-L317)).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ đổi câu lỗi ở admin | Ít mã | Khách vẫn đặt được đơn không giao được | Được |
+| **B. Kiểm bằng GHN Preview Order khi lưu địa chỉ và ở bước xem trước thanh toán, cộng câu lỗi mới; admin sửa địa chỉ để đợt sau (chọn)** | Bắt lỗi trước khi nhận đơn; đúng luật kiểm của chính GHN | Một lời gọi GHN khi lưu địa chỉ; phụ thuộc GHN trả lời | Được |
+| C. Tự kiểm địa chỉ bằng dịch vụ địa chỉ bên thứ ba | Kiểm sâu số nhà | Thêm nhà cung cấp, khoá API, chi phí; vẫn không biết GHN có nhận không | Được |
+
+**Chọn B:**
+1. Danh sách xã chỉ trả xã đã có mã GHN khi GHN đang bật.
+2. Gọi `POST /v2/shipping-order/preview` khi lưu địa chỉ (gói mẫu 200 g) và ở bước xem trước thanh toán, tạo đơn (giỏ thật). Preview chạy **song song** với API tính phí và chỉ dùng để kiểm; phí vẫn lấy từ `/fee` như Issue #194. Không thay `/fee` vì: Preview cần tên, số, địa chỉ người nhận nên không dùng được cache phí theo xã và khối lượng; Preview hỏng vì lý do không dính tới phí (ví dụ số điện thoại) sẽ kéo phí về bảng giá; và đường tính phí là phần của Duy đã gộp. Giá phải trả: thêm một lời gọi GHN mỗi lần xem trước, nhớ 5 phút theo băm người nhận.
+3. GHN trả lỗi rõ thì chặn và chỉ ra ô cần sửa: `PHONE_INVALID` là ô số; `ROUTE_NOT_FOUND_SERVICE`, `SERVICE_NOT_FOUND_CONFIG_FEE` hay xã chưa có mã là ô xã; câu GHN nêu rõ `to_address` là ô địa chỉ. Lỗi phía người gửi, sai cấu hình shop, 5xx hay hết giờ thì không chặn khách, phí theo đường cũ. Tạo vận đơn bị GHN từ chối rõ trả 422 (GHN chưa tạo đơn), không còn 503 "có thể đã thực hiện".
+4. Siết kiểm tại chỗ: SĐT của địa chỉ là số di động 10 số, đầu `03`, `05`, `07`, `08`, `09`, theo đợt chuyển mã mạng 2018 ([Quyết định 798/QĐ-BTTTT](https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Quyet-dinh-798-QD-BTTTT-2018-Ke-hoach-chuyen-doi-ma-mang-383305.aspx), thực hiện quy hoạch kho số ở Thông tư 22/2014/TT-BTTTT); số cố định `02x` có 11 số nên không lọt. SĐT hồ sơ giữ luật cũ. Địa chỉ cụ thể tối thiểu 5 ký tự, có chữ cái (giả định, chưa có số đo).
+5. Một bảng chuyển lỗi GHN sang câu tiếng Việt, hai giọng. Khách: "Đơn vị vận chuyển không nhận số điện thoại này. Nhập số di động 10 số của người nhận." Admin: "GHN từ chối số điện thoại người nhận. Liên hệ khách lấy số di động đúng rồi tạo lại vận đơn." Nguyên văn GHN và lệnh đồng bộ chỉ nằm ở trường `detail` của lỗi, trang admin gập trong khối "Chi tiết kỹ thuật".
+6. **Để sau** ([ND-31](TECH_DEBT.md)): admin sửa địa chỉ giao khi đơn chưa có vận đơn (kiểm lại bằng Preview, phí khách giữ nguyên, ghi lịch sử đơn) và cờ "địa chỉ chưa được GHN kiểm" trên đơn khi GHN không trả lời lúc đặt. Cả hai cần đổi bảng và luồng của module orders, quá phạm vi đợt này; khách vẫn tự sửa được ngay ở trang thanh toán.
+
+### So sánh nền tảng: học gì, tránh gì, cải tiến gì
+Nguồn đọc ngày 20/12/2026.
+
+| Nền tảng | Làm thế nào | Học | Tránh |
+|---|---|---|---|
+| GHN | Preview Order nhận cùng thân, cùng luật kiểm như Create Order, trả phí và ngày giao, không tạo đơn ([docs](https://developer.ghn.vn/en/docs/order/preview)); mã lỗi `PHONE_INVALID`, `ROUTE_NOT_FOUND_SERVICE` ([docs](https://developer.ghn.vn/en/docs/order/create)) | Kiểm bằng đúng luật của hãng giao | |
+| Shopify | Tuỳ chọn "Validate shipping address" ở trang thanh toán ([help](https://help.shopify.com/en/manual/checkout-settings/address-collection-preferences)); admin sửa địa chỉ giao khi đơn chưa giao ([help](https://help.shopify.com/en/manual/fulfillment/managing-orders/editing-orders/customer-details)) | Kiểm trước khi đặt; sửa khi chưa giao | |
+| Shopee | Người mua đổi địa chỉ một lần mỗi đơn, trước khi đơn vị vận chuyển lấy hàng, cùng tỉnh ([blog Shopee](https://shopee.vn/blog/cach-doi-dia-chi-tren-shopee/), [blog GHN](https://ghn.vn/blogs/tip-ban-hang/cach-doi-dia-chi-tren-shopee); chưa thấy trang chính sách chính thức) | Giới hạn thời điểm sửa | Khách tự sửa: để giai đoạn sau |
+| Mình hiện tại | Báo lỗi sau khi đã nhận đơn; câu lỗi lộ "Sandbox" và lệnh `npm` | | Cả hai |
+
+**Cải tiến của mình:** kiểm bằng đúng luật của GHN ngay ở form địa chỉ và ở trang thanh toán, khách sửa tại chỗ mà không rời trang; GHN không trả lời thì không chặn khách. Khác Shopify ở chỗ không thêm nhà cung cấp kiểm địa chỉ riêng.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Bảo 20/12: địa chỉ chưa được kiểm với GHN lúc nhập, câu báo lỗi kỹ thuật | Ra B |
+| Người phản biện | Duy (`shipping`), Tài (`users`) | [TBD — hỏi khi mở PR] |
+
+**Kết luận:** địa chỉ GHN không nhận bị chặn từ lúc nhập; admin thấy câu biết phải làm gì.
+**Bằng chứng:** hiện trạng ở trên. Mã thi hành: [PR #252 (A-DC)](https://github.com/F-R-E-Y-A/fashion-shop/pull/252).
+
+### Kết quả mong đợi → thực tế
+Mong đợi: bài kiểm thử với GHN giả trả `PHONE_INVALID`, `ROUTE_NOT_FOUND_SERVICE`, mất mạng; xã chưa có mã không hiện trong danh sách; câu lỗi không còn "Sandbox", "npm". Trên staging: nhập SĐT `0000000000` bị chặn ở form.
+Thực tế: [TBD].
+
+### Điều kiện xem lại
+GHN đổi hay bỏ Preview Order; đổi hãng vận chuyển; số lời gọi GHN chạm hạn mức.

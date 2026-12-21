@@ -97,7 +97,6 @@ export function AdminLayout() {
       </a>
       <aside className={styles.side}>
         <AdminBrand />
-        <p className={styles.navLabel}>Quản lý cửa hàng</p>
         <AdminNavigation isAdmin={isAdmin} />
         <div className={styles.account}>
           <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
