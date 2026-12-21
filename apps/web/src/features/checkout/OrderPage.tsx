@@ -95,25 +95,28 @@ export function OrderPage() {
       let added = 0;
       const unavailableNames: string[] = [];
       let lastBusinessMessage: string | null = null;
-      for (const item of current.items) {
-        if (item.productAvailable === false) {
-          unavailableNames.push(item.snapshot.name);
-          continue;
-        }
-        try {
-          await addToCart(item.variantId, item.quantity);
-          added += 1;
-        } catch (err) {
-          if (err instanceof ApiError && [400, 404, 409, 422].includes(err.body.statusCode)) {
+      try {
+        for (const item of current.items) {
+          if (item.productAvailable === false) {
             unavailableNames.push(item.snapshot.name);
-            lastBusinessMessage = [err.body.message].flat().join(' ');
             continue;
           }
-          throw err;
+          try {
+            await addToCart(item.variantId, item.quantity);
+            added += 1;
+          } catch (err) {
+            if (err instanceof ApiError && [400, 404, 409, 422].includes(err.body.statusCode)) {
+              unavailableNames.push(item.snapshot.name);
+              lastBusinessMessage = [err.body.message].flat().join(' ');
+              continue;
+            }
+            throw err;
+          }
         }
-      }
-      if (added > 0) {
-        await client.invalidateQueries({ queryKey: cartKeys.all });
+      } finally {
+        if (added > 0) {
+          await client.invalidateQueries({ queryKey: cartKeys.all });
+        }
       }
       return { added, total: current.items.length, unavailableNames, lastBusinessMessage };
     },

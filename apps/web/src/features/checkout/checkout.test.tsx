@@ -1587,6 +1587,70 @@ describe('PH-02 (#246) Mua lại trên trang đơn và lọc trạng thái ở d
     expect(screen.queryByTestId('cart-destination')).not.toBeInTheDocument();
   });
 
+  it('lỗi 500 ở món 2 khi Mua lại vẫn làm mới giỏ hàng cho món 1 đã thêm và báo lỗi tại chỗ', async () => {
+    const delivered: OrderView = {
+      ...order('DELIVERED'),
+      items: [
+        orderLine('v1', 'Áo thành công', 1, true),
+        orderLine('v2', 'Áo lỗi máy chủ', 1, true),
+      ],
+    };
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/returns/eligibility')) {
+        return {
+          eligible: false,
+          blocker: 'WINDOW_CLOSED',
+          deadline: null,
+          existingReturnId: null,
+          refundMethod: 'GATEWAY',
+          uploadsEnabled: false,
+          windowDays: 15,
+          mediaMax: 3,
+          items: [],
+        };
+      }
+      if (path === '/reviews/eligible') return [];
+      return delivered;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { variantId?: string };
+        if (body.variantId === 'v2') {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({
+              statusCode: 500,
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Lỗi hệ thống tạm thời.',
+              path: '/api/cart/items',
+              timestamp: '2026-12-21T00:00:00Z',
+            }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            cartId: 'c1',
+            items: [],
+            total: '200000.00',
+            itemCount: 1,
+            selectedItemCount: 1,
+            discountAmount: '0.00',
+          }),
+        } as Response;
+      }),
+    );
+    const client = show('/don-hang/o1');
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mua lại' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi hệ thống tạm thời.');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: cartKeys.all });
+    expect(screen.queryByTestId('cart-destination')).not.toBeInTheDocument();
+  });
+
   it('đơn CANCELLED sau bước xác nhận hiện nút Mua lại thay vì Đặt lại từ giỏ hàng', async () => {
     request.mockResolvedValue({
       ...order('CANCELLED'),
