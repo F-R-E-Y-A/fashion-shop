@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type RefObject, useEffect, useRef } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 
 import { STORE_NAME } from '@/core';
@@ -20,26 +20,139 @@ export function AdminBrand() {
   );
 }
 
-const NAV_ITEMS = [
-  { path: '/admin', label: 'Tổng quan', icon: 'overview', adminOnly: false },
-  { path: '/admin/reports', label: 'Báo cáo', icon: 'reports', adminOnly: false },
-  { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory', adminOnly: false },
-  { path: '/admin/categories', label: 'Danh mục', icon: 'categories', adminOnly: false },
-  { path: '/admin/products', label: 'Sản phẩm', icon: 'products', adminOnly: false },
-  { path: '/admin/looks', label: 'Bộ phối', icon: 'categories', adminOnly: true },
-  { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
-  { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions', adminOnly: false },
-  { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: true },
-  { path: '/admin/users', label: 'Người dùng', icon: 'users', adminOnly: true },
-  { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders', adminOnly: false },
-  { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },
-  { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
-  { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
-  { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'orders', adminOnly: true },
-  { path: '/admin/audit-logs', label: 'Nhật ký', icon: 'audit', adminOnly: true },
-  { path: '/admin/security', label: 'Bảo mật 2FA', icon: 'security', adminOnly: true },
-  { path: '/admin/settings', label: 'Cài đặt', icon: 'settings', adminOnly: true },
-] as const;
+type NavGroupId = 'overview' | 'sales' | 'catalog' | 'marketing' | 'system';
+
+interface NavItem {
+  readonly path: string;
+  readonly label: string;
+  readonly icon: Parameters<typeof AdminIcon>[0]['name'];
+  readonly adminOnly: boolean;
+}
+
+interface NavGroup {
+  readonly id: NavGroupId;
+  readonly label: string;
+  readonly pinned?: boolean;
+  readonly items: readonly NavItem[];
+}
+
+export const ADMIN_NAV_GROUPS_KEY = 'freya_admin_nav_groups';
+
+const NAV_GROUPS: readonly NavGroup[] = [
+  {
+    id: 'overview',
+    label: 'Tổng quan',
+    pinned: true,
+    items: [
+      { path: '/admin', label: 'Tổng quan', icon: 'overview', adminOnly: false },
+      { path: '/admin/reports', label: 'Báo cáo', icon: 'reports', adminOnly: false },
+    ],
+  },
+  {
+    id: 'sales',
+    label: 'Bán hàng & Hậu mãi',
+    items: [
+      { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders', adminOnly: false },
+      { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
+      { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
+      { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'orders', adminOnly: true },
+      { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },
+    ],
+  },
+  {
+    id: 'catalog',
+    label: 'Sản phẩm & Kho',
+    items: [
+      { path: '/admin/products', label: 'Sản phẩm', icon: 'products', adminOnly: false },
+      { path: '/admin/categories', label: 'Danh mục', icon: 'categories', adminOnly: false },
+      { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory', adminOnly: false },
+      { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
+      { path: '/admin/looks', label: 'Bộ phối', icon: 'categories', adminOnly: true },
+    ],
+  },
+  {
+    id: 'marketing',
+    label: 'Tiếp thị',
+    items: [
+      { path: '/admin/promotions', label: 'Khuyến mãi', icon: 'promotions', adminOnly: false },
+      { path: '/admin/vouchers', label: 'Mã giảm giá', icon: 'vouchers', adminOnly: true },
+    ],
+  },
+  {
+    id: 'system',
+    label: 'Hệ thống',
+    items: [
+      { path: '/admin/users', label: 'Người dùng', icon: 'users', adminOnly: true },
+      { path: '/admin/audit-logs', label: 'Nhật ký', icon: 'audit', adminOnly: true },
+      { path: '/admin/security', label: 'Bảo mật 2FA', icon: 'security', adminOnly: true },
+      { path: '/admin/settings', label: 'Cài đặt', icon: 'settings', adminOnly: true },
+    ],
+  },
+];
+
+const COLLAPSIBLE_IDS = new Set<NavGroupId>(
+  NAV_GROUPS.filter((group) => !group.pinned).map((group) => group.id),
+);
+
+function matchesNavItem(pathname: string, itemPath: string): boolean {
+  if (itemPath === '/admin') return pathname === '/admin';
+  return pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+}
+
+function visibleGroupsFor(isAdmin: boolean): Array<NavGroup & { items: readonly NavItem[] }> {
+  return NAV_GROUPS.map((group) => ({
+    ...group,
+    items: isAdmin ? group.items : group.items.filter((item) => !item.adminOnly),
+  })).filter((group) => group.items.length > 0);
+}
+
+function activeGroupIdFor(
+  groups: readonly (NavGroup & { items: readonly NavItem[] })[],
+  pathname: string,
+): NavGroupId | null {
+  for (const group of groups) {
+    if (group.items.some((item) => matchesNavItem(pathname, item.path))) {
+      return group.id;
+    }
+  }
+  return null;
+}
+
+function readOpenGroups(activeGroupId: NavGroupId | null): Set<NavGroupId> {
+  const activeCollapsible =
+    activeGroupId && COLLAPSIBLE_IDS.has(activeGroupId) ? activeGroupId : null;
+  try {
+    if (typeof window !== 'undefined') {
+      const raw = window.localStorage.getItem(ADMIN_NAV_GROUPS_KEY);
+      if (raw !== null) {
+        const parsed: unknown = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const restored = new Set<NavGroupId>();
+          for (const entry of parsed) {
+            if (typeof entry === 'string' && COLLAPSIBLE_IDS.has(entry as NavGroupId)) {
+              restored.add(entry as NavGroupId);
+            }
+          }
+          if (activeCollapsible) restored.add(activeCollapsible);
+          return restored;
+        }
+      }
+    }
+  } catch {
+    // Bo qua khi trinh duyet chan luu tru cuc bo hoac du lieu luu bi hong.
+  }
+  return new Set<NavGroupId>([activeCollapsible ?? 'sales']);
+}
+
+function writeOpenGroups(groups: ReadonlySet<NavGroupId>): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(ADMIN_NAV_GROUPS_KEY, JSON.stringify([...groups].sort()));
+    }
+  } catch {
+    // Bo qua khi trinh duyet chan luu tru cuc bo.
+  }
+}
 
 export function AdminNavigation({
   onNavigate,
@@ -50,7 +163,23 @@ export function AdminNavigation({
 }) {
   const { pathname } = useLocation();
   const navRef = useRef<HTMLElement>(null);
-  const visibleItems = isAdmin ? NAV_ITEMS : NAV_ITEMS.filter((item) => !item.adminOnly);
+  const idPrefix = useId();
+  const visibleGroups = visibleGroupsFor(isAdmin);
+  const activeGroupId = activeGroupIdFor(visibleGroups, pathname);
+
+  const [openGroups, setOpenGroups] = useState<Set<NavGroupId>>(() =>
+    readOpenGroups(activeGroupId),
+  );
+  const [prevRouteKey, setPrevRouteKey] = useState(`${pathname}:${isAdmin}`);
+  const routeKey = `${pathname}:${isAdmin}`;
+  if (routeKey !== prevRouteKey) {
+    setPrevRouteKey(routeKey);
+    if (activeGroupId && COLLAPSIBLE_IDS.has(activeGroupId) && !openGroups.has(activeGroupId)) {
+      const next = new Set(openGroups);
+      next.add(activeGroupId);
+      setOpenGroups(next);
+    }
+  }
 
   useEffect(() => {
     const active = navRef.current?.querySelector<HTMLElement>('[aria-current="page"]');
@@ -59,20 +188,85 @@ export function AdminNavigation({
     }
   }, [pathname, isAdmin]);
 
+  function toggleGroup(groupId: NavGroupId) {
+    setOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) next.delete(groupId);
+      else next.add(groupId);
+      writeOpenGroups(next);
+      return next;
+    });
+  }
+
   return (
     <nav ref={navRef} className={styles.nav} aria-label="Điều hướng quản trị">
-      {visibleItems.map((item) => (
-        <NavLink
-          key={item.path}
-          to={item.path}
-          end={item.path === '/admin'}
-          className={({ isActive }) => `${styles.navLink}${isActive ? ` ${styles.active}` : ''}`}
-          onClick={onNavigate}
-        >
-          <AdminIcon name={item.icon} />
-          {item.label}
-        </NavLink>
-      ))}
+      {visibleGroups.map((group, index) => {
+        const isActiveGroup = activeGroupId === group.id;
+        const isOpen = Boolean(group.pinned) || openGroups.has(group.id);
+        const panelId = `${idPrefix}-${group.id}`;
+
+        return (
+          <div
+            key={group.id}
+            className={`${styles.navGroup}${index > 0 ? ` ${styles.navGroupSeparated}` : ''}`}
+          >
+            {group.pinned ? (
+              <p className={styles.navGroupHeader}>{group.label}</p>
+            ) : (
+              <button
+                type="button"
+                className={`${styles.navGroupButton}${isActiveGroup ? ` ${styles.navGroupButtonActive}` : ''}`}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                data-has-active={isActiveGroup ? 'true' : undefined}
+                onClick={() => toggleGroup(group.id)}
+              >
+                <span className={styles.navGroupTitle}>
+                  {isActiveGroup && !isOpen && (
+                    <span className={styles.navGroupDot} aria-hidden="true" />
+                  )}
+                  <span>{group.label}</span>
+                </span>
+                <span className={styles.navGroupMeta} aria-hidden="true">
+                  <span className={styles.navGroupCount}>{group.items.length}</span>
+                  <svg
+                    className={`${styles.navGroupChevron}${isOpen ? ` ${styles.navGroupChevronOpen}` : ''}`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    focusable="false"
+                  >
+                    <path
+                      d="M6 8l4 4 4-4"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </button>
+            )}
+            {isOpen && (
+              <div id={panelId} className={styles.navGroupList}>
+                {group.items.map((item) => (
+                  <NavLink
+                    key={item.path}
+                    to={item.path}
+                    end={item.path === '/admin'}
+                    className={({ isActive }) =>
+                      `${styles.navLink}${isActive ? ` ${styles.active}` : ''}`
+                    }
+                    onClick={onNavigate}
+                  >
+                    <AdminIcon name={item.icon} />
+                    {item.label}
+                  </NavLink>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </nav>
   );
 }
@@ -153,7 +347,6 @@ export function AdminDrawer({
           <AdminIcon name="close" />
         </button>
       </div>
-      <p className={styles.navLabel}>Quản lý cửa hàng</p>
       <AdminNavigation onNavigate={onClose} isAdmin={isAdmin} />
       <Link className={styles.store} to="/" onClick={onClose}>
         Về cửa hàng ↗

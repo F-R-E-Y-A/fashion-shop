@@ -820,4 +820,65 @@ describe('ProductDetailPage (UC-03.4)', () => {
       '#danh-gia',
     );
   });
+
+  it('PH-02 (#246) nút Mua ngay gửi buyNow: true, xóa ưu đãi cũ và chuyển thẳng sang /thanh-toan', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({ kind: 'VOUCHER', id: 'v', code: 'OLD10' }),
+    );
+    const stocked = {
+      ...detail,
+      variants: [
+        { ...detail.variants[0], availableQuantity: 4 },
+        { ...detail.variants[1], availableQuantity: 0 },
+        detail.variants[2],
+      ],
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input));
+      if (init?.method === 'POST' && url.pathname.endsWith('/cart/items')) {
+        return response({
+          cartId: 'c1',
+          items: [],
+          total: '598000.00',
+          itemCount: 2,
+          selectedItemCount: 2,
+          discountAmount: '0.00',
+        });
+      }
+      return response(/\/(related|looks)$/.test(url.pathname) ? [] : stocked);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={['/san-pham/mau-thu']}>
+          <Routes>
+            <Route path="/san-pham/:slug" element={<ProductDetailPage />} />
+            <Route path="/thanh-toan" element={<h1>Trang thanh toán</h1>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('heading', { name: 'Mẫu thử' });
+    // Chưa chọn cỡ: nút Mua ngay bị khóa.
+    expect(screen.getByRole('button', { name: 'Mua ngay' })).toBeDisabled();
+    // Chọn cỡ M (hết hàng): ẩn cả Thêm vào giỏ lẫn Mua ngay, nhường chỗ cho BackInStockButton.
+    fireEvent.click(screen.getByRole('button', { name: 'M' }));
+    expect(screen.queryByRole('button', { name: 'Mua ngay' })).not.toBeInTheDocument();
+    // Chọn cỡ S (còn 4), tăng số lượng lên 2, bấm Mua ngay -> chuyển sang /thanh-toan.
+    fireEvent.click(screen.getByRole('button', { name: 'S' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Tăng số lượng' }));
+    const buyNow = screen.getByRole('button', { name: 'Mua ngay' });
+    expect(buyNow).toBeEnabled();
+    fireEvent.click(buyNow);
+    expect(await screen.findByRole('heading', { name: 'Trang thanh toán' })).toBeInTheDocument();
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      variantId: 'v1',
+      quantity: 2,
+      buyNow: true,
+    });
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+  });
 });

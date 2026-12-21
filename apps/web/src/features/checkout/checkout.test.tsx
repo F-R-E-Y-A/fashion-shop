@@ -1,7 +1,7 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, formatDateTime } from '@/core';
@@ -93,6 +93,11 @@ function pageOf(items: OrderView[], page = 1, total = items.length) {
   return { items, total, page, pageSize: 10, totalPages: Math.max(1, Math.ceil(total / 10)) };
 }
 const gatewayNote = 'Trạng thái đơn được cập nhật tự động từ cổng thanh toán.';
+function CartDestination() {
+  const location = useLocation();
+  const notice = (location.state as { reorderNotice?: string } | null)?.reorderNotice;
+  return <div data-testid="cart-destination">{notice ?? 'Giỏ hàng'}</div>;
+}
 function show(path = '/thanh-toan', seed?: (client: QueryClient) => void) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -106,6 +111,7 @@ function show(path = '/thanh-toan', seed?: (client: QueryClient) => void) {
           <Route path="/thanh-toan/ket-qua" element={<OrderPage />} />
           <Route path="/don-hang/:id" element={<OrderPage />} />
           <Route path="/tai-khoan/don-hang" element={<OrdersPage />} />
+          <Route path="/gio-hang" element={<CartDestination />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -130,6 +136,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe('PH-11 checkout UI', () => {
@@ -1482,5 +1490,236 @@ describe('Issue #202 cụm checkout: khoá yêu cầu, lỗi khi đổi địa c
     ).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(request.mock.calls.filter(([path]) => path.endsWith('/reconcile'))).toHaveLength(1);
+  });
+});
+
+describe('PH-02 (#246) Mua lại trên trang đơn và lọc trạng thái ở danh sách đơn', () => {
+  const orderLine = (
+    variantId: string,
+    name: string,
+    quantity: number,
+    productAvailable = true,
+  ) => ({
+    variantId,
+    quantity,
+    price: '200000.00',
+    snapshot: { name, variantLabel: 'Đen / M', imageUrl: null, productSlug: variantId },
+    productAvailable,
+  });
+
+  it('đơn DELIVERED bấm Mua lại thêm các món còn bán vào giỏ, bỏ qua món ngừng bán/hết hàng và báo rõ ở /gio-hang', async () => {
+    const delivered: OrderView = {
+      ...order('DELIVERED'),
+      items: [
+        orderLine('v1', 'Áo còn hàng', 2, true),
+        orderLine('v2', 'Áo hết hàng', 1, true),
+        orderLine('v3', 'Áo ngừng bán', 1, false),
+      ],
+    };
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/returns/eligibility')) {
+        return {
+          eligible: false,
+          blocker: 'WINDOW_CLOSED',
+          deadline: null,
+          existingReturnId: null,
+          refundMethod: 'GATEWAY',
+          uploadsEnabled: false,
+          windowDays: 15,
+          mediaMax: 3,
+          items: [],
+        };
+      }
+      if (path === '/reviews/eligible') return [];
+      return delivered;
+    });
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { variantId?: string };
+      if (body.variantId === 'v2') {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({
+            statusCode: 409,
+            code: 'CONFLICT',
+            message: 'Sản phẩm hiện đã hết hàng.',
+            path: '/api/cart/items',
+            timestamp: '2026-12-20T00:00:00Z',
+          }),
+        } as Response;
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          cartId: 'c1',
+          items: [],
+          total: '400000.00',
+          itemCount: 2,
+          selectedItemCount: 2,
+          discountAmount: '0.00',
+        }),
+      } as Response;
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    show('/don-hang/o1');
+    const btn = await screen.findByRole('button', { name: 'Mua lại' });
+    fireEvent.click(btn);
+    const dest = await screen.findByTestId('cart-destination');
+    expect(dest).toHaveTextContent(
+      'Đã thêm 1/3 sản phẩm từ đơn FRTEST vào giỏ. Không thêm được: Áo hết hàng, Áo ngừng bán.',
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
+      variantId: 'v1',
+      quantity: 2,
+    });
+  });
+
+  it('đơn DELIVERED không còn món nào thêm được thì ở lại trang đơn và báo lỗi tại chỗ', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/returns/eligibility')) {
+        return {
+          eligible: false,
+          blocker: 'WINDOW_CLOSED',
+          deadline: null,
+          existingReturnId: null,
+          refundMethod: 'GATEWAY',
+          uploadsEnabled: false,
+          windowDays: 15,
+          mediaMax: 3,
+          items: [],
+        };
+      }
+      if (path === '/reviews/eligible') return [];
+      return { ...order('DELIVERED'), items: [orderLine('v2', 'Áo hết hàng', 1, true)] };
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: false,
+        status: 409,
+        json: async () => ({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Sản phẩm hiện đã hết hàng.',
+          path: '/api/cart/items',
+          timestamp: '2026-12-20T00:00:00Z',
+        }),
+      })),
+    );
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mua lại' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sản phẩm hiện đã hết hàng.');
+    expect(screen.queryByTestId('cart-destination')).not.toBeInTheDocument();
+  });
+
+  it('lỗi 500 ở món 2 khi Mua lại vẫn làm mới giỏ hàng cho món 1 đã thêm và báo lỗi tại chỗ', async () => {
+    const delivered: OrderView = {
+      ...order('DELIVERED'),
+      items: [
+        orderLine('v1', 'Áo thành công', 1, true),
+        orderLine('v2', 'Áo lỗi máy chủ', 1, true),
+      ],
+    };
+    request.mockImplementation(async (path: string) => {
+      if (path.endsWith('/returns/eligibility')) {
+        return {
+          eligible: false,
+          blocker: 'WINDOW_CLOSED',
+          deadline: null,
+          existingReturnId: null,
+          refundMethod: 'GATEWAY',
+          uploadsEnabled: false,
+          windowDays: 15,
+          mediaMax: 3,
+          items: [],
+        };
+      }
+      if (path === '/reviews/eligible') return [];
+      return delivered;
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? '{}')) as { variantId?: string };
+        if (body.variantId === 'v2') {
+          return {
+            ok: false,
+            status: 500,
+            json: async () => ({
+              statusCode: 500,
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Lỗi hệ thống tạm thời.',
+              path: '/api/cart/items',
+              timestamp: '2026-12-21T00:00:00Z',
+            }),
+          } as Response;
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            cartId: 'c1',
+            items: [],
+            total: '200000.00',
+            itemCount: 1,
+            selectedItemCount: 1,
+            discountAmount: '0.00',
+          }),
+        } as Response;
+      }),
+    );
+    const client = show('/don-hang/o1');
+    const invalidateSpy = vi.spyOn(client, 'invalidateQueries');
+    fireEvent.click(await screen.findByRole('button', { name: 'Mua lại' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Lỗi hệ thống tạm thời.');
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: cartKeys.all });
+    expect(screen.queryByTestId('cart-destination')).not.toBeInTheDocument();
+  });
+
+  it('đơn CANCELLED sau bước xác nhận hiện nút Mua lại thay vì Đặt lại từ giỏ hàng', async () => {
+    request.mockResolvedValue({
+      ...order('CANCELLED'),
+      canCancel: false,
+      payments: [
+        { id: 'c1', gateway: 'COD', reference: 'C1', status: 'FAILED', checkoutUrl: null },
+      ],
+      items: [orderLine('v1', 'Áo COD giao lỗi', 1, true)],
+      history: [
+        { status: 'PENDING_CONFIRMATION', at: '2026-12-19T01:00:00.000Z' },
+        { status: 'PROCESSING', at: '2026-12-19T02:00:00.000Z' },
+        { status: 'CANCELLED', at: '2026-12-19T03:00:00.000Z' },
+      ],
+    });
+    show('/don-hang/o1');
+    expect(await screen.findByRole('button', { name: 'Mua lại' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Đặt lại từ giỏ hàng' })).not.toBeInTheDocument();
+  });
+
+  it('OrdersPage lọc theo tab trạng thái qua API, đổi tab đặt lại về trang 1 và có trạng thái rỗng theo tab', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path.includes('tab=shipping')) return pageOf([], 1, 0);
+      if (path.includes('tab=delivered')) {
+        return pageOf([{ ...order('DELIVERED'), id: 'o2', orderCode: 'FRDELIV' }], 1, 1);
+      }
+      return pageOf([{ ...order('CONFIRMED'), id: 'o1', orderCode: 'FRALL' }], 1, 1);
+    });
+    show('/tai-khoan/don-hang?trang=2');
+    expect(await screen.findByRole('link', { name: 'FRALL' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tất cả' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đã giao' }));
+    expect(await screen.findByRole('link', { name: 'FRDELIV' })).toBeInTheDocument();
+    expect(request).toHaveBeenCalledWith(
+      '/orders?page=1&pageSize=10&tab=delivered',
+      expect.anything(),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đang giao' }));
+    expect(await screen.findByText('Không có đơn hàng nào ở mục này')).toBeInTheDocument();
+    expect(screen.queryByText('Bạn chưa có đơn hàng')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả đơn' }));
+    expect(await screen.findByRole('link', { name: 'FRALL' })).toBeInTheDocument();
   });
 });

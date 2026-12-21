@@ -1,6 +1,6 @@
 ---
 title: UC-05 Giỏ hàng — đặc tả use case
-updated: 2026-12-20
+updated: 2026-12-21
 status: đang dùng
 owner: Duy
 ---
@@ -104,7 +104,7 @@ Là một **khách vãng lai vừa đăng nhập**, tôi muốn **giữ lại c�
 - Đã đăng nhập (có Bearer JWT token) và có giỏ hàng khách vãng lai (`x-guest-token`).
 
 ### Điều kiện sau
-- Các sản phẩm từ giỏ khách được chuyển sang giỏ tài khoản theo ý định lúc đăng nhập ([ADR-237](https://github.com/F-R-E-Y-A/fashion-shop/pull/250), đề xuất ở PR #250); giỏ khách cũ được dọn dẹp sạch trong CSDL.
+- Các sản phẩm từ giỏ khách được chuyển sang giỏ tài khoản theo ý định lúc đăng nhập ([ADR-237](../../LOG.md#adr-237), đề xuất); giỏ khách cũ được dọn dẹp sạch trong CSDL.
   - `browse` (mặc định): món trùng lấy số lớn hơn, không cộng dồn; số của giỏ khách kẹp theo tồn; không hạ số lượng tài khoản đã có.
   - `checkout` (đăng nhập từ trang thanh toán, kể cả sau Mua ngay): món đang chọn ở phiên khách giữ đúng số lượng phiên khách và là các món duy nhất được chọn; món cũ của tài khoản vẫn trong giỏ nhưng bỏ chọn. Phiên khách không chọn món nào thì gộp như `browse`.
 

@@ -79,7 +79,7 @@ for (const viewport of [
       page.getByRole('heading', { level: 2, name: 'Đơn hàng theo trạng thái hiện tại' }),
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 2, name: /Top \d+ sản phẩm đã giao thành công/ }),
+      page.getByRole('heading', { level: 2, name: /Top \d+ sản phẩm bán chạy/ }),
     ).toBeVisible();
 
     // Kiem tra dong giao hang trong bang don hang
