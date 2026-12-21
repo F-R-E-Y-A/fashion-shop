@@ -302,7 +302,19 @@
 .buy .cart:not(:disabled)::after {
   content: var(--cart-suffix, none);
 }
-.buy > :not(.cart) {
+.buyNow {
+  composes: btnLine from '@/ui/StoreKit.module.css';
+}
+.buy .buyNow {
+  width: 100%;
+  min-height: 52px;
+  font-size: 0.96rem;
+}
+.buy .buyNow:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.buy > :not(.cart):not(.buyNow) {
   color: var(--muted);
   font-size: 0.8rem;
 }
