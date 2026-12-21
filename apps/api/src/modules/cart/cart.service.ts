@@ -11,7 +11,13 @@ import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { InventoryService } from '../inventory/index.js';
 import { ProductsService } from '../products/index.js';
 import { cartOwnerKey, cartTransaction, lockCartOwners } from './cart-transaction.js';
-import { CartItemResponse, CartResponse } from './dto/cart.response.js';
+import {
+  CartItemResponse,
+  CartMergeIntent,
+  CartMergeResponse,
+  CartMergeSummary,
+  CartResponse,
+} from './dto/cart.response.js';
 
 /** Tinh tong tien cua gio hang, tra ve chuoi de tranh mat do chinh xac. */
 export function calcTotal(items: { price: string; quantity: number }[]): string {
@@ -547,9 +553,26 @@ export class CartService {
     });
   }
 
-  /** Nguon guest va dich account cung khoa, cung transaction: retry khong cong lai nguon da xoa. */
-  async mergeCarts(guestToken: string | undefined, userId: string): Promise<CartResponse> {
-    if (guestToken === undefined) return this.getCart(userId);
+  /**
+   * Gop gio khach vao gio tai khoan theo y dinh (ADR-237). Nguon guest va dich account cung khoa,
+   * cung transaction: retry khong gop lai nguon da xoa.
+   * - `browse`: mon trung lay so lon hon (khong cong don), kep theo ton; khong ha so luong tai khoan
+   *   da co. Lay so lon hon tu nhien idempotent nen khong con tran so.
+   * - `checkout`: mon dang chon o phien khach giu dung so luong phien khach (kep theo ton) va la mon
+   *   duy nhat dang chon; mon cu cua tai khoan van trong gio nhung bo chon. Phien khach khong chon
+   *   mon nao thi gop nhu `browse`.
+   * Mon het hang (ton 0) hay chua co dong ton giu so luong cua nguon: readCart tu bo chon va hien ly do.
+   */
+  async mergeCarts(
+    guestToken: string | undefined,
+    userId: string,
+    intent: CartMergeIntent = 'browse',
+  ): Promise<CartMergeResponse> {
+    const noop = (cart: CartResponse): CartMergeResponse => ({
+      ...cart,
+      merge: { intent: 'browse', mergedLines: 0, selectedLines: 0, reducedLines: [] },
+    });
+    if (guestToken === undefined) return noop(await this.getCart(userId));
     const owners = [cartOwnerKey(undefined, guestToken), cartOwnerKey(userId)];
     return cartTransaction(this.prisma, owners, async (transaction) => {
       const guestCart = await transaction.cart.findUnique({ where: { guestToken } });
@@ -559,39 +582,74 @@ export class CartService {
       }
       if (!guestCart) {
         const existingUserCart = await this.findExistingCart(transaction, userId);
-        return existingUserCart ? this.readCart(transaction, existingUserCart) : emptyCart();
+        return noop(
+          existingUserCart ? await this.readCart(transaction, existingUserCart) : emptyCart(),
+        );
       }
       const userCart = await this.findOrCreateCart(transaction, userId);
       if (guestCart.id === userCart.id) {
         throw new ConflictException('Không thể gộp giỏ hàng vào chính nó.');
       }
       const guestItems = await transaction.cartItem.findMany({ where: { cartId: guestCart.id } });
+      // Int cua PostgreSQL co gioi han; dong nguon sai bat bien thi dung, khong ghi hay xoa nguon.
+      if (guestItems.some((item) => item.quantity < 1 || item.quantity > 2_147_483_647)) {
+        throw new ConflictException('Số lượng trong giỏ khách vượt giới hạn hỗ trợ.');
+      }
+      const stock =
+        guestItems.length > 0
+          ? await this.inventory.getAvailableQuantities(
+              guestItems.map((item) => item.productVariantId),
+              transaction,
+            )
+          : new Map<string, number | null>();
+      const picking = intent === 'checkout' && guestItems.some((item) => item.isSelected);
+      if (picking) {
+        await transaction.cartItem.updateMany({
+          where: { cartId: userCart.id },
+          data: { isSelected: false },
+        });
+      }
+      const reducedLines: CartMergeSummary['reducedLines'] = [];
       for (const item of guestItems) {
         const key = { cartId: userCart.id, productVariantId: item.productVariantId };
         const existing = await transaction.cartItem.findUnique({
           where: { cartId_productVariantId: key },
         });
-        const combined = (existing?.quantity ?? 0) + item.quantity;
-        // Int cua PostgreSQL co gioi han; khong cat bot so luong hay de tran so lam mat nguon.
-        if (item.quantity < 1 || combined < 1 || combined > 2_147_483_647) {
-          throw new ConflictException('Số lượng sau khi gộp vượt giới hạn hỗ trợ.');
+        const available = stock.get(item.productVariantId);
+        const wanted = available ? Math.min(item.quantity, available) : item.quantity;
+        const takeGuest = picking && item.isSelected;
+        const quantity = takeGuest ? wanted : Math.max(existing?.quantity ?? 0, wanted);
+        if (quantity < item.quantity) {
+          reducedLines.push({
+            variantId: item.productVariantId,
+            requested: item.quantity,
+            quantity,
+          });
         }
         await transaction.cartItem.upsert({
           where: { cartId_productVariantId: key },
           create: {
             ...key,
-            quantity: item.quantity,
+            quantity,
             isSelected: item.isSelected,
             ...(item.acknowledgedPrice ? { acknowledgedPrice: item.acknowledgedPrice } : {}),
           },
-          update: { quantity: { increment: item.quantity } },
+          update: picking ? { quantity, isSelected: item.isSelected } : { quantity },
         });
       }
       const deleted = await transaction.cart.deleteMany({
         where: { id: guestCart.id, userId: null },
       });
       if (deleted.count !== 1) throw new ConflictException('Chủ sở hữu giỏ hàng vừa thay đổi.');
-      return this.readCart(transaction, userCart);
+      return {
+        ...(await this.readCart(transaction, userCart)),
+        merge: {
+          intent: picking ? 'checkout' : 'browse',
+          mergedLines: guestItems.length,
+          selectedLines: picking ? guestItems.filter((item) => item.isSelected).length : 0,
+          reducedLines,
+        },
+      };
     });
   }
 }

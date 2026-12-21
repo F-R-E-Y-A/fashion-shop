@@ -41,3 +41,23 @@ export interface CartResponse {
   selectedItemCount: number;
   discountAmount: string;
 }
+
+/**
+ * Y dinh luc dang nhap (ADR-237): `browse` dang xem hang, `checkout` dang thanh toan hoac vua bam
+ * Mua ngay. Quyet dinh mon trung lay so lon hon hay lay dung lua chon cua phien khach.
+ */
+export type CartMergeIntent = 'browse' | 'checkout';
+
+export interface CartMergeSummary {
+  intent: CartMergeIntent;
+  /** So dong cua gio khach da dua sang gio tai khoan. */
+  mergedLines: number;
+  /** Che do `checkout`: so dong cua phien khach dang chon, giu nguyen lua chon; mon cu bo chon. */
+  selectedLines: number;
+  /** Dong bi giam so luong vi chi con du ton: `requested` la so muon dat, `quantity` la so da ghi. */
+  reducedLines: { variantId: string; requested: number; quantity: number }[];
+}
+
+export interface CartMergeResponse extends CartResponse {
+  merge: CartMergeSummary;
+}

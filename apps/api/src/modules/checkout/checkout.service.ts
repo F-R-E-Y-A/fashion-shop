@@ -311,24 +311,46 @@ export class CheckoutService {
   }
 
   /**
-   * Chong bom COD (ADR-038): don vuot tran hoac khach da co du so lan giao COD that bai thi chi
-   * nhan tra truoc. Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
+   * Chong bom COD (ADR-038, ADR-040, ADR-236): don vuot tran, hoac tai khoan HAY so dien thoai nhan
+   * hang da du so lan giao COD that bai / du so don COD cho xac nhan, thi chi nhan tra truoc. Dem
+   * rieng theo tai khoan va theo SDT, ben nao cham nguong truoc thi chan: tao tai khoan moi khong lach
+   * duoc, va don cua khach vang lai (sau nay) cung bi dem theo SDT. SDT doc tu ban chup dia chi cua
+   * don (`shippingAddressSnapshot.phone`), khong them cot vao bang cua Duy (CONTRIBUTING luat 2).
+   * Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
    */
-  async codBlock(userId: string, total: string, db: Prisma.TransactionClient) {
+  async codBlock(
+    owner: { userId: string; phone: string },
+    total: string,
+    db: Prisma.TransactionClient,
+  ) {
     const max = this.config.get('COD_MAX_AMOUNT', { infer: true });
     if (new Decimal(total).gt(max))
       return `Đơn trên ${new Intl.NumberFormat('vi-VN').format(max)}đ cần thanh toán trước.`;
+    const byAccount = { userId: owner.userId };
+    const byPhone = { shippingAddressSnapshot: { path: ['phone'], equals: owner.phone } };
     const limit = this.config.get('COD_MAX_FAILED_DELIVERIES', { infer: true });
-    const failed = await db.payment.count({
-      where: { gateway: 'COD', status: 'FAILED', order: { userId } },
-    });
-    if (failed >= limit)
-      return `Tài khoản có ${failed} đơn COD giao không thành công, vui lòng thanh toán trước.`;
+    const failed = (order: typeof byAccount | typeof byPhone) =>
+      db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } });
+    const [failedByAccount, failedByPhone] = await Promise.all([
+      failed(byAccount),
+      failed(byPhone),
+    ]);
+    if (failedByAccount >= limit)
+      return `Tài khoản có ${failedByAccount} đơn COD giao không thành công, vui lòng thanh toán trước.`;
+    if (failedByPhone >= limit)
+      return `Số điện thoại nhận hàng này có ${failedByPhone} đơn COD giao không thành công, vui lòng thanh toán trước.`;
     // ADR-040: don COD cho xac nhan khong chan don moi nhu don tra truoc, nhung co tran.
     const maxPending = this.config.get('COD_MAX_PENDING_ORDERS', { infer: true });
-    const pending = await db.order.count({ where: { userId, status: 'PENDING_CONFIRMATION' } });
-    return pending >= maxPending
-      ? `Bạn đang có ${pending} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`
+    const pending = (where: typeof byAccount | typeof byPhone) =>
+      db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } });
+    const [pendingByAccount, pendingByPhone] = await Promise.all([
+      pending(byAccount),
+      pending(byPhone),
+    ]);
+    if (pendingByAccount >= maxPending)
+      return `Bạn đang có ${pendingByAccount} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`;
+    return pendingByPhone >= maxPending
+      ? `Số điện thoại nhận hàng này đang có ${pendingByPhone} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`
       : null;
   }
 
@@ -434,7 +456,7 @@ export class CheckoutService {
         message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
       });
     }
-    const codBlocked = await this.codBlock(userId, totalAmount, tx);
+    const codBlocked = await this.codBlock({ userId, phone: address.phone }, totalAmount, tx);
     const fingerprint = createHash('sha256')
       .update(
         JSON.stringify({

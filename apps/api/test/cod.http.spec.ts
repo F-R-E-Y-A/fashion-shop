@@ -316,6 +316,64 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     expect(JSON.stringify(blocked.body)).toContain('COD_UNAVAILABLE');
   });
 
+  /** Tai khoan thu hai, so dia chi rieng mang SDT `phone`, gio co san mon dang test. */
+  async function otherBuyer(email: string, phone: string) {
+    const user = await t.prisma.user.create({
+      data: { email, passwordHash: 'not-used', status: 'ACTIVE' },
+    });
+    const headers = {
+      Authorization: `Bearer ${await t.app.get(JwtService).signAsync({ sub: user.id, ver: 0 })}`,
+    };
+    const commune = await t.prisma.administrativeArea.findFirstOrThrow({
+      where: { code: 'T0101' },
+    });
+    const address = await t.prisma.address.create({
+      data: {
+        userId: user.id,
+        administrativeAreaId: commune.id,
+        recipientName: 'Người nhà',
+        phone,
+        detailAddress: 'Địa chỉ kiểm thử khác',
+        isDefault: true,
+      },
+    });
+    await t.http.post('/api/cart/items').set(headers).send({ variantId, quantity: 1 }).expect(201);
+    const cod = async () =>
+      (
+        await t.http
+          .post('/api/checkout/preview')
+          .set(headers)
+          .send({ addressId: address.id })
+          .expect(201)
+      ).body.gateways.find((gateway: { code: string }) => gateway.code === 'COD');
+    return { cod };
+  }
+
+  it('UC-07.1/AC19 ADR-236 chống bom theo SĐT: tài khoản khác giao tới cùng SĐT đã 2 lần giao thất bại thì COD tắt; SĐT khác vẫn dùng COD', async () => {
+    await failDelivery();
+    await failDelivery();
+    const sameHousehold = await otherBuyer('cung-sdt@fixture.test', '0901234567');
+    const cod = await sameHousehold.cod();
+    expect(cod).toMatchObject({ configured: false });
+    expect(cod.unavailableReason).toContain('Số điện thoại nhận hàng này có 2 đơn COD');
+    const stranger = await otherBuyer('khac-sdt@fixture.test', '0907654321');
+    expect(await stranger.cod()).toMatchObject({ configured: true });
+  });
+
+  it('UC-07.1/AC20 ADR-236: 3 đơn COD chờ xác nhận giao tới một SĐT thì tài khoản khác dùng SĐT đó cũng tắt COD', async () => {
+    const setQuantity = (quantity: number) =>
+      t.http.patch(`/api/cart/items/${variantId}`).set(auth()).send({ quantity }).expect(200);
+    await createCod();
+    await setQuantity(1);
+    await createCod();
+    await setQuantity(3);
+    await createCod();
+    const sameHousehold = await otherBuyer('cho-xac-nhan@fixture.test', '0901234567');
+    const cod = await sameHousehold.cod();
+    expect(cod).toMatchObject({ configured: false });
+    expect(cod.unavailableReason).toContain('đang có 3 đơn COD chờ shop xác nhận');
+  });
+
   it('UC-07.1/AC11 chống bom: đơn vượt trần COD (mặc định 2.000.000đ) chỉ nhận trả trước', async () => {
     await t.prisma.productVariant.update({
       where: { id: variantId },

@@ -16,9 +16,12 @@ import {
   apiRequest,
   type ApiRequestOptions,
   apiStream,
+  rememberCartMergeIntent,
+  saveCartMergeNotice,
   sessionQueryKeys,
   setAccessTokenGetter,
   setAuthenticatedRequester,
+  takeCartMergeIntent,
 } from '@/core';
 import { cartKeys, mergeCart } from '@/features/cart';
 import {
@@ -289,18 +292,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     if (mergedForUserId.current === userId) return;
 
+    // ADR-237: lay y dinh ngay ca khi khong co gio khach, de y dinh cu khong ap vao lan dang nhap sau.
+    const intent = takeCartMergeIntent();
     const guestToken = localStorage.getItem('guestToken');
     if (!guestToken) return;
     mergedForUserId.current = userId;
 
-    void mergeCart(guestToken)
-      .then(() => {
+    void mergeCart(guestToken, intent)
+      .then((merged) => {
+        if (merged?.merge) saveCartMergeNotice(merged.merge);
         if (localStorage.getItem('guestToken') === guestToken)
           localStorage.removeItem('guestToken');
         void queryClient?.invalidateQueries({ queryKey: cartKeys.all });
       })
       .catch(() => {
         if (mergedForUserId.current === userId) mergedForUserId.current = null;
+        if (intent === 'checkout') rememberCartMergeIntent('checkout');
       });
   }, [user?.id, queryClient]);
 

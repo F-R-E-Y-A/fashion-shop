@@ -1,6 +1,6 @@
 ---
 title: Thứ tự khoá cơ sở dữ liệu
-updated: 2026-11-22
+updated: 2026-12-20
 status: đang dùng
 owner: Bảo
 ---
@@ -21,8 +21,8 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 | Bậc | Khoá | Ở đâu | Ai lấy |
 |---|---|---|---|
-| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:460` | chỉ tạo đơn |
-| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:461`; `withOrder` `:694`; CRUD và merge giỏ `cart-transaction.ts:37` |
+| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:482` | chỉ tạo đơn |
+| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:483`; `withOrder` `:716`; CRUD và merge giỏ `cart-transaction.ts:37` |
 | 3 | advisory `order:<id>` | `orders.service.ts:144` | `withOrder` `checkout.service.ts:695`; vận chuyển `shipping.service.ts:326, 471, 524, 585, 873` |
 | 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:272` | tạo đơn ghi lượt voucher `checkout.service.ts:549` |
 | 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:7-10` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:33, 56, 73, 100`; chỉnh tồn `admin-inventory.service.ts:188` |
