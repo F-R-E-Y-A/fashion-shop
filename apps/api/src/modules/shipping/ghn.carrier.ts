@@ -10,6 +10,7 @@ import { ConfigService } from '@nestjs/config';
 
 import type { Env } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { classifyGhnFailure, type GhnRejection } from './ghn-rejection.js';
 import { mapGhnStatus } from './ghn-status.map.js';
 import type {
   CarrierCodInfo,
@@ -38,6 +39,10 @@ const GHN_SWITCH_LABEL: Record<GhnSwitchAction, string> = {
 
 const GHN_NOT_FOUND_CODES = new Set(['ORDER_NOT_FOUND', 'NOT_FOUND', 'ORDER_CODE_NOT_FOUND']);
 
+/**
+ * GHN tu choi yeu cau. Loi noi ro o nao cua nguoi nhan sai (ADR-239) thi cau chinh la cau cho admin,
+ * nguyen van GHN chuyen sang `detail`; loi khac giu cau co ly do de log va du phong van doc duoc.
+ */
 export class GhnApiRejectedError extends ServiceUnavailableException {
   constructor(
     message: string,
@@ -46,8 +51,28 @@ export class GhnApiRejectedError extends ServiceUnavailableException {
     readonly codeMessage?: string,
     readonly rawMessage?: string,
   ) {
-    super(message);
+    const rejection = classifyGhnFailure({ httpStatus, ghnCode, codeMessage, rawMessage });
+    super({
+      message: rejection?.adminMessage ?? message,
+      error: 'Service Unavailable',
+      ...(rejection ? { detail: rejection.detail } : {}),
+    });
   }
+
+  /** O nguoi nhan GHN bao sai; null khi GHN khong noi ro (khong du can cu chan khach). */
+  get rejection(): GhnRejection | null {
+    return classifyGhnFailure(this);
+  }
+}
+
+/** Mau kiem dia chi bang GHN Preview: nguoi nhan that, goi hang theo gio hoac goi mau. */
+export interface GhnDestinationProbe {
+  administrativeAreaId: string;
+  recipientName: string;
+  phone: string;
+  detailAddress: string;
+  weightGrams: number;
+  insuranceValue: number;
 }
 
 export function isGhnNotFoundError(err: unknown): boolean {
@@ -86,10 +111,16 @@ export class GhnAreaMissingError extends UnprocessableEntityException {
     areaCode?: string;
   }) {
     // Ten xa da mang tien to ("Phuong X", "Xa Y"), nen chi them chu "Xa/phuong" khi snapshot thieu ten.
+    // ADR-239: cau chinh cho admin khong chua lenh; lenh dong bo nam o `detail` cho nguoi ky thuat.
     const name = [place.commune, place.province].filter(Boolean).join(', ');
     super(
       place.administrativeAreaId
-        ? `${name || 'Xã/phường của đơn'}${place.areaCode ? ` (mã ${place.areaCode})` : ''} chưa có mã GHN tương ứng nên chưa tạo được vận đơn GHN. Cách sửa: chạy đồng bộ địa giới GHN (npm run ghn:sync-areas -w apps/api) hoặc thêm hiệu chỉnh tay cho mã xã này, rồi tạo lại vận đơn.`
+        ? {
+            message: `${name || 'Xã/phường của đơn'}${place.areaCode ? ` (mã ${place.areaCode})` : ''} chưa có mã GHN tương ứng nên chưa tạo được vận đơn GHN. Nhờ kỹ thuật đồng bộ lại danh mục xã GHN hoặc thêm hiệu chỉnh tay cho xã này, rồi tạo lại vận đơn.`,
+            error: 'Unprocessable Entity',
+            detail:
+              'Đồng bộ địa giới GHN: npm run ghn:sync-areas -w apps/api (chạy thử: thêm -- --dry-run; hiệu chỉnh tay: -- --overrides=<tệp.json>).',
+          }
         : `Địa chỉ ${name || 'của đơn'} được lưu trước khi có mã xã/phường nên không tạo được vận đơn GHN tự động. Cách sửa: tạo vận đơn mô phỏng (Dự phòng) cho đơn này; đơn mới chọn xã/phường từ danh sách sẽ có mã.`,
     );
   }
@@ -170,7 +201,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
 
   private credentials(): { apiUrl: string; token: string; shopId: string } {
     if (!this.configured()) {
-      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+      throw new ServiceUnavailableException('Chưa cấu hình GHN (GHN_TOKEN, GHN_SHOP_ID).');
     }
     return {
       apiUrl: this.apiUrl(),
@@ -315,6 +346,107 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     };
   }
 
+  /** Phan nguoi gui va dich vu dung chung cho tao don va Preview, de hai than khong lech nhau. */
+  private senderPayload(): Record<string, unknown> {
+    const fromDistrictId = this.getConfig('GHN_FROM_DISTRICT_ID');
+    const fromWardCode = String(this.getConfig('GHN_FROM_WARD_CODE') || '').trim();
+    return {
+      payment_type_id: 1, // Tổng đơn đã tính gồm phí ship, shop chịu cước GHN và thu hộ cod_amount nếu COD
+      required_note: String(this.getConfig('GHN_REQUIRED_NOTE') || 'CHOXEMHANGKHONGTHU'),
+      from_name: String(this.getConfig('GHN_FROM_NAME') || 'F.R.E.Y.A. Store'),
+      from_phone: String(this.getConfig('GHN_FROM_PHONE') || '0900000000'),
+      from_address: String(
+        this.getConfig('GHN_FROM_ADDRESS') || '72 Le Thanh Ton, Phuong Ben Nghe',
+      ),
+      from_ward_name: String(this.getConfig('GHN_FROM_WARD_NAME') || 'Phuong Ben Nghe'),
+      from_province_name: String(this.getConfig('GHN_FROM_PROVINCE_NAME') || 'Ho Chi Minh'),
+      ...(fromDistrictId ? { from_district_id: Number(fromDistrictId) } : {}),
+      ...(fromWardCode ? { from_ward_code: fromWardCode } : {}),
+      service_type_id: Number(this.getConfig('GHN_SERVICE_TYPE_ID') || 2),
+    };
+  }
+
+  /**
+   * Nguon anh xa dang dung khi GHN da cau hinh VA da dong bo it nhat mot xa cho host nay. Null thi
+   * khong loc danh sach xa va khong kiem dia chi: chua dong bo ma loc thi khong ai nhap duoc dia chi.
+   */
+  async coverageSource(): Promise<string | null> {
+    if (!this.configured() || !this.prisma) return null;
+    const source = this.mappingSource();
+    const anyMapping = await this.prisma.ghnAreaMapping.findFirst({
+      where: { source },
+      select: { areaId: true },
+    });
+    return anyMapping ? source : null;
+  }
+
+  /**
+   * ADR-239: GHN Preview nhan cung than va cung luat kiem voi tao don nhung khong tao don
+   * (developer.ghn.vn/en/docs/order/preview). Xa chua co anh xa thi tra null; GHN tu choi thi nem
+   * GhnApiRejectedError, `rejection` cho biet o nao sai.
+   */
+  async previewOrder(
+    probe: GhnDestinationProbe,
+    options?: { timeoutMs?: number },
+  ): Promise<{ fee: number | null; expectedDeliveryAt: string | null } | null> {
+    const { apiUrl, token, shopId } = this.credentials();
+    if (!this.prisma) {
+      throw new ServiceUnavailableException('Chưa nối được bảng ánh xạ địa giới GHN.');
+    }
+    const mapping = await this.prisma.ghnAreaMapping.findUnique({
+      where: {
+        areaId_source: { areaId: probe.administrativeAreaId, source: this.mappingSource() },
+      },
+      select: { provinceName: true, wardName: true },
+    });
+    if (!mapping) return null;
+
+    const weight = Math.max(200, Math.round(probe.weightGrams));
+    const insuranceValue = Math.min(5_000_000, Math.max(0, Math.round(probe.insuranceValue)));
+    const json = await this.requestJson<{ total_fee?: number; expected_delivery_time?: string }>(
+      `${apiUrl}/v2/shipping-order/preview`,
+      {
+        method: 'POST',
+        token,
+        shopId,
+        body: {
+          ...this.senderPayload(),
+          note: 'Kiểm tra địa chỉ giao - F.R.E.Y.A.',
+          to_name: probe.recipientName,
+          to_phone: probe.phone,
+          to_address: probe.detailAddress,
+          to_province_name: mapping.provinceName,
+          to_ward_name: mapping.wardName,
+          is_new_to_address: true,
+          cod_amount: 0,
+          content: 'Hàng thời trang',
+          weight,
+          length: 30,
+          width: 25,
+          height: 10,
+          insurance_value: insuranceValue,
+          items: [
+            {
+              name: 'Hàng thời trang',
+              quantity: 1,
+              price: insuranceValue,
+              length: 25,
+              width: 20,
+              height: 5,
+              weight,
+            },
+          ],
+        },
+        timeoutMs: options?.timeoutMs ?? Number(this.getConfig('GHN_QUOTE_TIMEOUT_MS') || 2_500),
+      },
+    );
+    const fee = json.data?.total_fee;
+    return {
+      fee: typeof fee === 'number' && Number.isFinite(fee) && fee >= 0 ? Math.round(fee) : null,
+      expectedDeliveryAt: json.data?.expected_delivery_time ?? null,
+    };
+  }
+
   async createOrder(input: CreateCarrierShipmentInput): Promise<CreateCarrierShipmentResult> {
     const { apiUrl, token, shopId } = this.credentials();
     const resolvedArea = await this.findMappedArea(input);
@@ -331,22 +463,9 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       .join(', ')
       .slice(0, 180);
 
-    const fromDistrictId = this.getConfig('GHN_FROM_DISTRICT_ID');
-    const fromWardCode = String(this.getConfig('GHN_FROM_WARD_CODE') || '').trim();
-
     const payload: Record<string, unknown> = {
-      payment_type_id: 1, // Tổng đơn đã tính gồm phí ship, shop chịu cước GHN và thu hộ cod_amount nếu COD
+      ...this.senderPayload(),
       note: `Đơn hàng ${input.orderCode} - F.R.E.Y.A.`,
-      required_note: String(this.getConfig('GHN_REQUIRED_NOTE') || 'CHOXEMHANGKHONGTHU'),
-      from_name: String(this.getConfig('GHN_FROM_NAME') || 'F.R.E.Y.A. Store'),
-      from_phone: String(this.getConfig('GHN_FROM_PHONE') || '0900000000'),
-      from_address: String(
-        this.getConfig('GHN_FROM_ADDRESS') || '72 Le Thanh Ton, Phuong Ben Nghe',
-      ),
-      from_ward_name: String(this.getConfig('GHN_FROM_WARD_NAME') || 'Phuong Ben Nghe'),
-      from_province_name: String(this.getConfig('GHN_FROM_PROVINCE_NAME') || 'Ho Chi Minh'),
-      ...(fromDistrictId ? { from_district_id: Number(fromDistrictId) } : {}),
-      ...(fromWardCode ? { from_ward_code: fromWardCode } : {}),
       client_order_code: input.orderCode,
       to_name: input.recipientName,
       to_phone: input.phone,
@@ -361,7 +480,6 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       width: 25,
       height: 10,
       insurance_value: Math.min(5_000_000, Math.max(0, Math.round(input.insuranceValue))),
-      service_type_id: Number(this.getConfig('GHN_SERVICE_TYPE_ID') || 2),
       items: input.items.map((item) => ({
         name: item.name.slice(0, 120),
         code: item.code.slice(0, 50),
@@ -386,7 +504,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
 
     const trackingNumber = json.data?.order_code?.trim();
     if (!trackingNumber) {
-      throw new ServiceUnavailableException('GHN Sandbox không trả về mã vận đơn hợp lệ.');
+      throw new ServiceUnavailableException('GHN không trả về mã vận đơn hợp lệ.');
     }
 
     return {
@@ -395,7 +513,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       isMock: false,
       status: 'PENDING',
       carrierStatus: 'ready_to_pick',
-      statusNote: 'Đã tạo vận đơn thành công trên GHN Sandbox, chờ lấy hàng.',
+      statusNote: 'Đã tạo vận đơn thành công trên GHN, chờ lấy hàng.',
       expectedDeliveryAt: json.data?.expected_delivery_time ?? null,
     };
   }
@@ -421,7 +539,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
 
     if (!detail || typeof detail !== 'object' || Array.isArray(detail)) {
       throw new ServiceUnavailableException(
-        'GHN Sandbox trả về dữ liệu chi tiết vận đơn trống hoặc sai định dạng.',
+        'GHN trả về dữ liệu chi tiết vận đơn trống hoặc sai định dạng.',
       );
     }
     const rawStatus = readStringField(detail, ['status', 'Status']);
@@ -486,9 +604,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
   ): Promise<CreateCarrierShipmentResult | null> {
     const trimmed = clientOrderCode.trim();
     if (!trimmed) {
-      throw new ServiceUnavailableException(
-        'Thiếu mã đơn hàng nội bộ để đối soát với GHN Sandbox.',
-      );
+      throw new ServiceUnavailableException('Thiếu mã đơn hàng nội bộ để đối soát với GHN.');
     }
     const { apiUrl, token, shopId } = this.credentials();
     const encodedCode = encodeURIComponent(trimmed);
@@ -523,13 +639,13 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
 
     if (!detail || typeof detail !== 'object' || Array.isArray(detail)) {
       throw new ServiceUnavailableException(
-        'GHN Sandbox trả về dữ liệu tra cứu trống hoặc sai định dạng, không đủ căn cứ đối soát.',
+        'GHN trả về dữ liệu tra cứu trống hoặc sai định dạng, không đủ căn cứ đối soát.',
       );
     }
     const trackingNumber = readStringField(detail, ['order_code', 'OrderCode']);
     if (!trackingNumber) {
       throw new ServiceUnavailableException(
-        'GHN Sandbox trả về bản ghi tra cứu thiếu mã vận đơn (order_code), không đủ căn cứ đối soát.',
+        'GHN trả về bản ghi tra cứu thiếu mã vận đơn (order_code), không đủ căn cứ đối soát.',
       );
     }
 
@@ -538,7 +654,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     const note =
       readStringField(detail, ['reason', 'Reason', 'note', 'Description']) ||
       mapped?.defaultNote ||
-      'Đã khôi phục vận đơn thật từ GHN Sandbox theo mã đơn hàng.';
+      'Đã khôi phục vận đơn thật từ GHN theo mã đơn hàng.';
 
     return {
       carrierName: 'GHN',
@@ -612,7 +728,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       });
     } catch (error) {
       throw new ServiceUnavailableException(
-        `Không thể kết nối GHN Sandbox: ${error instanceof Error ? error.message : String(error)}`,
+        `Không thể kết nối GHN: ${error instanceof Error ? error.message : String(error)}`,
       );
     }
 
@@ -622,7 +738,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
       const rawCombined =
         [raw?.message, raw?.code_message_value].filter(Boolean).join(' ') || undefined;
       throw new GhnApiRejectedError(
-        `GHN Sandbox từ chối hoặc gặp lỗi: ${reason}`,
+        `GHN từ chối hoặc gặp lỗi: ${reason}`,
         response.status,
         raw?.code,
         raw?.code_message,
@@ -631,7 +747,7 @@ export class GhnCarrierGateway implements ShippingCarrierGateway {
     }
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
       throw new ServiceUnavailableException(
-        'GHN Sandbox trả về phản hồi không phải JSON hợp lệ, không đủ căn cứ đối soát.',
+        'GHN trả về phản hồi không phải JSON hợp lệ, không đủ căn cứ đối soát.',
       );
     }
     return raw;

@@ -44,7 +44,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | Mã | Tình huống | Hệ thống xử lý |
 |---|---|---|
 | E1 | Chưa đăng nhập | 401; web chuyển trang đăng nhập |
-| E2 | Không có món nào được chọn đủ tồn | 422 `SELECTION_REQUIRED` "Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán." ([checkout.service.ts:288](../../../apps/api/src/modules/checkout/checkout.service.ts#L288)); web dẫn về giỏ. Mã riêng có từ bản sửa Issue #66; trước đó là `UNPROCESSABLE_ENTITY` |
+| E2 | Không có món nào được chọn đủ tồn | 422 `SELECTION_REQUIRED` "Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán." ([checkout.service.ts:314](../../../apps/api/src/modules/checkout/checkout.service.ts#L314)); web dẫn về giỏ. Mã riêng có từ bản sửa Issue #66; trước đó là `UNPROCESSABLE_ENTITY` |
 | E3 | Địa chỉ thuộc xã chưa có biểu phí | 422 `UNPROCESSABLE_ENTITY` "Địa chỉ này chưa có biểu phí giao hàng." ([shipping.service.ts:24](../../../apps/api/src/modules/shipping/shipping.service.ts#L24)) |
 | E4 | Giá, giỏ hoặc địa chỉ đổi sau preview | 409 `QUOTE_CHANGED` |
 | E5 | Còn một đơn trả trước đang chờ với giỏ khác | 409 `PENDING_ORDER_EXISTS` kèm mã đơn |
@@ -52,17 +52,19 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | E7 | Quá giới hạn tần suất | 429 kèm `Retry-After` |
 | E8 | Mã idempotency đã dùng cho nội dung khác | 409 `IDEMPOTENCY_PAYLOAD_MISMATCH` "Mã yêu cầu đã sử dụng cho nội dung khác."; web bỏ mã cũ, gửi lại một lần bằng mã mới ([ADR-232](LOG.md#adr-232)) |
 | E9 | Món đã chọn không còn đủ tồn, thường do khách khác giữ trước (BR7) | 409 `OUT_OF_STOCK` nêu tên món, "vừa hết hàng" hoặc "chỉ còn N"; chỉ nói "khách khác vừa đặt giữ trước" khi thua dưới khoá tồn; web dẫn về giỏ và tải lại giỏ |
+| E10 | GHN từ chối người nhận của địa chỉ đã chọn (BR8) | 422 `ADDRESS_PHONE_REJECTED`, `ADDRESS_AREA_REJECTED` hoặc `ADDRESS_DETAIL_REJECTED` kèm câu cho khách, kể cả khi còn đơn chờ; web ẩn đơn dự kiến nên nút đặt bị khoá, hiện nút "Sửa địa chỉ" mở form ngay tại trang |
 
 ### Quy tắc nghiệp vụ
 | Mã | Quy tắc |
 |---|---|
 | BR1 | Giá và phí ship tính ở máy chủ; giá gửi từ client bị bỏ qua |
 | BR2 | Phí ship 30.000đ, miễn khi tiền hàng sau giảm giá từ 500.000đ. Giảm giá bằng 0 tới khi có PH-10 |
-| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:429](../../../apps/api/src/modules/checkout/checkout.service.ts#L429)) |
+| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:476](../../../apps/api/src/modules/checkout/checkout.service.ts#L476)) |
 | BR4 | COD tắt khi tổng vượt `COD_MAX_AMOUNT` (2.000.000đ), tài khoản **hoặc SĐT người nhận** có từ `COD_MAX_FAILED_DELIVERIES` (2) lần giao thất bại, hoặc đã có `COD_MAX_PENDING_ORDERS` (3) đơn COD chờ xác nhận ([ADR-040](../../LOG.md#adr-040); đếm theo SĐT: [ADR-236](../../LOG.md#adr-236), đề xuất) |
 | BR5 | Cùng mã idempotency và cùng nội dung trả cùng đơn, kể cả đơn đã hủy; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó. Web giữ mã riêng cho từng cổng; mã trả về đơn đã hủy thì web đổi mã và gửi lại một lần; đơn đã thanh toán thì dẫn tới đơn đó ([ADR-232](LOG.md#adr-232)) |
 | BR6 | Tối đa 10 lần tạo đơn mỗi phút mỗi tài khoản; kho đếm (Redis) lỗi thì cho qua |
 | BR7 | Ai tạo đơn trước giữ hàng trước; preview không giữ. Hàng giữ theo hạn của đơn (trả trước 15 phút, COD 3 ngày); hết hạn thì nhả cho người sau. Tiền về sau khi hold đã nhả thì đơn vào `PAYMENT_REVIEW`, không bán vượt ([ADR-120](LOG.md#adr-120)) |
+| BR8 | GHN bật và đã đồng bộ xã: preview và tạo đơn hỏi GHN Preview về người nhận song song với tính phí, ngoài transaction ([checkout.service.ts:417](../../../apps/api/src/modules/checkout/checkout.service.ts#L417)). Chỉ chặn khi GHN nói rõ ô sai; GHN tắt, hết giờ, lỗi cấu hình shop hay lỗi không rõ ô thì không chặn, phí vẫn lấy từ API tính phí hoặc bảng giá ([ADR-239](../../LOG.md#adr-239)) |
 
 ### Đường dẫn API
 `POST /api/checkout/preview`, `POST /api/checkout/orders`. Hình dạng ở Swagger `/api/docs`.
@@ -88,8 +90,10 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 - **UC-07.1/AC18** Qua trình duyệt, khách đổi tổ hợp và phân loại trong giỏ, rồi đặt COD đúng các dòng còn được chọn.
 - **AC19** (âm) Tài khoản khác giao tới SĐT đã đủ 2 lần giao COD thất bại: COD tắt, lý do nêu "Số điện thoại nhận hàng này"; SĐT khác vẫn dùng COD
 - **AC20** (biên) Đã có 3 đơn COD chờ xác nhận giao tới một SĐT: tài khoản khác dùng SĐT đó cũng tắt COD
+- **UC-07.1/AC21** (âm) Địa chỉ lưu trước khi có kiểm GHN mà GHN báo không có tuyến: preview và tạo đơn cùng trả 422 `ADDRESS_AREA_REJECTED`, không tạo đơn; GHN không trả lời thì preview vẫn báo giá theo phí GHN như cũ.
 - **UC-07.1/AC27** (biên) Bốn tài khoản cùng đặt COD tới một SĐT đồng thời: đúng 3 đơn được tạo, đơn thứ tư 409 `COD_UNAVAILABLE` (khoá theo SĐT, [lock-order](../../shared/lock-order.md))
 - **UC-07.1/AC28** (âm) SĐT rỗng hay sai dạng không khớp các đơn đã ẩn danh (`phone` rỗng), chỉ đếm theo tài khoản; SĐT dạng `+84` hay có dấu cách khớp SĐT lưu dạng `0xxxxxxxxx`
+- **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lỗi hiện sẵn dưới đúng ô của form sửa, form thêm và form sửa không mở cùng lúc; lưu xong đơn dự kiến tính lại và nút đặt mở
 
 ---
 

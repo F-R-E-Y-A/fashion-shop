@@ -2,13 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { ApiError, classifyRequestError, formatPrice, requestErrorText } from '@/core';
+import {
+  ApiError,
+  classifyRequestError,
+  formatPrice,
+  requestErrorCode,
+  requestErrorText,
+} from '@/core';
 import {
   AddressForm,
   addressKeys,
   createAddress,
   type CreateAddressInput,
   listAddresses,
+  updateAddress,
   useAuth,
 } from '@/features/account';
 import { type Cart, cartKeys } from '@/features/cart';
@@ -24,6 +31,13 @@ import {
   type Quote,
   rotateCheckoutKey,
 } from './types.js';
+
+/** Ma API khi don vi van chuyen tu choi mot o cua dia chi giao (ADR-239). */
+const ADDRESS_REJECTED = new Set([
+  'ADDRESS_PHONE_REJECTED',
+  'ADDRESS_AREA_REJECTED',
+  'ADDRESS_DETAIL_REJECTED',
+]);
 
 const gatewayHints: Record<GatewayCode, string> = {
   VNPAY: 'Thẻ ATM nội địa, thẻ quốc tế hoặc quét mã VNPAY-QR.',
@@ -90,6 +104,7 @@ export function CheckoutPage() {
   const [selected, setSelected] = useState('');
   const [preferredGateway, setGateway] = useState<GatewayCode | ''>('');
   const [addingAddress, setAddingAddress] = useState(false);
+  const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
   const [addressNotice, setAddressNotice] = useState<string | null>(null);
   const autoOpenedAddressForm = useRef(false);
   const addresses = useQuery({
@@ -205,16 +220,36 @@ export function CheckoutPage() {
         void client.invalidateQueries({ queryKey: cartKeys.all });
     },
   });
+  // ADR-239: sua dia chi bi don vi van chuyen tu choi ngay tai trang thanh toan, roi tinh lai don.
+  const editAddress = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: CreateAddressInput }) =>
+      updateAddress(request, id, data),
+    onSuccess: async () => {
+      setEditingAddressId(null);
+      submit.reset();
+      setAddressNotice('Đã cập nhật địa chỉ giao hàng.');
+      await client.invalidateQueries({ queryKey: addressKeys.list(user!.id) });
+      await client.invalidateQueries({ queryKey: key });
+    },
+  });
   // BUG-076: loi lan dat truoc thuoc dia chi/cong cu; giu lai thi che mat loi preview cua lua chon moi.
   function chooseAddress(id: string) {
     submit.reset();
+    setEditingAddressId(null);
     setSelected(id);
   }
   function chooseGateway(code: GatewayCode) {
     submit.reset();
     setGateway(code);
   }
-  const quote = preview.data;
+  // Don vi van chuyen tu choi dia chi (ADR-239): an don du kien cu de nut dat bi khoa, chi o can sua.
+  const addressRejection: Error | null = ADDRESS_REJECTED.has(requestErrorCode(preview.error) ?? '')
+    ? preview.error
+    : ADDRESS_REJECTED.has(requestErrorCode(submit.error) ?? '')
+      ? submit.error
+      : null;
+  const quote: Quote | undefined = addressRejection ? undefined : preview.data;
+  const editingAddress = addresses.data?.find((item) => item.id === editingAddressId);
   // Giỏ chưa có món được tick "Chọn mua" hoặc món hết hàng — dẫn về giỏ thay vì báo lỗi khô.
   // Xét theo code, không theo 422: địa chỉ chưa có biểu phí cũng là 422 và phải hiện đúng lý do (Issue #66).
   const selectionMissing =
@@ -256,7 +291,7 @@ export function CheckoutPage() {
   const preferredUsable = gateways.some(
     (item) => item.code === preferredGateway && item.configured,
   );
-  const gateway =
+  const gateway: GatewayCode =
     (preferredUsable && preferredGateway) ||
     gateways.find((item) => item.configured)?.code ||
     'VNPAY';
@@ -288,7 +323,10 @@ export function CheckoutPage() {
                   <button
                     type="button"
                     className={styles.sectionLink}
-                    onClick={() => setAddingAddress(true)}
+                    onClick={() => {
+                      setEditingAddressId(null);
+                      setAddingAddress(true);
+                    }}
                   >
                     + Thêm địa chỉ
                   </button>
@@ -328,6 +366,37 @@ export function CheckoutPage() {
                 isSaving={addAddress.isPending}
                 onCancel={() => setAddingAddress(false)}
                 onSave={(data) => addAddress.mutateAsync(data).then(() => undefined)}
+              />
+            )}
+            {addressRejection && !editingAddress && (
+              <p
+                className={`${styles.notice} ${styles.noticeDanger}`}
+                role="alert"
+                data-testid="address-rejected"
+              >
+                {addressRejection.message}{' '}
+                <button
+                  type="button"
+                  className={styles.sectionLink}
+                  onClick={() => {
+                    setAddingAddress(false);
+                    setEditingAddressId(addressId);
+                  }}
+                >
+                  Sửa địa chỉ
+                </button>
+              </p>
+            )}
+            {editingAddress && (
+              <AddressForm
+                key={editingAddress.id}
+                address={editingAddress}
+                rejection={addressRejection}
+                isSaving={editAddress.isPending}
+                onCancel={() => setEditingAddressId(null)}
+                onSave={(data) =>
+                  editAddress.mutateAsync({ id: editingAddress.id, data }).then(() => undefined)
+                }
               />
             )}
             <div className={styles.options}>
@@ -387,7 +456,8 @@ export function CheckoutPage() {
           {preview.error &&
             (!submit.error || previewUnavailable || !quote) &&
             !selectionMissing &&
-            !discountInvalid && (
+            !discountInvalid &&
+            !addressRejection && (
               <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
                 {requestErrorText(preview.error, 'detail')}{' '}
                 {previewUnavailable ? (

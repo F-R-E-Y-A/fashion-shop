@@ -34,9 +34,11 @@ import { ProductsService } from '../products/index.js';
 import { type EvaluatePromotionsDto, PromotionsService } from '../promotions/index.js';
 import {
   DEFAULT_ITEM_WEIGHT_GRAMS,
+  type DestinationCheck,
   estimatePackageWeightGrams,
   mapGhnStatus,
   type ResolvedCarrierQuote,
+  ShippingDestinationService,
   ShippingService,
 } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
@@ -241,6 +243,28 @@ const pendingRefund = () =>
     message: 'Có lệnh hoàn chưa rõ kết quả từ cổng. Đối soát và chốt lệnh đó trước khi hoàn tiếp.',
   });
 
+/** Bao gia GHN va ket qua kiem nguoi nhan doc ngoai transaction (ADR-239). */
+interface PreparedCarrier {
+  areaId: string;
+  weightGrams: number;
+  quote: ResolvedCarrierQuote;
+  destination?: DestinationCheck;
+  /** Nguoi nhan luc kiem, de buoc trong transaction bo qua ket qua cu khi dia chi vua bi sua. */
+  recipient: string;
+}
+
+/** Ma 422 cua chinh bao gia, khong do don cho gay ra. */
+const QUOTE_OWN_ERRORS = new Set([
+  'DISCOUNT_INVALID',
+  'INVALID_ORDER_TOTAL',
+  'ADDRESS_PHONE_REJECTED',
+  'ADDRESS_AREA_REJECTED',
+  'ADDRESS_DETAIL_REJECTED',
+]);
+
+const recipientOf = (address: { recipientName: string; phone: string; detailAddress: string }) =>
+  JSON.stringify([address.recipientName, address.phone, address.detailAddress]);
+
 @Injectable()
 export class CheckoutService {
   private readonly logger = new Logger(CheckoutService.name);
@@ -257,6 +281,8 @@ export class CheckoutService {
     private readonly config: ConfigService<Env, true>,
     readonly promotions: PromotionsService,
     private readonly products: ProductsService,
+    // Khong @Optional: CheckoutModule da import ShippingModule; test tu dung service thi bo qua tham so nay.
+    private readonly destination?: ShippingDestinationService,
   ) {}
 
   /**
@@ -367,7 +393,7 @@ export class CheckoutService {
   private async prepareCarrierQuote(
     userId: string,
     addressId: string,
-  ): Promise<{ areaId: string; weightGrams: number; quote: ResolvedCarrierQuote } | undefined> {
+  ): Promise<PreparedCarrier | undefined> {
     if (
       typeof this.shipping.resolveCarrierQuote !== 'function' ||
       typeof this.cart.selectedPackageSnapshot !== 'function' ||
@@ -385,12 +411,33 @@ export class CheckoutService {
         DEFAULT_ITEM_WEIGHT_GRAMS,
         snapshot.totalQuantity * DEFAULT_ITEM_WEIGHT_GRAMS,
       );
-      const quote = await this.shipping.resolveCarrierQuote({
+      const insuranceValue = Number(snapshot.estimatedValue);
+      // ADR-239: phi van lay tu API tinh phi; GHN Preview chay song song chi de biet GHN co nhan nguoi
+      // nhan nay khong. Preview loi khong lam mat bao gia.
+      const [quote, destination] = await Promise.all([
+        this.shipping.resolveCarrierQuote({
+          areaId: address.administrativeAreaId,
+          weightGrams,
+          insuranceValue,
+        }),
+        this.destination
+          ?.check({
+            administrativeAreaId: address.administrativeAreaId,
+            recipientName: address.recipientName,
+            phone: address.phone,
+            detailAddress: address.detailAddress,
+            weightGrams,
+            insuranceValue,
+          })
+          .catch(() => undefined),
+      ]);
+      return {
         areaId: address.administrativeAreaId,
         weightGrams,
-        insuranceValue: Number(snapshot.estimatedValue),
-      });
-      return { areaId: address.administrativeAreaId, weightGrams, quote };
+        quote,
+        destination,
+        recipient: recipientOf(address),
+      };
     } catch {
       return undefined;
     }
@@ -401,7 +448,7 @@ export class CheckoutService {
     addressId: string,
     tx: Prisma.TransactionClient,
     discountInput: DiscountInput = {},
-    prefetchedCarrier?: { areaId: string; weightGrams: number; quote: ResolvedCarrierQuote },
+    prefetchedCarrier?: PreparedCarrier,
   ) {
     const items = (await this.cart.checkoutSelection(userId, tx)).sort((a, b) =>
       a.variantId.localeCompare(b.variantId),
@@ -427,6 +474,18 @@ export class CheckoutService {
         message: 'Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán.',
       });
     const address = await this.addresses.get(userId, addressId, tx);
+    const destination = prefetchedCarrier?.destination;
+    // Chi tin ket qua kiem cua dung dia chi vua doc: khach sua dia chi giua hai buoc thi bo qua.
+    if (
+      destination?.status === 'REJECTED' &&
+      prefetchedCarrier?.areaId === address.administrativeAreaId &&
+      prefetchedCarrier.recipient === recipientOf(address)
+    ) {
+      throw new UnprocessableEntityException({
+        error: destination.rejection.errorCode,
+        message: destination.rejection.customerMessage,
+      });
+    }
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
@@ -528,9 +587,10 @@ export class CheckoutService {
           throw await this.ownHold(userId, pending, error, tx);
         // Don cho dang giu don vi cuoi nen gio thay het hang: chi ra don do, khong bao khach chon lai gio.
         if (!(error instanceof UnprocessableEntityException)) throw error;
-        // Loi uu dai hoac tong don <= 0 khong lien quan don cho: tra nguyen ly do, khong doi thanh PENDING_ORDER_EXISTS.
+        // Loi uu dai, tong don <= 0 hay GHN tu choi dia chi khong lien quan don cho: tra nguyen ly do,
+        // khong doi thanh PENDING_ORDER_EXISTS.
         const errCode = (error.getResponse() as { error?: string }).error;
-        if (errCode === 'DISCOUNT_INVALID' || errCode === 'INVALID_ORDER_TOTAL') throw error;
+        if (errCode && QUOTE_OWN_ERRORS.has(errCode)) throw error;
         if (pending)
           throw new ConflictException({
             error: 'PENDING_ORDER_EXISTS',

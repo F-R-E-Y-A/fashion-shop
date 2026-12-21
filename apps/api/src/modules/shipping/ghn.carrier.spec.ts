@@ -375,7 +375,7 @@ describe('GhnCarrierGateway', () => {
     const page = (data: unknown) =>
       new Response(JSON.stringify({ code: 200, message: 'Success', data }), { status: 200 });
 
-    it('UC-12.2/AC5 xã chưa có ánh xạ: 422 kèm mã xã và cách sửa, không gọi GHN', async () => {
+    it('UC-12.2/AC5 xã chưa có ánh xạ: 422 kèm mã xã và cách sửa, lệnh đồng bộ nằm ở detail, không gọi GHN', async () => {
       const fetchMock = vi.fn();
       vi.stubGlobal('fetch', fetchMock);
       const prisma = {
@@ -392,7 +392,10 @@ describe('GhnCarrierGateway', () => {
       const message = (err as Error).message;
       expect(message).toContain('Phường Vũng Tàu, Thành phố Hồ Chí Minh (mã 26506)');
       expect(message).toContain('chưa có mã GHN');
-      expect(message).toContain('npm run ghn:sync-areas');
+      // ADR-239: câu chính cho admin không chứa lệnh; lệnh nằm trong khối chi tiết kỹ thuật.
+      expect(message).not.toContain('npm');
+      const body = (err as UnprocessableEntityException).getResponse() as { detail?: string };
+      expect(body.detail).toContain('npm run ghn:sync-areas');
       expect(fetchMock).not.toHaveBeenCalled();
     });
 

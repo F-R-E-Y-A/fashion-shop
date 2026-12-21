@@ -1,6 +1,12 @@
 export { AdminShipmentController } from './admin-shipment.controller.js';
+export {
+  type DestinationCheck,
+  type DestinationInput,
+  ShippingDestinationService,
+} from './destination.service.js';
 export * from './dto/shipment.dto.js';
 export { GhnCarrierGateway } from './ghn.carrier.js';
+export { type DestinationField, type GhnRejection } from './ghn-rejection.js';
 export { mapGhnStatus } from './ghn-status.map.js';
 export { MockCarrierGateway } from './mock.carrier.js';
 export { ShipmentWebhookController } from './shipment-webhook.controller.js';
