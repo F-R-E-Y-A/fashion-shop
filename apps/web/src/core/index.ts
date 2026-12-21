@@ -24,7 +24,7 @@ export {
   setAccessTokenGetter,
   setAuthenticatedRequester,
 } from './http.js';
-export { responsiveImageProps } from './image.js';
+export { responsiveImageProps, retryOriginalImage } from './image.js';
 export { configureUncertainQueryDefaults, queryClient } from './queryClient.js';
 export {
   classifyRequestError,

@@ -1,10 +1,13 @@
 /* Bang cookie theo chuan V2.1: lop noi bo goc nen Espresso, tit khoi nho, hai nut bo tron.
    Nam trong khung cua hang nen doc duoc --bottom-nav-h de ne thanh dieu huong day, va --float-offset
-   (thanh mua dinh cua trang san pham dat tren goc tai lieu) de khong che thanh mua. */
+   (thanh mua dinh cua trang san pham dat tren goc tai lieu) de khong che thanh mua.
+   Ne thanh mua bang transform, khong bang bottom: thanh mua hien sau khi trang co du lieu, doi bottom
+   la dich bo cuc (Lighthouse 21/12 do CLS 0,54 tren trang san pham), transform thi khong (ADR-241). */
 .banner {
   position: fixed;
   inset-inline: 16px;
-  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + var(--float-offset, 0px) + 16px);
+  bottom: calc(var(--bottom-nav-h) + var(--safe-b) + 16px);
+  transform: translateY(calc(-1 * var(--float-offset, 0px)));
   z-index: 45;
   margin-inline: auto;
   max-width: 920px;

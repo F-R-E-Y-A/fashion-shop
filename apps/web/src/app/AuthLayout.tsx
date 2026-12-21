@@ -7,10 +7,13 @@ import styles from './AuthLayout.module.css';
 
 /** Dung chung asset voi header/footer (ban ivory tren nen espresso): xem StoreLayout ve viewBox cat theo manifest. */
 const WORDMARK_IVORY = {
-  src: '/images/brand/freya/wordmark-ivory.png',
+  src: '/images/brand/freya/web/wordmark-ivory-600.webp',
   viewBox: '58 177 2031 351',
 };
-const SYMBOL_IVORY = { src: '/images/brand/freya/symbol-ivory.png', viewBox: '212 129 878 994' };
+const SYMBOL_IVORY = {
+  src: '/images/brand/freya/web/symbol-ivory-1254.webp',
+  viewBox: '212 129 878 994',
+};
 
 function SymbolIvory({ className }: { className?: string }) {
   return (

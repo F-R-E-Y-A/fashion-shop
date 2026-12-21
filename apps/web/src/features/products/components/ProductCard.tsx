@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { formatPrice, responsiveImageProps } from '@/core';
+import { formatPrice, responsiveImageProps, retryOriginalImage } from '@/core';
 import { RatingBadge } from '@/features/reviews';
 
 import type { Product } from '../api/index.js';
@@ -76,7 +76,9 @@ export function ProductCard({
               loading={imageLoading === 'lazy' ? 'lazy' : 'eager'}
               fetchPriority={imageLoading === 'high' ? 'high' : undefined}
               decoding="async"
-              onError={() => setImageFailed(true)}
+              onError={(event) => {
+                if (!retryOriginalImage(event.currentTarget)) setImageFailed(true);
+              }}
             />
           ) : (
             <span className={styles.missing}>Ảnh không khả dụng</span>
@@ -88,7 +90,9 @@ export function ProductCard({
               alt=""
               loading="lazy"
               decoding="async"
-              onError={() => setHoverFailed(true)}
+              onError={(event) => {
+                if (!retryOriginalImage(event.currentTarget)) setHoverFailed(true);
+              }}
             />
           )}
           {percent > 0 && <span className={styles.badge}>−{percent}%</span>}
