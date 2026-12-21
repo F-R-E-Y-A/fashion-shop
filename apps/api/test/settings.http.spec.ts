@@ -88,6 +88,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
     expect(pubRes.body).toMatchObject({
       shopName: 'F.R.E.Y.A.',
       freeShipThreshold: '500000.00',
+      memberFreeShipThreshold: '350000.00',
     });
     expect('lowStockThreshold' in pubRes.body).toBe(false);
   });
@@ -96,7 +97,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
     const variant = await t.prisma.productVariant.findFirstOrThrow({ orderBy: { id: 'asc' } });
     await t.prisma.productVariant.update({
       where: { id: variant.id },
-      data: { listPrice: '350000.00', salePrice: null },
+      data: { listPrice: '340000.00', salePrice: null },
     });
     await t.prisma.inventory.create({
       data: { productVariantId: variant.id, quantityOnHand: 10 },
@@ -107,7 +108,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .send({ variantId: variant.id, quantity: 1 })
       .expect(201);
 
-    // Mac dinh 500.000d -> don 350.000d tinh phi 30.000d
+    // Don dat bang tai khoan: nguong thanh vien mac dinh 350.000d -> don 340.000d tinh phi 30.000d
     const before = await t.http
       .post('/api/checkout/preview')
       .set(customerAuth())
@@ -115,7 +116,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .expect(201);
     expect(before.body.shippingFeeAmount).toBe('30000.00');
 
-    // Admin ha nguong freeship xuong 300.000d -> bao gia thanh 0.00 ngay lap tuc
+    // Admin ha nguong chung xuong 300.000d -> nguong thanh vien keo theo (ADR-244), bao gia 0.00 ngay
     await t.http
       .patch('/api/admin/settings')
       .set(adminAuth())
@@ -129,7 +130,7 @@ describe('PH-03 cài đặt shop và CMS trang chủ HTTP PostgreSQL', () => {
       .expect(201);
     expect(lowered.body.shippingFeeAmount).toBe('0.00');
 
-    // Admin tang nguong len 600.000d -> bao gia tinh phi tro lai
+    // Admin tang nguong chung len 600.000d -> nguong thanh vien ve 350.000d, bao gia tinh phi tro lai
     await t.http
       .patch('/api/admin/settings')
       .set(adminAuth())

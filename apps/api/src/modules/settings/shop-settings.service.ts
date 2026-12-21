@@ -22,6 +22,7 @@ import {
   DEFAULT_FREE_SHIP_THRESHOLD,
   DEFAULT_HOTLINE,
   DEFAULT_LOW_STOCK_THRESHOLD,
+  DEFAULT_MEMBER_FREE_SHIP_THRESHOLD,
   DEFAULT_SHOP_NAME,
   DEFAULT_TAX_CODE,
   type HomepageCmsConfig,
@@ -40,6 +41,7 @@ interface ShopSettingsSnapshot {
   taxCode: string;
   hotline: string;
   freeShipThreshold: string;
+  memberFreeShipThreshold: string;
   lowStockThreshold: number;
   homepage: HomepageCmsConfig;
   updatedAt: string | null;
@@ -51,6 +53,13 @@ interface CacheEntry {
 }
 
 const CACHE_TTL_MS = 30_000;
+
+/** ADR-238: thanh vien khong bao gio chiu nguong cao hon khach, ke ca khi admin vua ha nguong chung. */
+function effectiveMemberThreshold(
+  s: Pick<ShopSettingsSnapshot, 'freeShipThreshold' | 'memberFreeShipThreshold'>,
+) {
+  return Decimal.min(s.memberFreeShipThreshold, s.freeShipThreshold).toFixed(2);
+}
 
 /** Khoa moi thang khoa cu khi cung gui; khoa cu chi con de trang quan tri cu luu duoc (ADR-218). */
 function mergeVisibility(
@@ -98,6 +107,7 @@ export class ShopSettingsService {
       taxCode: string;
       hotline: string;
       freeShipThreshold: { toFixed: (dp?: number) => string } | string | number;
+      memberFreeShipThreshold?: { toFixed: (dp?: number) => string } | string | number;
       lowStockThreshold: number;
       homepageConfig: unknown;
       updatedAt: Date;
@@ -109,22 +119,27 @@ export class ShopSettingsService {
         taxCode: DEFAULT_TAX_CODE,
         hotline: DEFAULT_HOTLINE,
         freeShipThreshold: DEFAULT_FREE_SHIP_THRESHOLD,
+        memberFreeShipThreshold: DEFAULT_MEMBER_FREE_SHIP_THRESHOLD,
         lowStockThreshold: DEFAULT_LOW_STOCK_THRESHOLD,
         homepage: cloneDefaultHomepageConfig(),
         updatedAt: null,
       };
     }
 
-    const threshold =
-      typeof row.freeShipThreshold === 'object' && row.freeShipThreshold !== null
-        ? new Decimal(row.freeShipThreshold.toFixed(2)).toFixed(2)
-        : new Decimal(row.freeShipThreshold).toFixed(2);
+    const money = (value: { toFixed: (dp?: number) => string } | string | number) =>
+      typeof value === 'object' && value !== null
+        ? new Decimal(value.toFixed(2)).toFixed(2)
+        : new Decimal(value).toFixed(2);
+    const threshold = money(row.freeShipThreshold);
 
     return {
       shopName: row.shopName || DEFAULT_SHOP_NAME,
       taxCode: row.taxCode ?? DEFAULT_TAX_CODE,
       hotline: row.hotline ?? DEFAULT_HOTLINE,
       freeShipThreshold: threshold,
+      memberFreeShipThreshold: money(
+        row.memberFreeShipThreshold ?? DEFAULT_MEMBER_FREE_SHIP_THRESHOLD,
+      ),
       lowStockThreshold: row.lowStockThreshold,
       homepage: normalizeHomepageConfig(row.homepageConfig),
       updatedAt: row.updatedAt.toISOString(),
@@ -157,6 +172,7 @@ export class ShopSettingsService {
       taxCode: s.taxCode,
       hotline: s.hotline,
       freeShipThreshold: s.freeShipThreshold,
+      memberFreeShipThreshold: effectiveMemberThreshold(s),
       homepage: withLegacyVisibility(s.homepage),
       updatedAt: s.updatedAt,
     };
@@ -170,15 +186,31 @@ export class ShopSettingsService {
       taxCode: s.taxCode,
       hotline: s.hotline,
       freeShipThreshold: s.freeShipThreshold,
+      memberFreeShipThreshold: s.memberFreeShipThreshold,
       lowStockThreshold: s.lowStockThreshold,
       homepage: withLegacyVisibility(s.homepage),
       updatedAt: s.updatedAt,
     };
   }
 
-  async getFreeShipThreshold(tx?: Prisma.TransactionClient): Promise<Decimal> {
+  /** ADR-238 quyen loi 1: don dat bang tai khoan dung nguong thanh vien, don khach dung nguong chung. */
+  async getFreeShipThreshold(
+    tx?: Prisma.TransactionClient,
+    options: { member?: boolean } = {},
+  ): Promise<Decimal> {
     const s = await this.loadSnapshot(tx);
-    return new Decimal(s.freeShipThreshold);
+    return new Decimal(options.member ? effectiveMemberThreshold(s) : s.freeShipThreshold);
+  }
+
+  /** Hai nguong de bao khach "dang nhap de duoc freeship tu ..." (ADR-238). */
+  async getFreeShipThresholds(
+    tx?: Prisma.TransactionClient,
+  ): Promise<{ guest: Decimal; member: Decimal }> {
+    const s = await this.loadSnapshot(tx);
+    return {
+      guest: new Decimal(s.freeShipThreshold),
+      member: new Decimal(effectiveMemberThreshold(s)),
+    };
   }
 
   async getLowStockThreshold(tx?: Prisma.TransactionClient): Promise<number> {
@@ -356,6 +388,20 @@ export class ShopSettingsService {
         dto.freeShipThreshold !== undefined
           ? new Decimal(dto.freeShipThreshold).toFixed(2)
           : current.freeShipThreshold;
+      const nextMemberFreeShipThreshold =
+        dto.memberFreeShipThreshold !== undefined
+          ? new Decimal(dto.memberFreeShipThreshold).toFixed(2)
+          : current.memberFreeShipThreshold;
+      // ADR-238: admin dat nguong thanh vien cao hon nguong chung thi tu choi. Chi ha nguong chung
+      // thi khong chan: luc doc, thanh vien dung so nho hon (effectiveMemberThreshold).
+      if (
+        dto.memberFreeShipThreshold !== undefined &&
+        new Decimal(nextMemberFreeShipThreshold).gt(nextFreeShipThreshold)
+      ) {
+        throw new BadRequestException(
+          'Ngưỡng freeship thành viên không được cao hơn ngưỡng freeship chung.',
+        );
+      }
       const nextLowStockThreshold =
         dto.lowStockThreshold !== undefined ? dto.lowStockThreshold : current.lowStockThreshold;
       const nextHomepage = this.mergeHomepage(current.homepage, dto.homepage, resolvedHeroImageUrl);
@@ -378,6 +424,7 @@ export class ShopSettingsService {
           taxCode: nextTaxCode,
           hotline: nextHotline,
           freeShipThreshold: nextFreeShipThreshold,
+          memberFreeShipThreshold: nextMemberFreeShipThreshold,
           lowStockThreshold: nextLowStockThreshold,
           homepageConfig: nextHomepage as unknown as Prisma.InputJsonValue,
           updatedAt: nextUpdatedAt,
@@ -387,6 +434,7 @@ export class ShopSettingsService {
           taxCode: nextTaxCode,
           hotline: nextHotline,
           freeShipThreshold: nextFreeShipThreshold,
+          memberFreeShipThreshold: nextMemberFreeShipThreshold,
           lowStockThreshold: nextLowStockThreshold,
           homepageConfig: nextHomepage as unknown as Prisma.InputJsonValue,
           updatedAt: nextUpdatedAt,
@@ -398,6 +446,7 @@ export class ShopSettingsService {
       if (dto.taxCode !== undefined) changedFields.push('taxCode');
       if (dto.hotline !== undefined) changedFields.push('hotline');
       if (dto.freeShipThreshold !== undefined) changedFields.push('freeShipThreshold');
+      if (dto.memberFreeShipThreshold !== undefined) changedFields.push('memberFreeShipThreshold');
       if (dto.lowStockThreshold !== undefined) changedFields.push('lowStockThreshold');
       if (dto.homepage !== undefined) changedFields.push('homepage');
 
@@ -410,6 +459,7 @@ export class ShopSettingsService {
           metadata: {
             changedFields,
             freeShipThreshold: nextFreeShipThreshold,
+            memberFreeShipThreshold: nextMemberFreeShipThreshold,
             lowStockThreshold: nextLowStockThreshold,
           } as Prisma.InputJsonValue,
         },
@@ -424,6 +474,7 @@ export class ShopSettingsService {
       taxCode: updated.taxCode,
       hotline: updated.hotline,
       freeShipThreshold: updated.freeShipThreshold,
+      memberFreeShipThreshold: updated.memberFreeShipThreshold,
       lowStockThreshold: updated.lowStockThreshold,
       homepage: withLegacyVisibility(updated.homepage),
       updatedAt: updated.updatedAt,

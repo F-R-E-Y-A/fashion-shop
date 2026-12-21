@@ -133,6 +133,7 @@ export class PromotionsService {
     subtotalInput: string | number,
     userId?: string,
     items?: CartCategories,
+    options: { recipientPhone?: string } = {},
   ): Promise<VoucherApplyResult> {
     const subtotal = new Decimal(subtotalInput);
     if (subtotal.lte(0)) {
@@ -142,7 +143,16 @@ export class PromotionsService {
       where: { code: code.trim().toUpperCase() },
       include: voucherUsageInclude,
     });
-    const assessment = await this.assessVoucher(voucher, subtotal, items, new Date(), userId);
+    const assessment = await this.assessVoucher(
+      voucher,
+      subtotal,
+      items,
+      new Date(),
+      userId,
+      undefined,
+      undefined,
+      options.recipientPhone,
+    );
     if (assessment.application) return assessment.application;
     if (assessment.reasonCode === 'UNAVAILABLE') throw new NotFoundException(assessment.message);
     throw new BadRequestException(assessment.message);
@@ -156,6 +166,7 @@ export class PromotionsService {
     userId?: string,
     userUsageCount?: number,
     getMetrics: (id: string) => Promise<CustomerMetrics> = (id) => this.getCustomerMetrics(id),
+    recipientPhone?: string,
   ): Promise<VoucherEligibility> {
     if (!voucher || voucher.status !== VoucherStatus.ACTIVE) {
       return voucherDenied('UNAVAILABLE', 'Mã giảm giá không tồn tại hoặc đã ngừng kích hoạt');
@@ -227,6 +238,12 @@ export class PromotionsService {
           'Bạn đã dùng hết số lượt áp dụng cho phép của mã giảm giá này',
         );
       }
+    }
+
+    // ADR-238 quyen loi 5: ma chao mung chi cho don dau dat bang tai khoan, moi SDT nhan hang mot lan.
+    if (voucher.isWelcome) {
+      const denied = await this.welcomeDenial(voucher.id, userId, recipientPhone);
+      if (denied) return denied;
     }
 
     if (voucher.code === 'CHAOBANMOI') {
@@ -367,6 +384,11 @@ export class PromotionsService {
     );
     const offers = assessments
       .filter((offer) => offer.voucher.status === VoucherStatus.ACTIVE)
+      // ADR-238: ma chao mung chi hien (va tu ap) cho thanh vien dung duoc, hoac khi khach tu go ma.
+      .filter(
+        (offer) =>
+          !offer.voucher.isWelcome || offer.eligible || offer.voucher.code === normalizedCode,
+      )
       .sort(
         (a, b) =>
           Number(b.eligible) - Number(a.eligible) ||
@@ -480,6 +502,8 @@ export class PromotionsService {
         AND (v.starts_at IS NULL OR v.starts_at <= ${now})
         AND (v.ends_at IS NULL OR v.ends_at >= ${now})
         AND (v.usage_limit IS NULL OR COALESCE(u.usage_count, 0) < v.usage_limit)
+        -- ADR-238: ma chao mung gui qua email sau khi xac minh, khong bay o danh sach cong khai.
+        AND NOT v.is_welcome
       ORDER BY v.created_at DESC, v.id DESC
       LIMIT 20
     `;
@@ -557,6 +581,85 @@ export class PromotionsService {
   }
 
   /**
+   * ADR-238 quyen loi 5. Don "dat bang tai khoan" bo qua don khach vua gan vao tai khoan (co dong
+   * guest_orders): khach mua khong can tai khoan roi tao tai khoan o trang cam on van duoc ma vua
+   * hua. Bo qua don huy va don da dung chinh ma nay (luot dung do do perUserLimit chan).
+   */
+  private async welcomeDenial(
+    voucherId: string,
+    userId: string | undefined,
+    recipientPhone: string | undefined,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<VoucherEligibility | null> {
+    if (!userId) {
+      return voucherDenied(
+        'LOGIN_REQUIRED',
+        'Mã chào mừng dành cho thành viên. Đăng nhập để dùng mã cho đơn đầu tiên.',
+      );
+    }
+    // Moi tai khoan mot lan, ke ca khi admin de trong perUserLimit.
+    if ((await db.voucherUsage.count({ where: { voucherId, userId } })) > 0) {
+      return voucherDenied('CUSTOMER_LIMIT', 'Bạn đã dùng mã chào mừng này.');
+    }
+    const placed = await db.order.count({
+      where: {
+        userId,
+        status: { not: 'CANCELLED' },
+        guestOrder: { is: null },
+        NOT: { voucherUsage: { is: { voucherId } } },
+      },
+    });
+    if (placed > 0) {
+      return voucherDenied(
+        'CUSTOMER_SEGMENT',
+        'Mã chào mừng chỉ dùng cho đơn đầu tiên đặt bằng tài khoản.',
+      );
+    }
+    if (recipientPhone && (await this.welcomePhoneUsed(voucherId, recipientPhone, db))) {
+      return voucherDenied('PHONE_LIMIT', 'Số điện thoại nhận hàng này đã dùng mã chào mừng.');
+    }
+    return null;
+  }
+
+  /**
+   * Ma chao mung dang chay (ADR-238): ban moi sua gan nhat neu admin bat nhieu ma. Trang quyen loi
+   * chi can so tien; email chao mung can ca ma.
+   */
+  async welcomeVoucher(db: Prisma.TransactionClient | PrismaService = this.prisma) {
+    const now = new Date();
+    const voucher = await db.voucher.findFirst({
+      where: {
+        isWelcome: true,
+        status: VoucherStatus.ACTIVE,
+        AND: [
+          { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+          { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+        ],
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      include: voucherUsageInclude,
+    });
+    if (!voucher) return null;
+    if (voucher.usageLimit !== null && voucher._count.usages >= voucher.usageLimit) return null;
+    return {
+      code: voucher.code,
+      discountType: voucher.discountType,
+      discountValue: voucher.discountValue.toFixed(2),
+      maxDiscountAmount: voucher.maxDiscountAmount?.toFixed(2) ?? null,
+      minOrderAmount: voucher.minOrderAmount?.toFixed(2) ?? null,
+      endsAt: voucher.endsAt?.toISOString() ?? null,
+    };
+  }
+
+  private async welcomePhoneUsed(
+    voucherId: string,
+    recipientPhone: string,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    return (await db.voucherUsage.count({ where: { voucherId, recipientPhone } })) > 0;
+  }
+
+  /**
    * Ghi nhan luot su dung voucher khi don hang tao thanh cong.
    * Ham nay duoc goi tu OrderModule trong transaction.
    */
@@ -566,6 +669,8 @@ export class PromotionsService {
       orderId: string;
       userId?: string;
       discountAmount: string | Decimal;
+      /** SDT nhan hang cua don; ma chao mung chan dung lai cung SDT duoi khoa dong voucher. */
+      recipientPhone?: string | null;
     },
     tx?: Prisma.TransactionClient,
   ) {
@@ -581,6 +686,7 @@ export class PromotionsService {
           perUserLimit: number | null;
           startsAt: Date | null;
           endsAt: Date | null;
+          isWelcome: boolean;
         }>
       >`
         SELECT
@@ -592,7 +698,8 @@ export class PromotionsService {
           "usage_limit" AS "usageLimit",
           "per_user_limit" AS "perUserLimit",
           "starts_at" AS "startsAt",
-          "ends_at" AS "endsAt"
+          "ends_at" AS "endsAt",
+          "is_welcome" AS "isWelcome"
         FROM "vouchers"
         WHERE "id" = ${params.voucherId}::uuid
         FOR UPDATE
@@ -641,12 +748,23 @@ export class PromotionsService {
         }
       }
 
+      // Hai tai khoan cung SDT dat cung luc: khoa FOR UPDATE o tren xep hang hai luot, luot sau thay
+      // dong cua luot truoc.
+      if (
+        voucher.isWelcome &&
+        params.recipientPhone &&
+        (await this.welcomePhoneUsed(params.voucherId, params.recipientPhone, db))
+      ) {
+        throw new BadRequestException('Số điện thoại nhận hàng này đã dùng mã chào mừng.');
+      }
+
       return db.voucherUsage.create({
         data: {
           voucherId: params.voucherId,
           orderId: params.orderId,
           userId: params.userId ?? null,
           discountAmount: new Decimal(params.discountAmount),
+          recipientPhone: params.recipientPhone ?? null,
         },
       });
     };
@@ -776,6 +894,7 @@ export class PromotionsService {
           categorySlug: dto.categorySlug,
           usageLimit: dto.usageLimit ?? null,
           perUserLimit: dto.perUserLimit ?? null,
+          isWelcome: dto.isWelcome ?? false,
           startsAt: dto.startsAt ? new Date(dto.startsAt) : null,
           endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
         },
@@ -960,6 +1079,7 @@ export class PromotionsService {
       if (dto.categorySlug !== undefined) data.categorySlug = dto.categorySlug;
       if (dto.usageLimit !== undefined) data.usageLimit = targetUsageLimit ?? null;
       if (dto.perUserLimit !== undefined) data.perUserLimit = targetPerUserLimit ?? null;
+      if (dto.isWelcome !== undefined) data.isWelcome = dto.isWelcome;
       if (dto.startsAt !== undefined) data.startsAt = mergedStartsAt;
       if (dto.endsAt !== undefined) data.endsAt = mergedEndsAt;
 
@@ -1587,6 +1707,7 @@ export class PromotionsService {
       categorySlug?: string | null;
       usageLimit: number | null;
       perUserLimit: number | null;
+      isWelcome?: boolean;
       startsAt: Date | null;
       endsAt: Date | null;
       createdAt: Date;
@@ -1605,6 +1726,7 @@ export class PromotionsService {
       ...(v.categorySlug ? { categorySlug: v.categorySlug } : {}),
       usageLimit: v.usageLimit,
       perUserLimit: v.perUserLimit,
+      isWelcome: v.isWelcome ?? false,
       usageCount,
       startsAt: v.startsAt ? v.startsAt.toISOString() : null,
       endsAt: v.endsAt ? v.endsAt.toISOString() : null,

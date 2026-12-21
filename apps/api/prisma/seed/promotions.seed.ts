@@ -46,6 +46,18 @@ export const SAMPLE_VOUCHERS = [
     usageLimit: 20,
     perUserLimit: 1,
   },
+  // ADR-238 quyen loi 5 (D3, gia dinh moc Shopee 50K, admin doi duoc): ma chao mung gui qua email sau
+  // khi xac minh; don dau dat bang tai khoan, moi tai khoan va moi SDT nhan hang mot lan.
+  {
+    id: '00000000-0000-4000-8000-000000000105',
+    code: 'CHAOMUNG50',
+    status: VoucherStatus.ACTIVE,
+    discountType: DiscountType.FIXED_AMOUNT,
+    discountValue: '50000',
+    minOrderAmount: '300000',
+    perUserLimit: 1,
+    isWelcome: true,
+  },
 ];
 
 export const SAMPLE_PROMOTIONS = [

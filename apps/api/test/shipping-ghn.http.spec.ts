@@ -8,6 +8,7 @@ import type { Prisma } from '../src/generated/prisma/client.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { membersUseGuestFreeShipThreshold } from './helpers/settings.js';
 
 describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)', () => {
   const originalWebhookSecret = process.env.SHIPPING_WEBHOOK_SECRET;
@@ -53,6 +54,7 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
 
   beforeEach(async () => {
     await resetDatabase(t.prisma);
+    await membersUseGuestFreeShipThreshold(t.prisma);
     const customer = await t.prisma.user.create({
       data: { email: 'ship-customer@fixture.test', passwordHash: 'not-used', status: 'ACTIVE' },
     });

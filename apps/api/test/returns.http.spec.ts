@@ -17,6 +17,7 @@ import { RefundAccountService } from '../src/modules/returns/refund-account.serv
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { FakeImageStorage } from './helpers/fake-image-storage.js';
 import { type Actor, type ReviewWorld, setupReviewWorld } from './helpers/review-flow.js';
+import { membersUseGuestFreeShipThreshold } from './helpers/settings.js';
 
 const DAY_MS = 86_400_000;
 const secret = 'isolated-test-secret-not-a-merchant-credential';
@@ -241,6 +242,7 @@ describe('UC-14.1, UC-14.2 tra hang va hoan tien (PostgreSQL + cong VNPAY gia)',
     refundCalls = 0;
     storage.reset();
     w = await setupReviewWorld(t);
+    await membersUseGuestFreeShipThreshold(t.prisma);
   });
   afterAll(async () => {
     await t?.close();

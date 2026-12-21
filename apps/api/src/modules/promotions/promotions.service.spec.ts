@@ -533,8 +533,38 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
           orderId: 'o-1',
           userId: 'u-1',
           discountAmount: new Decimal(50000),
+          recipientPhone: null,
         },
       });
+    });
+
+    it('ADR-238 mã chào mừng: SĐT nhận hàng đã dùng mã thì từ chối dưới khoá dòng voucher, không ghi lượt', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        {
+          id: 'v-w',
+          code: 'CHAOMUNG50',
+          status: 'ACTIVE',
+          usageLimit: null,
+          perUserLimit: 1,
+          startsAt: null,
+          endsAt: null,
+          isWelcome: true,
+        },
+      ]);
+      prisma.voucherUsage.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+      await expect(
+        service.recordVoucherUsage({
+          voucherId: 'v-w',
+          orderId: 'o-2',
+          userId: 'u-2',
+          discountAmount: '50000',
+          recipientPhone: '0901234567',
+        }),
+      ).rejects.toThrow('Số điện thoại nhận hàng này đã dùng mã chào mừng.');
+      expect(prisma.voucherUsage.count).toHaveBeenLastCalledWith({
+        where: { voucherId: 'v-w', recipientPhone: '0901234567' },
+      });
+      expect(prisma.voucherUsage.create).not.toHaveBeenCalled();
     });
 
     it('báo lỗi khi voucher đã hết lượt sử dụng toàn hệ thống (usageLimit)', async () => {

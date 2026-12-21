@@ -331,6 +331,7 @@ export class CheckoutService {
     subtotal: string,
     items: NonNullable<EvaluatePromotionsDto['items']>,
     input: DiscountInput,
+    recipientPhone?: string,
   ): Promise<AppliedDiscount | null> {
     if (input.voucherCode && input.promotionId)
       throw discountInvalid('Mỗi đơn chỉ áp dụng một ưu đãi.');
@@ -347,6 +348,7 @@ export class CheckoutService {
           subtotal,
           userId,
           items,
+          { recipientPhone },
         );
         return {
           kind: 'VOUCHER',
@@ -535,7 +537,14 @@ export class CheckoutService {
     const subtotalAmount = items
       .reduce((sum, item) => sum.plus(new Decimal(item.price).times(item.quantity)), new Decimal(0))
       .toFixed(2);
-    const rawAppliedDiscount = await this.discount(owner, subtotalAmount, items, discountInput);
+    // ADR-238: SDT nhan hang de ma chao mung chan dung lai qua tai khoan khac.
+    const rawAppliedDiscount = await this.discount(
+      owner,
+      subtotalAmount,
+      items,
+      discountInput,
+      address.phone,
+    );
     // BUG-050: kep so tien giam trong [0, subtotal] va chan don tong <= 0 (422) truoc CHECK DB payments_amount_positive_ck.
     const clampedDiscount = rawAppliedDiscount
       ? Decimal.min(
@@ -556,8 +565,10 @@ export class CheckoutService {
       prefetchedCarrier.weightGrams === weightGrams
         ? prefetchedCarrier.quote
         : undefined;
+    // ADR-238 quyen loi 1: don dat bang tai khoan dung nguong freeship thanh vien.
     const shipping = await this.shipping.quote(address.administrativeAreaId, afterDiscount, tx, {
       carrierQuote,
+      member: accountOf(owner) !== undefined,
     });
     const totalAmount = new Decimal(afterDiscount).plus(shipping.fee).toFixed(2);
     if (new Decimal(totalAmount).lte(0)) {
@@ -608,6 +619,7 @@ export class CheckoutService {
       carrierShippingFee: shipping.carrierFee,
       estimatedDeliveryAt: shipping.expectedDeliveryAt,
       freeShippingThreshold: shipping.freeShippingThreshold,
+      memberFreeShippingThreshold: shipping.memberFreeShippingThreshold,
       totalAmount,
       paymentConfigured: this.payments.gateways.list().some((gateway) => gateway.configured),
       gateways: this.payments.gateways
@@ -891,6 +903,7 @@ export class CheckoutService {
                   orderId: order.id,
                   userId: accountOf(owner),
                   discountAmount: quote.discountAmount,
+                  recipientPhone: quote.address.phone,
                 },
                 tx,
               );

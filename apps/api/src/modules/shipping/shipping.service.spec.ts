@@ -40,6 +40,7 @@ describe('ShippingService', () => {
         source: 'RATE_TABLE',
         expectedDeliveryAt: null,
         freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
     });
 
@@ -62,6 +63,7 @@ describe('ShippingService', () => {
         source: 'RATE_TABLE',
         expectedDeliveryAt: null,
         freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
     });
 
@@ -87,12 +89,18 @@ describe('ShippingService', () => {
         },
       } as unknown as Prisma.TransactionClient;
       const mockPrisma = {} as unknown as PrismaService;
+      const pair = (guest: string, member: string) => ({
+        guest: new Decimal(guest),
+        member: new Decimal(member),
+      });
       const getFreeShipThreshold = vi
         .fn()
-        .mockResolvedValueOnce(new Decimal('300000.00'))
-        .mockResolvedValueOnce(new Decimal('800000.00'))
-        .mockResolvedValueOnce(new Decimal('0.00'));
-      const mockSettings = { getFreeShipThreshold } as unknown as ShopSettingsService;
+        .mockResolvedValueOnce(pair('300000.00', '300000.00'))
+        .mockResolvedValueOnce(pair('800000.00', '600000.00'))
+        .mockResolvedValueOnce(pair('0.00', '0.00'));
+      const mockSettings = {
+        getFreeShipThresholds: getFreeShipThreshold,
+      } as unknown as ShopSettingsService;
 
       const service = new ShippingService(
         mockPrisma,
@@ -122,6 +130,7 @@ describe('ShippingService', () => {
         source: 'GHN',
         expectedDeliveryAt: '2026-12-06T10:00:00.000Z',
         freeShippingThreshold: 300_000,
+        memberFreeShippingThreshold: 300_000,
       });
 
       const chargedAtHigherThreshold = await service.quote('area-1', '500000.00', mockTx);
@@ -133,6 +142,7 @@ describe('ShippingService', () => {
         source: 'RATE_TABLE',
         expectedDeliveryAt: null,
         freeShippingThreshold: 800_000,
+        memberFreeShippingThreshold: 600_000,
       });
 
       // Nguong = 0 trong cai dat shop -> mien phi ship cho moi don, van giu cuoc GHN goc de doi chieu.
@@ -151,6 +161,43 @@ describe('ShippingService', () => {
         source: 'GHN',
         expectedDeliveryAt: null,
         freeShippingThreshold: 0,
+        memberFreeShippingThreshold: 0,
+      });
+    });
+
+    it('ADR-238 quyền lợi 1: đơn đặt bằng tài khoản dùng ngưỡng freeship thành viên, đơn khách dùng ngưỡng chung', async () => {
+      const mockPrisma = {
+        shippingRate: {
+          findFirst: vi
+            .fn()
+            .mockResolvedValue({ id: 'rate-1', fee: { toFixed: () => '30000.00' } }),
+        },
+      } as unknown as PrismaService;
+      const mockSettings = {
+        getFreeShipThresholds: vi.fn().mockResolvedValue({
+          guest: new Decimal('500000.00'),
+          member: new Decimal('350000.00'),
+        }),
+      } as unknown as ShopSettingsService;
+      const service = new ShippingService(
+        mockPrisma,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        mockSettings,
+      );
+      const member = await service.quote('area-1', '400000.00', undefined, { member: true });
+      const guest = await service.quote('area-1', '400000.00');
+      expect(member).toMatchObject({ fee: '0.00', freeShippingThreshold: 350_000 });
+      expect(guest).toMatchObject({
+        fee: '30000.00',
+        freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
     });
 
@@ -203,6 +250,7 @@ describe('ShippingService', () => {
         source: 'GHN',
         expectedDeliveryAt: '2026-12-05T10:00:00.000Z',
         freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
 
       // Dat nguong freeship: khach tra 0.00 nhung carrierFee van luu cuoc GHN that 39000.00 de doi chieu.
@@ -216,6 +264,7 @@ describe('ShippingService', () => {
         source: 'GHN',
         expectedDeliveryAt: '2026-12-07T10:00:00.000Z',
         freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
     });
 
@@ -267,6 +316,7 @@ describe('ShippingService', () => {
         source: 'RATE_TABLE',
         expectedDeliveryAt: null,
         freeShippingThreshold: 500_000,
+        memberFreeShippingThreshold: 350_000,
       });
 
       const unmappedFallback = await service.resolveCarrierQuote({

@@ -412,6 +412,19 @@ export class UpdateShopSettingsDto {
   @Max(100_000_000, { message: 'Ngưỡng freeship tối đa 100.000.000đ' })
   freeShipThreshold?: number;
 
+  @ApiPropertyOptional({
+    example: 350000,
+    minimum: 0,
+    maximum: 100000000,
+    description:
+      'ADR-238: ngưỡng freeship cho đơn đặt bằng tài khoản, không cao hơn freeShipThreshold',
+  })
+  @WhenDefined()
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Ngưỡng freeship thành viên phải là số hợp lệ' })
+  @Min(0, { message: 'Ngưỡng freeship thành viên không được âm' })
+  @Max(100_000_000, { message: 'Ngưỡng freeship thành viên tối đa 100.000.000đ' })
+  memberFreeShipThreshold?: number;
+
   @ApiPropertyOptional({ example: 5, minimum: 1, maximum: 100 })
   @WhenDefined()
   @IsInt({ message: 'Ngưỡng tồn thấp phải là số nguyên' })
@@ -507,6 +520,8 @@ export class PublicShopSettingsResponse {
   hotline!: string;
   @ApiProperty({ example: '500000.00' })
   freeShipThreshold!: string;
+  @ApiProperty({ example: '350000.00', description: 'ADR-238: ngưỡng freeship của thành viên' })
+  memberFreeShipThreshold!: string;
   @ApiProperty({ type: HomepageCmsResponse, description: 'Cấu hình trang chủ v2 (ADR-218)' })
   homepage!: HomepageCmsView;
   @ApiPropertyOptional({ format: 'date-time', nullable: true })
