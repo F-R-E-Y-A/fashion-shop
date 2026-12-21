@@ -410,7 +410,11 @@ Hai việc để lượt sau, cần Bảo quyết: tự host ba họ phông củ
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: trên bản preview của PR, `/_vercel/image` trả WebP nhỏ; Lighthouse trang sản phẩm CLS dưới 0,1, tổng tải mỗi trang giảm khoảng 1,6 MB; trang tìm kiếm LCP giảm rõ.
-Thực tế: (điền sau khi đo trên preview và staging).
+Thực tế (preview của nhánh tại [74a46e0](https://github.com/F-R-E-Y-A/fashion-shop/commit/74a46e0), 21/12, Chrome máy tính DPR 2, đo bằng Performance API trong trang):
+- Ảnh thẻ trang tìm kiếm đi qua `/_vercel/image`, Chrome chọn 800w, mỗi ảnh 13–65 KB WebP; mốc Lighthouse ghi cùng các ảnh đó 90–211 KB. Trang chủ 28 ảnh qua proxy, không ảnh hỏng; ô danh mục lấy 1200w. Mask hero 56 KB, logo đầu trang 8,9 KB và 14,7 KB.
+- Đường lùi: đổi một ảnh sang URL proxy sai (`w=123`, Vercel trả 400) thì ảnh tự nạp bản gốc, bỏ `srcset`, không hiện chữ "Ảnh không khả dụng".
+- Trang sản phẩm trên máy tính: bảng cookie không còn đi theo `bottom` (`transform` 0 vì máy tính không có thanh mua). Còn một lần dịch 0,095 của khung `.page` lúc dữ liệu về, đo y hệt trên staging ở 97afcac nên có từ trước, không thuộc quyết định này.
+- Bản preview bị Vercel Authentication khoá: phải đăng nhập Vercel mới xem được, Lighthouse dòng lệnh không vào được. Số Lighthouse (LCP, CLS di động, tổng tải) đo lại trên staging sau khi gộp: (điền sau).
 
 ### Điều kiện xem lại
 Vercel trả 402 hay báo gần hạn mức; nhóm chuyển ảnh sản phẩm sang Cloudinary hay kho có thu nhỏ sẵn; rời Vercel.
