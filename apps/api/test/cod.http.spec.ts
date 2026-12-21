@@ -387,8 +387,10 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     const buyers = await Promise.all(
       [1, 2, 3, 4].map((n) => otherBuyer(`dong-thoi-${n}@fixture.test`, '0901234567')),
     );
-    // Ca bon bao gia khi chua co don nao, nen deu thay COD dung duoc.
-    const sends = await Promise.all(buyers.map((buyer) => buyer.placeCod()));
+    // Ca bon bao gia khi chua co don nao, nen deu thay COD dung duoc. Bao gia lan luot: phan dong thoi
+    // can kiem la luc tao don, bon preview cung luc chi lam transaction preview cham tren may CI.
+    const sends: Awaited<ReturnType<(typeof buyers)[number]['placeCod']>>[] = [];
+    for (const buyer of buyers) sends.push(await buyer.placeCod());
     // Bai giu khoa SDT truoc, de ca bon request di qua buoc bao gia roi xep hang o khoa nay. Nha khoa
     // thi tung request dem lai sau khi request truoc commit: thu tu khong phu thuoc may rui.
     let release!: () => void;
