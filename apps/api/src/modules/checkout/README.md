@@ -13,7 +13,7 @@ Hợp đồng HTTP sinh tại Swagger `/api/docs`. Mua không cần tài khoản
 | Hàm | Hợp đồng |
 |---|---|
 | `withOrder(orderId, owner, work)` | Transaction có khoá giỏ của chủ đơn rồi khoá đơn; mọi `orders.transition` của module khác đi qua đây. `owner` là `CartOwner`: id tài khoản, hoặc `{ guestToken }` của đơn khách |
-| `ownerOf(order, tx?)` | Chủ của một đơn để truyền vào `withOrder`: id tài khoản, hoặc giỏ khách lúc đặt; đơn không có cả hai thì 409 ([checkout.service.ts:1007](checkout.service.ts#L1007)) |
+| `ownerOf(order, tx?)` | Chủ của một đơn để truyền vào `withOrder`: id tài khoản, hoặc giỏ khách lúc đặt; đơn không có cả hai thì 409 ([checkout.service.ts:1021](checkout.service.ts#L1021)) |
 | `refundPayment(paymentId, actor, { amount, reason, intentId })` | `claimRefund` dưới `withOrder`, commit, rồi `sendRefund`. Dùng khi caller không có sổ riêng phải ghi cùng lệnh |
 | `claimRefund(paymentId, actor, { amount, reason, intentId }, tx)` | Gọi **trong** `withOrder` của caller: kiểm cổng, đơn, số còn lại rồi ghi lệnh `RECEIVED`; còn lệnh chờ là 409 `REFUND_PENDING`. `intentId` (tiền tố `REFUND-INTENT:`) do caller đặt để đối chiếu khi cổng không trả lời. Caller ghi sổ của mình cùng transaction ([ADR-114](../../../../../docs/features/returns/LOG.md#adr-114)) |
 | `sendRefund(claim)` | Chỉ gọi **sau khi** transaction của `claimRefund` commit: gọi cổng ngoài transaction rồi chốt sổ. Cổng không trả 00 thì lệnh giữ `RECEIVED` và ném 503 `REFUND_PENDING` |

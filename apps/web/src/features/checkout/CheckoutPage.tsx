@@ -92,7 +92,7 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 }
 
 export function CheckoutPage() {
-  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch, isMergingCart } = useAuth();
   const settings = usePublicShopSettings();
   const freeShipNumber = Number(settings.freeShipThreshold);
   const freeShipNote =
@@ -165,7 +165,9 @@ export function CheckoutPage() {
         method: 'POST',
         body: { addressId, ...discountBody },
       }),
-    enabled: !!addressId,
+    // ADR-237: vua dang nhap tu trang thanh toan thi cho gop gio xong moi bao gia, de khong bao
+    // "chua chon san pham" hay bao gia gio cu roi dinh QUOTE_CHANGED khi dat.
+    enabled: !!addressId && !isMergingCart,
     refetchOnWindowFocus: true,
     staleTime: 0,
     gcTime: 0,

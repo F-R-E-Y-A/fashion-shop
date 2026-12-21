@@ -646,19 +646,34 @@ export class CartService {
             isSelected: item.isSelected,
             ...(item.acknowledgedPrice ? { acknowledgedPrice: item.acknowledgedPrice } : {}),
           },
-          update: picking ? { quantity, isSelected: item.isSelected } : { quantity },
+          // Mon khach dang mua giu gia khach da thay (ADR-225), khong bao doi gia thua cho dong cu.
+          update: picking
+            ? {
+                quantity,
+                isSelected: item.isSelected,
+                ...(takeGuest && item.acknowledgedPrice
+                  ? { acknowledgedPrice: item.acknowledgedPrice }
+                  : {}),
+              }
+            : { quantity },
         });
       }
       const deleted = await transaction.cart.deleteMany({
         where: { id: guestCart.id, userId: null },
       });
       if (deleted.count !== 1) throw new ConflictException('Chủ sở hữu giỏ hàng vừa thay đổi.');
+      const cart = await this.readCart(transaction, userCart);
+      // Dem sau readCart: mon khach vua het hang bi readCart tu bo chon thi khong tinh la dang chon.
+      const guestVariants = new Set(guestItems.map((item) => item.productVariantId));
       return {
-        ...(await this.readCart(transaction, userCart)),
+        ...cart,
         merge: {
           intent: picking ? 'checkout' : 'browse',
           mergedLines: guestItems.length,
-          selectedLines: picking ? guestItems.filter((item) => item.isSelected).length : 0,
+          selectedLines: picking
+            ? cart.items.filter((item) => item.isSelected && guestVariants.has(item.variantId))
+                .length
+            : 0,
           reducedLines,
         },
       };

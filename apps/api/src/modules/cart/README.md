@@ -16,11 +16,11 @@ Phân hệ khác nhập qua [index.ts](index.ts): `CartService` và kiểu `Cust
 
 | Hàm | Trả lời việc gì | Nơi gọi ngoài Cart |
 |---|---|---|
-| [`lockForCheckout(owner, tx)`](cart.service.ts#L65) | Khoá advisory theo chủ giỏ trong transaction của caller, cùng khoá mà mọi thao tác giỏ dùng | [checkout.service.ts:786](../checkout/checkout.service.ts#L786), [:1135](../checkout/checkout.service.ts#L1135) |
-| [`checkoutItems(owner, tx)`](cart.service.ts#L100) | Mọi món trong giỏ, kể cả món đã bỏ chọn, để Checkout giải thích vì sao báo giá đổi ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)) | [checkout.service.ts:666](../checkout/checkout.service.ts#L666), [:719](../checkout/checkout.service.ts#L719) |
-| [`checkoutSelection(owner, tx)`](cart.service.ts#L112) | Món khách đã chọn mua, giữ cả món vừa hết hàng hay đổi giá để Checkout báo rõ món nào | [checkout.service.ts:499](../checkout/checkout.service.ts#L499) |
+| [`lockForCheckout(owner, tx)`](cart.service.ts#L65) | Khoá advisory theo chủ giỏ trong transaction của caller, cùng khoá mà mọi thao tác giỏ dùng | [checkout.service.ts:789](../checkout/checkout.service.ts#L789), [:1135](../checkout/checkout.service.ts#L1149) |
+| [`checkoutItems(owner, tx)`](cart.service.ts#L100) | Mọi món trong giỏ, kể cả món đã bỏ chọn, để Checkout giải thích vì sao báo giá đổi ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)) | [checkout.service.ts:669](../checkout/checkout.service.ts#L669), [:719](../checkout/checkout.service.ts#L722) |
+| [`checkoutSelection(owner, tx)`](cart.service.ts#L112) | Món khách đã chọn mua, giữ cả món vừa hết hàng hay đổi giá để Checkout báo rõ món nào | [checkout.service.ts:502](../checkout/checkout.service.ts#L502) |
 | [`consumePurchased(owner, items, tx)`](cart.service.ts#L130) | Gỡ hoặc trừ số lượng món đã mua khi đơn được xác nhận | [settlement.service.ts:114](../checkout/settlement.service.ts#L114), [order-admin.service.ts:138](../checkout/order-admin.service.ts#L138) |
-| [`reselectReleased(owner, variantIds, tx)`](cart.service.ts#L154) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:1203](../checkout/checkout.service.ts#L1203) |
+| [`reselectReleased(owner, variantIds, tx)`](cart.service.ts#L154) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:1217](../checkout/checkout.service.ts#L1217) |
 | [`getCart(userId?, guestToken?)`](cart.service.ts#L346) | Giỏ đúng như API giỏ trả về | [promotions.controller.ts:89](../promotions/promotions.controller.ts#L89) |
 | [`listCustomerCarts(after, take)`](cart.service.ts#L168) | Giỏ tài khoản có ít nhất một dòng, phân trang theo id giỏ; mỗi dòng chỉ có id, biến thể và giá khách đã xác nhận | [cart-alerts.service.ts:73](../notifications/cart-alerts.service.ts#L73) |
 | [`holdItems(itemIds, tx)`](cart.service.ts#L208) | Giữ các dòng giỏ còn tồn tại tới hết transaction của caller, trả id giữ được | [cart-alerts.service.ts:91](../notifications/cart-alerts.service.ts#L91) |

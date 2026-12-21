@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { saveCartMergeNotice } from '@/core';
 import type { CartOffers, CartVoucherOffer } from '@/features/promotions';
 import { DEFAULT_PUBLIC_SHOP_SETTINGS, settingsKeys } from '@/features/settings';
 
@@ -463,6 +464,19 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
       'Đã gộp 2 món từ giỏ trước khi đăng nhập. 1 món giảm số lượng vì cửa hàng chỉ còn đủ chừng đó.',
     );
     expect(sessionStorage.getItem('cartMergeNotice')).toBeNull();
+  });
+
+  it('UC-05.5/AC4 ADR-237 mở giỏ trước khi gộp xong: kết quả gộp lưu sau vẫn hiện ngay, không cần tải lại', async () => {
+    renderCart(async () => ok(fixture()));
+    await screen.findAllByText('Áo thử');
+    expect(screen.queryByTestId('cart-merge-notice')).not.toBeInTheDocument();
+    act(() =>
+      saveCartMergeNotice({ intent: 'browse', mergedLines: 3, selectedLines: 0, reducedLines: [] }),
+    );
+    expect(await screen.findByTestId('cart-merge-notice')).toHaveTextContent(
+      'Đã gộp 3 món từ giỏ trước khi đăng nhập.',
+    );
+    await waitFor(() => expect(sessionStorage.getItem('cartMergeNotice')).toBeNull());
   });
 
   it('mở giỏ lúc đang mất mạng (truy vấn bị treo, chưa có dữ liệu): báo đang tải, không nói giỏ trống; có mạng lại thì hiện giỏ', async () => {
