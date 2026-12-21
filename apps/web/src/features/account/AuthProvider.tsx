@@ -16,6 +16,7 @@ import {
   apiRequest,
   type ApiRequestOptions,
   apiStream,
+  clearCartMergeNotice,
   rememberCartMergeIntent,
   saveCartMergeNotice,
   sessionQueryKeys,
@@ -68,6 +69,11 @@ interface AuthContextValue {
   accessToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  /**
+   * Dang gop gio khach vao tai khoan vua dang nhap (ADR-237). Bat cung luc voi user nen trang thanh
+   * toan doc duoc ngay lan ve dau, khong bao gia tren gio chua gop.
+   */
+  isMergingCart: boolean;
   login(credentials: Credentials): Promise<LoginOutcome>;
   verifyTwoFactor(challengeToken: string, code: string): Promise<void>;
   completeOAuthLogin(
@@ -121,12 +127,23 @@ interface RefreshFlight {
   promise: Promise<RefreshOutcome>;
 }
 
+/** Doc token gio khach ma khong nem khi trinh duyet chan storage. */
+function readGuestToken(): string | null {
+  try {
+    return localStorage.getItem('guestToken');
+  } catch {
+    return null;
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useContext(QueryClientContext);
   const [user, setUser] = useState<AuthenticatedUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loginNotice, setLoginNotice] = useState<string | null>(null);
+  // Mot lan gop cho mot epoch; doi tuong moi moi lan dang nhap de effect gop chay lai ca khi cung user.
+  const [cartMerge, setCartMerge] = useState<{ epoch: number } | null>(null);
   const [authLock] = useState(createAuthLock);
   const accessTokenRef = useRef<string | null>(null);
   const userRef = useRef<AuthenticatedUser | null>(null);
@@ -165,9 +182,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccessToken(next?.accessToken ?? null);
       setUser(next?.user ?? null);
       if (next !== null) setLoginNotice(null);
+      // ADR-237: co gio khach thi danh dau dang gop ngay trong lan render co user; khong co thi bo
+      // y dinh con sot de no khong ap vao lan dang nhap sau.
+      if (next !== null && readGuestToken()) setCartMerge({ epoch: epochRef.current });
+      else {
+        setCartMerge(null);
+        if (next !== null) takeCartMergeIntent();
+      }
       // BUG-008 & BUG-070: doi/ket thuc phien thi xoa uu dai da luu; khoi phuc phien thi xoa neu thuoc tai khoan khac.
       if (previousUserId !== null) {
         clearAppliedPromotion();
+        // Thong bao gop gio thuoc phien vua ket thuc: nguoi sau tren cung tab khong duoc thay.
+        clearCartMergeNotice();
       } else {
         clearAppliedPromotionForOtherUser(nextUserId);
       }
@@ -280,36 +306,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [endLocalSession]);
 
   // Gop gio hang khach vang lai vao gio cua tai khoan ngay khi xac thuc thanh cong (dang nhap,
-  // xac thuc email, hoac khoi phuc phien). Chay dung mot lan moi phien dang nhap: sau khi gop,
+  // xac thuc email, hoac khoi phuc phien). Chay dung mot lan moi epoch co gio khach: sau khi gop,
   // guestToken o localStorage bi xoa nen lan sau khong con gi de gop. Gop that bai thi giu
-  // nguyen guestToken — mon do van con o gio rieng, khong mat du lieu.
-  const mergedForUserId = useRef<string | null>(null);
+  // nguyen guestToken — mon do van con o gio rieng, khong mat du lieu, lan dang nhap sau gop lai.
+  const mergeStarted = useRef<{ epoch: number } | null>(null);
   useEffect(() => {
-    const userId = user?.id;
-    if (!userId) {
-      mergedForUserId.current = null;
+    const run = cartMerge;
+    // StrictMode chay effect hai lan voi cung `run`: chi gui mot request gop.
+    if (!run || mergeStarted.current === run) return;
+    mergeStarted.current = run;
+    const current = () => epochRef.current === run.epoch;
+    const finish = () => setCartMerge((value) => (value === run ? null : value));
+    // ADR-237: y dinh doc mot lan cho lan dang nhap nay.
+    const intent = takeCartMergeIntent();
+    const guestToken = readGuestToken();
+    if (!guestToken) {
+      finish();
       return;
     }
-    if (mergedForUserId.current === userId) return;
-
-    // ADR-237: lay y dinh ngay ca khi khong co gio khach, de y dinh cu khong ap vao lan dang nhap sau.
-    const intent = takeCartMergeIntent();
-    const guestToken = localStorage.getItem('guestToken');
-    if (!guestToken) return;
-    mergedForUserId.current = userId;
-
     void mergeCart(guestToken, intent)
       .then((merged) => {
+        // May chu da xoa gio khach: bo token du phien da doi trong luc cho.
+        if (readGuestToken() === guestToken) localStorage.removeItem('guestToken');
+        if (!current()) return;
         if (merged?.merge) saveCartMergeNotice(merged.merge);
-        if (localStorage.getItem('guestToken') === guestToken)
-          localStorage.removeItem('guestToken');
         void queryClient?.invalidateQueries({ queryKey: cartKeys.all });
+        // Bao gia thanh toan co the da chay truoc khi gop xong (vd tab khac): tinh lai theo gio moi.
+        void queryClient?.invalidateQueries({ queryKey: sessionQueryKeys.scope('checkout') });
       })
       .catch(() => {
-        if (mergedForUserId.current === userId) mergedForUserId.current = null;
-        if (intent === 'checkout') rememberCartMergeIntent('checkout');
+        // Phien da doi (dang xuat, nguoi khac dang nhap) thi y dinh cu khong con la cua ai.
+        if (current() && intent === 'checkout') rememberCartMergeIntent('checkout');
+      })
+      .finally(() => {
+        if (current()) finish();
       });
-  }, [user?.id, queryClient]);
+  }, [cartMerge, queryClient]);
 
   const login = useCallback(
     async (credentials: Credentials): Promise<LoginOutcome> => {
@@ -567,6 +599,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     accessToken,
     isAuthenticated: user !== null,
     isLoading,
+    isMergingCart: cartMerge !== null,
     login,
     verifyTwoFactor,
     completeOAuthLogin,

@@ -6,7 +6,12 @@ import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { CartService } from './cart.service.js';
 import { cartReadStubs } from './test-support.js';
 
-type GuestLine = { productVariantId: string; quantity: number; isSelected: boolean };
+type GuestLine = {
+  productVariantId: string;
+  quantity: number;
+  isSelected: boolean;
+  acknowledgedPrice?: string;
+};
 
 function fixture(
   guestLines: GuestLine[] = [{ productVariantId: 'variant', quantity: 2, isSelected: false }],
@@ -27,6 +32,7 @@ function fixture(
       findUnique: vi.fn(async (_args: unknown) => null as { quantity: number } | null),
       upsert: vi.fn(async (_args: unknown) => ({})),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      update: vi.fn(async () => ({})),
     },
   };
   const prisma = {
@@ -49,6 +55,24 @@ function accountHas(tx: ReturnType<typeof fixture>['transaction'], lines: Record
       .where.cartId_productVariantId.productVariantId;
     return variant in lines ? { quantity: lines[variant]! } : null;
   });
+}
+
+/** Gio tai khoan sau khi gop, de readCart dem mon dang chon nhu that. */
+function accountAfterMerge(
+  tx: ReturnType<typeof fixture>['transaction'],
+  guestLines: GuestLine[],
+  lines: { productVariantId: string; quantity: number; isSelected: boolean }[],
+) {
+  tx.cartItem.findMany.mockImplementation((async ({ where }: { where: { cartId: string } }) =>
+    where.cartId === 'guest'
+      ? guestLines
+      : lines.map((line) => ({
+          ...line,
+          id: `line-${line.productVariantId}`,
+          cartId: 'account',
+          acknowledgedPrice: '199000',
+          createdAt: new Date(0),
+        }))) as never);
 }
 
 const upsertOf = (tx: ReturnType<typeof fixture>['transaction'], variant: string) =>
@@ -243,11 +267,16 @@ describe('UC-05.5 ADR-237: gop gio theo y dinh', () => {
   });
 
   it('UC-05.5/AC6 checkout (ca Mua ngay roi dang nhap): mon dang chon cua khach giu dung so luong va la mon duy nhat dang chon', async () => {
-    const { service, transaction: tx } = fixture([
+    const guest = [
       { productVariantId: 'buy-now', quantity: 1, isSelected: true },
       { productVariantId: 'later', quantity: 2, isSelected: false },
-    ]);
+    ];
+    const { service, transaction: tx } = fixture(guest);
     accountHas(tx, { 'buy-now': 3, later: 4 });
+    accountAfterMerge(tx, guest, [
+      { productVariantId: 'buy-now', quantity: 1, isSelected: true },
+      { productVariantId: 'later', quantity: 4, isSelected: false },
+    ]);
     const result = await service.mergeCarts('guest-token', 'user-a', 'checkout');
     expect(tx.cartItem.updateMany).toHaveBeenCalledWith({
       where: { cartId: 'account' },
@@ -259,6 +288,35 @@ describe('UC-05.5 ADR-237: gop gio theo y dinh', () => {
     expect(upsertOf(tx, 'buy-now')).toMatchObject({ update: { quantity: 1, isSelected: true } });
     expect(upsertOf(tx, 'later')).toMatchObject({ update: { quantity: 4, isSelected: false } });
     expect(result.merge).toMatchObject({ intent: 'checkout', mergedLines: 2, selectedLines: 1 });
+  });
+
+  it('UC-05.5/AC6 so mon dang chon dem sau khi doc lai gio: mon khach vua het hang bi bo chon thi khong tinh', async () => {
+    const guest = [
+      { productVariantId: 'sold-out', quantity: 1, isSelected: true },
+      { productVariantId: 'buy-now', quantity: 1, isSelected: true },
+    ];
+    const { service, transaction: tx, inventory } = fixture(guest);
+    inventory.getAvailableQuantities.mockResolvedValue(
+      new Map([
+        ['sold-out', 0],
+        ['buy-now', 5],
+      ]),
+    );
+    accountAfterMerge(tx, guest, guest);
+    const result = await service.mergeCarts('guest-token', 'user-a', 'checkout');
+    expect(result.merge).toMatchObject({ intent: 'checkout', mergedLines: 2, selectedLines: 1 });
+  });
+
+  it('UC-05.5/AC6 mon khach dang mua gop vao dong cu thi mang theo gia khach da thay (ADR-225)', async () => {
+    const guest = [
+      { productVariantId: 'buy-now', quantity: 1, isSelected: true, acknowledgedPrice: '150000' },
+    ];
+    const { service, transaction: tx } = fixture(guest);
+    accountHas(tx, { 'buy-now': 2 });
+    await service.mergeCarts('guest-token', 'user-a', 'checkout');
+    expect(upsertOf(tx, 'buy-now')).toMatchObject({
+      update: { quantity: 1, isSelected: true, acknowledgedPrice: '150000' },
+    });
   });
 
   it('checkout ma phien khach khong chon mon nao thi gop nhu browse, khong bo chon gio tai khoan', async () => {

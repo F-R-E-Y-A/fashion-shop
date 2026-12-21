@@ -40,6 +40,7 @@ import {
   ShippingService,
 } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
+import { codPhoneLockKey, normalizeCodPhone } from './cod-phone.js';
 import {
   humanizeGatewayError,
   paymentsHoldingMoney,
@@ -316,6 +317,7 @@ export class CheckoutService {
    * rieng theo tai khoan va theo SDT, ben nao cham nguong truoc thi chan: tao tai khoan moi khong lach
    * duoc, va don cua khach vang lai (sau nay) cung bi dem theo SDT. SDT doc tu ban chup dia chi cua
    * don (`shippingAddressSnapshot.phone`), khong them cot vao bang cua Duy (CONTRIBUTING luat 2).
+   * SDT rong hay sai dang thi chi dem theo tai khoan (`normalizeCodPhone`).
    * Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
    */
   async codBlock(
@@ -326,11 +328,14 @@ export class CheckoutService {
     const max = this.config.get('COD_MAX_AMOUNT', { infer: true });
     if (new Decimal(total).gt(max))
       return `Đơn trên ${new Intl.NumberFormat('vi-VN').format(max)}đ cần thanh toán trước.`;
-    const byAccount = { userId: owner.userId };
-    const byPhone = { shippingAddressSnapshot: { path: ['phone'], equals: owner.phone } };
+    const phone = normalizeCodPhone(owner.phone);
+    const byAccount: Prisma.OrderWhereInput = { userId: owner.userId };
+    const byPhone: Prisma.OrderWhereInput | null = phone
+      ? { shippingAddressSnapshot: { path: ['phone'], equals: phone } }
+      : null;
     const limit = this.config.get('COD_MAX_FAILED_DELIVERIES', { infer: true });
-    const failed = (order: typeof byAccount | typeof byPhone) =>
-      db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } });
+    const failed = (order: Prisma.OrderWhereInput | null) =>
+      order ? db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } }) : 0;
     const [failedByAccount, failedByPhone] = await Promise.all([
       failed(byAccount),
       failed(byPhone),
@@ -341,8 +346,8 @@ export class CheckoutService {
       return `Số điện thoại nhận hàng này có ${failedByPhone} đơn COD giao không thành công, vui lòng thanh toán trước.`;
     // ADR-040: don COD cho xac nhan khong chan don moi nhu don tra truoc, nhung co tran.
     const maxPending = this.config.get('COD_MAX_PENDING_ORDERS', { infer: true });
-    const pending = (where: typeof byAccount | typeof byPhone) =>
-      db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } });
+    const pending = (where: Prisma.OrderWhereInput | null) =>
+      where ? db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } }) : 0;
     const [pendingByAccount, pendingByPhone] = await Promise.all([
       pending(byAccount),
       pending(byPhone),
@@ -696,11 +701,21 @@ export class CheckoutService {
             );
           const cod = code === 'COD';
           const codGateway = quote.gateways.find((gateway) => gateway.code === 'COD');
-          if (cod && codGateway && 'unavailableReason' in codGateway)
-            throw new ConflictException({
-              error: 'COD_UNAVAILABLE',
-              message: codGateway.unavailableReason,
-            });
+          let codUnavailable =
+            codGateway && 'unavailableReason' in codGateway ? codGateway.unavailableReason : null;
+          // ADR-236: hai tai khoan khac nhau dat COD cung SDT khong chung khoa gio, nen deu doc duoc
+          // "chua toi tran" o bao gia. Khoa theo SDT roi dem lai: ben sau thay don ben truoc da commit.
+          const codPhone = cod ? normalizeCodPhone(quote.address.phone) : null;
+          if (codPhone && !codUnavailable) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${codPhoneLockKey(codPhone)}, 0))`;
+            codUnavailable = await this.codBlock(
+              { userId: user.id, phone: codPhone },
+              quote.totalAmount,
+              tx,
+            );
+          }
+          if (cod && codUnavailable)
+            throw new ConflictException({ error: 'COD_UNAVAILABLE', message: codUnavailable });
           const due = new Date(
             Date.now() + (cod ? COD_HOLD_DAYS * 24 * 60 : HOLD_MINUTES) * 60_000,
           );

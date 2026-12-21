@@ -11,7 +11,8 @@ import { CheckoutPage } from './CheckoutPage.js';
 import { OrderPage, OrdersPage } from './OrderPage.js';
 import { checkoutKey, type OrderView, type Quote } from './types.js';
 
-const { request, addresses, createAddress, AddressFormStub } = vi.hoisted(() => ({
+const { request, addresses, createAddress, AddressFormStub, authState } = vi.hoisted(() => ({
+  authState: { isMergingCart: false },
   request: vi.fn(),
   addresses: vi.fn(),
   createAddress: vi.fn(),
@@ -22,6 +23,7 @@ vi.mock('@/features/account', () => ({
   useAuth: () => ({
     user: { id: 'u1' },
     isLoading: false,
+    isMergingCart: authState.isMergingCart,
     authenticatedRequest: request,
     getSessionEpoch: () => 1,
   }),
@@ -111,6 +113,7 @@ function show(path = '/thanh-toan', seed?: (client: QueryClient) => void) {
   return client;
 }
 beforeEach(() => {
+  authState.isMergingCart = false;
   request.mockReset();
   addresses.mockReset();
   sessionStorage.clear();
@@ -146,6 +149,30 @@ describe('PH-11 checkout UI', () => {
     expect(createAddress).toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Lưu địa chỉ' })).not.toBeInTheDocument();
     expect(screen.getByText('Đã thêm địa chỉ giao hàng.')).toBeInTheDocument();
+  });
+  it('UC-05.5/AC6 ADR-237 vừa đăng nhập còn đang gộp giỏ thì chưa gọi preview; gộp xong mới báo giá', async () => {
+    authState.isMergingCart = true;
+    request.mockResolvedValue(quote);
+    const client = show();
+    await waitFor(() => expect(addresses).toHaveBeenCalled());
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(request).not.toHaveBeenCalledWith('/checkout/preview', expect.anything());
+    authState.isMergingCart = false;
+    // That ra AuthProvider tat co lam trang ve lai; o day ep ve lai bang so dia chi doi (them mot dia
+    // chi phu, mac dinh van la a1) vi du lieu giong het thi React Query giu nguyen tham chieu.
+    const [main] = await addresses.mock.results[0]!.value;
+    addresses.mockResolvedValue([main, { ...main, id: 'a2', isDefault: false }]);
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: ['addresses', 'u1'] });
+    });
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/checkout/preview', {
+        method: 'POST',
+        body: { addressId: 'a1' },
+      }),
+    );
   });
   it('UC-08.1/AC2 chỉ hiện VNPAY khi MoMo chưa được cấu hình', async () => {
     request.mockResolvedValue({

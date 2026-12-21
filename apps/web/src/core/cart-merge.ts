@@ -20,6 +20,8 @@ export interface CartMergeSummary {
 const INTENT_KEY = 'cartMergeIntent';
 const NOTICE_KEY = 'cartMergeNotice';
 export const CART_MERGE_INTENT_TTL_MS = 15 * 60 * 1000;
+/** Phat khi luu ket qua gop: trang gio dang mo hien thong bao ngay, khong cho tai lai. */
+export const CART_MERGE_NOTICE_EVENT = 'freya:cart-merge-notice';
 
 function storage(): Storage | null {
   try {
@@ -29,15 +31,42 @@ function storage(): Storage | null {
   }
 }
 
+/**
+ * Doc, ghi, xoa ma khong nem: day tran (QuotaExceededError) hay storage bi chan khong duoc lam hong
+ * luong gop gio, nhat la buoc xoa `guestToken` sau khi gop xong.
+ */
+function read(key: string): string | null {
+  try {
+    return storage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string): void {
+  try {
+    storage()?.setItem(key, value);
+  } catch {
+    // bo qua: mat y dinh thi gop nhu browse, mat thong bao thi khong bao
+  }
+}
+
+function remove(key: string): void {
+  try {
+    storage()?.removeItem(key);
+  } catch {
+    // bo qua
+  }
+}
+
 export function rememberCartMergeIntent(intent: CartMergeIntent, now = Date.now()): void {
-  storage()?.setItem(INTENT_KEY, JSON.stringify({ intent, at: now }));
+  write(INTENT_KEY, JSON.stringify({ intent, at: now }));
 }
 
 /** Doc mot lan roi xoa. Khong co, hong hay qua han thi la `browse`. */
 export function takeCartMergeIntent(now = Date.now()): CartMergeIntent {
-  const store = storage();
-  const raw = store?.getItem(INTENT_KEY);
-  store?.removeItem(INTENT_KEY);
+  const raw = read(INTENT_KEY);
+  remove(INTENT_KEY);
   if (!raw) return 'browse';
   try {
     const saved = JSON.parse(raw) as { intent?: unknown; at?: unknown };
@@ -50,11 +79,13 @@ export function takeCartMergeIntent(now = Date.now()): CartMergeIntent {
 
 /** Chi giu khi that su co mon duoc gop; trang gio doc va hien mot lan. */
 export function saveCartMergeNotice(summary: CartMergeSummary): void {
-  if (summary.mergedLines > 0) storage()?.setItem(NOTICE_KEY, JSON.stringify(summary));
+  if (summary.mergedLines <= 0) return;
+  write(NOTICE_KEY, JSON.stringify(summary));
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(CART_MERGE_NOTICE_EVENT));
 }
 
 export function peekCartMergeNotice(): CartMergeSummary | null {
-  const raw = storage()?.getItem(NOTICE_KEY);
+  const raw = read(NOTICE_KEY);
   if (!raw) return null;
   try {
     const summary = JSON.parse(raw) as CartMergeSummary;
@@ -67,5 +98,12 @@ export function peekCartMergeNotice(): CartMergeSummary | null {
 }
 
 export function clearCartMergeNotice(): void {
-  storage()?.removeItem(NOTICE_KEY);
+  remove(NOTICE_KEY);
+}
+
+/** Nghe ket qua gop moi luu; tra ve ham huy dang ky. */
+export function onCartMergeNotice(listener: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  window.addEventListener(CART_MERGE_NOTICE_EVENT, listener);
+  return () => window.removeEventListener(CART_MERGE_NOTICE_EVENT, listener);
 }

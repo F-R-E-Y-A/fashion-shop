@@ -5,6 +5,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
 import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
+import { CheckoutService } from '../src/modules/checkout/checkout.service.js';
+import { codPhoneLockKey } from '../src/modules/checkout/cod-phone.js';
 import { OrdersService } from '../src/modules/orders/index.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
@@ -338,15 +340,22 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
       },
     });
     await t.http.post('/api/cart/items').set(headers).send({ variantId, quantity: 1 }).expect(201);
+    const quote = () =>
+      t.http.post('/api/checkout/preview').set(headers).send({ addressId: address.id }).expect(201);
     const cod = async () =>
-      (
-        await t.http
-          .post('/api/checkout/preview')
-          .set(headers)
-          .send({ addressId: address.id })
-          .expect(201)
-      ).body.gateways.find((gateway: { code: string }) => gateway.code === 'COD');
-    return { cod };
+      (await quote()).body.gateways.find((gateway: { code: string }) => gateway.code === 'COD');
+    /** Bao gia xong moi gui tao don: tra ve request chua await de bai dong thoi tu gom. */
+    const placeCod = async () => {
+      const { fingerprint } = (await quote()).body;
+      return () =>
+        t.http.post('/api/checkout/orders').set(headers).send({
+          addressId: address.id,
+          fingerprint,
+          idempotencyKey: randomUUID(),
+          gateway: 'COD',
+        });
+    };
+    return { cod, placeCod, userId: user.id };
   }
 
   it('UC-07.1/AC19 ADR-236 chống bom theo SĐT: tài khoản khác giao tới cùng SĐT đã 2 lần giao thất bại thì COD tắt; SĐT khác vẫn dùng COD', async () => {
@@ -372,6 +381,82 @@ describe('PH-11 COD: tao don, giu hang, thu tien khi giao (PostgreSQL)', () => {
     const cod = await sameHousehold.cod();
     expect(cod).toMatchObject({ configured: false });
     expect(cod.unavailableReason).toContain('đang có 3 đơn COD chờ shop xác nhận');
+  });
+
+  it('UC-07.1/AC27 ADR-236: 4 tài khoản cùng SĐT đặt COD đồng thời thì đúng 3 đơn được tạo, đơn thứ tư 409 COD_UNAVAILABLE', async () => {
+    const buyers = await Promise.all(
+      [1, 2, 3, 4].map((n) => otherBuyer(`dong-thoi-${n}@fixture.test`, '0901234567')),
+    );
+    // Ca bon bao gia khi chua co don nao, nen deu thay COD dung duoc.
+    const sends = await Promise.all(buyers.map((buyer) => buyer.placeCod()));
+    // Bai giu khoa SDT truoc, de ca bon request di qua buoc bao gia roi xep hang o khoa nay. Nha khoa
+    // thi tung request dem lai sau khi request truoc commit: thu tu khong phu thuoc may rui.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const holding = new Promise<void>((resolve) => (locked = resolve));
+    const holder = t.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${codPhoneLockKey('0901234567')}, 0))`;
+        locked();
+        await held;
+      },
+      { timeout: 20_000 },
+    );
+    await holding;
+    const responses = Promise.all(sends.map((send) => send()));
+    for (let waited = 0; ; waited += 50) {
+      const [{ waiting }] = await t.prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`;
+      if (waiting >= 4) break;
+      if (waited > 10_000) throw new Error(`chi ${waiting} request cho khoa SDT`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    release();
+    await holder;
+    const statuses = (await responses).map((response) => response.status).sort();
+    expect(statuses).toEqual([201, 201, 201, 409]);
+    const blocked = (await responses).find((response) => response.status === 409)!;
+    expect(blocked.body.code).toBe('COD_UNAVAILABLE');
+    expect(await t.prisma.order.count({ where: { status: 'PENDING_CONFIRMATION' } })).toBe(3);
+  });
+
+  it('UC-07.1/AC28 ADR-236: SĐT rỗng không khớp các đơn đã ẩn danh (phone rỗng); chỉ đếm theo tài khoản', async () => {
+    const setQuantity = (quantity: number) =>
+      t.http.patch(`/api/cart/items/${variantId}`).set(auth()).send({ quantity }).expect(200);
+    await createCod();
+    await setQuantity(1);
+    await createCod();
+    await setQuantity(3);
+    await createCod();
+    // Ba don da an danh (tai khoan da xoa): SDT trong ban chup dia chi thanh chuoi rong.
+    const orders = await t.prisma.order.findMany({ where: { userId } });
+    const setPhone = async (phone: string) => {
+      for (const order of orders) {
+        const snapshot = order.shippingAddressSnapshot as Record<string, unknown>;
+        await t.prisma.order.update({
+          where: { id: order.id },
+          data: { shippingAddressSnapshot: { ...snapshot, phone } },
+        });
+      }
+    };
+    await setPhone('');
+    const stranger = await otherBuyer('sdt-rong@fixture.test', '0907654321');
+    const checkout = t.app.get(CheckoutService);
+    for (const phone of ['', '   ', 'khong-phai-so']) {
+      expect(await checkout.codBlock({ userId: stranger.userId, phone }, '200000', t.prisma)).toBe(
+        null,
+      );
+    }
+    // SDT dang +84 va co dau cach van khop SDT luu dang 0xxxxxxxxx.
+    await setPhone('0907654321');
+    expect(
+      await checkout.codBlock(
+        { userId: stranger.userId, phone: '+84 907 654 321' },
+        '200000',
+        t.prisma,
+      ),
+    ).toContain('đang có 3 đơn COD chờ shop xác nhận');
   });
 
   it('UC-07.1/AC11 chống bom: đơn vượt trần COD (mặc định 2.000.000đ) chỉ nhận trả trước', async () => {

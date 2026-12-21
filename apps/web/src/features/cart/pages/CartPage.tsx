@@ -2,7 +2,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { clearCartMergeNotice, formatPrice, peekCartMergeNotice, requestErrorText } from '@/core';
+import {
+  clearCartMergeNotice,
+  formatPrice,
+  onCartMergeNotice,
+  peekCartMergeNotice,
+  requestErrorText,
+} from '@/core';
 import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
@@ -301,8 +307,10 @@ export function CartPage() {
   const navigate = useNavigate();
   const auth = useOptionalAuth();
   // ADR-237: bao "Da gop N mon" mot lan sau khi dang nhap. Doc trong initializer, xoa trong effect:
-  // StrictMode goi initializer hai lan, xoa ngay o do thi lan thu hai mat thong bao.
-  const [mergeNotice] = useState(peekCartMergeNotice);
+  // StrictMode goi initializer hai lan, xoa ngay o do thi lan thu hai mat thong bao. Khach mo gio
+  // truoc khi request gop tra ve thi nghe su kien luu ket qua de hien ngay.
+  const [mergeNotice, setMergeNotice] = useState(peekCartMergeNotice);
+  useEffect(() => onCartMergeNotice(() => setMergeNotice(peekCartMergeNotice())), []);
   useEffect(() => {
     if (mergeNotice) clearCartMergeNotice();
   }, [mergeNotice]);
