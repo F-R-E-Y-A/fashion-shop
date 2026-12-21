@@ -389,7 +389,7 @@ Lighthouse 13.9.1 giả lập di động trên staging 21/12 (`node tools/perf/l
 ### Phương án
 | Phương án | Được gì | Mất gì | Đảo ngược được không |
 |---|---|---|---|
-| **A. Logo bản web WebP/PNG thu nhỏ, giữ tỉ lệ canvas (chọn)** | 1,6 MB còn khoảng 30 KB ở đầu trang; `viewBox` và mask không đổi | Thêm bảy tệp sinh từ `tools/perf/brand-assets.mjs`; PNG gốc giữ làm nguồn | Được |
+| **A. Logo bản web WebP/PNG thu nhỏ, giữ tỉ lệ canvas (chọn)** | 1,6 MB còn khoảng 30 KB ở đầu trang; `viewBox` và mask không đổi | Thêm tám tệp sinh từ `tools/perf/brand-assets.mjs`; PNG gốc giữ làm nguồn | Được |
 | **B. Bảng cookie né thanh mua bằng `transform` thay vì `bottom` (chọn)** | Cùng vị trí, không còn dịch bố cục | — | Được |
 | **C. Ảnh thẻ, ô danh mục, ô dịp, bộ phối qua Vercel Image Optimization `/_vercel/image`, bật bằng `VITE_IMAGE_PROXY=vercel` trong `buildCommand`; lỗi (vd 402 khi vượt hạn mức) thì `retryOriginalImage` nạp ảnh gốc (chọn)** | Ảnh thẻ nhỏ cỡ chục KB, cùng nguồn với trang nên khỏi mở kết nối mới | Gói Hobby: 5 000 lần biến đổi, 300 000 lần đọc cache mỗi tháng; thử tải phải tránh ảnh | Được: bỏ biến trong `buildCommand` |
 | D. Cloudinary fetch cho ảnh ngoài | CDN ảnh có sẵn | Tài khoản Free có hạn mức riêng; ảnh đi vòng thêm một nhà cung cấp | Được |

@@ -110,26 +110,30 @@ export class HomeService {
     return this.rebuild(key, settings.homepage);
   }
 
-  /** Dung trang chu cho mot khoa; cung khoa dang dung thi dung chung lan dung do. */
+  /**
+   * Dung trang chu cho mot khoa; cung khoa dang dung thi dung chung lan dung do. Chi lan dung hien
+   * hanh duoc ghi cache: lan dung cu xong sau lan dung cho khoa moi, hay xong sau invalidate(), thi bo.
+   */
   private rebuild(key: string, config: HomepageCmsConfig): Promise<HomeResponse> {
     if (this.building?.key === key) return this.building.promise;
     const builtAt = Date.now();
-    const promise = this.build(config).then((value) => {
-      this.cache = { key, builtAt, value };
-      return value;
-    });
+    const promise = this.build(config);
     const building = { key, promise };
     this.building = building;
     const clear = () => {
       if (this.building === building) this.building = null;
     };
-    promise.then(clear, clear);
+    promise.then((value) => {
+      if (this.building === building) this.cache = { key, builtAt, value };
+      clear();
+    }, clear);
     return promise;
   }
 
-  /** Bo cache ngay (vd sau khi ghi ngoai luong revision). */
+  /** Bo cache ngay (vd sau khi ghi ngoai luong revision); lan dung dang chay khong ghi vao nua. */
   invalidate(): void {
     this.cache = null;
+    this.building = null;
   }
 
   private async build(config: HomepageCmsConfig): Promise<HomeResponse> {

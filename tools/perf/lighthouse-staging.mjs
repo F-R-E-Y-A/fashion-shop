@@ -38,7 +38,8 @@ function run(url, i) {
       '--quiet',
       '--chrome-flags=--headless=new',
     ],
-    { stdio: ['ignore', 'ignore', 'inherit'] },
+    // Windows: npx la npx.cmd, Node chi chay tep .cmd qua shell.
+    { stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' },
   );
   const r = JSON.parse(readFileSync(out, 'utf8'));
   const a = r.audits;
@@ -64,15 +65,19 @@ const lines = [
   '|---|---:|---:|---:|---:|---:|---:|---|',
 ];
 const lcpEls = [];
-for (const page of PAGES) {
-  const rs = [];
-  for (let i = 0; i < RUNS; i++) rs.push(run(WEB + page, i));
-  const s = (k) => median(rs.map((r) => r[k]));
-  lines.push(
-    `| \`${page}\` | ${s('score')} | ${(s('lcp') / 1000).toFixed(2)} s | ${(s('fcp') / 1000).toFixed(2)} s | ${Math.round(s('tbt'))} ms | ${s('cls').toFixed(3)} | ${(s('bytes') / 1024).toFixed(0)} KB | ${rs.map((r) => (r.lcp / 1000).toFixed(2)).join(' / ')} |`,
-  );
-  lcpEls.push(`- \`${page}\`: ${rs[0].lcpEl.replace(/\s+/g, ' ').slice(0, 160)}`);
+try {
+  for (const page of PAGES) {
+    const rs = [];
+    for (let i = 0; i < RUNS; i++) rs.push(run(WEB + page, i));
+    const s = (k) => median(rs.map((r) => r[k]));
+    lines.push(
+      `| \`${page}\` | ${s('score')} | ${(s('lcp') / 1000).toFixed(2)} s | ${(s('fcp') / 1000).toFixed(2)} s | ${Math.round(s('tbt'))} ms | ${s('cls').toFixed(3)} | ${(s('bytes') / 1024).toFixed(0)} KB | ${rs.map((r) => (r.lcp / 1000).toFixed(2)).join(' / ')} |`,
+    );
+    lcpEls.push(`- \`${page}\`: ${rs[0].lcpEl.replace(/\s+/g, ' ').slice(0, 160)}`);
+  }
+} finally {
+  // Lighthouse loi giua chung van don thu muc tam lh-*.
+  rmSync(dir, { recursive: true, force: true });
 }
 lines.push('', 'Phần tử LCP (lần đầu):', ...lcpEls);
-rmSync(dir, { recursive: true, force: true });
 console.log(lines.join('\n'));

@@ -1411,11 +1411,13 @@ Có dữ liệu hành vi đủ lớn để xếp theo mức quan tâm thật, ho
 | Phương án | Được gì | Mất gì | Đảo ngược được không |
 |---|---|---|---|
 | A. Kéo hạn lên vài phút | Ít lần chờ hơn | Vẫn có người chờ 3–4 giây; bản thiếu dữ liệu sống lâu hơn | Được |
-| **B. Trùng revision thì luôn dùng bản đang có; bản nạp ngay sau khi revision đổi được kiểm lại một lần ở nền sau 30 giây; vòng đọc revision 10 giây ở nền nạp sẵn bản mới; nạp sẵn khi khởi động; trang chủ quá hạn trả bản cũ, dựng lại ở nền (chọn)** | Không request nào chờ nạp vì hết hạn; admin sửa sản phẩm thì khoảng 10 giây sau bản mới đã nằm sẵn | Một câu `SELECT` revision mỗi 10 giây; bản thiếu dữ liệu (rất hiếm) sống tới lần kiểm lại | Được: hằng số trong `catalog-search.service.ts` |
+| **B. Trùng revision thì luôn dùng bản đang có; bản nạp ngay sau khi revision đổi được kiểm lại một lần ở nền sau 30 giây, đã kiểm lại thì vẫn nạp lại ở nền sau 5 phút; vòng đọc revision 10 giây ở nền nạp sẵn bản mới; nạp sẵn khi khởi động; trang chủ quá hạn trả bản cũ, dựng lại ở nền (chọn)** | Không request nào chờ nạp vì hết hạn; admin sửa sản phẩm thì khoảng 10 giây sau bản mới đã nằm sẵn | Một câu `SELECT` revision mỗi 10 giây, một lần nạp ở nền mỗi 5 phút; bản thiếu dữ liệu (rất hiếm) sống tới lần kiểm lại; số đã bán trễ tới 5 phút | Được: hằng số trong `catalog-search.service.ts` |
 | C. `LISTEN/NOTIFY` của Postgres sau commit | Biết đổi ngay khi commit | Thêm kết nối giữ mở, trigger mới; Render Free có thể cắt kết nối rảnh | Được |
 | Không làm gì | — | Khách đầu tiên sau mỗi quãng vắng chờ 3–4 giây | — |
 
-**Chọn B** vì bỏ được lần chờ mà vẫn giữ lý do của hạn 30 giây: bản nạp sát lúc revision đổi được kiểm lại một lần, chỉ là kiểm ở nền. Trade-off chấp nhận: sau khi kiểm lại thì bản giữ tới khi revision đổi; nếu trigger bỏ sót một bảng thì phải chờ có thay đổi khác hay khởi động lại.
+**Chọn B** vì bỏ được lần chờ mà vẫn giữ lý do của hạn 30 giây: bản nạp sát lúc revision đổi được kiểm lại một lần, chỉ là kiểm ở nền. Trade-off chấp nhận: sau khi kiểm lại thì bản giữ tới khi revision đổi hoặc qua 5 phút (`CATALOG_REFRESH_MS`). Mốc 5 phút có vì số đã bán (`soldCount`, sắp xếp Bán chạy) đọc từ `stock_movements`, bảng không có trigger tăng revision; trước PR này hạn 30 giây làm mới nó, nay chậm nhất 5 phút. Bảng khác mà trigger bỏ sót cũng chỉ trễ tới 5 phút.
+
+Ba chốt chống chồng lượt: vòng đọc nền bỏ lượt khi lượt trước chưa xong (CSDL chậm hơn 10 giây) và bỏ lượt khi không đọc được revision, không nạp catalog không cache như request; chỉ lần nạp hiện hành được ghi cache, lần nạp cho revision cũ xong muộn thì bỏ; trang chủ cũng vậy, và `invalidate()` làm lần dựng đang chạy không ghi vào nữa.
 
 Bài kiểm thử (`NODE_ENV=test`) không bật nạp sẵn và vòng đọc nền, để bài tự điều khiển lúc nạp; `HomeService` trong môi trường test vẫn tắt cache như trước.
 
@@ -1424,16 +1426,17 @@ Bài kiểm thử (`NODE_ENV=test`) không bật nạp sẵn và vòng đọc n�
 |---|---|---|
 | AI gợi ý | Claude Code (Opus 5.5, 20/12): đo trên staging thấy lượt chậm luôn rơi sau 30 giây nghỉ, đề xuất trả bản cũ và nạp nền | giữ |
 | Câu hỏi phản biện | Vì sao không bỏ hẳn hạn 30 giây? | Vì sequence tăng trước commit: bỏ hẳn thì bản thiếu dữ liệu có thể sống mãi; kiểm lại một lần là đủ |
+| Người duyệt | Duy (review PR #253, 21/12): vòng 10 giây không có cờ chống chồng lượt và gọi `loadCatalog()` không cache khi không đọc được revision; lần nạp/dựng cũ xong sau lần mới thì ghi đè cache; số đã bán không còn tự làm mới | sửa cả ba: cờ `polling`, chỉ lần hiện hành ghi cache, mốc làm mới 5 phút |
 
 **Kết luận:** request không bao giờ chờ nạp catalog chỉ vì hết hạn; chỉ chờ khi revision vừa đổi mà vòng nền chưa kịp nạp.
-**Bằng chứng:** bốn bài `ADR-240` trong `catalog-search.service.spec.ts` và ba bài trong `home/home.service.spec.ts`; `npm run check` xanh 21/12 (API 1 223 bài, web 1 217 bài). Chất lượng tìm kiếm không đổi: `npm run search:eval:v2 -w apps/api -- --modes=rules` ra dev 0,922 / 0,967 / 0,887, test 0,864 / 0,893 / 0,824 như [ADR-230](#adr-230).
+**Bằng chứng:** sáu bài `ADR-240` trong `catalog-search.service.spec.ts` và năm bài trong `home/home.service.spec.ts`; bốn bài thêm và một bài sửa sau review đều đỏ trên mã trước khi sửa; `npm run check` xanh 21/12 sau review (API 1 227 bài, web 1 217 bài). Chất lượng tìm kiếm không đổi: `npm run search:eval:v2 -w apps/api -- --modes=rules` ra dev 0,922 / 0,967 / 0,887, test 0,864 / 0,893 / 0,824 như [ADR-230](#adr-230).
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: sau khi gộp, chạy lại `node tools/perf/staging-latency.mjs`; lượt đầu sau 35 giây nghỉ gần bằng lúc ấm (dưới 300 ms).
 Thực tế: (điền sau khi đo trên staging).
 
 ### Điều kiện xem lại
-Còn lượt chậm sau quãng nghỉ (khi đó xem Render có ngủ hay CPU bị bóp); catalog lớn tới mức nạp lại ở nền làm chậm request đang chạy; nhóm thêm bảng catalog mới mà quên trigger revision.
+Còn lượt chậm sau quãng nghỉ (khi đó xem Render có ngủ hay CPU bị bóp); sắp xếp Bán chạy cần tươi hơn 5 phút; catalog lớn tới mức nạp lại ở nền làm chậm request đang chạy; nhóm thêm bảng catalog mới mà quên trigger revision.
 
 <a id="adr-242"></a>
 ## 2026-12-21 · ADR-242 — Tìm kiếm xếp hạng bằng BM25F trên chỉ mục ngược trong bộ nhớ, cập nhật từng phần; tham số chọn bằng leo toạ độ trên bộ dev

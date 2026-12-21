@@ -7,6 +7,7 @@ import type { InventoryService } from '../../inventory/index.js';
 import { ListProductsQuery } from '../dto/list-products.query.js';
 import {
   CATALOG_POLL_MS,
+  CATALOG_REFRESH_MS,
   CATALOG_VERIFY_AFTER_MS,
   CatalogSearchService,
 } from './catalog-search.service.js';
@@ -355,11 +356,37 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     release();
     await vi.waitFor(async () => expect((await service.list(query())).total).toBe(2));
 
-    // Da kiem lai: bao lau cung khong nap nua neu revision khong doi.
-    now.mockReturnValue(1_000_000 + 100 * CATALOG_VERIFY_AFTER_MS);
+    // Da kiem lai: revision khong doi thi giu toi moc lam moi (ban hang khong lam tang revision).
+    const verifiedAt = 1_000_000 + CATALOG_VERIFY_AFTER_MS;
+    now.mockReturnValue(verifiedAt + CATALOG_REFRESH_MS - 1);
     await service.list(query());
     await service.suggest('polo');
     expect(findMany).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(verifiedAt + CATALOG_REFRESH_MS);
+    expect((await service.list(query())).total).toBe(2);
+    await vi.waitFor(() => expect(findMany).toHaveBeenCalledTimes(3));
+  });
+
+  it('ADR-240: lan nap cho revision cu xong sau lan nap revision moi thi khong ghi de cache', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let rev = '7:t';
+    const { service, findMany } = makeCached(() => rev);
+    await service.list(query());
+    // Kiem lai revision 7 o nen, CSDL cham.
+    let release!: () => void;
+    findMany.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve(CATALOG))),
+    );
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS);
+    await service.list(query());
+    // Quan tri sua san pham: revision 8 nap xong truoc.
+    findMany.mockResolvedValue(CATALOG.slice(0, 2));
+    rev = '8:t';
+    expect((await service.list(query())).total).toBe(2);
+    release();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await service.list(query())).total).toBe(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
   });
 
   it('ADR-240: lan kiem lai o nen loi thi giu ban cu, lan sau thu lai', async () => {
@@ -396,6 +423,48 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
       service.onApplicationShutdown();
       await vi.advanceTimersByTimeAsync(5 * CATALOG_POLL_MS);
       expect(findMany).toHaveBeenCalledTimes(2);
+    } finally {
+      process.env.NODE_ENV = env;
+      vi.useRealTimers();
+    }
+  });
+
+  it('ADR-240: doc nen khong chong luot; khong doc duoc revision thi khong nap catalog', async () => {
+    vi.useFakeTimers();
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      let rev: string | null = '7:t';
+      const { service, findMany, queryRaw } = makeCached(() => {
+        if (rev === null) throw new Error('het ket noi');
+        return rev;
+      });
+      service.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(findMany).toHaveBeenCalledTimes(1);
+
+      // CSDL loi: doc revision khong duoc thi luot doc nen dung, khong nap catalog khong cache.
+      rev = null;
+      await vi.advanceTimersByTimeAsync(3 * CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(1);
+
+      // CSDL cham hon chu ky doc: cac luot sau bo qua, khong doc revision chong len.
+      let release!: () => void;
+      findMany.mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve(CATALOG.slice(0, 2)))),
+      );
+      findMany.mockResolvedValue(CATALOG.slice(0, 2));
+      rev = '8:t';
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      const reads = queryRaw.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(3 * CATALOG_POLL_MS);
+      expect(queryRaw).toHaveBeenCalledTimes(reads);
+      release();
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(queryRaw.mock.calls.length).toBeGreaterThan(reads);
+      expect((await service.list(query())).total).toBe(2);
+      service.onApplicationShutdown();
     } finally {
       process.env.NODE_ENV = env;
       vi.useRealTimers();

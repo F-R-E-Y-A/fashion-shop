@@ -9,7 +9,7 @@
  *
  * sharp den gian tiep qua @huggingface/transformers cua apps/api; chi can khi sinh lai.
  */
-import { stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import sharp from 'sharp';
@@ -34,6 +34,7 @@ const JOBS = [
   ['favicon.png', 'apple-touch-icon-180.png', 180, 'png'],
 ];
 
+await mkdir(OUT, { recursive: true });
 for (const [src, dest, width, format] of JOBS) {
   const pipeline = sharp(join(DIR, src)).resize({ width, kernel: 'lanczos3' });
   const out = join(OUT, dest);

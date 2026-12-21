@@ -207,10 +207,16 @@ function pageRows(items: readonly { id: string }[], catalog: Catalog) {
  * catalog_revision_seq (migration ph11_live_revision) la sequence, khong theo transaction: no tang
  * ngay khi cau lenh ghi chay, truoc khi commit. Ban nap ngay sau khi revision doi co the thieu du lieu
  * cua giao dich chua commit, nen ban do duoc kiem lai MOT lan khi da qua moc nay. Lan kiem lai chay
- * nen, request van nhan ban dang co; da kiem lai thi giu toi khi revision doi (ADR-240). Truoc day
+ * nen, request van nhan ban dang co; da kiem lai thi giu toi khi revision doi hoac qua
+ * CATALOG_REFRESH_MS (ADR-240). Truoc day
  * day la tuoi toi da: qua 30 giay la request phai cho nap lai ca catalog du khong ai sua gi.
  */
 export const CATALOG_VERIFY_AFTER_MS = 30_000;
+/**
+ * Ban da kiem lai van duoc nap lai o nen sau moc nay: so da ban (`soldCount`, sap xep Ban chay) doc
+ * tu stock_movements, bang nay khong co trigger tang catalog_revision_seq (ADR-240).
+ */
+export const CATALOG_REFRESH_MS = 5 * 60_000;
 /** Chu ky doc revision o nen de nap san ban moi truoc khi co request (ADR-240). */
 export const CATALOG_POLL_MS = 10_000;
 
@@ -228,6 +234,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   private cached: CachedCatalog | null = null;
   private loading: { revision: string; promise: Promise<Catalog> } | null = null;
   private poller: NodeJS.Timeout | null = null;
+  private polling = false;
   /**
    * Chi muc nguoc giu qua cac lan nap catalog: moi lan nap chi danh lai san pham moi hay da sua
    * (ADR-242). Request dang giu ban catalog cu van dung duoc: engine tra diem theo id san pham.
@@ -258,7 +265,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
       });
     if (!background) return;
     this.poller = setInterval(() => {
-      void this.catalog().catch((error: unknown) => {
+      void this.pollCatalog().catch((error: unknown) => {
         this.logger.warn(`Khong lam moi duoc catalog o nen: ${(error as Error).message}`);
       });
     }, CATALOG_POLL_MS);
@@ -442,33 +449,57 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   private async catalog(): Promise<Catalog> {
     const revision = await this.catalogRevision();
     if (revision === null) return this.loadCatalog();
-    const cached = this.cached;
-    if (cached?.revision === revision) {
-      if (!cached.verified && Date.now() - cached.loadedAt >= CATALOG_VERIFY_AFTER_MS) {
-        void this.reload(revision, true).catch((error: unknown) => {
-          this.logger.warn(`Khong kiem lai duoc catalog: ${(error as Error).message}`);
-        });
-      }
-      return cached.catalog;
+    return this.catalogAt(revision);
+  }
+
+  /**
+   * Mot luot doc o nen. Luot truoc chua xong (CSDL cham hon CATALOG_POLL_MS) thi bo qua luot nay,
+   * khong chong luot; khong doc duoc revision thi thoi, khong nap catalog khong cache nhu request.
+   */
+  private async pollCatalog(): Promise<void> {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      const revision = await this.catalogRevision();
+      if (revision !== null) await this.catalogAt(revision);
+    } finally {
+      this.polling = false;
     }
-    return this.reload(revision, false);
+  }
+
+  /**
+   * Ban cho mot revision da doc. Trung revision thi tra ngay; qua moc kiem lai (chua kiem) hay moc
+   * lam moi (da kiem) thi nap lai o nen. Khac revision thi cho nap.
+   */
+  private async catalogAt(revision: string): Promise<Catalog> {
+    const cached = this.cached;
+    if (cached?.revision !== revision) return this.reload(revision, false);
+    const age = Date.now() - cached.loadedAt;
+    if (age >= (cached.verified ? CATALOG_REFRESH_MS : CATALOG_VERIFY_AFTER_MS)) {
+      void this.reload(revision, true).catch((error: unknown) => {
+        this.logger.warn(`Khong kiem lai duoc catalog: ${(error as Error).message}`);
+      });
+    }
+    return cached.catalog;
   }
 
   /**
    * Nap catalog cho mot revision; cung revision dang nap thi dung chung lan nap do. `verified` danh
-   * dau lan nap bat dau sau moc kiem lai: ban nay da thay moi giao dich lam tang revision.
+   * dau lan nap bat dau sau moc kiem lai: ban nay da thay moi giao dich lam tang revision. Chi lan
+   * nap hien hanh duoc ghi cache: lan nap cu (vd kiem lai revision truoc) xong sau lan nap cho
+   * revision moi thi bo, khong lam lui cache.
    */
   private reload(revision: string, verified: boolean): Promise<Catalog> {
     if (this.loading?.revision === revision) return this.loading.promise;
     const loadedAt = Date.now();
-    const promise = this.loadCatalog().then((catalog) => {
-      this.cached = { revision, loadedAt, catalog, verified };
-      return catalog;
-    });
+    const promise = this.loadCatalog();
     const loading = { revision, promise };
     this.loading = loading;
     promise.then(
-      () => this.clearLoading(loading),
+      (catalog) => {
+        if (this.loading === loading) this.cached = { revision, loadedAt, catalog, verified };
+        this.clearLoading(loading);
+      },
       () => this.clearLoading(loading),
     );
     return promise;
