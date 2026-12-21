@@ -295,5 +295,70 @@ describe('UC-01.6 + UC-07.1 ADR-239 kiểm địa chỉ với GHN (PostgreSQL)',
     );
     expect(res.body.detail).toBe('PHONE_INVALID: Số điện thoại không hợp lệ');
     expect(await t.prisma.shipment.count({ where: { orderId } })).toBe(0);
+
+    // Nút "Tạo vận đơn GHN" của trang quản trị gửi AUTO: GHN từ chối rõ dữ liệu người nhận thì cũng
+    // 422, không rơi về vận đơn mô phỏng dù môi trường cho phép mô phỏng.
+    const auto = await t.http
+      .post(`/api/admin/orders/${orderId}/shipment`)
+      .set(admin())
+      .send({ carrierName: 'GHN', mode: 'AUTO' })
+      .expect(422);
+    expect(auto.body.code).toBe('ADDRESS_PHONE_REJECTED');
+    expect(await t.prisma.shipment.count({ where: { orderId } })).toBe(0);
+
+    // GHN lỗi không rõ ô (máy chủ) thì AUTO vẫn dự phòng mô phỏng như trước.
+    create = () => json({ code: 500, code_message: 'SERVER_ERROR_COMMON', message: 'down' }, 500);
+    const fallback = await t.http
+      .post(`/api/admin/orders/${orderId}/shipment`)
+      .set(admin())
+      .send({ carrierName: 'GHN', mode: 'AUTO' })
+      .expect(201);
+    expect(fallback.body.isMock).toBe(true);
+  });
+
+  it('GHN bật: xã không hợp lệ vẫn 422 INVALID_ADMINISTRATIVE_AREA, bỏ mặc định của địa chỉ mặc định vẫn 409, đều không hỏi GHN', async () => {
+    for (const administrativeAreaId of [provinceId, randomUUID()]) {
+      const res = await t.http
+        .post('/api/users/me/addresses')
+        .set(customer())
+        .send(validAddress({ administrativeAreaId }))
+        .expect(422);
+      expect(res.body.code).toBe('INVALID_ADMINISTRATIVE_AREA');
+    }
+    await t.prisma.administrativeArea.update({
+      where: { id: benNgheId },
+      data: { isActive: false },
+    });
+    const inactive = await t.http
+      .post('/api/users/me/addresses')
+      .set(customer())
+      .send(validAddress())
+      .expect(422);
+    expect(inactive.body.code).toBe('INVALID_ADMINISTRATIVE_AREA');
+    await t.prisma.administrativeArea.update({
+      where: { id: benNgheId },
+      data: { isActive: true },
+    });
+    expect(previewCalls()).toBe(0);
+
+    const saved = await t.http
+      .post('/api/users/me/addresses')
+      .set(customer())
+      .send(validAddress())
+      .expect(201);
+    const before = previewCalls();
+    const kept = await t.http
+      .patch(`/api/users/me/addresses/${saved.body.id}`)
+      .set(customer())
+      .send({ isDefault: false, phone: '0907654321' })
+      .expect(409);
+    expect(kept.body.code).toBe('DEFAULT_ADDRESS_REQUIRED');
+    const badArea = await t.http
+      .patch(`/api/users/me/addresses/${saved.body.id}`)
+      .set(customer())
+      .send({ administrativeAreaId: provinceId })
+      .expect(422);
+    expect(badArea.body.code).toBe('INVALID_ADMINISTRATIVE_AREA');
+    expect(previewCalls()).toBe(before);
   });
 });

@@ -92,7 +92,7 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 }
 
 export function CheckoutPage() {
-  const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
+  const { user, authenticatedRequest: request, getSessionEpoch, isMergingCart } = useAuth();
   const settings = usePublicShopSettings();
   // ADR-238 quyen loi 1: trang nay chi cho thanh vien (CheckoutEntry), nen dung nguong thanh vien.
   const freeShipNumber = Number(settings.memberFreeShipThreshold);
@@ -166,7 +166,9 @@ export function CheckoutPage() {
         method: 'POST',
         body: { addressId, ...discountBody },
       }),
-    enabled: !!addressId,
+    // ADR-237: vua dang nhap tu trang thanh toan thi cho gop gio xong moi bao gia, de khong bao
+    // "chua chon san pham" hay bao gia gio cu roi dinh QUOTE_CHANGED khi dat.
+    enabled: !!addressId && !isMergingCart,
     refetchOnWindowFocus: true,
     staleTime: 0,
     gcTime: 0,
@@ -322,7 +324,10 @@ export function CheckoutPage() {
                   <button
                     type="button"
                     className={styles.sectionLink}
-                    onClick={() => setAddingAddress(true)}
+                    onClick={() => {
+                      setEditingAddressId(null);
+                      setAddingAddress(true);
+                    }}
                   >
                     + Thêm địa chỉ
                   </button>
@@ -374,7 +379,10 @@ export function CheckoutPage() {
                 <button
                   type="button"
                   className={styles.sectionLink}
-                  onClick={() => setEditingAddressId(addressId)}
+                  onClick={() => {
+                    setAddingAddress(false);
+                    setEditingAddressId(addressId);
+                  }}
                 >
                   Sửa địa chỉ
                 </button>
@@ -384,6 +392,7 @@ export function CheckoutPage() {
               <AddressForm
                 key={editingAddress.id}
                 address={editingAddress}
+                rejection={addressRejection}
                 isSaving={editAddress.isPending}
                 onCancel={() => setEditingAddressId(null)}
                 onSave={(data) =>

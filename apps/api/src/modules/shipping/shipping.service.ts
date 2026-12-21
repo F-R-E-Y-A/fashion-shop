@@ -845,7 +845,13 @@ export class ShippingService {
             externalResult = postLookup.result;
           } else if (postLookup.outcome === 'failed') {
             verificationFailed = true;
-          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError || !this.mockAllowed()) {
+          } else if (
+            mode === 'GHN' ||
+            err instanceof GhnAreaMissingError ||
+            // ADR-239: GHN noi ro du lieu nguoi nhan sai thi van don mo phong cung sai; tra 422 cho admin.
+            (err instanceof GhnApiRejectedError && err.rejection !== null) ||
+            !this.mockAllowed()
+          ) {
             cleanupIntentAndThrow = err;
           } else {
             fallbackReason = err instanceof Error ? err.message : String(err);

@@ -85,7 +85,13 @@ export class AddressesService {
   }
 
   async create(userId: string, request: CreateAddressRequest): Promise<AddressResponse> {
-    await this.assertGhnAccepts(request);
+    // Xa khong hop le thi de giao dich tra INVALID_ADMINISTRATIVE_AREA nhu cu, khong hoi GHN.
+    if (
+      this.destination &&
+      (await this.isDeliverableCommune(this.prisma, request.administrativeAreaId))
+    ) {
+      await this.assertGhnAccepts(request);
+    }
     const outcome = await this.prisma.$transaction(async (tx): Promise<Outcome<AddressRow>> => {
       await this.lockAddressBook(tx, userId);
       if (!(await this.isDeliverableCommune(tx, request.administrativeAreaId))) {
@@ -215,12 +221,26 @@ export class AddressesService {
     request: UpdateAddressRequest,
   ): Promise<void> {
     if (!this.destination) return;
-    const current = await this.prisma.address.findFirst({
+    const found = await this.prisma.address.findFirst({
       where: { id, userId },
-      select: { recipientName: true, phone: true, administrativeAreaId: true, detailAddress: true },
+      select: {
+        recipientName: true,
+        phone: true,
+        administrativeAreaId: true,
+        detailAddress: true,
+        isDefault: true,
+      },
     });
-    // Khong thay thi de giao dich tra 404 nhu cu.
-    if (!current) return;
+    // Khong thay, bo mac dinh cua dia chi mac dinh hay doi sang xa khong hop le thi de giao dich tra
+    // 404, 409 DEFAULT_ADDRESS_REQUIRED hay 422 INVALID_ADMINISTRATIVE_AREA nhu cu, khong hoi GHN.
+    if (!found || (request.isDefault === false && found.isDefault)) return;
+    if (
+      request.administrativeAreaId !== undefined &&
+      !(await this.isDeliverableCommune(this.prisma, request.administrativeAreaId))
+    ) {
+      return;
+    }
+    const { isDefault: _isDefault, ...current } = found;
     const next = {
       recipientName: request.recipientName ?? current.recipientName,
       phone: request.phone ?? current.phone,

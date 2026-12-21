@@ -95,7 +95,8 @@ thực hiện quy hoạch kho số ở Thông tư 22/2014/TT-BTTTT), còn số c
 đo). `postalCode` tối đa 10 chữ, số, dấu cách hay gạch ngang, `null` khi sửa thì xoá.
 
 **Kiểm với GHN khi lưu** ([ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)). Tạo, hoặc sửa một trong bốn trường GHN đọc (tên, số, xã, địa chỉ chi
-tiết), thì gọi GHN Preview trước khi mở giao dịch ([addresses.service.ts:195](../../../apps/api/src/modules/users/addresses.service.ts#L195)).
+tiết), thì gọi GHN Preview trước khi mở giao dịch ([addresses.service.ts:201](../../../apps/api/src/modules/users/addresses.service.ts#L201)).
+Xã không hợp lệ, hay bỏ mặc định của địa chỉ mặc định, thì không hỏi GHN mà trả `422 INVALID_ADMINISTRATIVE_AREA` hay `409 DEFAULT_ADDRESS_REQUIRED` như khi GHN tắt ([addresses.service.ts:87](../../../apps/api/src/modules/users/addresses.service.ts#L87), `:218`).
 GHN nói rõ ô sai thì `422` mã `ADDRESS_PHONE_REJECTED`, `ADDRESS_AREA_REJECTED` hoặc `ADDRESS_DETAIL_REJECTED`
 kèm câu cho khách, không lưu. GHN tắt, hết giờ hay lỗi không rõ ô thì vẫn lưu; thanh toán kiểm lại.
 
@@ -150,16 +151,16 @@ dùng mutex trong bộ nhớ tiến trình.
 - Form gọi `GET /api/administrative-areas` để lấy tỉnh và `GET /api/administrative-areas?parentId=<id tỉnh>`
   để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo
   địa chỉ; địa chỉ đã lưu vẫn có thể sửa các trường khác mà không gửi lại `administrativeAreaId`
-  ([AddressForm.tsx:47](../../../apps/web/src/features/account/components/AddressForm.tsx#L47),
-  [AddressForm.tsx:136](../../../apps/web/src/features/account/components/AddressForm.tsx#L136),
+  ([AddressForm.tsx:50](../../../apps/web/src/features/account/components/AddressForm.tsx#L50),
+  [AddressForm.tsx:142](../../../apps/web/src/features/account/components/AddressForm.tsx#L142),
   [AddressPage.tsx:38](../../../apps/web/src/features/account/pages/AddressPage.tsx#L38)).
 - Lỗi nằm dưới đúng ô: kiểm tại chỗ theo cùng luật với API ([address-rules.ts](../../../apps/web/src/features/account/components/address-rules.ts)),
   và mã `ADDRESS_*_REJECTED` của API được đặt dưới ô số, ô xã hay ô địa chỉ chi tiết; ô có lỗi mang
-  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:55](../../../apps/web/src/features/account/components/AddressForm.tsx#L55),
-  [AddressForm.tsx:122](../../../apps/web/src/features/account/components/AddressForm.tsx#L122)).
+  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:61](../../../apps/web/src/features/account/components/AddressForm.tsx#L61),
+  [AddressForm.tsx:128](../../../apps/web/src/features/account/components/AddressForm.tsx#L128)).
 - Khi xoá phiên đăng nhập, React Query bỏ riêng cache `profile` và `addresses`; dữ liệu khu vực hành chính là
   tham chiếu công khai nên vẫn được giữ
-  ([AuthProvider.tsx:70](../../../apps/web/src/features/account/AuthProvider.tsx#L70)).
+  ([AuthProvider.tsx:71](../../../apps/web/src/features/account/AuthProvider.tsx#L71)).
 
 ## Ranh giới với đặt hàng
 

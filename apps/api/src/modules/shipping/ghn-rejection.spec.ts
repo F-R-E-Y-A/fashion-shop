@@ -41,6 +41,42 @@ describe('ADR-239 phân loại lỗi GHN theo ô người nhận', () => {
     expect(fail(undefined, undefined, 502)).toBeNull();
   });
 
+  it('GHN lỗi máy chủ, xác thực hay giới hạn tần suất thì không chặn khách, kể cả khi câu nhắc phone hay ward', () => {
+    const at = (httpStatus: number, ghnCode: number | undefined, codeMessage?: string) =>
+      classifyGhnFailure({ httpStatus, ghnCode, codeMessage, rawMessage: 'phone service down' });
+    // HTTP 200 nhưng JSON báo code 500.
+    expect(at(200, 500, 'SERVER_ERROR_COMMON')).toBeNull();
+    expect(at(200, 400, 'SERVER_ERROR_COMMON')).toBeNull();
+    for (const status of [401, 403, 404, 405, 429]) {
+      expect(at(status, status)).toBeNull();
+      expect(at(200, status)).toBeNull();
+      expect(at(status, undefined)).toBeNull();
+    }
+    expect(
+      classifyGhnFailure({ httpStatus: 401, ghnCode: 401, rawMessage: 'to_ward_code invalid' }),
+    ).toBeNull();
+    // HTTP 5xx kèm code 400 vẫn là lỗi dữ liệu như trước.
+    expect(
+      classifyGhnFailure({ httpStatus: 500, ghnCode: 400, codeMessage: 'PHONE_INVALID' })?.field,
+    ).toBe('phone');
+  });
+
+  it('lỗi ở kho lấy hàng hay shop (pick_*, shop_*, lấy hàng, mã FROM_/RETURN_/PICK_) là cấu hình shop, không chặn khách', () => {
+    for (const raw of [
+      'pick_station_id invalid',
+      'pick_address is invalid',
+      'shop_id not found',
+      'Địa chỉ lấy hàng không hợp lệ',
+      'Số điện thoại người gửi sai',
+    ]) {
+      expect(fail('USER_ERR_COMMON', raw)).toBeNull();
+    }
+    for (const code of ['FROM_WARD_INVALID', 'RETURN_PHONE_INVALID', 'PICK_SHIFT_INVALID']) {
+      expect(fail(code, 'phone or ward invalid')).toBeNull();
+    }
+    expect(fail('USER_ERR_COMMON', 'to_phone is invalid')?.field).toBe('phone');
+  });
+
   it('GhnApiRejectedError đã phân loại: câu chính cho admin, nguyên văn GHN ở detail', () => {
     const err = new GhnApiRejectedError(
       'GHN từ chối hoặc gặp lỗi: Số điện thoại không hợp lệ',

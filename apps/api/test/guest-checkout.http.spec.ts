@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
+import { codPhoneLockKey } from '../src/modules/checkout/cod-phone.js';
 import { hashGuestOrderToken } from '../src/modules/checkout/guest-access.js';
 import { SettlementService } from '../src/modules/checkout/settlement.service.js';
 import { EmailOutboxService } from '../src/modules/notifications/email-outbox.service.js';
@@ -276,6 +277,56 @@ describe('PH-11 mua khong can tai khoan (ADR-236): PostgreSQL + VNPAY gia', () =
     const cod = quote.body.gateways.find((gateway: { code: string }) => gateway.code === 'COD');
     expect(cod.configured).toBe(false);
     expect(cod.unavailableReason).toContain('Số điện thoại nhận hàng này');
+  });
+
+  it('UC-07.1/AC27 ADR-236: hai khach vang lai cung SDT dat COD dong thoi thi chi mot don duoc tao', async () => {
+    const phone = '0911222333';
+    const carts = [randomUUID(), randomUUID()];
+    for (const cart of carts) await fillCart(cart);
+    const body = (n: number) => ({ email: `dong-thoi-${n}@fixture.test`, address: address(phone) });
+    // Ca hai bao gia khi chua co don nao, nen deu thay COD dung duoc (tran 1 don COD cho).
+    const quotes = await Promise.all(carts.map((cart, n) => preview(cart, body(n)).expect(201)));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let locked!: () => void;
+    const holding = new Promise<void>((resolve) => (locked = resolve));
+    const holder = t.prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${codPhoneLockKey(phone)}, 0))`;
+        locked();
+        await held;
+      },
+      { timeout: 20_000 },
+    );
+    await holding;
+    const responses = Promise.all(
+      carts.map((cart, n) =>
+        t.http
+          .post('/api/checkout/guest/orders')
+          .set('x-guest-token', cart)
+          .send({
+            ...body(n),
+            gateway: 'COD',
+            fingerprint: quotes[n]!.body.fingerprint,
+            idempotencyKey: randomUUID(),
+            dataConsent: true,
+          }),
+      ),
+    );
+    for (let waited = 0; ; waited += 50) {
+      const [{ waiting }] = await t.prisma.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`;
+      if (waiting >= 2) break;
+      if (waited > 10_000) throw new Error(`chi ${waiting} request cho khoa SDT`);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    release();
+    await holder;
+    const statuses = (await responses).map((response) => response.status).sort();
+    expect(statuses).toEqual([201, 409]);
+    const blocked = (await responses).find((response) => response.status === 409)!;
+    expect(blocked.body.code).toBe('COD_UNAVAILABLE');
+    expect(await t.prisma.order.count({ where: { status: 'PENDING_CONFIRMATION' } })).toBe(1);
   });
 
   it('UC-07.3/AC13 tra cuu: ma don + email -> OTP qua email -> ma truy cap 60 phut; sai 5 lan bi khoa', async () => {

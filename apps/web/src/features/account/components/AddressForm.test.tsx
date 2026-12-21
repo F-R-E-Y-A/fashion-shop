@@ -32,11 +32,16 @@ vi.mock('../api/profile-address.api.js', async (importOriginal) => ({
 const rejected = (code: string, message: string) =>
   new ApiError({ statusCode: 422, code, message, path: '/api/users/me/addresses', timestamp: '' });
 
-function renderForm(onSave = vi.fn().mockResolvedValue(undefined)) {
+function renderForm(onSave = vi.fn().mockResolvedValue(undefined), rejection?: unknown) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <AddressForm isSaving={false} onCancel={() => undefined} onSave={onSave} />
+      <AddressForm
+        isSaving={false}
+        onCancel={() => undefined}
+        onSave={onSave}
+        rejection={rejection}
+      />
     </QueryClientProvider>,
   );
   return onSave;
@@ -96,6 +101,17 @@ describe('ADR-239 AddressForm báo lỗi dưới đúng ô', () => {
     await user.clear(phone);
     await user.type(phone, '0901234567');
     expect(phone.getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('mở form từ lỗi trang thanh toán: lỗi đơn vị vận chuyển hiện sẵn dưới đúng ô; form tự kiểm, không dùng popup trình duyệt', async () => {
+    renderForm(
+      undefined,
+      rejected('ADDRESS_PHONE_REJECTED', 'Đơn vị vận chuyển không nhận số điện thoại này.'),
+    );
+    const phone = await screen.findByLabelText(/Số điện thoại/);
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('alert')).toHaveTextContent('không nhận số điện thoại này');
+    expect(phone.closest('form')).toHaveAttribute('novalidate');
   });
 
   it('đơn vị vận chuyển từ chối số: câu máy chủ hiện dưới ô số điện thoại', async () => {

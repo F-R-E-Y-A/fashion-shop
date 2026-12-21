@@ -115,3 +115,5 @@ Là một **khách vãng lai vừa đăng nhập**, tôi muốn **giữ lại c�
 - [x] **AC4** (thuận) `browse`: món trùng lấy số lớn hơn (tài khoản 3, khách 2 thì còn 3), gộp lại không cộng thêm; trang giỏ hiện "Đã gộp N món" một lần
 - [x] **AC5** (biên) Số của giỏ khách vượt tồn thì kẹp về tồn và phản hồi kê món bị giảm; món hết hàng hay chưa có dòng tồn giữ số cũ để giỏ hiện lý do
 - [x] **AC6** (thuận) `checkout`: khách Mua ngay 1 món rồi đăng nhập ở trang thanh toán thì chỉ món đó được chọn, đúng số lượng; món cũ của tài khoản bỏ chọn nhưng còn trong giỏ. `intent` khác `browse`, `checkout` trả 400
+- [x] **AC7** (biên) Trang thanh toán chưa báo giá khi việc gộp còn chạy, gộp xong mới gọi preview; khách mở giỏ trước khi gộp xong vẫn thấy "Đã gộp N món" ngay khi có kết quả
+- [x] **AC8** (âm) Đăng xuất hay đổi tài khoản thì thông báo gộp của phiên trước bị xoá; gộp lỗi sau khi phiên đã đổi không ghi lại ý định `checkout`

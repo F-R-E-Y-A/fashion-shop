@@ -19,12 +19,12 @@ Sửa lỗi [Issue #43](https://github.com/F-R-E-Y-A/fashion-shop/issues/43). Ng
 
 | Cơ chế | Chặn gì | Ở đâu |
 |---|---|---|
-| **Epoch**: số tăng mỗi khi danh tính trong tab đổi (đăng nhập, đăng xuất, hết phiên, tab khác báo đổi). Refresh cùng người dùng không đổi epoch | Kết quả của phiên cũ ghi đè state; request retry sang phiên mới | `startEpoch`, `AuthProvider.tsx:94` |
-| **Hủy theo phiên**: mỗi epoch một `AbortController`, gộp với tín hiệu của người gọi | Request của phiên cũ còn chạy | `authenticatedRequest`, `AuthProvider.tsx:264` |
-| **Intent**: số tăng khi người dùng *bắt đầu* đăng nhập hay đăng xuất | Đăng nhập hay khôi phục phiên đến muộn sau một thao tác mới hơn | `login`, `logout`, `AuthProvider.tsx:221`, `:239` |
+| **Epoch**: số tăng mỗi khi danh tính trong tab đổi (đăng nhập, đăng xuất, hết phiên, tab khác báo đổi). Refresh cùng người dùng không đổi epoch | Kết quả của phiên cũ ghi đè state; request retry sang phiên mới | `startEpoch`, `AuthProvider.tsx:100` |
+| **Hủy theo phiên**: mỗi epoch một `AbortController`, gộp với tín hiệu của người gọi | Request của phiên cũ còn chạy | `authenticatedRequest`, `AuthProvider.tsx:290` |
+| **Intent**: số tăng khi người dùng *bắt đầu* đăng nhập hay đăng xuất | Đăng nhập hay khôi phục phiên đến muộn sau một thao tác mới hơn | `login`, `logout`, `AuthProvider.tsx:247`, `:239` |
 | **Khóa** `fashion-shop:auth-refresh` (Web Locks; không có thì chuỗi promise trong tab) | Cookie đổi sai thứ tự giữa login, logout, refresh, đổi mật khẩu | `createAuthLock`, `session-sync.ts:37` |
 | **Dấu phiên**: chuỗi ngẫu nhiên trong `localStorage`, ghi mới trong khóa mỗi khi phiên cookie của trình duyệt đổi: đăng nhập, đăng xuất của tab còn sở hữu phiên (ghi **trước** khi gọi mạng), đổi mật khẩu thành công | Tab cũ đăng xuất, đổi mật khẩu hay refresh trên cookie của phiên khác | `writeSessionMarker`, `session-sync.ts:72` |
-| **Kênh** `BroadcastChannel('fashion-shop:auth')`, tin `{ type: 'session-changed' }`. Tin chỉ là tín hiệu "kiểm lại": tab còn giữ đúng dấu hiện tại thì bỏ qua | Tab khác giữ trạng thái của phiên đã kết thúc; tin đến muộn xóa nhầm phiên mới hơn | `holdsCurrentSession`, `session-sync.ts:94`; bên nhận `AuthProvider.tsx:189` |
+| **Kênh** `BroadcastChannel('fashion-shop:auth')`, tin `{ type: 'session-changed' }`. Tin chỉ là tín hiệu "kiểm lại": tab còn giữ đúng dấu hiện tại thì bỏ qua | Tab khác giữ trạng thái của phiên đã kết thúc; tin đến muộn xóa nhầm phiên mới hơn | `holdsCurrentSession`, `session-sync.ts:94`; bên nhận `AuthProvider.tsx:215` |
 
 Dấu phiên và tin nhắn **không chứa token, id hay email**; bài kiểm thử AC8 kiểm cả hai.
 
@@ -32,7 +32,7 @@ Dấu phiên và tin nhắn **không chứa token, id hay email**; bài kiểm t
 
 [session-cache.ts:4](../../../apps/web/src/core/session-cache.ts#L4) định nghĩa gốc `session`;
 profile, addresses, checkout preview, đơn cá nhân và admin đặt khóa dưới gốc này. `AuthProvider`
-hủy/xóa gốc đó khi mở epoch mới ([AuthProvider.tsx:93](../../../apps/web/src/features/account/AuthProvider.tsx#L93));
+hủy/xóa gốc đó khi mở epoch mới ([AuthProvider.tsx:99](../../../apps/web/src/features/account/AuthProvider.tsx#L99));
 không xóa catalog hoặc địa giới công khai. Giỏ dùng chung khách vãng lai/tài khoản hiện có vòng đời riêng;
 Issue #57 không mở rộng sang cơ chế mutation của giỏ.
 
@@ -87,7 +87,7 @@ Thao tác có thể chờ khóa lâu. Khi tới lượt:
 - **Lúc tải trang** (`refreshSession(null)`): tab chưa có danh tính, nhận người dùng mà cookie đang giữ.
   Refresh lúc này lỗi mạng hay 5xx thì tab vẫn ở trạng thái chưa đăng nhập dù cookie còn hạn (`:201` bỏ qua
   kết quả; giới hạn ở [ADR-197](LOG.md#adr-197)).
-- **Giữa phiên** (`refreshSession(userId)`): refresh trả về người dùng khác (`AuthProvider.tsx:173`) hay dấu
+- **Giữa phiên** (`refreshSession(userId)`): refresh trả về người dùng khác (`AuthProvider.tsx:199`) hay dấu
   phiên đã đổi (`:148`) thì chỉ xóa trạng thái local, không dùng token mới, không gửi lại yêu cầu, không
   đăng xuất. Cookie đã xoay vẫn hợp lệ cho tab đang dùng phiên đó.
 - **Giữa phiên, refresh lỗi** (`:163-169`): 401 thì xóa trạng thái local; lỗi khác (mạng, hết hạn chờ, 5xx)

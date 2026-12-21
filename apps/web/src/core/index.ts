@@ -2,9 +2,11 @@
 export { pageTitle, STORE_NAME, STORE_TAGLINE } from './brand.js';
 export {
   CART_MERGE_INTENT_TTL_MS,
+  CART_MERGE_NOTICE_EVENT,
   type CartMergeIntent,
   type CartMergeSummary,
   clearCartMergeNotice,
+  onCartMergeNotice,
   peekCartMergeNotice,
   rememberCartMergeIntent,
   saveCartMergeNotice,
