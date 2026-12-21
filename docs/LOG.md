@@ -1482,7 +1482,7 @@ Thực tế: [TBD].
 Mã chào mừng bị lạm dụng dù đã chặn theo SĐT; làm tích điểm và hạng thành viên; số liệu cho thấy khách không bấm lời mời.
 
 <a id="adr-239"></a>
-## 2026-12-20 · ADR-239 — Kiểm địa chỉ với GHN ngay lúc nhập bằng Preview Order; câu lỗi dễ hiểu cho khách và admin; admin sửa được địa chỉ giao
+## 2026-12-20 · ADR-239 — Kiểm địa chỉ với GHN ngay lúc nhập bằng Preview Order; câu lỗi dễ hiểu cho khách và admin
 
 **Loại:** quyết định · **Phạm vi:** `shipping` (Duy), `users` (Tài), `checkout` admin đơn (Bảo), web form địa chỉ, thanh toán, chi tiết đơn admin · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
 
@@ -1498,16 +1498,16 @@ Bảo báo 20/12: nhập sai địa chỉ thì tới lúc admin tạo vận đơ
 | Phương án | Được gì | Mất gì | Đảo ngược được không |
 |---|---|---|---|
 | A. Chỉ đổi câu lỗi ở admin | Ít mã | Khách vẫn đặt được đơn không giao được | Được |
-| **B. Kiểm bằng GHN Preview Order khi lưu địa chỉ và ở bước xem trước thanh toán, cộng câu lỗi mới, cộng admin sửa địa chỉ (chọn)** | Bắt lỗi trước khi nhận đơn; đúng luật kiểm của chính GHN | Một lời gọi GHN khi lưu địa chỉ; phụ thuộc GHN trả lời | Được |
+| **B. Kiểm bằng GHN Preview Order khi lưu địa chỉ và ở bước xem trước thanh toán, cộng câu lỗi mới; admin sửa địa chỉ để đợt sau (chọn)** | Bắt lỗi trước khi nhận đơn; đúng luật kiểm của chính GHN | Một lời gọi GHN khi lưu địa chỉ; phụ thuộc GHN trả lời | Được |
 | C. Tự kiểm địa chỉ bằng dịch vụ địa chỉ bên thứ ba | Kiểm sâu số nhà | Thêm nhà cung cấp, khoá API, chi phí; vẫn không biết GHN có nhận không | Được |
 
 **Chọn B:**
 1. Danh sách xã chỉ trả xã đã có mã GHN khi GHN đang bật.
-2. Gọi `POST /v2/shipping-order/preview` khi lưu địa chỉ (gói mẫu theo khối lượng mặc định) và ở bước xem trước thanh toán (giỏ thật, thay API tính phí nên không thêm lời gọi).
-3. GHN trả lỗi rõ (`PHONE_INVALID`, `ROUTE_NOT_FOUND_SERVICE`, xã chưa có mã) thì chặn và chỉ ra ô cần sửa. GHN không trả lời (hết giờ, 5xx) thì không chặn khách, dùng bảng giá như cũ, gắn cờ "địa chỉ chưa được GHN kiểm" cho admin.
-4. Siết kiểm tại chỗ: SĐT theo đầu số di động Việt Nam [TBD — dẫn nguồn quy hoạch kho số khi thi hành]; địa chỉ cụ thể tối thiểu 5 ký tự, có chữ cái (giả định).
-5. Một bảng chuyển lỗi GHN sang câu tiếng Việt, hai giọng. Khách: "Số điện thoại người nhận chưa đúng. Kiểm tra lại 10 số, bắt đầu bằng 0." Admin: "GHN không nhận số điện thoại của đơn này. Gọi khách xác nhận rồi bấm Sửa địa chỉ giao." Nguyên văn GHN và lệnh đồng bộ chỉ nằm trong khối "Chi tiết kỹ thuật" thu gọn và log.
-6. Admin sửa địa chỉ giao khi đơn chưa có vận đơn; kiểm lại bằng Preview trước khi lưu; phí khách đã trả giữ nguyên, chênh lệch phí GHN shop chịu (đã tách `carrierShippingFee`); ghi lịch sử đơn.
+2. Gọi `POST /v2/shipping-order/preview` khi lưu địa chỉ (gói mẫu 200 g) và ở bước xem trước thanh toán, tạo đơn (giỏ thật). Preview chạy **song song** với API tính phí và chỉ dùng để kiểm; phí vẫn lấy từ `/fee` như Issue #194. Không thay `/fee` vì: Preview cần tên, số, địa chỉ người nhận nên không dùng được cache phí theo xã và khối lượng; Preview hỏng vì lý do không dính tới phí (ví dụ số điện thoại) sẽ kéo phí về bảng giá; và đường tính phí là phần của Duy đã gộp. Giá phải trả: thêm một lời gọi GHN mỗi lần xem trước, nhớ 5 phút theo băm người nhận.
+3. GHN trả lỗi rõ thì chặn và chỉ ra ô cần sửa: `PHONE_INVALID` là ô số; `ROUTE_NOT_FOUND_SERVICE`, `SERVICE_NOT_FOUND_CONFIG_FEE` hay xã chưa có mã là ô xã; câu GHN nêu rõ `to_address` là ô địa chỉ. Lỗi phía người gửi, sai cấu hình shop, 5xx hay hết giờ thì không chặn khách, phí theo đường cũ. Tạo vận đơn bị GHN từ chối rõ trả 422 (GHN chưa tạo đơn), không còn 503 "có thể đã thực hiện".
+4. Siết kiểm tại chỗ: SĐT của địa chỉ là số di động 10 số, đầu `03`, `05`, `07`, `08`, `09`, theo đợt chuyển mã mạng 2018 ([Quyết định 798/QĐ-BTTTT](https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Quyet-dinh-798-QD-BTTTT-2018-Ke-hoach-chuyen-doi-ma-mang-383305.aspx), thực hiện quy hoạch kho số ở Thông tư 22/2014/TT-BTTTT); số cố định `02x` có 11 số nên không lọt. SĐT hồ sơ giữ luật cũ. Địa chỉ cụ thể tối thiểu 5 ký tự, có chữ cái (giả định, chưa có số đo).
+5. Một bảng chuyển lỗi GHN sang câu tiếng Việt, hai giọng. Khách: "Đơn vị vận chuyển không nhận số điện thoại này. Nhập số di động 10 số của người nhận." Admin: "GHN từ chối số điện thoại người nhận. Liên hệ khách lấy số di động đúng rồi tạo lại vận đơn." Nguyên văn GHN và lệnh đồng bộ chỉ nằm ở trường `detail` của lỗi, trang admin gập trong khối "Chi tiết kỹ thuật".
+6. **Để sau** ([ND-31](TECH_DEBT.md)): admin sửa địa chỉ giao khi đơn chưa có vận đơn (kiểm lại bằng Preview, phí khách giữ nguyên, ghi lịch sử đơn) và cờ "địa chỉ chưa được GHN kiểm" trên đơn khi GHN không trả lời lúc đặt. Cả hai cần đổi bảng và luồng của module orders, quá phạm vi đợt này; khách vẫn tự sửa được ngay ở trang thanh toán.
 
 ### So sánh nền tảng: học gì, tránh gì, cải tiến gì
 Nguồn đọc ngày 20/12/2026.
@@ -1519,7 +1519,7 @@ Nguồn đọc ngày 20/12/2026.
 | Shopee | Người mua đổi địa chỉ một lần mỗi đơn, trước khi đơn vị vận chuyển lấy hàng, cùng tỉnh ([blog Shopee](https://shopee.vn/blog/cach-doi-dia-chi-tren-shopee/), [blog GHN](https://ghn.vn/blogs/tip-ban-hang/cach-doi-dia-chi-tren-shopee); chưa thấy trang chính sách chính thức) | Giới hạn thời điểm sửa | Khách tự sửa: để giai đoạn sau |
 | Mình hiện tại | Báo lỗi sau khi đã nhận đơn; câu lỗi lộ "Sandbox" và lệnh `npm` | | Cả hai |
 
-**Cải tiến của mình:** dùng Preview thay API tính phí ở bước xem trước thanh toán nên kiểm địa chỉ mà không thêm lời gọi; GHN không trả lời thì không chặn khách mà gắn cờ cho admin.
+**Cải tiến của mình:** kiểm bằng đúng luật của GHN ngay ở form địa chỉ và ở trang thanh toán, khách sửa tại chỗ mà không rời trang; GHN không trả lời thì không chặn khách. Khác Shopify ở chỗ không thêm nhà cung cấp kiểm địa chỉ riêng.
 
 ### Phản biện
 | Bên | Nội dung | Kết cục |
@@ -1528,10 +1528,10 @@ Nguồn đọc ngày 20/12/2026.
 | Người phản biện | Duy (`shipping`), Tài (`users`) | [TBD — hỏi khi mở PR] |
 
 **Kết luận:** địa chỉ GHN không nhận bị chặn từ lúc nhập; admin thấy câu biết phải làm gì.
-**Bằng chứng:** hiện trạng ở trên. Mã thi hành: [TBD — PR A-DC].
+**Bằng chứng:** hiện trạng ở trên. Mã thi hành: [PR #252 (A-DC)](https://github.com/F-R-E-Y-A/fashion-shop/pull/252).
 
 ### Kết quả mong đợi → thực tế
-Mong đợi: bài kiểm thử với GHN giả trả `PHONE_INVALID`, `ROUTE_NOT_FOUND_SERVICE`, hết giờ; xã chưa có mã không hiện trong danh sách; câu lỗi không còn "Sandbox", "npm"; sửa địa chỉ bị từ chối khi đã có vận đơn. Trên staging: nhập SĐT `0000000000` bị chặn ở form.
+Mong đợi: bài kiểm thử với GHN giả trả `PHONE_INVALID`, `ROUTE_NOT_FOUND_SERVICE`, mất mạng; xã chưa có mã không hiện trong danh sách; câu lỗi không còn "Sandbox", "npm". Trên staging: nhập SĐT `0000000000` bị chặn ở form.
 Thực tế: [TBD].
 
 ### Điều kiện xem lại
