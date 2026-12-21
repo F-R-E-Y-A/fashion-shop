@@ -383,6 +383,9 @@ export function StoreLayout() {
                 </li>
               ))}
               <li>
+                <Link to="/tra-cuu-don">Tra cứu đơn hàng</Link>
+              </li>
+              <li>
                 <button
                   type="button"
                   className={styles.footerCookieBtn}

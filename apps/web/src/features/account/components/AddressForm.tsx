@@ -27,11 +27,18 @@ export function AddressForm({
   isSaving,
   onCancel,
   onSave,
+  title,
+  submitLabel = 'Lưu địa chỉ',
+  allowDefault = true,
 }: {
   address?: Address;
   isSaving: boolean;
-  onCancel: () => void;
+  onCancel?: () => void;
   onSave: (data: CreateAddressInput) => Promise<void>;
+  /** Khach vang lai o trang thanh toan (ADR-236): dia chi khong vao so nen khong co "mac dinh". */
+  title?: string;
+  submitLabel?: string;
+  allowDefault?: boolean;
 }) {
   const [recipientName, setRecipientName] = useState(address?.recipientName ?? '');
   const [phone, setPhone] = useState(address?.phone ?? '');
@@ -108,7 +115,7 @@ export function AddressForm({
         administrativeAreaId: communeId,
         detailAddress: detail,
         postalCode: postal || null,
-        ...(!address ? { isDefault } : {}),
+        ...(!address && allowDefault ? { isDefault } : {}),
       });
     } catch (error) {
       // Don vi van chuyen tu choi mot o (ADR-239): hien cau may chu duoi dung o do.
@@ -125,7 +132,7 @@ export function AddressForm({
 
   return (
     <div className={styles.panel}>
-      <h2>{address ? 'Sửa địa chỉ' : 'Thêm địa chỉ'}</h2>
+      <h2>{title ?? (address ? 'Sửa địa chỉ' : 'Thêm địa chỉ')}</h2>
       {provinces.isPending && <Loading label="Đang tải danh sách tỉnh…" />}
       {provinces.isError && (
         <ErrorNote
@@ -283,7 +290,7 @@ export function AddressForm({
           </label>
           {fieldError('postalCode')}
         </div>
-        {!address && (
+        {!address && allowDefault && (
           <label className={styles.checkbox}>
             <input
               type="checkbox"
@@ -306,11 +313,18 @@ export function AddressForm({
               isSaving || (!unchangedArea && (!provinces.data?.length || !communes.data?.length))
             }
           >
-            {isSaving ? 'Đang lưu…' : 'Lưu địa chỉ'}
+            {isSaving ? 'Đang lưu…' : submitLabel}
           </button>
-          <button type="button" className={styles.secondary} onClick={onCancel} disabled={isSaving}>
-            Hủy
-          </button>
+          {onCancel && (
+            <button
+              type="button"
+              className={styles.secondary}
+              onClick={onCancel}
+              disabled={isSaving}
+            >
+              Hủy
+            </button>
+          )}
         </div>
       </form>
     </div>

@@ -231,6 +231,9 @@ export function LoginPage() {
         <Link to="/quen-mat-khau">Quên mật khẩu?</Link>
       </p>
       <p className={styles.navigation}>
+        Mua không cần tài khoản? <Link to="/tra-cuu-don">Tra cứu đơn hàng</Link>
+      </p>
+      <p className={styles.navigation}>
         Chưa có tài khoản?{' '}
         <Link to="/register" state={{ email, from: context.from }}>
           Đăng ký

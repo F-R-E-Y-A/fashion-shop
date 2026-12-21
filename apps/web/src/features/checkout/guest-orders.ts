@@ -1,0 +1,67 @@
+import { apiRequest, type ApiRequestOptions } from '@/core';
+
+/**
+ * Ma truy cap don cua khach vang lai (ADR-236). Chi giu trong sessionStorage cua tab: dong tab la mat,
+ * muon xem lai thi tra cuu bang ma don + email + OTP. Khong dua ma vao URL nao (ke ca URL gui cong
+ * thanh toan) de ma khong lot vao Referer, lich su trinh duyet hay nhat ky may chu.
+ */
+const PREFIX = 'freya:guest-order:';
+const LAST = `${PREFIX}last`;
+export const ORDER_TOKEN_HEADER = 'x-order-token';
+/**
+ * Pham vi khoa idempotency va cache cua khach (thay cho userId cua thanh vien): theo gio khach, de
+ * hai gio khac nhau tren cung trinh duyet khong dung chung khoa.
+ */
+export function guestScope(): string {
+  return `guest:${localStorage.getItem('guestToken') ?? ''}`;
+}
+
+interface Saved {
+  orderId: string;
+  token: string;
+  /** Ma tu tra cuu OTP het han; ma luc dat khong co han (null). */
+  expiresAt: string | null;
+}
+
+function read(key: string): Saved | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Saved;
+    if (saved.expiresAt && Date.parse(saved.expiresAt) <= Date.now()) {
+      sessionStorage.removeItem(key);
+      return null;
+    }
+    return saved;
+  } catch {
+    return null;
+  }
+}
+
+export function rememberGuestOrder(
+  orderId: string,
+  token: string,
+  expiresAt: string | null = null,
+) {
+  const saved = JSON.stringify({ orderId, token, expiresAt } satisfies Saved);
+  sessionStorage.setItem(`${PREFIX}${orderId}`, saved);
+  // Trang quay ve tu cong chi co ma thanh toan; dung don vua dat gan nhat de mo.
+  sessionStorage.setItem(LAST, saved);
+}
+
+export function guestOrderToken(orderId: string): string | null {
+  return read(`${PREFIX}${orderId}`)?.token ?? null;
+}
+
+export function lastGuestOrder(): Saved | null {
+  return read(LAST);
+}
+
+/** Goi API don khach kem header ma truy cap; cung chu ky voi authenticatedRequest. */
+export function guestOrderRequest(token: string) {
+  return <T>(path: string, options: Omit<ApiRequestOptions, 'accessToken'> = {}) =>
+    apiRequest<T>(path, {
+      ...options,
+      headers: { ...options.headers, [ORDER_TOKEN_HEADER]: token },
+    });
+}
