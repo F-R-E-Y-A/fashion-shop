@@ -321,7 +321,10 @@ export function CheckoutPage() {
                   <button
                     type="button"
                     className={styles.sectionLink}
-                    onClick={() => setAddingAddress(true)}
+                    onClick={() => {
+                      setEditingAddressId(null);
+                      setAddingAddress(true);
+                    }}
                   >
                     + Thêm địa chỉ
                   </button>
@@ -373,7 +376,10 @@ export function CheckoutPage() {
                 <button
                   type="button"
                   className={styles.sectionLink}
-                  onClick={() => setEditingAddressId(addressId)}
+                  onClick={() => {
+                    setAddingAddress(false);
+                    setEditingAddressId(addressId);
+                  }}
                 >
                   Sửa địa chỉ
                 </button>
@@ -383,6 +389,7 @@ export function CheckoutPage() {
               <AddressForm
                 key={editingAddress.id}
                 address={editingAddress}
+                rejection={addressRejection}
                 isSaving={editAddress.isPending}
                 onCancel={() => setEditingAddressId(null)}
                 onSave={(data) =>

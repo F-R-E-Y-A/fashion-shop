@@ -89,7 +89,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 - **AC17** (biên) Khách đến sau trong cuộc tranh món cuối nhận 409 `OUT_OF_STOCK` nêu tên món (cùng lúc, sau khi người kia đã giữ, hoặc còn thiếu số lượng); giỏ đã tự bỏ chọn món hết (khách mở giỏ ở tab khác) vẫn nêu tên món nhờ web gửi kèm các dòng đã xác nhận; chỉ khi đơn chờ của chính khách giữ đúng món thiếu mới báo `PENDING_ORDER_EXISTS`; hold hết hạn thì người sau mua được
 - **UC-07.1/AC18** Qua trình duyệt, khách đổi tổ hợp và phân loại trong giỏ, rồi đặt COD đúng các dòng còn được chọn.
 - **UC-07.1/AC21** (âm) Địa chỉ lưu trước khi có kiểm GHN mà GHN báo không có tuyến: preview và tạo đơn cùng trả 422 `ADDRESS_AREA_REJECTED`, không tạo đơn; GHN không trả lời thì preview vẫn báo giá theo phí GHN như cũ. AC19, AC20 thuộc [PR #251](https://github.com/F-R-E-Y-A/fashion-shop/pull/251)
-- **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lưu xong đơn dự kiến tính lại và nút đặt mở
+- **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lỗi hiện sẵn dưới đúng ô của form sửa, form thêm và form sửa không mở cùng lúc; lưu xong đơn dự kiến tính lại và nút đặt mở
 
 ---
 
