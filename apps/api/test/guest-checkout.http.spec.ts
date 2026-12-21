@@ -284,8 +284,9 @@ describe('PH-11 mua khong can tai khoan (ADR-236): PostgreSQL + VNPAY gia', () =
     const carts = [randomUUID(), randomUUID()];
     for (const cart of carts) await fillCart(cart);
     const body = (n: number) => ({ email: `dong-thoi-${n}@fixture.test`, address: address(phone) });
-    // Ca hai bao gia khi chua co don nao, nen deu thay COD dung duoc (tran 1 don COD cho).
-    const quotes = await Promise.all(carts.map((cart, n) => preview(cart, body(n)).expect(201)));
+    // Ca hai bao gia (lan luot) khi chua co don nao, nen deu thay COD dung duoc (tran 1 don COD cho).
+    const quotes = [];
+    for (const [n, cart] of carts.entries()) quotes.push(await preview(cart, body(n)).expect(201));
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     let locked!: () => void;
