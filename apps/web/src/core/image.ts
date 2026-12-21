@@ -13,6 +13,8 @@ const CLOUDINARY_TRANSFORM = new RegExp(
  * `images` trong apps/web/vercel.json.
  */
 const VERCEL_IMAGE_HOSTS = new Set(['buggy.yodycdn.com']);
+/** Khop `pathname: "/images/**"` cua remotePatterns; ngoai mau nay Vercel tra 400. */
+const VERCEL_IMAGE_PATH = '/images/';
 const VERCEL_IMAGE_QUALITY = 75;
 
 /**
@@ -51,7 +53,12 @@ function resizeUrl(url: string, width: number): string | null {
 
   // yodycdn bo qua ?width= (do 20/12: 1138x1516, cung so byte), truoc day srcSet chi la hai ban goc.
   // Tren Vercel thi thu nho qua Image Optimization cua chinh trang (ADR-241).
-  if (import.meta.env.VITE_IMAGE_PROXY === 'vercel' && VERCEL_IMAGE_HOSTS.has(parsed.hostname)) {
+  if (
+    import.meta.env.VITE_IMAGE_PROXY === 'vercel' &&
+    parsed.protocol === 'https:' &&
+    VERCEL_IMAGE_HOSTS.has(parsed.hostname) &&
+    parsed.pathname.startsWith(VERCEL_IMAGE_PATH)
+  ) {
     return `/_vercel/image?url=${encodeURIComponent(parsed.toString())}&w=${width}&q=${VERCEL_IMAGE_QUALITY}`;
   }
 
@@ -61,13 +68,13 @@ function resizeUrl(url: string, width: number): string | null {
 /**
  * Anh thu nho qua Vercel hong (vd vuot han muc goi Hobby thi Vercel tra 402): bo srcSet, nap ban goc
  * o `data-original`. Tra true neu da chuyen sang ban goc; false neu khong con gi de thu, luc do
- * component tu xu ly (an anh, hien chu thay the).
+ * component tu xu ly (an anh, hien chu thay the). Giu `sizes`: React dung lai the <img> khi doi anh
+ * se dat srcset moi nhung khong dat lai sizes khong doi; khong co srcset thi sizes vo hai.
  */
 export function retryOriginalImage(img: HTMLImageElement): boolean {
   const original = img.dataset.original;
   if (!original || img.getAttribute('src') === original) return false;
   img.removeAttribute('srcset');
-  img.removeAttribute('sizes');
   img.src = original;
   return true;
 }

@@ -84,6 +84,13 @@ describe('anh yodycdn va proxy Vercel (ADR-241)', () => {
     expect(responsiveImageProps('https://other.example.test/a.webp', '50vw')).toEqual({
       src: 'https://other.example.test/a.webp',
     });
+    // Ngoai mau remotePatterns (https, /images/**) Vercel tra 400: giu ban goc.
+    for (const url of [
+      'http://buggy.yodycdn.com/images/a.webp',
+      'https://buggy.yodycdn.com/x/a.webp',
+    ]) {
+      expect(responsiveImageProps(url, '50vw')).toEqual({ src: url });
+    }
     const cloud = responsiveImageProps(
       'https://res.cloudinary.com/demo/image/upload/v1/freya/a.jpg',
       '50vw',
@@ -118,7 +125,8 @@ describe('anh yodycdn va proxy Vercel (ADR-241)', () => {
     expect(retryOriginalImage(img)).toBe(true);
     expect(img.getAttribute('src')).toBe(YODY);
     expect(img.hasAttribute('srcset')).toBe(false);
-    expect(img.hasAttribute('sizes')).toBe(false);
+    // Giu sizes: React dung lai the khi doi anh chi dat lai thuoc tinh co gia tri doi.
+    expect(img.getAttribute('sizes')).toBe('50vw');
     expect(retryOriginalImage(img)).toBe(false);
   });
 

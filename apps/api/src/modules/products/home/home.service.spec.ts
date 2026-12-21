@@ -54,6 +54,36 @@ describe('HomeService: cache trang chu (ADR-240)', () => {
     expect(build).toHaveBeenCalledTimes(2);
   });
 
+  it('lan dung cu xong sau lan dung cho khoa moi thi khong ghi de cache', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let rev = '7:t';
+    const { service, build } = make(() => rev);
+    expect(await service.get()).toEqual({ tag: 1 });
+    let release!: (value: Built) => void;
+    build.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    now.mockReturnValue(1_000_000 + HOME_CACHE_TTL_MS);
+    expect(await service.get()).toEqual({ tag: 1 });
+    rev = '8:t';
+    expect(await service.get()).toEqual({ tag: 2 });
+    release({ tag: 99 });
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(await service.get()).toEqual({ tag: 2 });
+    expect(build).toHaveBeenCalledTimes(3);
+  });
+
+  it('invalidate() trong luc dang dung thi ban dang dung khong vao cache', async () => {
+    const { service, build } = make(() => '7:t');
+    let release!: (value: Built) => void;
+    build.mockImplementationOnce(() => new Promise((resolve) => (release = resolve)));
+    const first = service.get();
+    await vi.waitFor(() => expect(build).toHaveBeenCalledTimes(1));
+    service.invalidate();
+    release({ tag: 99 });
+    expect(await first).toEqual({ tag: 99 });
+    expect(await service.get()).toEqual({ tag: 1 });
+    expect(build).toHaveBeenCalledTimes(2);
+  });
+
   it('dung lai o nen loi thi giu ban cu', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const { service, build } = make(() => '7:t');

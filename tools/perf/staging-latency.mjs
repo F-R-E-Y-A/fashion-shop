@@ -84,6 +84,11 @@ async function main() {
   out();
   const list = await (await fetch(`${API}/products?pageSize=20`)).json();
   const urls = list.items.map((p) => p.imageUrl).filter(Boolean);
+  if (urls.length === 0) {
+    out('- Không có sản phẩm nào có ảnh: bỏ qua đo ảnh.');
+    console.log(lines.join('\n'));
+    return;
+  }
   const sizes = [];
   for (const u of urls) {
     const r = await timeGet(u);
