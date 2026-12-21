@@ -35,12 +35,11 @@
   height: 100dvh;
   min-width: 0;
   overflow: hidden;
-  padding: 30px 16px 20px;
+  padding: 22px 16px 16px;
   background: var(--espresso);
   color: var(--on-dark-muted);
 }
 .side .brand,
-.side .navLabel,
 .side .account {
   flex: none;
 }
@@ -49,7 +48,7 @@
   align-items: center;
   gap: 12px;
   min-height: 44px;
-  margin-bottom: 46px;
+  margin-bottom: 24px;
   padding: 0 12px;
   color: var(--on-dark);
   text-decoration: none;
@@ -76,18 +75,9 @@
   font-size: 11px;
   letter-spacing: 0.04em;
 }
-.navLabel {
-  margin: 0 0 12px;
-  padding: 0 14px;
-  color: var(--on-dark-muted);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
 .nav {
   display: grid;
-  gap: 6px;
+  gap: 4px;
 }
 .side .nav {
   flex: 1 1 auto;
@@ -95,31 +85,117 @@
   align-content: start;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Giu khoang dem nho de focus ring (outline-offset: 3px) khong bi cat khi cuon. */
-  padding: 4px 6px 12px 4px;
-  margin: -4px -6px 0 -4px;
+  /* Giu khoang dem 5px (outline 2px + outline-offset 3px) de focus ring khong bi cat khi cuon. */
+  padding: 5px 6px 12px 5px;
+  margin: -5px -6px 0 -5px;
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--on-dark) 28%, transparent) transparent;
 }
-.side .nav::-webkit-scrollbar {
+.side .nav::-webkit-scrollbar,
+.drawer::-webkit-scrollbar {
   width: 6px;
 }
-.side .nav::-webkit-scrollbar-track {
+.side .nav::-webkit-scrollbar-track,
+.drawer::-webkit-scrollbar-track {
   background: transparent;
 }
-.side .nav::-webkit-scrollbar-thumb {
+.side .nav::-webkit-scrollbar-thumb,
+.drawer::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: color-mix(in srgb, var(--on-dark) 24%, transparent);
 }
-.side .nav::-webkit-scrollbar-thumb:hover {
+.side .nav::-webkit-scrollbar-thumb:hover,
+.drawer::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--on-dark) 42%, transparent);
+}
+.navGroup {
+  display: grid;
+  gap: 2px;
+}
+.navGroupSeparated {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--on-dark) 10%, transparent);
+}
+.navGroupHeader {
+  margin: 0;
+  padding: 4px 12px;
+  color: color-mix(in srgb, var(--on-dark-muted) 78%, transparent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.navGroupButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: color-mix(in srgb, var(--on-dark-muted) 84%, transparent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: left;
+  cursor: pointer;
+}
+.navGroupButton:hover,
+.navGroupButtonActive {
+  color: var(--on-dark);
+}
+.navGroupButton:hover {
+  background: color-mix(in srgb, var(--on-dark) 5%, transparent);
+}
+.navGroupTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.navGroupDot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 999px;
+  background: var(--accent-bright);
+}
+.navGroupMeta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.navGroupCount {
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+.navGroupChevron {
+  width: 15px;
+  height: 15px;
+  transform: rotate(-90deg);
+  transition: transform 150ms var(--ease);
+}
+.navGroupChevronOpen {
+  transform: rotate(0deg);
+}
+.navGroupList {
+  display: grid;
+  gap: 2px;
 }
 .navLink {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 46px;
-  padding: 10px 14px;
+  min-height: 40px;
+  padding: 8px 14px;
   border-left: 2px solid transparent;
   color: var(--on-dark-muted);
   font-weight: 500;
@@ -140,6 +216,7 @@
   background: color-mix(in srgb, var(--on-dark) 8%, transparent);
 }
 .navLink:focus-visible,
+.navGroupButton:focus-visible,
 .brand:focus-visible,
 .store:focus-visible,
 .drawer button:focus-visible {
@@ -150,7 +227,7 @@
   display: grid;
   gap: 5px;
   margin-top: auto;
-  padding: 18px 12px 0;
+  padding: 14px 12px 0;
   border-top: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
   font-size: 11px;
 }
@@ -248,10 +325,24 @@
   color: var(--ink);
 }
 .shell[data-theme='soft'] .brandRole,
-.shell[data-theme='soft'] .navLabel,
+.shell[data-theme='soft'] .navGroupHeader,
+.shell[data-theme='soft'] .navGroupButton,
 .shell[data-theme='soft'] .navLink,
 .shell[data-theme='soft'] .store {
   color: var(--muted);
+}
+.shell[data-theme='soft'] .navGroupSeparated {
+  border-top-color: var(--line);
+}
+.shell[data-theme='soft'] .navGroupButton:hover,
+.shell[data-theme='soft'] .navGroupButtonActive {
+  color: var(--ink);
+}
+.shell[data-theme='soft'] .navGroupButton:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.shell[data-theme='soft'] .navGroupDot {
+  background: var(--accent);
 }
 .shell[data-theme='soft'] .navLink:hover {
   color: var(--ink);
@@ -270,13 +361,16 @@
   border-color: var(--line);
   color: var(--ink);
 }
-.shell[data-theme='soft'] .side .nav {
+.shell[data-theme='soft'] .side .nav,
+.shell[data-theme='soft'] .drawer {
   scrollbar-color: color-mix(in srgb, var(--ink) 28%, transparent) transparent;
 }
-.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb {
+.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb,
+.shell[data-theme='soft'] .drawer::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--ink) 24%, transparent);
 }
-.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb:hover {
+.shell[data-theme='soft'] .side .nav::-webkit-scrollbar-thumb:hover,
+.shell[data-theme='soft'] .drawer::-webkit-scrollbar-thumb:hover {
   background: color-mix(in srgb, var(--ink) 40%, transparent);
 }
 .main {
@@ -332,6 +426,7 @@
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--on-dark) 28%, transparent) transparent;
   border: 0;
   border-radius: var(--radius);
   background: var(--espresso);
@@ -431,6 +526,12 @@
 .side :where(a, button):focus-visible,
 .drawer :where(a, button):focus-visible {
   outline-color: var(--amber-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navGroupChevron {
+    transition: none;
+  }
 }
 
 @media print {
