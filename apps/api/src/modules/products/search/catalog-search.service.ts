@@ -240,6 +240,9 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
    * (ADR-242). Request dang giu ban catalog cu van dung duoc: engine tra diem theo id san pham.
    */
   private readonly index = new InvertedIndex();
+  /** So thu tu lan nap gan nhat da bat dau, va cua lan nap da dong bo chi muc. */
+  private loadSeq = 0;
+  private indexedSeq = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -522,6 +525,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   }
 
   private async loadCatalog(): Promise<Catalog> {
+    const seq = ++this.loadSeq;
     const rows = await this.prisma.product.findMany({
       where: storefrontProductWhere(),
       include: searchInclude,
@@ -574,11 +578,16 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
     });
 
     const products = prepareProducts(catalogRows);
-    const synced = this.index.sync(products.map(indexDocOf));
-    if (synced.added || synced.updated || synced.removed) {
-      this.logger.log(
-        `Chi muc tim kiem: them ${synced.added}, sua ${synced.updated}, go ${synced.removed}, giu ${synced.unchanged} (${synced.ms.toFixed(0)} ms)`,
-      );
+    // Chi muc chi di toi: lan nap bat dau sau lan da dong bo moi duoc dong bo. Lan nap cu xong muon
+    // (vd kiem lai revision truoc) dung chi muc moi hon, van dung vi engine tra diem theo id.
+    if (seq > this.indexedSeq) {
+      this.indexedSeq = seq;
+      const synced = this.index.sync(products.map(indexDocOf));
+      if (synced.added || synced.updated || synced.removed) {
+        this.logger.log(
+          `Chi muc tim kiem: them ${synced.added}, sua ${synced.updated}, go ${synced.removed}, giu ${synced.unchanged} (${synced.ms.toFixed(0)} ms)`,
+        );
+      }
     }
     return {
       byId: new Map(rows.map((r) => [r.id, r])),
