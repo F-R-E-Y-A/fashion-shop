@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 
 import { ApiError } from '@/core';
 import { ErrorNote, Loading } from '@/ui';
@@ -11,8 +11,16 @@ import {
   listAdministrativeAreas,
 } from '../api/profile-address.api.js';
 import styles from '../pages/AccountPages.module.css';
+import {
+  ADDRESS_RULE_TEXT,
+  type AddressField,
+  addressRejectionField,
+  detailAddressError,
+  phoneError,
+  recipientNameError,
+} from './address-rules.js';
 
-const hasControlCharacter = /[\p{Cc}]/u;
+type FieldErrors = Partial<Record<AddressField, string>>;
 
 export function AddressForm({
   address,
@@ -33,6 +41,25 @@ export function AddressForm({
   const [postalCode, setPostalCode] = useState(address?.postalCode ?? '');
   const [isDefault, setIsDefault] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const idPrefix = useId();
+  const errorId = (field: AddressField) => `${idPrefix}-${field}-error`;
+  // ADR-239: loi nam duoi dung o, o do co aria-invalid va tro toi cau loi de trinh doc man hinh doc.
+  const invalid = (field: AddressField) =>
+    fieldErrors[field] ? { 'aria-invalid': true as const, 'aria-describedby': errorId(field) } : {};
+  const fieldError = (field: AddressField): ReactNode =>
+    fieldErrors[field] ? (
+      <span className={styles.fieldError} id={errorId(field)} role="alert">
+        {fieldErrors[field]}
+      </span>
+    ) : null;
+  const clearField = (field: AddressField) =>
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
 
   const provinces = useQuery({
     queryKey: areaKeys.provinces(),
@@ -55,30 +82,24 @@ export function AddressForm({
     const detail = detailAddress.trim();
     const postal = postalCode.trim();
 
-    if (!name || name.length > 100 || hasControlCharacter.test(name)) {
-      setFormError('Tên người nhận phải có 1–100 ký tự và không chứa ký tự điều khiển.');
-      return;
-    }
-    if (!/^0\d{9}$/.test(number)) {
-      setFormError('Số điện thoại phải gồm 10 chữ số và bắt đầu bằng 0.');
-      return;
-    }
+    const errors: FieldErrors = {};
+    const nameProblem = recipientNameError(name);
+    if (nameProblem) errors.recipientName = nameProblem;
+    const phoneProblem = phoneError(number);
+    if (phoneProblem) errors.phone = phoneProblem;
     if (
       !provinceId ||
       !communeId ||
       (!unchangedArea && !communes.data?.some((area) => area.id === communeId))
     ) {
-      setFormError('Vui lòng chọn tỉnh và xã giao hàng hợp lệ.');
-      return;
+      errors.area = ADDRESS_RULE_TEXT.area;
     }
-    if (!detail || detail.length > 255 || hasControlCharacter.test(detail)) {
-      setFormError('Địa chỉ chi tiết phải có 1–255 ký tự và không chứa ký tự điều khiển.');
-      return;
-    }
-    if (postal && !/^[A-Za-z0-9 -]{1,10}$/.test(postal)) {
-      setFormError('Mã bưu chính tối đa 10 ký tự: chữ, số, dấu cách hoặc dấu gạch ngang.');
-      return;
-    }
+    const detailProblem = detailAddressError(detail);
+    if (detailProblem) errors.detailAddress = detailProblem;
+    if (postal && !/^[A-Za-z0-9 -]{1,10}$/.test(postal))
+      errors.postalCode = ADDRESS_RULE_TEXT.postalCode;
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
 
     try {
       await onSave({
@@ -90,8 +111,12 @@ export function AddressForm({
         ...(!address ? { isDefault } : {}),
       });
     } catch (error) {
-      if (error instanceof ApiError && error.body.statusCode === 422) {
-        setFormError('Xã đã chọn không còn hợp lệ. Vui lòng chọn lại tỉnh và xã.');
+      // Don vi van chuyen tu choi mot o (ADR-239): hien cau may chu duoi dung o do.
+      const rejected = addressRejectionField(error);
+      if (rejected && error instanceof ApiError) {
+        setFieldErrors({ [rejected]: error.message });
+      } else if (error instanceof ApiError && error.body.statusCode === 422) {
+        setFieldErrors({ area: 'Xã đã chọn không còn hợp lệ. Vui lòng chọn lại tỉnh và xã.' });
       } else {
         setFormError('Không thể lưu địa chỉ. Vui lòng kiểm tra dữ liệu và thử lại.');
       }
@@ -116,30 +141,44 @@ export function AddressForm({
       )}
       <form className={styles.form} onSubmit={(event) => void onSubmit(event)}>
         <div className={styles.formGrid}>
-          <label className={styles.label}>
-            Tên người nhận
-            <input
-              className={styles.input}
-              value={recipientName}
-              onChange={(event) => setRecipientName(event.target.value)}
-              maxLength={100}
-              autoComplete="name"
-              required
-            />
-          </label>
-          <label className={styles.label}>
-            Số điện thoại
-            <input
-              className={styles.input}
-              type="tel"
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              inputMode="numeric"
-              maxLength={10}
-              autoComplete="tel"
-              required
-            />
-          </label>
+          <div className={styles.fieldGroup}>
+            <label className={styles.label}>
+              Tên người nhận
+              <input
+                className={styles.input}
+                value={recipientName}
+                onChange={(event) => {
+                  setRecipientName(event.target.value);
+                  clearField('recipientName');
+                }}
+                maxLength={100}
+                autoComplete="name"
+                required
+                {...invalid('recipientName')}
+              />
+            </label>
+            {fieldError('recipientName')}
+          </div>
+          <div className={styles.fieldGroup}>
+            <label className={styles.label}>
+              Số điện thoại
+              <input
+                className={styles.input}
+                type="tel"
+                value={phone}
+                onChange={(event) => {
+                  setPhone(event.target.value);
+                  clearField('phone');
+                }}
+                inputMode="numeric"
+                maxLength={10}
+                autoComplete="tel"
+                required
+                {...invalid('phone')}
+              />
+            </label>
+            {fieldError('phone')}
+          </div>
           <label className={styles.label}>
             Tỉnh / thành phố
             <select
@@ -148,6 +187,7 @@ export function AddressForm({
               onChange={(event) => {
                 setProvinceId(event.target.value);
                 setCommuneId('');
+                clearField('area');
               }}
               required
               disabled={provinces.isPending || provinces.isError || provinces.data?.length === 0}
@@ -163,36 +203,43 @@ export function AddressForm({
               ))}
             </select>
           </label>
-          <label className={styles.label}>
-            Xã / phường
-            <select
-              className={styles.input}
-              value={communeId}
-              onChange={(event) => setCommuneId(event.target.value)}
-              required
-              disabled={
-                !provinceId || communes.isPending || communes.isError || !communes.data?.length
-              }
-            >
-              <option value="">
-                {communes.isFetching
-                  ? 'Đang tải xã…'
-                  : provinceId
-                    ? 'Chọn xã / phường'
-                    : 'Chọn tỉnh / thành phố trước'}
-              </option>
-              {savedCommune &&
-                provinceId === savedProvince?.id &&
-                !communes.data?.some((area) => area.id === savedCommune.id) && (
-                  <option value={savedCommune.id}>{savedCommune.name}</option>
-                )}
-              {communes.data?.map((commune) => (
-                <option value={commune.id} key={commune.id}>
-                  {commune.name}
+          <div className={styles.fieldGroup}>
+            <label className={styles.label}>
+              Xã / phường
+              <select
+                className={styles.input}
+                value={communeId}
+                onChange={(event) => {
+                  setCommuneId(event.target.value);
+                  clearField('area');
+                }}
+                required
+                {...invalid('area')}
+                disabled={
+                  !provinceId || communes.isPending || communes.isError || !communes.data?.length
+                }
+              >
+                <option value="">
+                  {communes.isFetching
+                    ? 'Đang tải xã…'
+                    : provinceId
+                      ? 'Chọn xã / phường'
+                      : 'Chọn tỉnh / thành phố trước'}
                 </option>
-              ))}
-            </select>
-          </label>
+                {savedCommune &&
+                  provinceId === savedProvince?.id &&
+                  !communes.data?.some((area) => area.id === savedCommune.id) && (
+                    <option value={savedCommune.id}>{savedCommune.name}</option>
+                  )}
+                {communes.data?.map((commune) => (
+                  <option value={commune.id} key={commune.id}>
+                    {commune.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {fieldError('area')}
+          </div>
         </div>
         {provinceId && communes.isError && (
           <ErrorNote label="Không tải được danh sách xã." onRetry={() => void communes.refetch()} />
@@ -200,27 +247,42 @@ export function AddressForm({
         {provinceId && communes.data?.length === 0 && !unchangedArea && (
           <p className="state">Tỉnh này chưa có xã giao hàng khả dụng.</p>
         )}
-        <label className={styles.label}>
-          Địa chỉ chi tiết
-          <input
-            className={styles.input}
-            value={detailAddress}
-            onChange={(event) => setDetailAddress(event.target.value)}
-            maxLength={255}
-            autoComplete="street-address"
-            required
-          />
-        </label>
-        <label className={styles.label}>
-          Mã bưu chính (không bắt buộc)
-          <input
-            className={styles.input}
-            value={postalCode}
-            onChange={(event) => setPostalCode(event.target.value)}
-            maxLength={10}
-            autoComplete="postal-code"
-          />
-        </label>
+        <div className={styles.fieldGroup}>
+          <label className={styles.label}>
+            Địa chỉ chi tiết
+            <input
+              className={styles.input}
+              value={detailAddress}
+              onChange={(event) => {
+                setDetailAddress(event.target.value);
+                clearField('detailAddress');
+              }}
+              maxLength={255}
+              autoComplete="street-address"
+              placeholder="Số nhà, tên đường hoặc thôn, ấp"
+              required
+              {...invalid('detailAddress')}
+            />
+          </label>
+          {fieldError('detailAddress')}
+        </div>
+        <div className={styles.fieldGroup}>
+          <label className={styles.label}>
+            Mã bưu chính (không bắt buộc)
+            <input
+              className={styles.input}
+              value={postalCode}
+              onChange={(event) => {
+                setPostalCode(event.target.value);
+                clearField('postalCode');
+              }}
+              maxLength={10}
+              autoComplete="postal-code"
+              {...invalid('postalCode')}
+            />
+          </label>
+          {fieldError('postalCode')}
+        </div>
         {!address && (
           <label className={styles.checkbox}>
             <input

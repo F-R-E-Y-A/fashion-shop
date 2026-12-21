@@ -10,6 +10,7 @@ import { SettingsModule } from '../settings/index.js';
 import { AdminCodReconciliationController } from './admin-cod-reconciliation.controller.js';
 import { AdminShipmentController } from './admin-shipment.controller.js';
 import { CodReconciliationService } from './cod-reconciliation.service.js';
+import { ShippingDestinationService } from './destination.service.js';
 import { GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
 import { ShipmentPollWorker } from './shipment-poll.worker.js';
@@ -33,11 +34,12 @@ import { ShippingService } from './shipping.service.js';
   ],
   providers: [
     ShippingService,
+    ShippingDestinationService,
     CodReconciliationService,
     GhnCarrierGateway,
     MockCarrierGateway,
     ShipmentPollWorker,
   ],
-  exports: [ShippingService],
+  exports: [ShippingService, ShippingDestinationService],
 })
 export class ShippingModule {}

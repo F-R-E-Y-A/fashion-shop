@@ -18,6 +18,11 @@ export interface ApiErrorBody {
   statusCode: number;
   code: string;
   message: string | string[];
+  /**
+   * Chi tiet ky thuat ma service chu dong dua ra (vd. nguyen van loi GHN cho admin, ADR-239). Khong bao
+   * gio lay tu loi noi bo khong phai HttpException.
+   */
+  detail?: string;
   path: string;
   timestamp: string;
 }
@@ -102,6 +107,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     let message: string | string[] = 'Lỗi không xác định phía máy chủ';
     let code = HttpStatus[status] ?? 'INTERNAL_SERVER_ERROR';
     let retryAfterSeconds: number | undefined;
+    let detail: string | undefined;
     const parserError = bodyParserError(exception);
 
     if (exception instanceof HttpException) {
@@ -116,6 +122,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         }
         // Chi dua len HEADER Retry-After (429/503); khong bao gio vao than phan hoi.
         if (typeof body.retryAfterSeconds === 'number') retryAfterSeconds = body.retryAfterSeconds;
+        if (typeof body.detail === 'string' && body.detail) detail = body.detail;
       }
     } else if (parserError) {
       status = parserError.status;
@@ -144,6 +151,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       code,
       message,
+      ...(detail ? { detail } : {}),
       path,
       timestamp: new Date().toISOString(),
     };

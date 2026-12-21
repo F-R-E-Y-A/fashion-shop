@@ -166,7 +166,9 @@ describe('PH-02 Shipping GHN Sandbox, du phong mo phong va webhook (PostgreSQL)'
         expect(missing.body.message).toContain(
           'Phường Bến Nghé, Thành phố Hồ Chí Minh (mã S0101) chưa có mã GHN',
         );
-        expect(missing.body.message).toContain('npm run ghn:sync-areas');
+        // ADR-239: cau chinh noi viec can lam; lenh dong bo nam o truong detail.
+        expect(missing.body.message).not.toContain('npm');
+        expect(missing.body.detail).toContain('npm run ghn:sync-areas');
         expect(fetchStub.ghnCalls()).toEqual([]);
         expect(lookup).not.toHaveBeenCalled();
         // Intent da duoc don: lan tao sau khong bi chan boi ban ghi giu cho cu.
