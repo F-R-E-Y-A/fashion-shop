@@ -37,7 +37,7 @@ export function OrderLookupPage() {
     mutationFn: () =>
       apiPost<Grant>('/order-lookup/verify', { ...normalized(), code: code.trim() }),
     onSuccess: (grant) => {
-      rememberGuestOrder(grant.orderId, grant.accessToken, grant.expiresAt);
+      rememberGuestOrder(grant.orderId, grant.accessToken, grant.expiresAt, normalized().email);
       navigate(`/don-hang/${grant.orderId}`);
     },
   });

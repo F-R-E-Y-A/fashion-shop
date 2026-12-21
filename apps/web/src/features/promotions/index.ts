@@ -29,6 +29,7 @@ export {
   clearAppliedPromotionForOtherUser,
   useAppliedPromotion,
 } from './hooks/useAppliedPromotion.js';
+export { useWelcomeOffer } from './hooks/useWelcomeOffer.js';
 
 export const AdminPromotionDetailPage = lazy(() =>
   import('./admin/AdminPromotionDetailPage.js').then((m) => ({

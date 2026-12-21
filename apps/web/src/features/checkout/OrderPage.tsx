@@ -18,6 +18,7 @@ import { ConfirmDialog, Pager } from '@/ui';
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
 import { guestOrderRequest, guestOrderToken, guestScope, lastGuestOrder } from './guest-orders.js';
+import { GuestSaveOrder } from './GuestSaveOrder.js';
 import { OrderTimeline } from './OrderTimeline.js';
 import { forgetCheckout, orderBadges, orderKeys, orderStatuses, type OrderView } from './types.js';
 import { orderPageFrom, orderPageParams, useOrderHistory } from './use-order-history.js';
@@ -299,14 +300,7 @@ function OrderDetail({ source }: { source: OrderSource }) {
                   order.status === 'REFUNDED') && (
                   <ReturnOrderPrompt orderId={order.id} orderCode={order.orderCode} />
                 )}
-              {guest && (
-                <p className={styles.notice} role="note" data-testid="guest-save-order">
-                  Đánh giá và đổi trả cần đơn nằm trong tài khoản.{' '}
-                  <Link to="/register">Đăng ký</Link> hoặc <Link to="/login">đăng nhập</Link> bằng
-                  email đặt hàng ({order.orderCode}) và xác minh email: đơn tự lưu vào “Đơn hàng của
-                  tôi”.
-                </p>
-              )}
+              {guest && <GuestSaveOrder order={order} />}
               {order.refundPending && (
                 <p className={styles.notice} role="status">
                   Đang xử lý hoàn tiền với {gatewayLabel}. Shop sẽ đối soát và cập nhật đơn; bạn

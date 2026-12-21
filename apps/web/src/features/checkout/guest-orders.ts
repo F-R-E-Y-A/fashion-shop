@@ -21,6 +21,8 @@ interface Saved {
   token: string;
   /** Ma tu tra cuu OTP het han; ma luc dat khong co han (null). */
   expiresAt: string | null;
+  /** Email dat don, de dien san form luu don o trang cam on (ADR-238); chi trong sessionStorage. */
+  email?: string;
 }
 
 function read(key: string): Saved | null {
@@ -42,8 +44,9 @@ export function rememberGuestOrder(
   orderId: string,
   token: string,
   expiresAt: string | null = null,
+  email?: string,
 ) {
-  const saved = JSON.stringify({ orderId, token, expiresAt } satisfies Saved);
+  const saved = JSON.stringify({ orderId, token, expiresAt, email } satisfies Saved);
   sessionStorage.setItem(`${PREFIX}${orderId}`, saved);
   // Trang quay ve tu cong chi co ma thanh toan; dung don vua dat gan nhat de mo.
   sessionStorage.setItem(LAST, saved);
@@ -55,6 +58,19 @@ export function guestOrderToken(orderId: string): string | null {
 
 export function lastGuestOrder(): Saved | null {
   return read(LAST);
+}
+
+export function guestOrderEmail(orderId: string): string {
+  return read(`${PREFIX}${orderId}`)?.email ?? '';
+}
+
+/** "De sau" o trang cam on: an khoi luu don cua don nay trong the hien tai. */
+export function dismissGuestSave(orderId: string) {
+  sessionStorage.setItem(`${PREFIX}dismissed:${orderId}`, '1');
+}
+
+export function guestSaveDismissed(orderId: string): boolean {
+  return sessionStorage.getItem(`${PREFIX}dismissed:${orderId}`) === '1';
 }
 
 /** Goi API don khach kem header ma truy cap; cung chu ky voi authenticatedRequest. */

@@ -282,6 +282,9 @@ describe('PH-11 Cart storefront', () => {
     // 898.000 - 30.000 = 868.000 sau ưu đãi, còn thiếu 132.000 tới 1.000.000.
     expect(await within(summary).findByText(/132\.000/u)).toBeInTheDocument();
     expect(within(summary).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '87');
+    // ADR-238 quyen loi 1: khach thay muc freeship thanh vien kem link dang nhap.
+    expect(within(summary).getByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument();
+    expect(within(summary).getByText(/miễn phí giao hàng từ/u)).toHaveTextContent(/350\.000/u);
     expect(view.request.mock.calls.some(([url]) => String(url).includes('/settings'))).toBe(false);
   });
 

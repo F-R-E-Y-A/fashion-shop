@@ -31,6 +31,7 @@ import {
   resolveColorCode,
 } from '../lib/variants.js';
 import { ProductLooks } from '../looks/ProductLooks.js';
+import { hasPendingSizingSave } from '../sizing/FindMySize.js';
 import { ProductSizing } from '../sizing/ProductSizing.js';
 import styles from './ProductDetailPage.module.css';
 
@@ -70,10 +71,14 @@ export function ProductDetailPage() {
 function ProductDetailContent({ slug }: { slug: string }) {
   const settings = usePublicShopSettings();
   const freeShipNumber = Number(settings.freeShipThreshold);
+  const memberShipNumber = Number(settings.memberFreeShipThreshold);
+  // ADR-238 quyen loi 1: neu ca muc cua thanh vien khi thap hon muc chung.
   const freeShipCopy =
     Number.isFinite(freeShipNumber) && freeShipNumber <= 0
       ? 'Miễn phí vận chuyển cho mọi đơn hàng.'
-      : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}.`;
+      : Number.isFinite(memberShipNumber) && memberShipNumber < freeShipNumber
+        ? `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}, thành viên từ ${formatPrice(settings.memberFreeShipThreshold)}.`
+        : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}.`;
   /** Bien the nam tren URL (?color=&size=): mo tu ket qua loc se chon san mau do, refresh khong mat. */
   const [searchParams, setSearchParams] = useSearchParams();
   const product = useQuery({
@@ -95,6 +100,7 @@ function ProductDetailContent({ slug }: { slug: string }) {
   const [isLightboxOpen, setLightboxOpen] = useState(false);
   const [chosenQuantity, setChosenQuantity] = useState(1);
   const [sizingOpen, setSizingOpen] = useState(false);
+  const [pendingSizingChecked, setPendingSizingChecked] = useState(false);
   const buyRef = useRef<HTMLDivElement>(null);
   const sizeRef = useRef<HTMLFieldSetElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -129,6 +135,12 @@ function ProductDetailContent({ slug }: { slug: string }) {
   }
 
   const data = product.data;
+  // ADR-238 quyen loi 4: vua dang nhap de luu so do cho san pham nay thi mo san bang co, de bo tim co
+  // luu so do vao ho so. Dieu chinh state luc render (khong effect), mot lan khi co du lieu.
+  if (data && !pendingSizingChecked) {
+    setPendingSizingChecked(true);
+    if (hasPendingSizingSave(data.id)) setSizingOpen(true);
+  }
   const colorChoices = colorsWithImages(data.colors, data.images);
   const variantsForAvailableColors = data.variants.filter((variant) =>
     colorChoices.some((choice) => choice.code === variant.colorCode),

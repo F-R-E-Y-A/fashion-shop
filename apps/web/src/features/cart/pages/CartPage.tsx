@@ -63,7 +63,16 @@ function Crumb() {
  * cua hang; may chu so voi tien hang sau giam gia (dung so dang hien o dong tong) va van tinh phi that
  * o buoc thanh toan. Nguong hoac so tien khong doc duoc thi an han, khong doan.
  */
-function FreeShipProgress({ amount, threshold }: { amount: string; threshold: string }) {
+function FreeShipProgress({
+  amount,
+  threshold,
+  memberThreshold,
+}: {
+  amount: string;
+  threshold: string;
+  /** ADR-238: chi truyen cho khach khi nguong thanh vien thap hon; hien loi moi dang nhap. */
+  memberThreshold?: string;
+}) {
   const goal = Number(threshold);
   const value = Number(amount);
   if (!threshold || !Number.isFinite(goal) || !Number.isFinite(value)) return null;
@@ -103,6 +112,14 @@ function FreeShipProgress({ amount, threshold }: { amount: string; threshold: st
       >
         <i style={{ width: `${percent}%` }} />
       </span>
+      {memberThreshold && !reached && (
+        <p className={styles.shipMember}>
+          <Link to="/login" state={{ from: '/gio-hang' }}>
+            Đăng nhập
+          </Link>{' '}
+          để được miễn phí giao hàng từ <b>{formatPrice(memberThreshold)}</b>.
+        </p>
+      )}
     </div>
   );
 }
@@ -313,7 +330,15 @@ export function CartPage() {
     queryFn: getPublicShopSettings,
     enabled: false,
   });
-  const freeShipThreshold = settings.data?.freeShipThreshold ?? '';
+  // ADR-238 quyen loi 1: thanh vien dung nguong rieng (thap hon); khach thay loi moi dang nhap.
+  const member = Boolean(auth?.user);
+  const guestThreshold = settings.data?.freeShipThreshold ?? '';
+  const memberThreshold = settings.data?.memberFreeShipThreshold ?? '';
+  const freeShipThreshold = member ? memberThreshold : guestThreshold;
+  const memberShipHint =
+    !member && memberThreshold && Number(memberThreshold) < Number(guestThreshold)
+      ? memberThreshold
+      : undefined;
   const cartScope = auth ? `${auth.user?.id ?? 'guest'}:${auth.getSessionEpoch()}` : undefined;
   const {
     data: cart,
@@ -516,6 +541,7 @@ export function CartPage() {
           <FreeShipProgress
             amount={discount?.finalAmount ?? cart.total}
             threshold={freeShipThreshold}
+            memberThreshold={memberShipHint}
           />
           <p className={styles.row}>
             <span>Tạm tính · {cart.selectedItemCount} sản phẩm đã chọn</span>

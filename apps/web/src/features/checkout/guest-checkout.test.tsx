@@ -10,11 +10,12 @@ import { OrderLookupPage } from './OrderLookupPage.js';
 import { GuestOrderPage } from './OrderPage.js';
 import type { OrderView, Quote } from './types.js';
 
-const { apiPost, apiRequest, applied, removePromotion } = vi.hoisted(() => ({
+const { apiPost, apiRequest, applied, removePromotion, welcome } = vi.hoisted(() => ({
   apiPost: vi.fn(),
   apiRequest: vi.fn(),
   applied: { current: null as null | { kind: 'VOUCHER' | 'PROMOTION'; id: string; code?: string } },
   removePromotion: vi.fn(),
+  welcome: { current: null as null | { discountType: 'FIXED_AMOUNT'; discountValue: string } },
 }));
 vi.mock('@/core', async (original) => ({
   ...(await original<typeof import('@/core')>()),
@@ -23,6 +24,9 @@ vi.mock('@/core', async (original) => ({
 }));
 vi.mock('@/features/account', () => ({
   useAuth: () => ({ user: null, isLoading: false, isAuthenticated: false }),
+  MemberBenefits: () => createElement('p', { 'data-testid': 'member-benefits' }, 'benefits'),
+  SaveOrderSignup: ({ submitLabel, defaultEmail }: { submitLabel: string; defaultEmail: string }) =>
+    createElement('button', { type: 'submit', 'data-email': defaultEmail }, submitLabel),
   AddressForm: ({ onSave }: { onSave: (data: unknown) => Promise<void> }) =>
     createElement(
       'button',
@@ -43,6 +47,15 @@ vi.mock('@/features/account', () => ({
 }));
 vi.mock('@/features/promotions', () => ({
   useAppliedPromotion: () => ({ applied: applied.current, removePromotion }),
+  useWelcomeOffer: () => welcome.current,
+  welcomeOfferAmount: (offer: { discountValue: string }) =>
+    `${Number(offer.discountValue).toLocaleString('vi-VN')} ₫`,
+}));
+vi.mock('@/features/settings', () => ({
+  usePublicShopSettings: () => ({
+    freeShipThreshold: '500000.00',
+    memberFreeShipThreshold: '350000.00',
+  }),
 }));
 vi.mock('@/features/returns', () => ({
   RefundOptions: () => createElement('p', null, 'refund-options'),
@@ -117,6 +130,7 @@ beforeEach(() => {
   apiRequest.mockReset();
   removePromotion.mockReset();
   applied.current = null;
+  welcome.current = null;
   sessionStorage.clear();
   localStorage.setItem('guestToken', 'guest-cart-1');
 });
@@ -218,5 +232,35 @@ describe('ADR-236 thanh toán không cần tài khoản', () => {
     expect(await screen.findByTestId('guest-save-order')).toBeInTheDocument();
     expect(screen.queryByText('review-prompt')).not.toBeInTheDocument();
     expect(screen.queryByText('return-prompt')).not.toBeInTheDocument();
+  });
+
+  it('UC-07.3/AC15 trang cảm ơn: đơn đủ ngưỡng thành viên thì tiêu đề nêu phí giao lẽ ra được miễn', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    rememberGuestOrder('o1', 'T'.repeat(43), null, 'khach@fixture.test');
+    apiRequest.mockResolvedValue({ ...order(), subtotalAmount: '400000.00' });
+    show('/don-hang/o1');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: /Là thành viên/ }),
+    ).toHaveTextContent('Là thành viên, đơn này đã được miễn 30.000 ₫ phí giao');
+    expect(screen.getByTestId('member-benefits')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu đơn vào tài khoản' })).toHaveAttribute(
+      'data-email',
+      'khach@fixture.test',
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it('UC-07.3/AC15 đơn dưới ngưỡng: mời mã chào mừng cho đơn sau; "Để sau" ẩn khối trong thẻ này', async () => {
+    welcome.current = { discountType: 'FIXED_AMOUNT', discountValue: '50000.00' };
+    rememberGuestOrder('o1', 'T'.repeat(43));
+    apiRequest.mockResolvedValue(order());
+    show('/don-hang/o1');
+    expect(
+      await screen.findByRole('heading', { level: 2, name: /Tạo tài khoản/ }),
+    ).toHaveTextContent('Tạo tài khoản, nhận ngay mã 50.000 ₫ cho đơn sau');
+    expect(screen.getByRole('button', { name: 'Lưu đơn và nhận 50.000 ₫' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Để sau' }));
+    expect(screen.queryByTestId('guest-save-order')).not.toBeInTheDocument();
+    expect(sessionStorage.getItem('freya:guest-order:dismissed:o1')).toBe('1');
   });
 });

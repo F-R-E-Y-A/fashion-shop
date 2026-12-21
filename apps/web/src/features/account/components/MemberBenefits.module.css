@@ -1,0 +1,53 @@
+/* Khoi quyen loi thanh vien (ADR-238): nen Sand bo goc, dau tick mau Copper. */
+.benefits {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--radius-field);
+  background: var(--surface);
+}
+.title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.item svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+/* Dong cuoi bat dau o 0,3 giay, chay 0,35 giay: xong truoc 1 giay. */
+.animate .item {
+  animation: benefit-in 0.35s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 0.15s);
+}
+@keyframes benefit-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate .item {
+    animation: none;
+  }
+}

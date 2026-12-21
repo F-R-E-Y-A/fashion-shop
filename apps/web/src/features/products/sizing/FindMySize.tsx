@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { Link, useInRouterContext, useLocation } from 'react-router-dom';
 
 import { apiRequest } from '@/core';
 import { useOptionalAuth } from '@/features/account';
@@ -9,6 +10,11 @@ import type { BodyMeasurements, FitPreference, SizeRecommendation } from './sizi
 
 const PROFILE_PATH = '/users/me/body-profile';
 export const GUEST_MEASUREMENTS_KEY = 'freya:sizing:measurements:v1';
+/**
+ * ADR-238 quyen loi 4: khach bam "Dang nhap de luu so do" thi so do vua nhap cho o day (chi trong the)
+ * toi khi dang nhap xong va bang co mo lai; luu vao ho so xong moi xoa.
+ */
+export const PENDING_SAVE_KEY = 'freya:sizing:pending-save:v1';
 /** Thanh keo chi phu khoang so do pho bien; o nhap so van nhan du khoang may chu cho phep. */
 const fields = [
   {
@@ -47,25 +53,64 @@ function measured(value: string | undefined, min: number, max: number): number |
   return Number.isInteger(number) && number >= min && number <= max ? number : null;
 }
 
+function validMeasurements(profile: BodyMeasurements | null | undefined): BodyMeasurements | null {
+  if (
+    !profile ||
+    !fields.every(({ key, min, max, ...field }) => {
+      const value = profile[key];
+      return (
+        (value === null && !('required' in field)) ||
+        (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max)
+      );
+    })
+  )
+    return null;
+  return profile;
+}
+
 function getGuestMeasurements(): BodyMeasurements | null {
   try {
     const saved = localStorage.getItem(GUEST_MEASUREMENTS_KEY);
-    const profile = saved ? (JSON.parse(saved) as BodyMeasurements | null) : null;
-    if (
-      !profile ||
-      !fields.every(({ key, min, max, ...field }) => {
-        const value = profile[key];
-        return (
-          (value === null && !('required' in field)) ||
-          (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max)
-        );
-      })
-    )
-      return null;
-    return profile;
+    return validMeasurements(saved ? (JSON.parse(saved) as BodyMeasurements | null) : null);
   } catch {
     return null;
   }
+}
+
+interface PendingSave {
+  productId: string;
+  measurements: BodyMeasurements;
+}
+
+function readPendingSave(): PendingSave | null {
+  try {
+    const saved = sessionStorage.getItem(PENDING_SAVE_KEY);
+    const pending = saved ? (JSON.parse(saved) as PendingSave) : null;
+    const measurements = validMeasurements(pending?.measurements);
+    return pending && measurements ? { productId: pending.productId, measurements } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Trang chi tiet mo san bang co khi vua dang nhap de luu so do cho san pham nay. */
+export function hasPendingSizingSave(productId: string): boolean {
+  return readPendingSave()?.productId === productId;
+}
+
+/** Link dang nhap, chi ve trong Router (bai kiem bang co render khong co Router). */
+function LoginToSave({ onSave }: { onSave(): void }) {
+  const location = useLocation();
+  return (
+    <Link
+      className={styles.secondary}
+      to="/login"
+      state={{ from: `${location.pathname}${location.search}` }}
+      onClick={onSave}
+    >
+      Đăng nhập để lưu số đo vào tài khoản
+    </Link>
+  );
 }
 
 function profileValues(profile: BodyMeasurements | null): Values {
@@ -112,6 +157,9 @@ export function FindMySize({
   const [storageError, setStorageError] = useState('');
   const [liveBusy, setLiveBusy] = useState(false);
   const [liveError, setLiveError] = useState('');
+  const [savedNotice, setSavedNotice] = useState('');
+  const [submitted, setSubmitted] = useState<BodyMeasurements | null>(null);
+  const inRouter = useInRouterContext();
   const liveTimer = useRef<number | undefined>(undefined);
   const liveRequest = useRef<AbortController | null>(null);
 
@@ -127,6 +175,33 @@ export function FindMySize({
   useEffect(() => {
     if (!userId) return;
     const controller = new AbortController();
+    // ADR-238 quyen loi 4: vua dang nhap tu nut "luu so do" thi luu so do da nhap thay vi doc ho so.
+    // Chi xoa y dinh khi PUT thanh cong: StrictMode chay effect hai lan, lan dau bi huy.
+    const pending = readPendingSave();
+    if (pending) {
+      void request(PROFILE_PATH, {
+        method: 'PUT',
+        body: { ...pending.measurements, consent: true },
+        signal: controller.signal,
+      })
+        .then(() => {
+          if (controller.signal.aborted) return;
+          sessionStorage.removeItem(PENDING_SAVE_KEY);
+          setValues(profileValues(pending.measurements));
+          setFitPreference(pending.measurements.fitPreference ?? 'REGULAR');
+          setHasProfile(true);
+          setRemember(true);
+          setSavedNotice('Đã lưu số đo vào tài khoản. Lần sau mở bảng cỡ là có gợi ý ngay.');
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setStorageError('Chưa lưu được số đo vào tài khoản. Bạn vẫn có thể nhập lại.');
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoadingProfile(false);
+        });
+      return () => controller.abort();
+    }
     void request<{ profile: BodyMeasurements | null }>(PROFILE_PATH, { signal: controller.signal })
       .then(({ profile }) => {
         if (controller.signal.aborted) return;
@@ -251,6 +326,7 @@ export function FindMySize({
       waistCm: values.waistCm ? Number(values.waistCm) : null,
       hipCm: values.hipCm ? Number(values.hipCm) : null,
     };
+    setSubmitted(measurements);
     try {
       const recommendation = await request<SizeRecommendation>('/size-recommendations', {
         method: 'POST',
@@ -284,6 +360,11 @@ export function FindMySize({
   return (
     <div className={styles.wizard}>
       {storageError && <ErrorNote label={storageError} />}
+      {savedNotice && (
+        <p role="status" className={styles.result}>
+          {savedNotice}
+        </p>
+      )}
       {result ? (
         <>
           <p role="status" className={styles.result}>
@@ -306,6 +387,19 @@ export function FindMySize({
               </button>
             )}
           </div>
+          {!userId && inRouter && submitted && (
+            <div className={styles.saveToAccount}>
+              <LoginToSave
+                onSave={() =>
+                  sessionStorage.setItem(
+                    PENDING_SAVE_KEY,
+                    JSON.stringify({ productId, measurements: submitted } satisfies PendingSave),
+                  )
+                }
+              />
+              <span className={styles.saveHint}>Lần sau mở bảng cỡ là có gợi ý ngay.</span>
+            </div>
+          )}
         </>
       ) : (
         <form onSubmit={(event) => void submit(event)} className={styles.wizard}>

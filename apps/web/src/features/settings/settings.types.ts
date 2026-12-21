@@ -71,6 +71,8 @@ export interface PublicShopSettings {
   taxCode: string;
   hotline: string;
   freeShipThreshold: string;
+  /** ADR-238 quyen loi 1: nguong freeship cho don dat bang tai khoan; may chu da kep <= nguong chung. */
+  memberFreeShipThreshold: string;
   homepage: HomepageCmsConfig;
   updatedAt: string | null;
 }
@@ -84,6 +86,7 @@ export interface UpdateShopSettingsPayload {
   taxCode?: string;
   hotline?: string;
   freeShipThreshold?: number;
+  memberFreeShipThreshold?: number;
   lowStockThreshold?: number;
   expectedUpdatedAt?: string;
   homepage?: {
@@ -160,6 +163,7 @@ export const DEFAULT_PUBLIC_SHOP_SETTINGS: PublicShopSettings = {
   taxCode: '',
   hotline: '',
   freeShipThreshold: '500000.00',
+  memberFreeShipThreshold: '350000.00',
   homepage: DEFAULT_HOMEPAGE_CMS,
   updatedAt: null,
 };

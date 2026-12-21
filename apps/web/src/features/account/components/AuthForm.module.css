@@ -290,3 +290,9 @@
   gap: 10px;
   margin-bottom: 16px;
 }
+
+/* ADR-238: form luu don o trang cam on, nam trong khoi cua checkout nen khong co le trang. */
+.compact {
+  display: grid;
+  gap: 12px;
+}

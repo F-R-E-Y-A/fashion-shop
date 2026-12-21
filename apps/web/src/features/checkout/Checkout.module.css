@@ -311,6 +311,9 @@
   margin: 0;
   line-height: 1.5;
 }
+.benefits {
+  margin-top: 12px;
+}
 .notice a {
   font-weight: 500;
   text-decoration: underline;
@@ -855,4 +858,44 @@
 }
 .priceDown {
   color: var(--success);
+}
+
+/* ADR-238 quyen loi 2: khoi luu don o trang cam on cua don khach. */
+.saveOrder {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--bg);
+}
+.saveOrderTitle {
+  margin: 0;
+  font-size: 1.15rem;
+  line-height: 1.35;
+}
+.saveOrderAmount {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.saveOrderLead {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* "De sau" ro rang, khong lam mo (Baymard): nut chu gach chan, du tuong phan. */
+.saveOrderLater {
+  justify-self: start;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
 }

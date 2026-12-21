@@ -49,6 +49,7 @@ function sampleSettings(overrides: Partial<AdminShopSettings> = {}): AdminShopSe
     taxCode: '0312345678',
     hotline: '1900 6868',
     freeShipThreshold: '500000.00',
+    memberFreeShipThreshold: '350000.00',
     lowStockThreshold: 5,
     homepage: DEFAULT_HOMEPAGE_CMS,
     updatedAt: '2026-12-03T10:00:00.000Z',
@@ -113,7 +114,8 @@ describe('AdminSettingsPage (PH-03)', () => {
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/Mã số thuế/i)).toHaveValue('0312345678');
     expect(screen.getByLabelText(/Hotline/i)).toHaveValue('1900 6868');
-    expect(screen.getByLabelText(/Ngưỡng miễn phí vận chuyển/i)).toHaveValue(500000);
+    expect(screen.getByLabelText(/^Ngưỡng miễn phí vận chuyển \(VNĐ\)/i)).toHaveValue(500000);
+    expect(screen.getByLabelText(/Ngưỡng miễn phí vận chuyển cho thành viên/i)).toHaveValue(350000);
     expect(screen.getByLabelText(/Ngưỡng cảnh báo tồn thấp/i)).toHaveValue(5);
     expect(screen.getByLabelText(/Tiêu đề banner chính/i)).toHaveValue(
       'Kiêu hãnh qua sự hiện diện.',
@@ -148,9 +150,13 @@ describe('AdminSettingsPage (PH-03)', () => {
     await user.clear(shopInput);
     await user.type(shopInput, 'FREYA Flagship');
 
-    const freeShipInput = screen.getByLabelText(/Ngưỡng miễn phí vận chuyển/i);
+    const freeShipInput = screen.getByLabelText(/^Ngưỡng miễn phí vận chuyển \(VNĐ\)/i);
     await user.clear(freeShipInput);
     await user.type(freeShipInput, '300000');
+
+    const memberInput = screen.getByLabelText(/Ngưỡng miễn phí vận chuyển cho thành viên/i);
+    await user.clear(memberInput);
+    await user.type(memberInput, '250000');
 
     const lowStockInput = screen.getByLabelText(/Ngưỡng cảnh báo tồn thấp/i);
     await user.clear(lowStockInput);
@@ -176,6 +182,7 @@ describe('AdminSettingsPage (PH-03)', () => {
     expect(sentBody).toMatchObject({
       shopName: 'FREYA Flagship',
       freeShipThreshold: 300000,
+      memberFreeShipThreshold: 250000,
       lowStockThreshold: 12,
       expectedUpdatedAt: '2026-12-03T10:00:00.000Z',
       homepage: expect.objectContaining({
@@ -253,12 +260,38 @@ describe('AdminSettingsPage (PH-03)', () => {
     const user = userEvent.setup();
     renderPage();
 
-    const freeShipInput = await screen.findByLabelText(/Ngưỡng miễn phí vận chuyển/i);
+    const freeShipInput = await screen.findByLabelText(/^Ngưỡng miễn phí vận chuyển \(VNĐ\)/i);
     await user.clear(freeShipInput);
     await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /Ngưỡng miễn phí vận chuyển không được để trống/i,
+    );
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('ADR-238: chặn lưu khi ngưỡng freeship thành viên cao hơn ngưỡng chung', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ enabled: false, maxBytes: 5242880, formats: ['jpg'] }), {
+            status: 200,
+          }),
+      ),
+    );
+    mockRequest.mockResolvedValueOnce(sampleSettings());
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const memberInput = await screen.findByLabelText(/Ngưỡng miễn phí vận chuyển cho thành viên/i);
+    await user.clear(memberInput);
+    await user.type(memberInput, '600000');
+    await user.click(screen.getByRole('button', { name: 'Lưu cài đặt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Ngưỡng cho thành viên không được cao hơn ngưỡng miễn phí vận chuyển chung/i,
     );
     expect(mockRequest).toHaveBeenCalledTimes(1);
   });

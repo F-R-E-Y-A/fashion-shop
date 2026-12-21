@@ -26,6 +26,12 @@ export {
 } from './api/profile-address.api.js';
 export { AuthProvider, useAuth, useOptionalAuth } from './AuthProvider.js';
 export { AddressForm } from './components/AddressForm.js';
+export {
+  type MemberBenefitLine,
+  MemberBenefits,
+  useMemberBenefitLines,
+} from './components/MemberBenefits.js';
+export { SaveOrderSignup } from './components/SaveOrderSignup.js';
 export { ForgotPasswordPage } from './pages/ForgotPasswordPage.js';
 export { LoginPage } from './pages/LoginPage.js';
 export { OAuthCallbackPage } from './pages/OAuthCallbackPage.js';
