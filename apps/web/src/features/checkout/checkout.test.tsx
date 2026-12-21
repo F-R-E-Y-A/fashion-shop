@@ -11,10 +11,11 @@ import { CheckoutPage } from './CheckoutPage.js';
 import { OrderPage, OrdersPage } from './OrderPage.js';
 import { checkoutKey, type OrderView, type Quote } from './types.js';
 
-const { request, addresses, createAddress, AddressFormStub } = vi.hoisted(() => ({
+const { request, addresses, createAddress, updateAddress, AddressFormStub } = vi.hoisted(() => ({
   request: vi.fn(),
   addresses: vi.fn(),
   createAddress: vi.fn(),
+  updateAddress: vi.fn(),
   AddressFormStub: ({ onSave }: { onSave: (data: unknown) => Promise<void> }) =>
     createElement('button', { type: 'button', onClick: () => void onSave({}) }, 'Lưu địa chỉ'),
 }));
@@ -34,6 +35,7 @@ vi.mock('@/features/account', () => ({
   listAddresses: addresses,
   addressKeys: { list: (id: string) => ['addresses', id] },
   createAddress,
+  updateAddress,
   AddressForm: AddressFormStub,
 }));
 /** jsdom chua co HTMLDialogElement.showModal: stub toi thieu cho ConfirmDialog cua trang don. */
@@ -498,6 +500,41 @@ describe('PH-11 checkout UI', () => {
     expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
     expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
   });
+  it('UC-07.1 ADR-239 đơn vị vận chuyển từ chối địa chỉ: khoá nút đặt, sửa địa chỉ tại chỗ rồi tính lại', async () => {
+    let rejectPhone = true;
+    request.mockImplementation(() =>
+      rejectPhone
+        ? Promise.reject(
+            new ApiError({
+              statusCode: 422,
+              code: 'ADDRESS_PHONE_REJECTED',
+              message:
+                'Đơn vị vận chuyển không nhận số điện thoại này. Nhập số di động 10 số của người nhận.',
+              path: '/api/checkout/preview',
+              timestamp: '2026-12-21T00:00:00.000Z',
+            }),
+          )
+        : Promise.resolve(quote),
+    );
+    updateAddress.mockImplementation(async () => {
+      rejectPhone = false;
+      return { id: 'a1' };
+    });
+    show();
+
+    const notice = await screen.findByTestId('address-rejected');
+    expect(notice).toHaveTextContent('không nhận số điện thoại này');
+    expect(screen.queryByRole('button', { name: /Xác nhận và sang/ })).not.toBeInTheDocument();
+    // Không lặp thêm khối lỗi chung "Về giỏ hàng để kiểm tra".
+    expect(screen.queryByRole('link', { name: 'Về giỏ hàng để kiểm tra' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(notice).getByRole('button', { name: 'Sửa địa chỉ' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu địa chỉ' }));
+    await waitFor(() => expect(updateAddress).toHaveBeenCalledWith(request, 'a1', {}));
+    expect(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' })).toBeEnabled();
+    expect(screen.queryByTestId('address-rejected')).not.toBeInTheDocument();
+  });
+
   it('UC-07.1/AC14 chưa có địa chỉ thì mở sẵn form thêm tại chỗ, không gọi preview hay tạo đơn', async () => {
     addresses.mockResolvedValue([]);
     show();

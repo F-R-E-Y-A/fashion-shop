@@ -2,11 +2,13 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
 
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { type DestinationInput, ShippingDestinationService } from '../shipping/index.js';
 import { deliverableCommuneWhere } from './administrative-areas.service.js';
 import type {
   AddressResponse,
@@ -68,7 +70,10 @@ const promotionOrder: Prisma.AddressOrderByWithRelationInput[] = [
  */
 @Injectable()
 export class AddressesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly destination?: ShippingDestinationService,
+  ) {}
 
   async list(userId: string): Promise<AddressResponse[]> {
     const rows = await this.prisma.address.findMany({
@@ -80,6 +85,7 @@ export class AddressesService {
   }
 
   async create(userId: string, request: CreateAddressRequest): Promise<AddressResponse> {
+    await this.assertGhnAccepts(request);
     const outcome = await this.prisma.$transaction(async (tx): Promise<Outcome<AddressRow>> => {
       await this.lockAddressBook(tx, userId);
       if (!(await this.isDeliverableCommune(tx, request.administrativeAreaId))) {
@@ -112,6 +118,7 @@ export class AddressesService {
     id: string,
     request: UpdateAddressRequest,
   ): Promise<AddressResponse> {
+    await this.assertGhnAcceptsChange(userId, id, request);
     const outcome = await this.prisma.$transaction(async (tx): Promise<Outcome<AddressRow>> => {
       await this.lockAddressBook(tx, userId);
       const current = await tx.address.findFirst({
@@ -181,6 +188,51 @@ export class AddressesService {
    * nhap hay refresh (hai thao tac do khoa dong `users`, ADR-022). Khoa trong Postgres nen dung duoc khi
    * nhieu ban sao API cung chay; khong dung mutex trong bo nho tien trinh.
    */
+  /**
+   * ADR-239: hoi GHN truoc khi mo giao dich (khong giu khoa so dia chi trong luc goi mang). GHN noi ro o
+   * nao sai thi tu choi kem ma o de web bao duoi dung o; GHN tat, het gio hay loi khong ro thi van luu.
+   */
+  private async assertGhnAccepts(input: DestinationInput): Promise<void> {
+    if (!this.destination) return;
+    const result = await this.destination.check({
+      administrativeAreaId: input.administrativeAreaId,
+      recipientName: input.recipientName,
+      phone: input.phone,
+      detailAddress: input.detailAddress,
+    });
+    if (result.status === 'REJECTED') {
+      throw new UnprocessableEntityException({
+        error: result.rejection.errorCode,
+        message: result.rejection.customerMessage,
+      });
+    }
+  }
+
+  /** Sua dia chi: chi hoi GHN khi doi mot trong bon truong GHN doc, voi gia tri sau khi gop. */
+  private async assertGhnAcceptsChange(
+    userId: string,
+    id: string,
+    request: UpdateAddressRequest,
+  ): Promise<void> {
+    if (!this.destination) return;
+    const current = await this.prisma.address.findFirst({
+      where: { id, userId },
+      select: { recipientName: true, phone: true, administrativeAreaId: true, detailAddress: true },
+    });
+    // Khong thay thi de giao dich tra 404 nhu cu.
+    if (!current) return;
+    const next = {
+      recipientName: request.recipientName ?? current.recipientName,
+      phone: request.phone ?? current.phone,
+      administrativeAreaId: request.administrativeAreaId ?? current.administrativeAreaId,
+      detailAddress: request.detailAddress ?? current.detailAddress,
+    };
+    const changed = (Object.keys(next) as (keyof typeof next)[]).some(
+      (field) => next[field] !== current[field],
+    );
+    if (changed) await this.assertGhnAccepts(next);
+  }
+
   private async lockAddressBook(tx: Tx, userId: string): Promise<void> {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`user-addresses:${userId}`}, 0))`;
   }

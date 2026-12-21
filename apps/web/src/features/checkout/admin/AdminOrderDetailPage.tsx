@@ -29,6 +29,7 @@ import {
   type PaymentLedger,
 } from './admin-orders.api.js';
 import styles from './AdminOrders.module.css';
+import { ErrorDetail } from './ErrorDetail.js';
 import { orderListPath, parseOrderListSearch } from './order-list-query.js';
 
 type Dialog =
@@ -429,9 +430,12 @@ function AdminOrderDetail() {
             </p>
           )}
           {action.error && !dialog && (
-            <p className={styles.notice} data-tone="error" role="alert">
-              {adminOrderErrorText(action.error, 'mutation')}
-            </p>
+            <>
+              <p className={styles.notice} data-tone="error" role="alert">
+                {adminOrderErrorText(action.error, 'mutation')}
+              </p>
+              <ErrorDetail error={action.error} />
+            </>
           )}
           {!dialog && recheck}
 
@@ -1110,6 +1114,7 @@ function AdminOrderDetail() {
                   )}
                 </p>
               )}
+              {action.error && <ErrorDetail error={action.error} />}
             </ConfirmDialog>
           )}
         </>

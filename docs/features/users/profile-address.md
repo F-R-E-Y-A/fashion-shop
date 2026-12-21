@@ -1,6 +1,6 @@
 ---
 title: Hồ sơ cá nhân và sổ địa chỉ
-updated: 2026-10-18
+updated: 2026-12-21
 status: đang làm
 owner: Tài
 ---
@@ -45,6 +45,11 @@ Mô hình hai bậc Tỉnh → Xã, không có bậc huyện. `GET /api/administ
 ngừng thì trả `[]`; `parentId` sai dạng UUID thì `400`. Danh sách có giới hạn tự nhiên nên trả mảng, không
 phân trang, theo tiền lệ cây danh mục của `products`.
 
+GHN đang bật và đã đồng bộ ít nhất một xã thì danh sách xã chỉ còn xã có mã GHN, để khách không chọn được nơi
+GHN không giao ([administrative-areas.service.ts:43](../../../apps/api/src/modules/users/administrative-areas.service.ts#L43),
+[ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)). Chưa đồng bộ xã nào thì trả đủ, vì lọc lúc đó làm không ai nhập được địa chỉ. Điều kiện này không
+gộp vào luật "xã giao được" của thanh toán: địa chỉ cũ ở xã chưa có mã vẫn đọc được để báo "chọn lại xã".
+
 ### Dữ liệu tỉnh/xã
 
 Nguồn: [Quyết định 19/2025/QĐ-TTg](https://chinhphu.vn/?classid=1&docid=214409&pageid=27160&typegroupid=5)
@@ -81,8 +86,18 @@ vì cần cả khu vực đã ngừng; `resetDatabase` không nạp dữ liệu 
 ## Sổ địa chỉ
 
 Tạo cần `recipientName`, `phone`, `administrativeAreaId`, `detailAddress`; tuỳ chọn `postalCode`, `isDefault`.
-Sửa một phần mọi trường đó. `recipientName` và `phone` theo cùng luật với hồ sơ; `detailAddress` trim, 1–255
-ký tự; `postalCode` tối đa 10 chữ, số, dấu cách hay gạch ngang, `null` khi sửa thì xoá.
+Sửa một phần mọi trường đó. `recipientName` theo cùng luật với hồ sơ. `phone` của địa chỉ là **số di động**
+10 số, đầu 03, 05, 07, 08 hoặc 09, vì đơn vị vận chuyển gọi và nhắn tin cho người nhận; đầu số theo đợt chuyển
+mã mạng 2018 ([Quyết định 798/QĐ-BTTTT](https://thuvienphapluat.vn/van-ban/Cong-nghe-thong-tin/Quyet-dinh-798-QD-BTTTT-2018-Ke-hoach-chuyen-doi-ma-mang-383305.aspx),
+thực hiện quy hoạch kho số ở Thông tư 22/2014/TT-BTTTT), còn số cố định 02x có 11 số
+([contact-fields.ts:25](../../../apps/api/src/modules/users/dto/contact-fields.ts#L25)). `detailAddress` trim,
+5–255 ký tự và phải có chữ cái: địa chỉ toàn số như "12345" không đủ để shipper tìm nhà (giả định, chưa có số
+đo). `postalCode` tối đa 10 chữ, số, dấu cách hay gạch ngang, `null` khi sửa thì xoá.
+
+**Kiểm với GHN khi lưu** ([ADR-239](https://github.com/F-R-E-Y-A/fashion-shop/pull/250)). Tạo, hoặc sửa một trong bốn trường GHN đọc (tên, số, xã, địa chỉ chi
+tiết), thì gọi GHN Preview trước khi mở giao dịch ([addresses.service.ts:195](../../../apps/api/src/modules/users/addresses.service.ts#L195)).
+GHN nói rõ ô sai thì `422` mã `ADDRESS_PHONE_REJECTED`, `ADDRESS_AREA_REJECTED` hoặc `ADDRESS_DETAIL_REJECTED`
+kèm câu cho khách, không lưu. GHN tắt, hết giờ hay lỗi không rõ ô thì vẫn lưu; thanh toán kiểm lại.
 
 `administrativeAreaId` phải là một **xã đang hoạt động thuộc một tỉnh đang hoạt động**. Id tỉnh, xã đã ngừng,
 xã thuộc tỉnh đã ngừng hay id không tồn tại đều `422 INVALID_ADMINISTRATIVE_AREA`; id sai dạng thì `400`.
@@ -135,9 +150,13 @@ dùng mutex trong bộ nhớ tiến trình.
 - Form gọi `GET /api/administrative-areas` để lấy tỉnh và `GET /api/administrative-areas?parentId=<id tỉnh>`
   để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo
   địa chỉ; địa chỉ đã lưu vẫn có thể sửa các trường khác mà không gửi lại `administrativeAreaId`
-  ([AddressForm.tsx:32](../../../apps/web/src/features/account/components/AddressForm.tsx#L32),
-  [AddressForm.tsx:104](../../../apps/web/src/features/account/components/AddressForm.tsx#L104),
+  ([AddressForm.tsx:40](../../../apps/web/src/features/account/components/AddressForm.tsx#L40),
+  [AddressForm.tsx:129](../../../apps/web/src/features/account/components/AddressForm.tsx#L129),
   [AddressPage.tsx:38](../../../apps/web/src/features/account/pages/AddressPage.tsx#L38)).
+- Lỗi nằm dưới đúng ô: kiểm tại chỗ theo cùng luật với API ([address-rules.ts](../../../apps/web/src/features/account/components/address-rules.ts)),
+  và mã `ADDRESS_*_REJECTED` của API được đặt dưới ô số, ô xã hay ô địa chỉ chi tiết; ô có lỗi mang
+  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:48](../../../apps/web/src/features/account/components/AddressForm.tsx#L48),
+  [AddressForm.tsx:115](../../../apps/web/src/features/account/components/AddressForm.tsx#L115)).
 - Khi xoá phiên đăng nhập, React Query bỏ riêng cache `profile` và `addresses`; dữ liệu khu vực hành chính là
   tham chiếu công khai nên vẫn được giữ
   ([AuthProvider.tsx:70](../../../apps/web/src/features/account/AuthProvider.tsx#L70)).
@@ -157,6 +176,7 @@ chỉ sau khi đặt không đổi đơn cũ. PH-11 đã công bố `CheckoutAdd
 | Đồng thời, mỗi bài lặp 5 vòng: hai lần đặt mặc định, tạo mặc định cùng đặt mặc định, hai địa chỉ đầu tiên, xoá mặc định cùng đặt mặc định, xoá hết | `apps/api/test/user-addresses-concurrency.http.spec.ts` |
 | Luật trường, khoá trước khi đọc, lọc theo `userId` | `apps/api/src/modules/users/dto/contact-fields.spec.ts`, `addresses.service.spec.ts` |
 | Tệp tỉnh/xã: số lượng, mã, tỉnh cha, số theo loại, mẫu đối chiếu PDF; nạp lần đầu, nạp lại không đổi gì, giữ địa chỉ và dòng ngoài tệp, dừng khi xung đột, API trả dữ liệu thật | `apps/api/test/administrative-areas-dataset.http.spec.ts` |
+| Kiểm với GHN: lọc xã có mã, lưu địa chỉ bị từ chối hay GHN không trả lời, luật số di động và địa chỉ tại chỗ | `apps/api/test/ghn-address-check.http.spec.ts`, `apps/web/src/features/account/components/AddressForm.test.tsx` |
 
 ## Còn mở
 
