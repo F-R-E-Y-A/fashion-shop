@@ -1,6 +1,6 @@
 ---
 title: Môi trường thử — dựng và vận hành
-updated: 2026-12-18
+updated: 2026-12-21
 status: đang dùng
 owner: Bảo
 ---
@@ -46,6 +46,7 @@ Làm vậy để lịch sử triển khai và thời gian từ commit tới khi 
 2. **Root Directory** đặt là `apps/web`. Vercel đọc `apps/web/vercel.json` cho lệnh cài và lệnh dựng, vì hai lệnh đó phải chạy từ gốc kho mã do dùng npm workspaces.
 3. **Environment Variables**: đặt `VITE_API_URL=/api` để mọi lời gọi `/api/*` đi qua rewrite đồng nguồn trong `apps/web/vercel.json` tới máy chủ Render, giúp cookie `refresh_token` (`SameSite=Lax`) được gửi lại bình thường khi tải lại trang (F5) và tránh gọi cross-origin trực tiếp. Lưu ý `apps/web/vercel.json` đang gắn cứng đích `https://fashion-shop-api-rivi.onrender.com/api/:path*`, nên khi đổi URL API (hoặc chuyển sang Azure ở S3) phải cập nhật lại `apps/web/vercel.json` chứ không chỉ giữ nguyên `VITE_API_URL=/api`. Biến `VITE_*` được nhúng vào mã **lúc dựng**, nên đổi địa chỉ máy chủ thì phải dựng lại, không sửa biến rồi khởi động lại là xong.
 4. **Settings → Environments → Production → Branch Tracking**, đặt nhánh sản xuất là `develop`. Đây là thiết lập trong Vercel dashboard, `vercel.json` không đặt được nhánh này.
+   Ảnh thẻ sản phẩm, ô danh mục, ô dịp và bộ phối thu nhỏ qua Vercel Image Optimization (`/_vercel/image`): khoá `images` và biến `VITE_IMAGE_PROXY=vercel` trong `buildCommand` đều nằm ở `apps/web/vercel.json`, không cần đặt gì trong dashboard. Gói Hobby cho 5 000 lần biến đổi mỗi tháng; vượt thì Vercel trả 402 và trang tự nạp ảnh gốc ([ADR-241](LOG.md#adr-241)). Thử tải staging thì đừng tải ảnh qua đường này.
 5. Quay lại Render sửa `CORS_ORIGINS` thành địa chỉ Vercel vừa có. Quên bước này thì trang tải được nhưng không gọi được API, và lỗi hiện trong bảng điều khiển trình duyệt chứ không hiện trên trang.
 
 ### 3. Khai báo trong GitHub

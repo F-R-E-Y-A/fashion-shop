@@ -10,7 +10,7 @@ export function AdminBrand() {
   return (
     <Link className={styles.brand} to="/admin" aria-label={`${STORE_NAME} — Quản trị`}>
       <svg className={styles.symbol} viewBox="212 129 879 995" aria-hidden="true" focusable="false">
-        <image href="/images/brand/freya/symbol-ivory.png" width={1254} height={1254} />
+        <image href="/images/brand/freya/web/symbol-ivory-256.webp" width={1254} height={1254} />
       </svg>
       <span className={styles.brandText}>
         <span className={styles.brandName}>{STORE_NAME}</span>

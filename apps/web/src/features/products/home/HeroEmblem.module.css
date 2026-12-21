@@ -10,9 +10,10 @@
   position: absolute;
   inset: 0;
   background: var(--ink);
-  -webkit-mask: url('/images/brand/freya/symbol-espresso.png') 56.53% 49.81% / 142.66% 126.03%
+  -webkit-mask: url('/images/brand/freya/web/symbol-espresso-1254.webp') 56.53% 49.81% / 142.66%
+    126.03% no-repeat;
+  mask: url('/images/brand/freya/web/symbol-espresso-1254.webp') 56.53% 49.81% / 142.66% 126.03%
     no-repeat;
-  mask: url('/images/brand/freya/symbol-espresso.png') 56.53% 49.81% / 142.66% 126.03% no-repeat;
   transition: opacity 300ms ease;
 }
 /* Cho lan phat dau van hien bieu tuong; vao vong thi bieu tuong hoa tan vao dai vai. */
