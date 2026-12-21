@@ -8,7 +8,7 @@ owner: Bảo
 
 **Chức năng:** Khách vãng lai đặt, xem, hủy, thanh toán lại và tra cứu đơn thế nào; đơn gắn vào tài khoản khi nào.
 
-Quyết định: [ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250) (đề xuất ở PR #250). Tiêu chí chấp nhận: UC-07.1/AC23–AC25, UC-07.3/AC12–AC14, UC-07.4/AC9 ở [use-cases.md](use-cases.md); UC-08.2/AC12–AC13 ở [payments](../payments/use-cases.md).
+Quyết định: [ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250) (đề xuất ở PR #250). Tiêu chí chấp nhận: UC-07.1/AC23–AC25, AC27, UC-07.3/AC12–AC14, UC-07.4/AC9 ở [use-cases.md](use-cases.md); UC-08.2/AC12–AC13 ở [payments](../payments/use-cases.md).
 
 ## Đặt đơn
 
@@ -17,7 +17,7 @@ Quyết định: [ADR-236](https://github.com/F-R-E-Y-A/fashion-shop/pull/250) (
 - Báo giá và tạo đơn dùng chung lõi với thành viên. Người mua là `CheckoutBuyer`, chủ giỏ là `CartOwner`: id tài khoản hoặc `{ guestToken }` ([cart-transaction.ts:22](../../../apps/api/src/modules/cart/cart-transaction.ts#L22)). Không truyền `userId: undefined` vì Prisma bỏ điều kiện `undefined` và sẽ khớp giỏ, đơn của người khác. Fingerprint của khách gồm giỏ khách và email; của thành viên giữ khoá `userId` như cũ để đơn đang chờ không đổi fingerprint ([checkout.service.ts:580](../../../apps/api/src/modules/checkout/checkout.service.ts#L580)).
 - Ô "Tôi đồng ý xử lý dữ liệu" bắt buộc, không tick sẵn, link Chính sách bảo mật; ô nhận khuyến mãi tách riêng, không tick sẵn ([GuestCheckoutPage.tsx:352](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L352)). API thiếu `dataConsent: true` trả 400. Căn cứ pháp lý (Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15) ghi ở ADR-236 luật 1.
 - Mã giảm giá là quyền lợi thành viên: khách gửi `voucherCode` thì 422 `DISCOUNT_INVALID`; web gỡ mã đã áp ở giỏ và mời đăng nhập ([checkout.service.ts:338](../../../apps/api/src/modules/checkout/checkout.service.ts#L338)). Khuyến mãi tự động vẫn áp.
-- Chống bom COD đếm theo SĐT người nhận cho cả khách; không có tài khoản thì bỏ phần đếm theo tài khoản ([checkout.service.ts:401](../../../apps/api/src/modules/checkout/checkout.service.ts#L401)). Một đơn trả trước đang chờ cho mỗi giỏ khách, như mỗi tài khoản.
+- Chống bom COD đếm theo SĐT người nhận cho cả khách; không có tài khoản thì bỏ phần đếm theo tài khoản ([checkout.service.ts:403](../../../apps/api/src/modules/checkout/checkout.service.ts#L403)). Khách đặt COD cũng xếp hàng ở khoá theo SĐT rồi mới đếm lại, nên hai khách cùng SĐT đặt cùng lúc không vượt trần ([checkout.service.ts:853](../../../apps/api/src/modules/checkout/checkout.service.ts#L853), UC-07.1/AC27). Một đơn trả trước đang chờ cho mỗi giỏ khách, như mỗi tài khoản.
 - Giới hạn lượt: 10 lần tạo đơn mỗi phút một giỏ khách và 30 lần một IP ([guest-checkout.controller.ts:83](../../../apps/api/src/modules/checkout/guest-checkout.controller.ts#L83)).
 
 ## Dữ liệu
