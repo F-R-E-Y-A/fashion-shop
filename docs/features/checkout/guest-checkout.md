@@ -67,6 +67,10 @@ So sánh Shopee, Shopify và số đo Baymard kèm nguồn ở ADR-236 mục "So
 - **Tránh:** gửi link xem đơn mang mã dài hạn qua email; email bị chuyển tiếp là lộ đơn. Ở đây email chỉ dẫn tới tra cứu, mã truy cập từ tra cứu hết hạn sau 60 phút.
 - **Cải tiến:** đơn chỉ gắn vào tài khoản khi email đã xác minh, nên đăng ký bằng email của người khác không lấy được đơn của họ.
 
+## Kiểm thử đầu cuối
+
+[guest-checkout.spec.ts](../../../apps/web/e2e/guest-checkout.spec.ts) (E2E-11): khách chưa đăng nhập đặt COD, trình duyệt khác tra cứu lại bằng mã đơn, email và OTP rồi tự hủy, hàng về kho. OTP đọc từ hàng đợi thư của CSDL kiểm thử bằng [emails.ts](../../../apps/api/test/e2e/emails.ts), vì API chạy `NODE_ENV=test` không gửi thư.
+
 ## Chưa làm
 
-Admin sửa địa chỉ giao của đơn khách (ND-31); dọn giỏ khi khách đăng nhập trước lúc đơn chốt (ND-32); gắn lại đơn khi lần gắn đầu lỗi (ND-33); khách tự xoá dữ liệu đơn khách; Playwright cho luồng khách → COD → trang đơn → tra cứu chưa viết.
+Admin sửa địa chỉ giao của đơn khách (ND-31); dọn giỏ khi khách đăng nhập trước lúc đơn chốt (ND-32); gắn lại đơn khi lần gắn đầu lỗi (ND-33); khách tự xoá dữ liệu đơn khách; Playwright cho khách trả trước qua cổng.

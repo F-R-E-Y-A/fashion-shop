@@ -40,7 +40,8 @@
     "stock:import": "tsx scripts/import-stock.ts",
     "reports:refresh": "tsx scripts/refresh-reports.ts",
     "reports:seed-e2e": "tsx scripts/seed-reporting-e2e.ts",
-    "e2e:seed": "tsx test/e2e/seed.ts"
+    "e2e:seed": "tsx test/e2e/seed.ts",
+    "e2e:emails": "tsx test/e2e/emails.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
