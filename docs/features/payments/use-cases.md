@@ -1,6 +1,6 @@
 ---
 title: UC-08 Thanh toán và UC-14.3 Hoàn tiền — đặc tả use case
-updated: 2026-12-18
+updated: 2026-12-21
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -74,7 +74,7 @@ Là một **khách hàng**, tôi muốn **trả tiền đơn qua VNPAY hoặc Mo
 - **AC11** (âm) Không đi tới `payUrl` lạ dù cổng báo thành công; chọn MoMo không dùng lại mã idempotency của VNPAY
 - **AC12** (thuận) Quay về từ cổng: web tự đối soát qua máy chủ và đơn chuyển sang đã thanh toán, khách không phải thao tác
 - **AC13** MoMo ví và ATM gửi thời lượng link còn lại, tối đa 12 phút. [Adapter:28](../../../apps/api/src/modules/payments/momo.adapter.ts#L28)
-- **AC14** Trang chờ đếm ngược tới hạn giữ, dùng lại lượt còn hiệu lực và cho tạo link mới khi lượt thất bại hoặc đã hết hạn, còn ít nhất một phút. [Trang đơn:89](../../../apps/web/src/features/checkout/OrderPage.tsx#L89)
+- **AC14** Trang chờ đếm ngược tới hạn giữ, dùng lại lượt còn hiệu lực và cho tạo link mới khi lượt thất bại hoặc đã hết hạn, còn ít nhất một phút. [Trang đơn:89](../../../apps/web/src/features/checkout/OrderPage.tsx#L147)
 
 ---
 
@@ -111,7 +111,9 @@ Là **cổng thanh toán**, tôi gửi **IPN báo kết quả giao dịch**, đ�
 - **AC8** (thuận) Bảng mã VNPAY: chỉ `TransactionStatus=00` sau khi kiểm chữ ký mới là thu tiền
 - **AC9** (biên) Worker vét nhiều lô trong ngân sách thời gian; mục lỗi không chặn mục sau, hết ngân sách để tick sau
 - **AC10** (biên) Worker hết hạn và IPN cùng lúc trên đơn quá hạn: thứ tự nào cũng `PAYMENT_REVIEW`, nhả hàng một lần, không bán
-- **AC11** IPN thu tiền sau hủy hoặc hết giữ tạo một lệnh hoàn về nguồn khi cổng hỗ trợ. Lệnh lỗi giữ trong hàng đợi để admin đối chiếu trước khi chuyển tiền khác kênh. [Settlement:129](../../../apps/api/src/modules/checkout/settlement.service.ts#L129)
+- **AC11** IPN thu tiền sau hủy hoặc hết giữ tạo một lệnh hoàn về nguồn khi cổng hỗ trợ. Lệnh lỗi giữ trong hàng đợi để admin đối chiếu trước khi chuyển tiền khác kênh. [Settlement:129](../../../apps/api/src/modules/checkout/settlement.service.ts#L131)
+- **AC12** (thuận) IPN ký đúng chốt đơn khách không tài khoản và trừ món đã mua khỏi giỏ khách lúc đặt ([luồng](../checkout/guest-checkout.md))
+- **AC13** (biên) Đơn khách quá hạn thanh toán bị vòng quét hủy, nhả hàng, chọn lại món trong giỏ khách
 
 ---
 

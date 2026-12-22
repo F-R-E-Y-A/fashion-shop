@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import {
   ApiError,
+  type ApiRequestOptions,
   classifyRequestError,
   formatDateTime,
   formatPrice,
@@ -17,6 +18,7 @@ import { ConfirmDialog, Pager } from '@/ui';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
+import { guestOrderRequest, guestOrderToken, guestScope, lastGuestOrder } from './guest-orders.js';
 import { OrderTimeline } from './OrderTimeline.js';
 import { forgetCheckout, orderBadges, orderKeys, orderStatuses, type OrderView } from './types.js';
 import {
@@ -43,25 +45,81 @@ const shipmentStatuses: Record<string, string> = {
 const gatewayName = (code?: string | null) =>
   code === 'MOMO' ? 'MoMo' : code === 'MOMO_ATM' ? 'MoMo (thẻ)' : code === 'COD' ? 'COD' : 'VNPAY';
 
+/**
+ * Nguon du lieu trang don: thanh vien goi /orders kem JWT; khach vang lai goi /guest-orders kem ma
+ * truy cap (ADR-236). Cung giao dien, khach khong co danh gia, doi tra va chon kenh hoan.
+ */
+export interface OrderSource {
+  scope: string;
+  base: '/orders' | '/guest-orders';
+  request: <T>(path: string, options?: Omit<ApiRequestOptions, 'accessToken'>) => Promise<T>;
+  guest?: boolean;
+}
+
 export function OrderPage() {
+  const { user, authenticatedRequest } = useAuth();
+  const source = useMemo<OrderSource>(
+    () => ({ scope: user!.id, base: '/orders', request: authenticatedRequest }),
+    [user, authenticatedRequest],
+  );
+  return <OrderDetail source={source} />;
+}
+
+/** Trang don cua khach vang lai: ma truy cap lay tu sessionStorage (luc dat hoac sau tra cuu OTP). */
+export function GuestOrderPage() {
+  const { id } = useParams();
+  const token = id ? guestOrderToken(id) : (lastGuestOrder()?.token ?? null);
+  const source = useMemo<OrderSource | null>(
+    () =>
+      token
+        ? {
+            scope: guestScope(),
+            base: '/guest-orders',
+            request: guestOrderRequest(token),
+            guest: true,
+          }
+        : null,
+    [token],
+  );
+  if (!source)
+    return (
+      <div className={styles.page}>
+        <p className={styles.eyebrow}>Đơn hàng</p>
+        <h1 className={styles.title}>Không mở được đơn này trên trình duyệt này</h1>
+        <p className={styles.lead}>
+          Đơn mua không cần tài khoản chỉ mở được trong thẻ đã đặt. Tra cứu bằng mã đơn và email để
+          xem lại, hoặc đăng nhập nếu đơn đã lưu vào tài khoản.
+        </p>
+        <div className={styles.linkRow}>
+          <Link className={styles.cta} to="/tra-cuu-don">
+            Tra cứu đơn hàng
+          </Link>
+          <Link to="/login">Đăng nhập</Link>
+        </div>
+      </div>
+    );
+  return <OrderDetail source={source} />;
+}
+
+function OrderDetail({ source }: { source: OrderSource }) {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   // The return query only locates an owned order; its response/status is never payment evidence.
   const reference = params.get('vnp_TxnRef') || params.get('orderId');
-  const { user, authenticatedRequest: request } = useAuth();
+  const { scope, base, request, guest = false } = source;
   const client = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
   const [confirmingCancel, setConfirmingCancel] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const reconciledReturn = useRef('');
-  const key = orderKeys.detail(user!.id, id || reference || '');
+  const key = orderKeys.detail(scope, id || reference || '');
   const result = useQuery({
     queryKey: key,
     queryFn: () =>
       request<OrderView>(
-        id ? `/orders/${id}` : `/orders/by-payment/${encodeURIComponent(reference!)}`,
+        id ? `${base}/${id}` : `${base}/by-payment/${encodeURIComponent(reference!)}`,
       ),
     enabled: !!id || !!reference,
     refetchInterval: (query) => (query.state.data?.status === 'PENDING_PAYMENT' ? 5000 : false),
@@ -70,15 +128,15 @@ export function OrderPage() {
   const order = result.data;
   useEffect(() => {
     if (order && order.status !== 'PENDING_PAYMENT' && order.checkoutFingerprint)
-      forgetCheckout(user!.id, order.checkoutFingerprint);
-  }, [order, user]);
+      forgetCheckout(scope, order.checkoutFingerprint);
+  }, [order, scope]);
   const applyOrder = (data: OrderView) => {
     client.setQueryData(key, data);
     void client.invalidateQueries({ queryKey: cartKeys.all });
   };
   const action = useMutation({
     mutationFn: (input: { name: 'payments' | 'cancel' }) =>
-      request<OrderView>(`/orders/${order!.id}/${input.name}`, {
+      request<OrderView>(`${base}/${order!.id}/${input.name}`, {
         method: 'POST',
         ...(input.name === 'payments' ? { body: { idempotencyKey: crypto.randomUUID() } } : {}),
       }),
@@ -87,7 +145,7 @@ export function OrderPage() {
   // BUG-078: doi soat ngam tach khoi thao tac cua khach; loi cua no chi con nghia khi don con cho.
   const reconcile = useMutation({
     mutationFn: (orderId: string) =>
-      request<OrderView>(`/orders/${orderId}/reconcile`, { method: 'POST' }),
+      request<OrderView>(`${base}/${orderId}/reconcile`, { method: 'POST' }),
     onSuccess: applyOrder,
   });
   const reorder = useMutation({
@@ -223,9 +281,15 @@ export function OrderPage() {
       (order?.status === 'CANCELLED' && cartConsumed));
   return (
     <div className={styles.page}>
-      <Link className={styles.back} to="/tai-khoan/don-hang">
-        ← Đơn hàng của tôi
-      </Link>
+      {guest ? (
+        <Link className={styles.back} to="/tra-cuu-don">
+          ← Tra cứu đơn hàng
+        </Link>
+      ) : (
+        <Link className={styles.back} to="/tai-khoan/don-hang">
+          ← Đơn hàng của tôi
+        </Link>
+      )}
       <p className={styles.eyebrow}>Đơn hàng</p>
       <h1 className={styles.title}>Kết quả đặt hàng</h1>
       {latestPayment && !isCod && (
@@ -311,13 +375,23 @@ export function OrderPage() {
                   dưới.
                 </p>
               )}
-              {(order.status === 'DELIVERED' || order.status === 'PARTIALLY_REFUNDED') && (
-                <ReviewOrderPrompt orderId={order.id} />
-              )}
-              {(order.status === 'DELIVERED' ||
-                order.status === 'PARTIALLY_REFUNDED' ||
-                order.status === 'REFUNDED') && (
-                <ReturnOrderPrompt orderId={order.id} orderCode={order.orderCode} />
+              {!guest &&
+                (order.status === 'DELIVERED' || order.status === 'PARTIALLY_REFUNDED') && (
+                  <ReviewOrderPrompt orderId={order.id} />
+                )}
+              {!guest &&
+                (order.status === 'DELIVERED' ||
+                  order.status === 'PARTIALLY_REFUNDED' ||
+                  order.status === 'REFUNDED') && (
+                  <ReturnOrderPrompt orderId={order.id} orderCode={order.orderCode} />
+                )}
+              {guest && (
+                <p className={styles.notice} role="note" data-testid="guest-save-order">
+                  Đánh giá và đổi trả cần đơn nằm trong tài khoản.{' '}
+                  <Link to="/register">Đăng ký</Link> hoặc <Link to="/login">đăng nhập</Link> bằng
+                  email đặt hàng ({order.orderCode}) và xác minh email: đơn tự lưu vào “Đơn hàng của
+                  tôi”.
+                </p>
               )}
               {order.refundPending && (
                 <p className={styles.notice} role="status">
@@ -377,11 +451,18 @@ export function OrderPage() {
             {['PAYMENT_REVIEW', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(order.status) ||
             refundOwed ||
             refunded > 0 ? (
-              <RefundOptions
-                key={order.id}
-                orderId={order.id}
-                onChange={() => void result.refetch()}
-              />
+              guest ? (
+                <p className={styles.notice} role="note">
+                  Chọn kênh nhận hoàn cần đơn nằm trong tài khoản; hoặc liên hệ shop kèm mã đơn{' '}
+                  {order.orderCode}.
+                </p>
+              ) : (
+                <RefundOptions
+                  key={order.id}
+                  orderId={order.id}
+                  onChange={() => void result.refetch()}
+                />
+              )
             ) : null}
             <OrderTimeline order={order} />
 

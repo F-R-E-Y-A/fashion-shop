@@ -24,9 +24,10 @@ import { CartPage } from '@/features/cart';
 import {
   AdminOrderDetailPage,
   AdminOrdersPage,
-  CheckoutPage,
+  CheckoutEntry,
   CodReconciliationPage,
-  OrderPage,
+  OrderEntry,
+  OrderLookupPage,
   OrdersPage,
   RefundQueuePage,
 } from '@/features/checkout';
@@ -159,13 +160,15 @@ export function AppRoutes() {
             <Route path="chinh-sach/dieu-khoan" element={<TermsPage />} />
             <Route path="lien-he" element={<ContactPage />} />
             <Route path="hoi-dap" element={<FaqPage />} />
+            {/* ADR-236: mua khong can tai khoan; trang tu chon luong thanh vien hay khach. */}
+            <Route path="thanh-toan" element={<CheckoutEntry />} />
+            <Route path="thanh-toan/ket-qua" element={<OrderEntry />} />
+            <Route path="don-hang/:id" element={<OrderEntry />} />
+            <Route path="tra-cuu-don" element={<OrderLookupPage />} />
 
             <Route element={<RequireAuth />}>
               <Route path="thong-bao" element={<NotificationPage />} />
-              <Route path="thanh-toan" element={<CheckoutPage />} />
-              <Route path="thanh-toan/ket-qua" element={<OrderPage />} />
               <Route path="don-hang" element={<Navigate to="/tai-khoan/don-hang" replace />} />
-              <Route path="don-hang/:id" element={<OrderPage />} />
               <Route path="tai-khoan" element={<AccountLayout />}>
                 <Route index element={<Navigate to="ho-so" replace />} />
                 <Route path="ho-so" element={<ProfilePage />} />

@@ -13,6 +13,7 @@ enum OtpPurpose {
   EMAIL_VERIFICATION
   PASSWORD_RESET
   GUEST_RETURN_VERIFICATION
+  ORDER_LOOKUP
 
   @@map("otp_purpose")
   @@schema("public")

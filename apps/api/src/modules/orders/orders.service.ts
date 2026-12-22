@@ -134,8 +134,25 @@ export function newOrderCode(now = new Date()) {
 
 export type OrderDetails = Prisma.OrderGetPayload<{ include: typeof details }>;
 
+/**
+ * Chu don cho cac phep tim don dang giu hang: id tai khoan, hoac gio khach vang lai luc dat
+ * (`guest_orders.guest_token`, ADR-236). Khong nhan `undefined`: Prisma bo dieu kien `undefined` va se
+ * khop don cua moi khach.
+ */
+export type OrderOwner = string | { guestToken: string };
+
+function ownerWhere(owner: OrderOwner): Prisma.OrderWhereInput {
+  if (typeof owner === 'string') {
+    if (!owner) throw new Error('OrderOwner rong');
+    return { userId: owner };
+  }
+  if (!owner.guestToken) throw new Error('OrderOwner rong');
+  return { userId: null, guestOrder: { is: { guestToken: owner.guestToken } } };
+}
+
 export interface NewOrder {
-  userId: string;
+  /** null la don khach vang lai (ADR-236); checkout ghi them dong `guest_orders`. */
+  userId: string | null;
   email: string;
   key: string;
   fingerprint: string;
@@ -181,21 +198,40 @@ export class OrdersService {
 
   /** Don dang giu hang cua chu (cho tra tien con han hoac cho xac nhan COD); moi khach mot don. */
   /** Don tra truoc con han thanh toan: moi khach mot don, tranh tra tien hai lan (ADR-034). */
-  pending(userId: string, tx?: Prisma.TransactionClient) {
+  pending(owner: OrderOwner, tx?: Prisma.TransactionClient) {
     return (tx ?? this.prisma).order.findFirst({
-      where: { userId, status: 'PENDING_PAYMENT', paymentDueAt: { gt: new Date() } },
+      where: { ...ownerWhere(owner), status: 'PENDING_PAYMENT', paymentDueAt: { gt: new Date() } },
       include: details,
       orderBy: { createdAt: 'desc' },
     });
   }
 
   /** Don COD cho shop xac nhan: khong co tien de tra trung, gioi han bang tran so don (ADR-040). */
-  pendingCod(userId: string, tx?: Prisma.TransactionClient) {
+  pendingCod(owner: OrderOwner, tx?: Prisma.TransactionClient) {
     return (tx ?? this.prisma).order.findMany({
-      where: { userId, status: 'PENDING_CONFIRMATION' },
+      where: { ...ownerWhere(owner), status: 'PENDING_CONFIRMATION' },
       include: details,
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  /**
+   * Gan don khach vang lai vao tai khoan vua chung minh so huu email (ADR-236 diem 4). Chi don co dong
+   * `guest_orders` va chua gan ai; so email khong phan biet hoa thuong. Tra id cac don da gan.
+   */
+  async attachGuestOrders(userId: string, email: string, tx: Prisma.TransactionClient) {
+    const rows = await tx.order.findMany({
+      where: {
+        userId: null,
+        customerEmail: { equals: email.trim(), mode: 'insensitive' },
+        guestOrder: { isNot: null },
+      },
+      select: { id: true },
+    });
+    const ids = rows.map((row) => row.id);
+    if (ids.length)
+      await tx.order.updateMany({ where: { id: { in: ids }, userId: null }, data: { userId } });
+    return ids;
   }
 
   /** Don cua mot khach theo trang, moi nhat truoc; id giu thu tu on dinh khi trung createdAt. */

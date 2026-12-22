@@ -27,6 +27,7 @@ function fixture(
     orders: { due },
     payments: { candidates, launchLatest: vi.fn() },
     cancel,
+    ownerOf: vi.fn(async (order: { userId: string }) => order.userId),
   } as unknown as CheckoutService;
   const service = new SettlementService(checkout, {
     get: () => 'test',

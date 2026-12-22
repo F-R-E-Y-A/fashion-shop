@@ -737,7 +737,10 @@ describe('PH-11 checkout UI', () => {
     );
   });
   it('UC-07.3/AC1 danh sách đơn: thẻ có mã, nhãn trạng thái ngắn, tổng tiền; rỗng thì mời mua sắm', async () => {
-    request.mockResolvedValueOnce(pageOf([order('CONFIRMED')]));
+    // ADR-236: trang goi POST /orders/claim mot lan truoc khi doc danh sach.
+    request
+      .mockResolvedValueOnce({ claimed: 0 })
+      .mockResolvedValueOnce(pageOf([order('CONFIRMED')]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByRole('link', { name: 'FRTEST' })).toHaveAttribute(
       'href',
@@ -747,10 +750,17 @@ describe('PH-11 checkout UI', () => {
     expect(screen.getByText('230.000 ₫')).toBeInTheDocument();
   });
   it('UC-07.3/AC1 danh sách đơn rỗng có lời mời mua sắm', async () => {
-    request.mockResolvedValueOnce(pageOf([]));
+    request.mockResolvedValueOnce({ claimed: 0 }).mockResolvedValueOnce(pageOf([]));
     show('/tai-khoan/don-hang');
     expect(await screen.findByText('Bạn chưa có đơn hàng')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Bắt đầu mua sắm' })).toHaveAttribute('href', '/');
+  });
+  it('UC-07.3/AC14 mở "Đơn hàng của tôi": gắn đơn mua không cần tài khoản trước, rồi mới đọc danh sách', async () => {
+    request.mockResolvedValueOnce({ claimed: 1 }).mockResolvedValue(pageOf([order('CONFIRMED')]));
+    show('/tai-khoan/don-hang');
+    expect(await screen.findByRole('link', { name: 'FRTEST' })).toBeInTheDocument();
+    expect(request.mock.calls[0]).toEqual(['/orders/claim', { method: 'POST' }]);
+    expect(request.mock.calls[1]?.[0]).toBe('/orders?page=1&pageSize=10');
   });
   it('UC-07.3/AC10 danh sách đơn phân trang theo ?trang=: 10 đơn một trang, nút chuyển trang gọi đúng trang', async () => {
     request.mockImplementation(async (path: string) => {
@@ -1302,7 +1312,10 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
   });
 
   it('không tải được danh sách đơn: báo lỗi kèm nút thử lại, bấm thì hiện danh sách', async () => {
-    request.mockRejectedValueOnce(unreachable()).mockResolvedValue(pageOf([order('CONFIRMED')]));
+    request
+      .mockResolvedValueOnce({ claimed: 0 })
+      .mockRejectedValueOnce(unreachable())
+      .mockResolvedValue(pageOf([order('CONFIRMED')]));
     show('/tai-khoan/don-hang');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(READ_TEXT);

@@ -3,6 +3,8 @@ export { AuthGuard } from './auth.guard.js';
 export { AuthModule } from './auth.module.js';
 export { CurrentUser } from './current-user.decorator.js';
 export type { CurrentUserType } from './current-user.type.js';
+// OTP dung chung cho checkout: tra cuu don cua khach vang lai (ADR-236, OtpPurpose.ORDER_LOOKUP).
+export { OtpService, type OtpVerifyOutcome } from './otp.service.js';
 export { PasswordHasherService } from './password-hasher.service.js';
 export {
   clearRefreshCookieOptions,

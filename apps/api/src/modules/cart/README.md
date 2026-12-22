@@ -1,6 +1,6 @@
 ---
 title: Hợp đồng module cart
-updated: 2026-12-13
+updated: 2026-12-21
 status: đang dùng
 owner: Duy
 ---
@@ -12,16 +12,18 @@ owner: Duy
 
 Phân hệ khác nhập qua [index.ts](index.ts): `CartService` và kiểu `CustomerCart`. Hàm không có trong bảng dưới (thêm, sửa, đổi biến thể, xoá, chọn tất cả, gộp giỏ) chỉ được gọi bên trong Cart: controller và chính `CartService`.
 
+`owner` là `CartOwner` ([cart-transaction.ts:22](cart-transaction.ts#L22)): id tài khoản, hoặc `{ guestToken }` cho giỏ khách vãng lai đặt đơn không cần tài khoản ([guest-checkout.md](../../../../../docs/features/checkout/guest-checkout.md)). Giỏ khách lọc thêm `userId: null`, nên giỏ đã gộp vào tài khoản không bị checkout khách đọc.
+
 | Hàm | Trả lời việc gì | Nơi gọi ngoài Cart |
 |---|---|---|
-| [`lockForCheckout(userId, tx)`](cart.service.ts#L58) | Khoá advisory theo chủ giỏ trong transaction của caller, cùng khoá mà mọi thao tác giỏ dùng | [checkout.service.ts:706](../checkout/checkout.service.ts#L706), [:988](../checkout/checkout.service.ts#L988) |
-| [`checkoutItems(userId, tx)`](cart.service.ts#L88) | Mọi món trong giỏ, kể cả món đã bỏ chọn, để Checkout giải thích vì sao báo giá đổi ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)) | [checkout.service.ts:601](../checkout/checkout.service.ts#L601), [:654](../checkout/checkout.service.ts#L654) |
-| [`checkoutSelection(userId, tx)`](cart.service.ts#L100) | Món khách đã chọn mua, giữ cả món vừa hết hàng hay đổi giá để Checkout báo rõ món nào | [checkout.service.ts:453](../checkout/checkout.service.ts#L453) |
-| [`consumePurchased(userId, items, tx)`](cart.service.ts#L118) | Gỡ hoặc trừ số lượng món đã mua khi đơn được xác nhận | [settlement.service.ts:112](../checkout/settlement.service.ts#L112), [order-admin.service.ts:138](../checkout/order-admin.service.ts#L138) |
-| [`reselectReleased(userId, variantIds, tx)`](cart.service.ts#L142) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:1055](../checkout/checkout.service.ts#L1055) |
-| [`getCart(userId?, guestToken?)`](cart.service.ts#L334) | Giỏ đúng như API giỏ trả về | [promotions.controller.ts:89](../promotions/promotions.controller.ts#L89) |
-| [`listCustomerCarts(after, take)`](cart.service.ts#L156) | Giỏ tài khoản có ít nhất một dòng, phân trang theo id giỏ; mỗi dòng chỉ có id, biến thể và giá khách đã xác nhận | [cart-alerts.service.ts:73](../notifications/cart-alerts.service.ts#L73) |
-| [`holdItems(itemIds, tx)`](cart.service.ts#L196) | Giữ các dòng giỏ còn tồn tại tới hết transaction của caller, trả id giữ được | [cart-alerts.service.ts:91](../notifications/cart-alerts.service.ts#L91) |
+| [`lockForCheckout(owner, tx)`](cart.service.ts#L65) | Khoá advisory theo chủ giỏ trong transaction của caller, cùng khoá mà mọi thao tác giỏ dùng | [checkout.service.ts:789](../checkout/checkout.service.ts#L789), [:1149](../checkout/checkout.service.ts#L1149) |
+| [`checkoutItems(owner, tx)`](cart.service.ts#L100) | Mọi món trong giỏ, kể cả món đã bỏ chọn, để Checkout giải thích vì sao báo giá đổi ([ADR-120](../../../../../docs/features/checkout/LOG.md#adr-120)) | [checkout.service.ts:669](../checkout/checkout.service.ts#L669), [:722](../checkout/checkout.service.ts#L722) |
+| [`checkoutSelection(owner, tx)`](cart.service.ts#L112) | Món khách đã chọn mua, giữ cả món vừa hết hàng hay đổi giá để Checkout báo rõ món nào | [checkout.service.ts:502](../checkout/checkout.service.ts#L502) |
+| [`consumePurchased(owner, items, tx)`](cart.service.ts#L130) | Gỡ hoặc trừ số lượng món đã mua khi đơn được xác nhận | [settlement.service.ts:114](../checkout/settlement.service.ts#L114), [order-admin.service.ts:138](../checkout/order-admin.service.ts#L138) |
+| [`reselectReleased(owner, variantIds, tx)`](cart.service.ts#L154) | Chọn lại món của đơn huỷ hoặc hết hạn còn nằm trong giỏ | [checkout.service.ts:1217](../checkout/checkout.service.ts#L1217) |
+| [`getCart(userId?, guestToken?)`](cart.service.ts#L346) | Giỏ đúng như API giỏ trả về | [promotions.controller.ts:89](../promotions/promotions.controller.ts#L89) |
+| [`listCustomerCarts(after, take)`](cart.service.ts#L168) | Giỏ tài khoản có ít nhất một dòng, phân trang theo id giỏ; mỗi dòng chỉ có id, biến thể và giá khách đã xác nhận | [cart-alerts.service.ts:73](../notifications/cart-alerts.service.ts#L73) |
+| [`holdItems(itemIds, tx)`](cart.service.ts#L208) | Giữ các dòng giỏ còn tồn tại tới hết transaction của caller, trả id giữ được | [cart-alerts.service.ts:91](../notifications/cart-alerts.service.ts#L91) |
 
 ## Luật
 

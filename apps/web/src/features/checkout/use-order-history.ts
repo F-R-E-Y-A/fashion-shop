@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import type { Page } from '@/core';
 import { useAuth } from '@/features/account';
@@ -48,6 +48,21 @@ export function orderPageParams(
  */
 export function useOrderHistory(page: number, tab: MyOrderTab = 'all') {
   const { user, authenticatedRequest } = useAuth();
+  const client = useQueryClient();
+  // ADR-236 diem 4: don mua khong can tai khoan cung email (da xac minh) vao lich su truoc khi doc.
+  // Moi phien mot lan; loi (email chua xac minh, mat mang) khong chan danh sach.
+  const claim = useQuery({
+    queryKey: [...orderKeys.all, user!.id, 'claim'],
+    queryFn: async () => {
+      const result = await authenticatedRequest<{ claimed: number }>('/orders/claim', {
+        method: 'POST',
+      }).catch(() => ({ claimed: 0 }));
+      if (result.claimed > 0) void client.invalidateQueries({ queryKey: orderKeys.list(user!.id) });
+      return result;
+    },
+    staleTime: Infinity,
+    retry: false,
+  });
   const tabQuery = tab !== 'all' ? `&tab=${tab}` : '';
   return useQuery({
     queryKey: [...orderKeys.list(user!.id), tab, page],
@@ -60,5 +75,6 @@ export function useOrderHistory(page: number, tab: MyOrderTab = 'all') {
       ),
     gcTime: 0,
     placeholderData: keepPreviousData,
+    enabled: !claim.isPending,
   });
 }

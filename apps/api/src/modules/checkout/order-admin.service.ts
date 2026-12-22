@@ -12,6 +12,7 @@ import {
 import { getTodayInVietnam } from '../../common/dates/calendar-date.util.js';
 import { toPage } from '../../common/pagination/page.response.js';
 import type { OrderStatus, Prisma } from '../../generated/prisma/client.js';
+import type { CartOwner } from '../cart/index.js';
 import type { AdminOrderFilter, AdminOrderQuery, OrderDetails } from '../orders/index.js';
 import { CARRIER_ACTION_RULES } from '../shipping/index.js';
 import {
@@ -126,7 +127,7 @@ export class OrderAdminService {
 
   /** Shop da goi khach xac nhan don COD: chot kho (SALE), tru gio, giao hang; tien thu khi giao. */
   confirmCod(id: string, actor: string) {
-    return this.step(id, async (order, tx) => {
+    return this.step(id, async (order, tx, owner) => {
       if (order.status !== 'PENDING_CONFIRMATION' || codPayment(order)?.status !== 'PENDING')
         throw new ConflictException('Chỉ xác nhận đơn COD đang chờ xác nhận.');
       const items = this.checkout.stockItems(order);
@@ -135,7 +136,10 @@ export class OrderAdminService {
           'Hàng giữ cho đơn đã hết hạn hoặc không còn đủ tồn. Báo khách đặt lại.',
         );
       await this.checkout.orders.transition(id, 'PROCESSING', tx, actor);
-      await this.checkout.cart.consumePurchased(order.userId!, items, tx);
+      // Tru gio cua chu DA KHOA o withOrder. Doc lai chu tu `order` o day la sai thu tu khoa: don khach
+      // vua duoc gan vao tai khoan (POST /orders/claim khong giu khoa don) se ra `userId`, va khoa
+      // `cart:user:<id>` bi xin sau khi da giu `order:<id>` (docs/shared/lock-order.md, luat 1).
+      await this.checkout.cart.consumePurchased(owner, items, tx);
     });
   }
 
@@ -163,8 +167,8 @@ export class OrderAdminService {
    */
   async cancelRefund(id: string, actor: string, reason: string) {
     const order = await this.checkout.orders.get(id);
-    if (!order.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
-    await this.checkout.cancelAndRefund(id, order.userId, actor, reason);
+    // Don khach vang lai (ADR-236) cung huy-hoan duoc: chu la gio khach luc dat.
+    await this.checkout.cancelAndRefund(id, await this.checkout.ownerOf(order), actor, reason);
     return this.detail(id);
   }
 
@@ -266,13 +270,14 @@ export class OrderAdminService {
     });
   }
 
+  /** `owner` la chu ma withOrder da khoa gio (bac 2); buoc nao can dung gio thi dung dung chu nay. */
   private async step(
     id: string,
-    work: (order: OrderDetails, tx: Prisma.TransactionClient) => Promise<void>,
+    work: (order: OrderDetails, tx: Prisma.TransactionClient, owner: CartOwner) => Promise<void>,
   ) {
     const initial = await this.checkout.orders.get(id);
-    if (!initial.userId) throw new ConflictException('Đơn không có chủ sở hữu.');
-    await this.checkout.withOrder(id, initial.userId, work);
+    const owner = await this.checkout.ownerOf(initial);
+    await this.checkout.withOrder(id, owner, (order, tx) => work(order, tx, owner));
     return this.detail(id);
   }
 

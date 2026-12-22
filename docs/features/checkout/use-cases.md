@@ -44,7 +44,7 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 | Mã | Tình huống | Hệ thống xử lý |
 |---|---|---|
 | E1 | Chưa đăng nhập | 401; web chuyển trang đăng nhập |
-| E2 | Không có món nào được chọn đủ tồn | 422 `SELECTION_REQUIRED` "Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán." ([checkout.service.ts:314](../../../apps/api/src/modules/checkout/checkout.service.ts#L314)); web dẫn về giỏ. Mã riêng có từ bản sửa Issue #66; trước đó là `UNPROCESSABLE_ENTITY` |
+| E2 | Không có món nào được chọn đủ tồn | 422 `SELECTION_REQUIRED` "Chọn sản phẩm đủ tồn kho trong giỏ trước khi thanh toán." ([checkout.service.ts:358](../../../apps/api/src/modules/checkout/checkout.service.ts#L358)); web dẫn về giỏ. Mã riêng có từ bản sửa Issue #66; trước đó là `UNPROCESSABLE_ENTITY` |
 | E3 | Địa chỉ thuộc xã chưa có biểu phí | 422 `UNPROCESSABLE_ENTITY` "Địa chỉ này chưa có biểu phí giao hàng." ([shipping.service.ts:24](../../../apps/api/src/modules/shipping/shipping.service.ts#L24)) |
 | E4 | Giá, giỏ hoặc địa chỉ đổi sau preview | 409 `QUOTE_CHANGED` |
 | E5 | Còn một đơn trả trước đang chờ với giỏ khác | 409 `PENDING_ORDER_EXISTS` kèm mã đơn |
@@ -59,15 +59,15 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 |---|---|
 | BR1 | Giá và phí ship tính ở máy chủ; giá gửi từ client bị bỏ qua |
 | BR2 | Phí ship 30.000đ, miễn khi tiền hàng sau giảm giá từ 500.000đ. Giảm giá bằng 0 tới khi có PH-10 |
-| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:476](../../../apps/api/src/modules/checkout/checkout.service.ts#L476)) |
+| BR3 | Mỗi khách tối đa một đơn trả trước đang chờ thanh toán ([checkout.service.ts:503](../../../apps/api/src/modules/checkout/checkout.service.ts#L503)) |
 | BR4 | COD tắt khi tổng vượt `COD_MAX_AMOUNT` (2.000.000đ), tài khoản **hoặc SĐT người nhận** có từ `COD_MAX_FAILED_DELIVERIES` (2) lần giao thất bại, hoặc đã có `COD_MAX_PENDING_ORDERS` (3) đơn COD chờ xác nhận ([ADR-040](../../LOG.md#adr-040); đếm theo SĐT: [ADR-236](../../LOG.md#adr-236), đề xuất) |
 | BR5 | Cùng mã idempotency và cùng nội dung trả cùng đơn, kể cả đơn đã hủy; gửi lại đúng giỏ của đơn đang chờ với mã mới cũng trả đơn đó. Web giữ mã riêng cho từng cổng; mã trả về đơn đã hủy thì web đổi mã và gửi lại một lần; đơn đã thanh toán thì dẫn tới đơn đó ([ADR-232](LOG.md#adr-232)) |
 | BR6 | Tối đa 10 lần tạo đơn mỗi phút mỗi tài khoản; kho đếm (Redis) lỗi thì cho qua |
 | BR7 | Ai tạo đơn trước giữ hàng trước; preview không giữ. Hàng giữ theo hạn của đơn (trả trước 15 phút, COD 3 ngày); hết hạn thì nhả cho người sau. Tiền về sau khi hold đã nhả thì đơn vào `PAYMENT_REVIEW`, không bán vượt ([ADR-120](LOG.md#adr-120)) |
-| BR8 | GHN bật và đã đồng bộ xã: preview và tạo đơn hỏi GHN Preview về người nhận song song với tính phí, ngoài transaction ([checkout.service.ts:417](../../../apps/api/src/modules/checkout/checkout.service.ts#L417)). Chỉ chặn khi GHN nói rõ ô sai; GHN tắt, hết giờ, lỗi cấu hình shop hay lỗi không rõ ô thì không chặn, phí vẫn lấy từ API tính phí hoặc bảng giá ([ADR-239](../../LOG.md#adr-239)) |
+| BR8 | GHN bật và đã đồng bộ xã: preview và tạo đơn hỏi GHN Preview về người nhận song song với tính phí, ngoài transaction ([checkout.service.ts:445](../../../apps/api/src/modules/checkout/checkout.service.ts#L445)). Chỉ chặn khi GHN nói rõ ô sai; GHN tắt, hết giờ, lỗi cấu hình shop hay lỗi không rõ ô thì không chặn, phí vẫn lấy từ API tính phí hoặc bảng giá ([ADR-239](../../LOG.md#adr-239)) |
 
 ### Đường dẫn API
-`POST /api/checkout/preview`, `POST /api/checkout/orders`. Hình dạng ở Swagger `/api/docs`.
+`POST /api/checkout/preview`, `POST /api/checkout/orders`; khách không tài khoản dùng `POST /api/checkout/guest/preview`, `POST /api/checkout/guest/orders` ([luồng](guest-checkout.md)). Hình dạng ở Swagger `/api/docs`.
 
 ### Tiêu chí chấp nhận
 - **AC1** (thuận) Preview không giữ hàng; ship 30.000đ, giảm giá 0, miễn ship khi tiền hàng từ 500.000đ
@@ -91,7 +91,10 @@ Là một **khách hàng**, tôi muốn **xác nhận các món đã chọn tron
 - **AC19** (âm) Tài khoản khác giao tới SĐT đã đủ 2 lần giao COD thất bại: COD tắt, lý do nêu "Số điện thoại nhận hàng này"; SĐT khác vẫn dùng COD
 - **AC20** (biên) Đã có 3 đơn COD chờ xác nhận giao tới một SĐT: tài khoản khác dùng SĐT đó cũng tắt COD
 - **UC-07.1/AC21** (âm) Địa chỉ lưu trước khi có kiểm GHN mà GHN báo không có tuyến: preview và tạo đơn cùng trả 422 `ADDRESS_AREA_REJECTED`, không tạo đơn; GHN không trả lời thì preview vẫn báo giá theo phí GHN như cũ.
-- **UC-07.1/AC27** (biên) Bốn tài khoản cùng đặt COD tới một SĐT đồng thời: đúng 3 đơn được tạo, đơn thứ tư 409 `COD_UNAVAILABLE` (khoá theo SĐT, [lock-order](../../shared/lock-order.md))
+- **UC-07.1/AC23** (thuận) Khách không tài khoản đặt COD bằng email và địa chỉ nhập tại trang: đơn không gắn tài khoản, DB chỉ giữ bản băm của mã truy cập, email xác nhận dẫn tới tra cứu đơn. Ô đồng ý xử lý dữ liệu không tick sẵn và bắt buộc (thiếu thì 400); ô nhận khuyến mãi riêng, không tick sẵn; mã giảm giá chỉ cho thành viên (`DISCOUNT_INVALID`), web gỡ mã và mời đăng nhập ([ADR-236](../../LOG.md#adr-236))
+- **UC-07.1/AC24** (biên) Khách gửi lại cùng khoá idempotency: trả lại đúng đơn kèm một mã truy cập mới
+- **UC-07.1/AC25** (âm) Khách không tài khoản giao tới SĐT đã có đủ đơn COD chờ: COD tắt, như thành viên
+- **UC-07.1/AC27** (biên) Bốn tài khoản (hay khách không tài khoản) cùng đặt COD tới một SĐT đồng thời: đúng 3 đơn được tạo, đơn thứ tư 409 `COD_UNAVAILABLE` (khoá theo SĐT, [lock-order](../../shared/lock-order.md))
 - **UC-07.1/AC28** (âm) SĐT rỗng hay sai dạng không khớp các đơn đã ẩn danh (`phone` rỗng), chỉ đếm theo tài khoản; SĐT dạng `+84` hay có dấu cách khớp SĐT lưu dạng `0xxxxxxxxx`
 - **UC-07.1/AC22** (âm) Trang thanh toán nhận mã từ chối địa chỉ: không còn nút đặt, không lặp khối lỗi chung; khách sửa địa chỉ tại chỗ, lỗi hiện sẵn dưới đúng ô của form sửa, form thêm và form sửa không mở cùng lúc; lưu xong đơn dự kiến tính lại và nút đặt mở
 
@@ -103,7 +106,7 @@ Là một **khách hàng**, tôi muốn **xem các đơn của mình và trạng
 
 | Mã | Quy tắc |
 |---|---|
-| BR1 | Chỉ đọc đơn của chính tài khoản; đơn người khác trả như không tồn tại |
+| BR1 | Chỉ đọc đơn của chính tài khoản; đơn người khác trả như không tồn tại. Đơn khách đọc bằng mã truy cập ở header `x-order-token`; sai, hết hạn hay đơn đã gắn tài khoản đều trả cùng 404 |
 | BR2 | Trang đơn chỉ hiện thao tác hợp lệ với trạng thái; đối soát thanh toán do hệ thống tự làm, không có nút kiểm tra tay; lỗi đối soát ngầm chỉ hiện khi đơn còn chờ thanh toán |
 | BR3 | Dòng đơn luôn hiện tên, ảnh, phân loại trong bản chụp lúc mua; chỉ gắn link tới trang sản phẩm khi `productAvailable` là `true` (đề xuất; hệ quả của [ADR-121](../products/LOG.md#adr-121), mục thay đổi 22/11 ngay sau) |
 
@@ -119,6 +122,9 @@ Là một **khách hàng**, tôi muốn **xem các đơn của mình và trạng
 - **AC9** (âm) Sản phẩm đã ngừng bán: danh sách đơn, chi tiết đơn và kết quả hủy đều trả `productAvailable: false`; trang đơn hiện tên trong bản chụp kèm "Đã ngừng bán", không gắn link tới trang 404 (đề xuất 22/11)
 - **AC10** (thuận) Danh sách đơn phân trang, mới nhất trước: web 10 đơn một trang, đổi trang bằng `?trang=`; tổng và các trang chỉ tính đơn của chính khách; đơn trùng thời điểm tạo không lặp, không mất khi lật trang; `page` hay `pageSize` sai trả 400 (đề xuất 29/11, [ADR-198](LOG.md#adr-198))
 - **AC11** (thuận) Đơn COD không hiện câu "Trạng thái đơn được cập nhật tự động từ cổng thanh toán."; đơn thanh toán qua cổng vẫn hiện (đề xuất 29/11)
+- **AC12** (âm) Mã truy cập của đơn A không mở được đơn B; sai mã, thiếu mã, mã sai dạng đều 404. Web không có mã trong thẻ thì mời tra cứu, không gọi API
+- **AC13** (thuận) Tra cứu: mã đơn + email → OTP qua email → mã truy cập 60 phút, hết hạn thì 404; câu trả lời bước xin mã giống nhau dù đơn có hay không; sai 5 lần thì khoá mã
+- **AC14** (thuận) Đơn khách cùng email vào lịch sử của tài khoản khi mở "Đơn hàng của tôi", chỉ khi email đã xác minh (chưa thì 403 `EMAIL_NOT_VERIFIED`); sau đó mã truy cập cũ không mở đơn nữa. Đơn khách không có đánh giá, đổi trả; trang mời lưu đơn vào tài khoản
 
 ---
 
@@ -141,6 +147,7 @@ Là một **khách hàng**, tôi muốn **hủy đơn khi shop chưa xử lý**,
 - **AC6** (âm) Shop đã bắt đầu xử lý hoặc đã xác nhận COD: khách hủy bị 409, trang không còn nút hủy
 - **AC7** (thuận) Hủy phải qua hộp xác nhận; nút đóng hộp ghi "Giữ đơn" để không trùng chữ "Hủy" với nút xác nhận, bấm thì không gửi request (sửa 29/11 theo smoke)
 - **AC8** (biên) Hủy trùng lúc tiền về hoặc worker hết hạn: một kết cục, kho đúng; tiền về trước thì hủy đi nhánh hủy-và-hoàn, không 409
+- **AC9** (thuận) Khách không tài khoản tự hủy đơn COD bằng mã truy cập (`POST /api/guest-orders/:id/cancel`): lịch sử ghi người hủy trống, hàng về kho
 
 ---
 

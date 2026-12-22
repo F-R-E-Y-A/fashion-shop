@@ -56,7 +56,9 @@ import {
   QuoteResponse,
   RefundCheckResponse,
 } from './dto/checkout.response.js';
+import { ClaimOrdersResponse } from './dto/guest-checkout.dto.js';
 import { OrderPageResponse } from './dto/order-page.response.js';
+import { GuestOrdersService } from './guest-orders.service.js';
 import { OrderAdminService } from './order-admin.service.js';
 import { SettlementService } from './settlement.service.js';
 
@@ -98,7 +100,16 @@ export class OrdersController {
     private readonly checkout: CheckoutService,
     private readonly settlement: SettlementService,
     private readonly rateLimit: CheckoutRateLimitService,
+    private readonly guests: GuestOrdersService,
   ) {}
+  @ApiOkResponse({ type: ClaimOrdersResponse })
+  @Post('claim')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  claim(@CurrentUser() user: CurrentUserType) {
+    // ADR-236 diem 4: don mua khong can tai khoan cung email da xac minh vao lich su don.
+    return this.guests.claim(user.id);
+  }
   @ApiOkResponse({ type: OrderPageResponse })
   @Get()
   @Header('Cache-Control', 'no-store')

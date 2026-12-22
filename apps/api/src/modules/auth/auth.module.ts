@@ -50,6 +50,7 @@ import { TotpService } from './totp.service.js';
     AuthGuard,
     AuthService,
     OAuthService,
+    OtpService,
     PasswordHasherService,
     RolesGuard,
     TokenService,
