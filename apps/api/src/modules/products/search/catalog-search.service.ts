@@ -1,4 +1,9 @@
-import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 
 import { skipOf, toPage } from '../../../common/pagination/page.response.js';
 import type { Prisma } from '../../../generated/prisma/client.js';
@@ -192,24 +197,37 @@ function pageRows(items: readonly { id: string }[], catalog: Catalog) {
 }
 
 /**
- * Tuoi toi da cua catalog trong bo nho. catalog_revision_seq (migration ph11_live_revision) la
- * sequence, khong theo transaction: no tang ngay khi cau lenh ghi chay, truoc khi commit. Mot request
- * doc dung luc do se nap ban cu duoi so moi; han nay chan muc cu ay o 30 giay.
+ * catalog_revision_seq (migration ph11_live_revision) la sequence, khong theo transaction: no tang
+ * ngay khi cau lenh ghi chay, truoc khi commit. Ban nap ngay sau khi revision doi co the thieu du lieu
+ * cua giao dich chua commit, nen ban do duoc kiem lai MOT lan khi da qua moc nay. Lan kiem lai chay
+ * nen, request van nhan ban dang co; da kiem lai thi giu toi khi revision doi hoac qua
+ * CATALOG_REFRESH_MS (ADR-240). Truoc day
+ * day la tuoi toi da: qua 30 giay la request phai cho nap lai ca catalog du khong ai sua gi.
  */
-export const CATALOG_MAX_AGE_MS = 30_000;
+export const CATALOG_VERIFY_AFTER_MS = 30_000;
+/**
+ * Ban da kiem lai van duoc nap lai o nen sau moc nay: so da ban (`soldCount`, sap xep Ban chay) doc
+ * tu stock_movements, bang nay khong co trigger tang catalog_revision_seq (ADR-240).
+ */
+export const CATALOG_REFRESH_MS = 5 * 60_000;
+/** Chu ky doc revision o nen de nap san ban moi truoc khi co request (ADR-240). */
+export const CATALOG_POLL_MS = 10_000;
 
-/** Catalog da nap, kem revision doc truoc khi nap va thoi diem bat dau nap. */
+/** Catalog da nap, kem revision doc truoc khi nap, thoi diem bat dau nap va da kiem lai chua. */
 interface CachedCatalog {
   revision: string;
   loadedAt: number;
   catalog: Catalog;
+  verified: boolean;
 }
 
 @Injectable()
-export class CatalogSearchService implements OnApplicationBootstrap {
+export class CatalogSearchService implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly logger = new Logger(CatalogSearchService.name);
   private cached: CachedCatalog | null = null;
   private loading: { revision: string; promise: Promise<Catalog> } | null = null;
+  private poller: NodeJS.Timeout | null = null;
+  private polling = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -218,14 +236,33 @@ export class CatalogSearchService implements OnApplicationBootstrap {
     private readonly semantic: SemanticIndexService,
   ) {}
 
-  /** Bat tim kiem ngu nghia thi nap mo hinh va nhung catalog o nen, khong chan khoi dong. */
+  /**
+   * Nap san catalog khi khoi dong va doc revision o nen moi CATALOG_POLL_MS, de request dau tien va
+   * request ngay sau khi quan tri sua san pham khong phai cho nap (ADR-240). Bai kiem thu
+   * (NODE_ENV=test) tu dieu khien luc nap nen khong bat. Bat tim kiem ngu nghia thi nhung catalog o nen.
+   */
   onApplicationBootstrap(): void {
-    if (!this.semantic.enabled) return;
+    const background = process.env.NODE_ENV !== 'test';
+    if (!background && !this.semantic.enabled) return;
     void this.catalog()
-      .then((catalog) => this.semantic.refresh(catalog.products))
+      .then((catalog) =>
+        this.semantic.enabled ? this.semantic.refresh(catalog.products) : undefined,
+      )
       .catch((error: unknown) => {
-        this.logger.warn(`Khong nap duoc catalog de nhung: ${(error as Error).message}`);
+        this.logger.warn(`Khong nap san duoc catalog: ${(error as Error).message}`);
       });
+    if (!background) return;
+    this.poller = setInterval(() => {
+      void this.pollCatalog().catch((error: unknown) => {
+        this.logger.warn(`Khong lam moi duoc catalog o nen: ${(error as Error).message}`);
+      });
+    }, CATALOG_POLL_MS);
+    this.poller.unref();
+  }
+
+  onApplicationShutdown(): void {
+    if (this.poller) clearInterval(this.poller);
+    this.poller = null;
   }
 
   /**
@@ -374,29 +411,71 @@ export class CatalogSearchService implements OnApplicationBootstrap {
   /**
    * Catalog dung chung cho moi request. Truoc day moi request nap lai toan bo san pham, bien the,
    * anh tu CSDL va chuan hoa lai; trang chu goi 14 request cung luc nen may 0,1 CPU nghen. Gio
-   * chi doc mot dong catalog_revision_seq: trung revision va con trong han thi dung lai; request den
-   * trong luc dang nap cung revision thi cho chung mot lan nap.
+   * chi doc mot dong catalog_revision_seq: trung revision thi dung lai ban dang co (qua moc kiem lai
+   * thi kiem lai o nen); revision doi thi cho nap ban moi; request den trong luc dang nap cung
+   * revision thi cho chung mot lan nap.
    */
   private async catalog(): Promise<Catalog> {
     const revision = await this.catalogRevision();
     if (revision === null) return this.loadCatalog();
-    const cached = this.cached;
-    if (cached?.revision === revision && Date.now() - cached.loadedAt < CATALOG_MAX_AGE_MS) {
-      return cached.catalog;
-    }
-    if (this.loading?.revision === revision) return this.loading.promise;
+    return this.catalogAt(revision);
+  }
 
+  /**
+   * Mot luot doc o nen. Luot truoc chua xong (CSDL cham hon CATALOG_POLL_MS) thi bo qua luot nay,
+   * khong chong luot; khong doc duoc revision thi thoi, khong nap catalog khong cache nhu request.
+   */
+  private async pollCatalog(): Promise<void> {
+    if (this.polling) return;
+    this.polling = true;
+    try {
+      const revision = await this.catalogRevision();
+      if (revision !== null) await this.catalogAt(revision);
+    } finally {
+      this.polling = false;
+    }
+  }
+
+  /**
+   * Ban cho mot revision da doc. Trung revision thi tra ngay; qua moc kiem lai (chua kiem) hay moc
+   * lam moi (da kiem) thi nap lai o nen. Khac revision thi cho nap.
+   */
+  private async catalogAt(revision: string): Promise<Catalog> {
+    const cached = this.cached;
+    if (cached?.revision !== revision) return this.reload(revision, false);
+    const age = Date.now() - cached.loadedAt;
+    if (age >= (cached.verified ? CATALOG_REFRESH_MS : CATALOG_VERIFY_AFTER_MS)) {
+      void this.reload(revision, true).catch((error: unknown) => {
+        this.logger.warn(`Khong kiem lai duoc catalog: ${(error as Error).message}`);
+      });
+    }
+    return cached.catalog;
+  }
+
+  /**
+   * Nap catalog cho mot revision; cung revision dang nap thi dung chung lan nap do. `verified` danh
+   * dau lan nap bat dau sau moc kiem lai: ban nay da thay moi giao dich lam tang revision. Chi lan
+   * nap hien hanh duoc ghi cache: lan nap cu (vd kiem lai revision truoc) xong sau lan nap cho
+   * revision moi thi bo, khong lam lui cache.
+   */
+  private reload(revision: string, verified: boolean): Promise<Catalog> {
+    if (this.loading?.revision === revision) return this.loading.promise;
     const loadedAt = Date.now();
     const promise = this.loadCatalog();
     const loading = { revision, promise };
     this.loading = loading;
-    try {
-      const catalog = await promise;
-      this.cached = { revision, loadedAt, catalog };
-      return catalog;
-    } finally {
-      if (this.loading === loading) this.loading = null;
-    }
+    promise.then(
+      (catalog) => {
+        if (this.loading === loading) this.cached = { revision, loadedAt, catalog, verified };
+        this.clearLoading(loading);
+      },
+      () => this.clearLoading(loading),
+    );
+    return promise;
+  }
+
+  private clearLoading(loading: { revision: string; promise: Promise<Catalog> }): void {
+    if (this.loading === loading) this.loading = null;
   }
 
   /** Null khi khong doc duoc sequence: khi do khong cache, nap moi nhu truoc. */

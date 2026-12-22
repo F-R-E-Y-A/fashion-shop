@@ -365,3 +365,56 @@ Thực tế: (điền sau khi đẩy lên staging).
 
 ### Điều kiện xem lại
 Staging rời gói có máy chủ ngủ (bỏ ngoại lệ hết giờ, dùng nguyên `shouldRetryRequest`); nhiều query cần tự thử lại một mã 4xx; nhóm đổi luật thử lại ở [ADR-115](../../LOG.md#adr-115) hay [ADR-128](../../LOG.md#adr-128).
+
+<a id="adr-241"></a>
+## 2026-12-21 · ADR-241 — Trang web nhẹ đi: logo bản web, ảnh thẻ thu nhỏ qua Vercel có đường lùi, bảng cookie không dịch bố cục
+
+**Loại:** quyết định · **Phạm vi:** web (`apps/web`: `index.html`, `vercel.json`, `core/image.ts`, khung cửa hàng, bảng cookie), cấu hình Vercel · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+Lighthouse 13.9.1 giả lập di động trên staging 21/12 (`node tools/perf/lighthouse-staging.mjs --runs=3`, trung vị):
+
+| Trang | Điểm | LCP | CLS | Tổng tải |
+|---|---:|---:|---:|---:|
+| `/` | 89 | 3,57 s | 0,005 | 3 082 KB |
+| `/tim-kiem?q=ao khoac nu` | 72 | 6,42 s | 0,055 | 2 903 KB |
+| `/san-pham/polo-nu-…` | 51 | 8,47 s | 0,552 | 2 880 KB |
+
+- Logo và favicon là PNG gốc 1254–2172 px: `favicon.png` 867 KB, `symbol-espresso.png` 430 KB, `wordmark-espresso.png` 290 KB, tải trên mọi trang, tức 1,6 MB trong khoảng 3 MB ([index.html:17-18](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/index.html#L17-L18), [StoreLayout.tsx:22-23 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/src/app/StoreLayout.tsx#L22-L23)).
+- CLS 0,55 của trang sản phẩm là một lần dịch của bảng cookie: bảng đặt `bottom` theo `--float-offset` ([CookieConsentBanner.module.css:7 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/src/features/policy/CookieConsentBanner.module.css#L7)), mà thanh mua chỉ đặt biến này sau khi trang có dữ liệu.
+- Ảnh thẻ sản phẩm ở `buggy.yodycdn.com` có `srcSet` 400w/800w bằng `?width=` ([image.ts:40-41 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/web/src/core/image.ts#L40-L41)), nhưng kho ảnh bỏ qua tham số này: `curl` 20/12 ra cùng 1138×1516, cùng số byte. Ảnh thẻ trên trang tìm kiếm tới 211 KB.
+- Trang tìm kiếm: ảnh LCP bắt đầu tải ở giây thứ 4,4 (`resourceLoadDelay` 4 186 ms), sau JS, sau API và sau kết nối mới tới kho ảnh.
+- Phông Google chặn hiển thị khoảng 970 ms (mục `render-blocking-insight`); chưa xử lý trong lượt này, xem dưới.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| **A. Logo bản web WebP/PNG thu nhỏ, giữ tỉ lệ canvas (chọn)** | 1,6 MB còn khoảng 30 KB ở đầu trang; `viewBox` và mask không đổi | Thêm tám tệp sinh từ `tools/perf/brand-assets.mjs`; PNG gốc giữ làm nguồn | Được |
+| **B. Bảng cookie né thanh mua bằng `transform` thay vì `bottom` (chọn)** | Cùng vị trí, không còn dịch bố cục | — | Được |
+| **C. Ảnh thẻ, ô danh mục, ô dịp, bộ phối qua Vercel Image Optimization `/_vercel/image`, bật bằng `VITE_IMAGE_PROXY=vercel` trong `buildCommand`; lỗi (vd 402 khi vượt hạn mức) thì `retryOriginalImage` nạp ảnh gốc (chọn)** | Ảnh thẻ nhỏ cỡ chục KB, cùng nguồn với trang nên khỏi mở kết nối mới | Gói Hobby: 5 000 lần biến đổi, 300 000 lần đọc cache mỗi tháng; thử tải phải tránh ảnh | Được: bỏ biến trong `buildCommand` |
+| D. Cloudinary fetch cho ảnh ngoài | CDN ảnh có sẵn | Tài khoản Free có hạn mức riêng; ảnh đi vòng thêm một nhà cung cấp | Được |
+| E. Thu nhỏ cả ảnh trang chi tiết | Ảnh LCP trang chi tiết nhẹ hơn | 5 313 ảnh vượt 5 000 lần biến đổi mỗi tháng | Được |
+
+**Chọn A, B, C.** Ảnh trang chi tiết vẫn tải thẳng từ kho ảnh, thêm `preconnect` tới `buggy.yodycdn.com` để bớt thời gian mở kết nối. Ước số lần biến đổi: 300 sản phẩm × 2 ảnh (chính, khi rê chuột) × 2 cỡ, cộng ô và bộ phối, khoảng 1 300, dưới hạn mức. `minimumCacheTTL` 31 ngày để ảnh đã biến đổi không bị biến đổi lại. Rewrite SPA loại trừ `/_vercel/` để chắc không nuốt đường ảnh.
+
+Hai việc để lượt sau, cần Bảo quyết: tự host ba họ phông của trang khách (phải tải tệp phông về kho); cache API công khai ở Vercel (khách có thể thấy giá, tồn cũ tối đa vài chục giây, lợi ít khi API ấm đã khoảng 100 ms).
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5, 21/12): đo Lighthouse trước rồi mới sửa; báo cáo đầy đủ chỉ ra logo 1,6 MB và CLS do bảng cookie, hai thứ không có trong kế hoạch ban đầu | giữ |
+| AI sai | Claude Code (Opus 5.5, 20/12): kế hoạch đầu ghi thêm `fetchpriority`, `aspect-ratio`, bỏ phông không dùng mà không đối chiếu mã; phần lớn đã có sẵn | Bảo hỏi lại; đổi bước thành "đo trước rồi mới sửa" |
+
+**Kết luận:** sửa đúng ba chỗ đo thấy nặng nhất, mỗi chỗ có đường lùi; phông và cache API chờ quyết định.
+**Bằng chứng:** `apps/web/src/core/image.test.ts` (mục ADR-241: proxy, đường lùi, độ rộng khớp `vercel.json`), `apps/web/src/app/security-headers.test.ts` (rewrite SPA, preconnect); `node tools/perf/brand-assets.mjs` in dung lượng trước/sau.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: trên bản preview của PR, `/_vercel/image` trả WebP nhỏ; Lighthouse trang sản phẩm CLS dưới 0,1, tổng tải mỗi trang giảm khoảng 1,6 MB; trang tìm kiếm LCP giảm rõ.
+Thực tế (preview của nhánh tại [74a46e0](https://github.com/F-R-E-Y-A/fashion-shop/commit/74a46e0), 21/12, Chrome máy tính DPR 2, đo bằng Performance API trong trang):
+- Ảnh thẻ trang tìm kiếm đi qua `/_vercel/image`, Chrome chọn 800w, mỗi ảnh 13–65 KB WebP; mốc Lighthouse ghi cùng các ảnh đó 90–211 KB. Trang chủ 28 ảnh qua proxy, không ảnh hỏng; ô danh mục lấy 1200w. Mask hero 56 KB, logo đầu trang 8,9 KB và 14,7 KB.
+- Đường lùi: đổi một ảnh sang URL proxy sai (`w=123`, Vercel trả 400) thì ảnh tự nạp bản gốc, bỏ `srcset`, không hiện chữ "Ảnh không khả dụng".
+- Trang sản phẩm trên máy tính: bảng cookie không còn đi theo `bottom` (`transform` 0 vì máy tính không có thanh mua). Còn một lần dịch 0,095 của khung `.page` lúc dữ liệu về, đo y hệt trên staging ở 97afcac nên có từ trước, không thuộc quyết định này.
+- Bản preview bị Vercel Authentication khoá: phải đăng nhập Vercel mới xem được, Lighthouse dòng lệnh không vào được. Số Lighthouse (LCP, CLS di động, tổng tải) đo lại trên staging sau khi gộp: (điền sau).
+
+### Điều kiện xem lại
+Vercel trả 402 hay báo gần hạn mức; nhóm chuyển ảnh sản phẩm sang Cloudinary hay kho có thu nhỏ sẵn; rời Vercel.

@@ -10,6 +10,7 @@ interface HeaderRule {
 
 const vercel = JSON.parse(readFileSync(path.resolve(process.cwd(), 'vercel.json'), 'utf8')) as {
   headers?: HeaderRule[];
+  rewrites?: { source: string; destination: string }[];
 };
 const indexHtml = readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
 
@@ -55,6 +56,15 @@ describe('Header bao mat cua web tren Vercel (#190 viec 17)', () => {
     expect(matches(source, '/api/products')).toBe(false);
   });
 
+  it('ADR-241: rewrite SPA khong nuot anh thu nho /_vercel/image, van dua trang ve index.html', () => {
+    const spa = vercel.rewrites?.find((rule) => rule.destination === '/index.html');
+    expect(spa).toBeDefined();
+    expect(matches(spa!.source, '/san-pham/ao-thun')).toBe(true);
+    expect(matches(spa!.source, '/_vercel/image')).toBe(false);
+    expect(matches(spa!.source, '/assets/index-abc.js')).toBe(false);
+    expect(matches(spa!.source, '/api/products')).toBe(false);
+  });
+
   it('script chi tu chinh trang: khong unsafe-inline, khong unsafe-eval', () => {
     expect(directive('script-src')).toEqual(["'self'"]);
     // index.html khong duoc co the <script> noi dong, neu khong CSP tren se chan no.
@@ -63,10 +73,28 @@ describe('Header bao mat cua web tren Vercel (#190 viec 17)', () => {
   });
 
   it('cho phep moi nguon ngoai ma index.html nap (phong Google)', () => {
-    const external = [...indexHtml.matchAll(/(?:href|src)="(https:\/\/[^/"]+)/g)].map((m) => m[1]);
+    // preconnect chi mo san ket noi toi kho anh (ADR-241); anh nap tu do thuoc img-src, xet o duoi.
+    const tags = [...indexHtml.matchAll(/<(?:link|script)\b[^>]*>/g)].map((m) => m[0]);
+    const external = tags
+      .filter((tag) => !/rel="preconnect"/.test(tag))
+      .flatMap((tag) => [...tag.matchAll(/(?:href|src)="(https:\/\/[^/"]+)/g)].map((m) => m[1]));
+    expect(external.length).toBeGreaterThan(0);
     for (const origin of external) {
       const allowed = [...directive('style-src'), ...directive('font-src')].includes(origin);
       expect(allowed, origin).toBe(true);
+    }
+  });
+
+  it('preconnect chi toi nguon ma CSP cho nap phong, chu hoac anh', () => {
+    const preconnects = [...indexHtml.matchAll(/<link\b[^>]*rel="preconnect"[^>]*>/g)].map(
+      (m) => /href="(https:\/\/[^/"]+)/.exec(m[0])?.[1],
+    );
+    expect(preconnects).toContain('https://buggy.yodycdn.com');
+    const sources = [...directive('style-src'), ...directive('font-src'), ...directive('img-src')];
+    for (const origin of preconnects) {
+      expect(sources.includes(origin!) || directive('img-src').includes('https:'), origin).toBe(
+        true,
+      );
     }
   });
 

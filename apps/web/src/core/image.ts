@@ -8,6 +8,16 @@ const CLOUDINARY_TRANSFORM = new RegExp(
 );
 
 /**
+ * Thu nho anh qua Vercel (ADR-241) bat bang VITE_IMAGE_PROXY=vercel trong buildCommand cua
+ * vercel.json; may dev va Docker khong co /_vercel/image nen de trong. Host va do rong phai khop
+ * `images` trong apps/web/vercel.json.
+ */
+const VERCEL_IMAGE_HOSTS = new Set(['buggy.yodycdn.com']);
+/** Khop `pathname: "/images/**"` cua remotePatterns; ngoai mau nay Vercel tra 400. */
+const VERCEL_IMAGE_PATH = '/images/';
+const VERCEL_IMAGE_QUALITY = 75;
+
+/**
  * Tao URL anh theo do rong cho kho anh ho tro bien doi (Cloudinary, Shopify/Sapo CDN).
  * URL tinh/noi bo hoac nguon khong ho tro tra null de khong tao link hong.
  */
@@ -35,17 +45,38 @@ function resizeUrl(url: string, width: number): string | null {
     return next.toString();
   }
 
-  if (
-    parsed.hostname === 'cdn.shopify.com' ||
-    parsed.hostname === 'm.yodycdn.com' ||
-    parsed.hostname.endsWith('.yodycdn.com')
-  ) {
+  if (parsed.hostname === 'cdn.shopify.com') {
     const next = new URL(parsed.toString());
     next.searchParams.set('width', String(width));
     return next.toString();
   }
 
+  // yodycdn bo qua ?width= (do 20/12: 1138x1516, cung so byte), truoc day srcSet chi la hai ban goc.
+  // Tren Vercel thi thu nho qua Image Optimization cua chinh trang (ADR-241).
+  if (
+    import.meta.env.VITE_IMAGE_PROXY === 'vercel' &&
+    parsed.protocol === 'https:' &&
+    VERCEL_IMAGE_HOSTS.has(parsed.hostname) &&
+    parsed.pathname.startsWith(VERCEL_IMAGE_PATH)
+  ) {
+    return `/_vercel/image?url=${encodeURIComponent(parsed.toString())}&w=${width}&q=${VERCEL_IMAGE_QUALITY}`;
+  }
+
   return null;
+}
+
+/**
+ * Anh thu nho qua Vercel hong (vd vuot han muc goi Hobby thi Vercel tra 402): bo srcSet, nap ban goc
+ * o `data-original`. Tra true neu da chuyen sang ban goc; false neu khong con gi de thu, luc do
+ * component tu xu ly (an anh, hien chu thay the). Giu `sizes`: React dung lai the <img> khi doi anh
+ * se dat srcset moi nhung khong dat lai sizes khong doi; khong co srcset thi sizes vo hai.
+ */
+export function retryOriginalImage(img: HTMLImageElement): boolean {
+  const original = img.dataset.original;
+  if (!original || img.getAttribute('src') === original) return false;
+  img.removeAttribute('srcset');
+  img.src = original;
+  return true;
 }
 
 /**
@@ -56,7 +87,7 @@ export function responsiveImageProps(
   url: string,
   sizes: string,
   widths: readonly [number, number] = [400, 800],
-): { src: string; srcSet?: string; sizes?: string } {
+): { src: string; srcSet?: string; sizes?: string; 'data-original'?: string } {
   const [small, large] = widths;
   const smallUrl = resizeUrl(url, small);
   const largeUrl = resizeUrl(url, large);
@@ -65,5 +96,7 @@ export function responsiveImageProps(
     src: largeUrl,
     srcSet: `${smallUrl} ${small}w, ${largeUrl} ${large}w`,
     sizes,
+    // Chi anh qua proxy cua trang moi can duong lui; Cloudinary/Shopify la CDN goc.
+    ...(largeUrl.startsWith('/_vercel/image') ? { 'data-original': url } : {}),
   };
 }

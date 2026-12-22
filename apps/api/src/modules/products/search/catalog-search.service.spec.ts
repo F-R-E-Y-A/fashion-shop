@@ -5,7 +5,12 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import type { PrismaService } from '../../../infra/prisma/prisma.service.js';
 import type { InventoryService } from '../../inventory/index.js';
 import { ListProductsQuery } from '../dto/list-products.query.js';
-import { CATALOG_MAX_AGE_MS, CatalogSearchService } from './catalog-search.service.js';
+import {
+  CATALOG_POLL_MS,
+  CATALOG_REFRESH_MS,
+  CATALOG_VERIFY_AFTER_MS,
+  CatalogSearchService,
+} from './catalog-search.service.js';
 import { DEFAULT_DICTIONARY } from './dictionary.js';
 import type { SearchDictionaryService } from './search-dictionary.service.js';
 import type { SemanticIndexService } from './semantic/semantic-index.service.js';
@@ -331,16 +336,151 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     expect(findMany).toHaveBeenCalledTimes(2);
   });
 
-  it('qua CATALOG_MAX_AGE_MS thi nap lai du revision khong doi', async () => {
+  it('ADR-240: qua moc kiem lai thi tra ngay ban dang co, kiem lai mot lan o nen roi giu', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    const { service, findMany } = makeCached(() => '7:t');
+    expect((await service.list(query())).total).toBe(5);
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS - 1);
+    await service.list(query());
+    expect(findMany).toHaveBeenCalledTimes(1);
+
+    // Giao dich lam tang revision commit sau lan nap dau: lan kiem lai thay du lieu moi.
+    let release!: () => void;
+    findMany.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve(CATALOG.slice(0, 2)))),
+    );
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS);
+    // Request khong cho lan kiem lai: van nhan ban cu ngay.
+    expect((await service.list(query())).total).toBe(5);
+    expect(findMany).toHaveBeenCalledTimes(2);
+    release();
+    await vi.waitFor(async () => expect((await service.list(query())).total).toBe(2));
+
+    // Da kiem lai: revision khong doi thi giu toi moc lam moi (ban hang khong lam tang revision).
+    const verifiedAt = 1_000_000 + CATALOG_VERIFY_AFTER_MS;
+    now.mockReturnValue(verifiedAt + CATALOG_REFRESH_MS - 1);
+    await service.list(query());
+    await service.suggest('polo');
+    expect(findMany).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(verifiedAt + CATALOG_REFRESH_MS);
+    expect((await service.list(query())).total).toBe(2);
+    await vi.waitFor(() => expect(findMany).toHaveBeenCalledTimes(3));
+  });
+
+  it('ADR-240: lan nap cho revision cu xong sau lan nap revision moi thi khong ghi de cache', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let rev = '7:t';
+    const { service, findMany } = makeCached(() => rev);
+    await service.list(query());
+    // Kiem lai revision 7 o nen, CSDL cham.
+    let release!: () => void;
+    findMany.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve(CATALOG))),
+    );
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS);
+    await service.list(query());
+    // Quan tri sua san pham: revision 8 nap xong truoc.
+    findMany.mockResolvedValue(CATALOG.slice(0, 2));
+    rev = '8:t';
+    expect((await service.list(query())).total).toBe(2);
+    release();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await service.list(query())).total).toBe(2);
+    expect(findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('ADR-240: lan kiem lai o nen loi thi giu ban cu, lan sau thu lai', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     const { service, findMany } = makeCached(() => '7:t');
     await service.list(query());
-    now.mockReturnValue(1_000_000 + CATALOG_MAX_AGE_MS - 1);
-    await service.list(query());
-    expect(findMany).toHaveBeenCalledTimes(1);
-    now.mockReturnValue(1_000_000 + CATALOG_MAX_AGE_MS);
-    await service.list(query());
-    expect(findMany).toHaveBeenCalledTimes(2);
+    findMany.mockRejectedValueOnce(new Error('db down'));
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS);
+    expect((await service.list(query())).total).toBe(5);
+    await vi.waitFor(() => expect(Logger.prototype.warn).toHaveBeenCalled());
+    expect((await service.list(query())).total).toBe(5);
+    expect(findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('ADR-240: ngoai moi truong test thi nap san khi khoi dong va doc revision o nen', async () => {
+    vi.useFakeTimers();
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      let rev = '7:t';
+      const { service, findMany } = makeCached(() => rev);
+      service.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(findMany).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(1);
+      // Quan tri sua san pham: lan doc nen sau do nap san ban moi, request khong phai cho.
+      findMany.mockResolvedValue(CATALOG.slice(0, 2));
+      rev = '8:t';
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect((await service.list(query())).total).toBe(2);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      service.onApplicationShutdown();
+      await vi.advanceTimersByTimeAsync(5 * CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(2);
+    } finally {
+      process.env.NODE_ENV = env;
+      vi.useRealTimers();
+    }
+  });
+
+  it('ADR-240: doc nen khong chong luot; khong doc duoc revision thi khong nap catalog', async () => {
+    vi.useFakeTimers();
+    const env = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      let rev: string | null = '7:t';
+      const { service, findMany, queryRaw } = makeCached(() => {
+        if (rev === null) throw new Error('het ket noi');
+        return rev;
+      });
+      service.onApplicationBootstrap();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(findMany).toHaveBeenCalledTimes(1);
+
+      // CSDL loi: doc revision khong duoc thi luot doc nen dung, khong nap catalog khong cache.
+      rev = null;
+      await vi.advanceTimersByTimeAsync(3 * CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(1);
+
+      // CSDL cham hon chu ky doc: cac luot sau bo qua, khong doc revision chong len.
+      let release!: () => void;
+      findMany.mockImplementationOnce(
+        () => new Promise((resolve) => (release = () => resolve(CATALOG.slice(0, 2)))),
+      );
+      findMany.mockResolvedValue(CATALOG.slice(0, 2));
+      rev = '8:t';
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      const reads = queryRaw.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(3 * CATALOG_POLL_MS);
+      expect(queryRaw).toHaveBeenCalledTimes(reads);
+      release();
+      await vi.advanceTimersByTimeAsync(CATALOG_POLL_MS);
+      expect(queryRaw.mock.calls.length).toBeGreaterThan(reads);
+      expect((await service.list(query())).total).toBe(2);
+      service.onApplicationShutdown();
+    } finally {
+      process.env.NODE_ENV = env;
+      vi.useRealTimers();
+    }
+  });
+
+  it('ADR-240: trong moi truong test thi khong tu nap san, khong hen gio', () => {
+    vi.useFakeTimers();
+    try {
+      const { service, findMany } = makeCached(() => '7:t');
+      service.onApplicationBootstrap();
+      expect(vi.getTimerCount()).toBe(0);
+      expect(findMany).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('nhieu request cung luc khi chua co cache thi dung chung mot lan nap', async () => {
