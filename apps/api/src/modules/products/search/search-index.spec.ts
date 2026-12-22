@@ -76,6 +76,27 @@ describe('ADR-245 chi muc nguoc: khop tu', () => {
     expect(typo.scoreTerms(['pôlo'], P).size).toBe(0);
     expect(indexOf(doc('x', 'Áo len')).scoreTerms(['lem'], P).size).toBe(0);
   });
+
+  it('UC-03.2/AC21 tu go sai hiem khong vuot san pham khop dung tu pho bien', () => {
+    const many = ['Nữ', 'Nam', 'Cổ Bẻ', 'Tay Ngắn', 'Phối Nẹp'].map((x, i) =>
+      doc(`dung-${i}`, `Áo Polo ${x}`),
+    );
+    const typo = indexOf(...many, doc('sai', 'Áo Pollo Trẻ Em'), doc('khac', 'Quần Jeans'));
+    const order = ids(typo.scoreTerms(['polo'], P));
+    expect(order).toHaveLength(6);
+    expect(order.at(-1)).toBe('sai');
+  });
+
+  it('UC-03.2/AC21 khop dung chi trong mo ta rat dai van dung truoc khop go sai trong ten', () => {
+    const long = `vải mềm ${'thoáng mát dễ phối đồ '.repeat(30)} hợp mặc cùng polo`;
+    const typo = indexOf(
+      doc('mo-ta', 'Áo Thun Nữ', long),
+      doc('sai', 'Áo Pollo Nữ'),
+      doc('khac', 'Quần Short Nam', 'vải kaki'),
+    );
+    const s = typo.scoreTerms(['polo'], P);
+    expect(ids(s)).toEqual(['mo-ta', 'sai']);
+  });
 });
 
 describe('ADR-245 nhom tu dong nghia', () => {

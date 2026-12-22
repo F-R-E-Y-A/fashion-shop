@@ -428,7 +428,9 @@ function hybridRank(
 
   // Hang luat tinh tren diem khop tu, bo phan thuong "noi bat": khi luat da noi bo het tu khoa thi
   // moi san pham deu bang hang va phan ngu nghia quyet dinh.
-  const match = (h: Hit): number => h.s - (h.p.featured ? featuredBonus : 0);
+  // Lam tron: tru nguoc so thuc co the lech 1 ulp, tach hai san pham bang diem thanh hai muc.
+  const match = (h: Hit): number =>
+    Math.round((h.s - (h.p.featured ? featuredBonus : 0)) * 1e9) / 1e9;
   const levels = [...new Set(hits.map(match))].sort((a, b) => b - a);
   const ruleRank = new Map(hits.map((h) => [h.p.id, levels.indexOf(match(h)) + 1]));
   const all: Hit[] = [...hits, ...extras.map((p) => ({ p, s: 0 }))];

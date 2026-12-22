@@ -140,6 +140,8 @@ function lowerBound(sorted: readonly string[], key: string): number {
 }
 
 const CACHE_LIMIT = 500;
+/** Diem go sai toi da bang ti le nay cua diem khop dung thap nhat cung nhom (UC-03.2/AC21). */
+const TYPO_BELOW_EXACT = 0.99;
 
 export class InvertedIndex implements SearchIndex {
   private readonly docs = new Map<string, Doc>();
@@ -240,24 +242,37 @@ export class InvertedIndex implements SearchIndex {
       const doc = this.docs.get(id);
       if (doc && !exact.has(doc.slot)) taggedOnly.push(doc);
     }
-    const groupIdf = idf(total, exact.size + taggedOnly.length);
-    const tagTf = (doc: Doc): number => (tagged?.ids.has(doc.id) ? tagged.tf : 0);
-    for (const [slot, tf] of exact) {
-      const doc = this.bySlot[slot]!;
-      const tfTilde = fieldTf(tf, doc.len, avgLen, params) + tagTf(doc);
-      out.set(doc.id, bm25(tfTilde, groupIdf, params.k1));
-    }
-    for (const doc of taggedOnly) out.set(doc.id, bm25(tagTf(doc), groupIdf, params.k1));
-
-    // Go sai mot hai chu (UC-03.2/BR2): chi cho san pham khong khop dung tu nao cua nhom.
+    // Go sai mot hai chu (UC-03.2/BR2): chi cho san pham khong khop dung, khong mang nhan.
+    const taggedSlots = new Set(taggedOnly.map((doc) => doc.slot));
     const fuzzy = new Set<number>();
     for (const term of terms) {
       for (const slot of this.fuzzySlots(term)) {
-        if (!exact.has(slot) && !out.has(this.bySlot[slot]!.id)) fuzzy.add(slot);
+        if (!exact.has(slot) && !taggedSlots.has(slot)) fuzzy.add(slot);
       }
     }
-    const typoScore = bm25(params.typo, idf(total, fuzzy.size), params.k1);
-    for (const slot of fuzzy) out.set(this.bySlot[slot]!.id, typoScore);
+    // Khop dung, nhan va go sai tinh chung df cua ca nhom, cung y voi Lucene tron df cac tu mo rong
+    // go sai (TopTermsBlendedFreqScoringRewrite). Tinh idf rieng tren tap go sai thi tu gan dung hiem
+    // (vd "pollo") co idf lon va vuot moi san pham khop dung tu pho bien (ADR-245, review cua Duy).
+    const groupIdf = idf(total, exact.size + taggedOnly.length + fuzzy.size);
+    const tagTf = (doc: Doc): number => (tagged?.ids.has(doc.id) ? tagged.tf : 0);
+    let lowest = Infinity;
+    const put = (id: string, score: number): void => {
+      out.set(id, score);
+      if (score < lowest) lowest = score;
+    };
+    for (const [slot, tf] of exact) {
+      const doc = this.bySlot[slot]!;
+      const tfTilde = fieldTf(tf, doc.len, avgLen, params) + tagTf(doc);
+      put(doc.id, bm25(tfTilde, groupIdf, params.k1));
+    }
+    for (const doc of taggedOnly) put(doc.id, bm25(tagTf(doc), groupIdf, params.k1));
+
+    if (fuzzy.size) {
+      // UC-03.2/AC21: khop dung luon dung truoc khop go sai trong cung nhom, ke ca khi khop dung chi
+      // nam trong mo ta rat dai nen tf~ nho hon params.typo.
+      const typoScore = Math.min(bm25(params.typo, groupIdf, params.k1), lowest * TYPO_BELOW_EXACT);
+      for (const slot of fuzzy) out.set(this.bySlot[slot]!.id, typoScore);
+    }
     return out;
   }
 
