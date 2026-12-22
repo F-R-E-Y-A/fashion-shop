@@ -29,8 +29,11 @@
 
 .title {
   margin: 0;
-  font-size: 1.65rem;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
   color: var(--ink);
 }
 
@@ -158,11 +161,23 @@
   color: var(--accent);
 }
 
+.timeCell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.actionCode {
+  display: block;
+  margin-top: 0.25rem;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
 .mono {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.8rem;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 0.75rem;
   color: var(--muted);
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 
 .sub {
@@ -179,6 +194,7 @@
 .details summary {
   cursor: pointer;
   color: var(--accent);
+  white-space: nowrap;
 }
 
 .json {
@@ -186,9 +202,70 @@
   padding: 0.55rem 0.7rem;
   border-radius: 6px;
   background: color-mix(in srgb, var(--surface) 60%, var(--paper));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font-size: 0.76rem;
   white-space: pre-wrap;
   word-break: break-word;
   max-width: 360px;
+}
+
+@media (max-width: 720px) {
+  .tableWrap {
+    overflow: visible;
+  }
+
+  .table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tbody tr {
+    display: grid;
+    gap: 10px;
+    padding: 16px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .table td {
+    display: grid;
+    grid-template-columns: 7rem minmax(0, 1fr);
+    align-items: start;
+    gap: 10px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 12px;
+    text-align: left;
+  }
+
+  .timeCell {
+    white-space: normal;
+  }
+
+  .badge {
+    justify-self: end;
+  }
+
+  .json {
+    max-width: 100%;
+    text-align: left;
+  }
 }

@@ -89,7 +89,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     >
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
-          <h2 id="csv-import-title" className={styles.panelTitle}>
+          <h2 id="csv-import-title" className={styles.modalTitle}>
             Nhập sản phẩm từ CSV
           </h2>
           <button type="button" className={styles.linkBtn} onClick={onClose}>

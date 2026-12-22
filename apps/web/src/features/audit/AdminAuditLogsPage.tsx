@@ -198,7 +198,9 @@ function AuditLogsView() {
               <tbody>
                 {data.items.map((item) => (
                   <tr key={item.id}>
-                    <td data-label="Thời điểm">{formatAdminDateTime(item.createdAt)}</td>
+                    <td data-label="Thời điểm" className={styles.timeCell}>
+                      {formatAdminDateTime(item.createdAt)}
+                    </td>
                     <td data-label="Người thực hiện">
                       {item.actor ? (
                         <>
@@ -218,7 +220,7 @@ function AuditLogsView() {
                       >
                         {auditActionLabel(item.action)}
                       </span>
-                      <span className={styles.mono}>{item.action}</span>
+                      <span className={`${styles.mono} ${styles.actionCode}`}>{item.action}</span>
                     </td>
                     <td data-label="Đối tượng">
                       <div>{auditEntityLabel(item.entityType)}</div>

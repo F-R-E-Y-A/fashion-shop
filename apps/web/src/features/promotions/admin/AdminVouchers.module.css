@@ -16,10 +16,12 @@
 }
 
 .title {
-  font-family: var(--font-display, serif);
-  font-size: 1.75rem;
-  font-weight: 600;
-  color: var(--color-espresso-900, #1a1412);
+  font-family: var(--font-display, 'Playfair Display', Georgia, serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ink, #111111);
   margin: 0 0 0.5rem 0;
 }
 
@@ -206,8 +208,8 @@
 }
 
 .codeCell {
-  font-family: monospace;
-  font-weight: 700;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-weight: 600;
   color: var(--color-espresso-900, #1a1412);
 }
 

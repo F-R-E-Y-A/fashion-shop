@@ -86,7 +86,7 @@ export function RefundQueuePage() {
       </header>
       {groups.map(({ title, rows, result, page, change }) => (
         <section key={title}>
-          <h2>{title}</h2>
+          <h2 className={styles.sectionTitle}>{title}</h2>
           {result.isPending && <Loading />}
           {result.isError && (
             <ErrorNote

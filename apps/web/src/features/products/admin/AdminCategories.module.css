@@ -894,6 +894,12 @@
   }
 }
 
+.detailCard h2 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .toggleButton,
   .toolbarBtn,

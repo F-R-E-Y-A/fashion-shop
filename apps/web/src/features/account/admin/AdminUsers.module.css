@@ -205,6 +205,10 @@
   border-top: 1px solid var(--line);
 }
 
+.verifiedCell {
+  white-space: nowrap;
+}
+
 .detailHeader {
   display: grid;
   gap: 8px;
@@ -399,5 +403,8 @@
   }
   .table .emailCell {
     text-align: left;
+  }
+  .verifiedCell {
+    white-space: normal;
   }
 }

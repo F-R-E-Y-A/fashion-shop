@@ -120,7 +120,7 @@ export function CodReconciliationPage() {
       {list.data?.items.length === 0 && <Empty label="Không có vận đơn nào ở mục này." />}
       {!!list.data?.items.length && (
         <div className={styles.tableWrap}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${styles.codTable}`}>
             <thead>
               <tr>
                 <th>Mã đơn</th>
