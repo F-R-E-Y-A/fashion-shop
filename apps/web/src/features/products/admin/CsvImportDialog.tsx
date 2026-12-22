@@ -28,6 +28,9 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
         method: 'POST',
         body: { csv, dryRun },
       }),
+    onMutate: () => {
+      setErrorText(null);
+    },
     onSuccess: (data) => {
       setErrorText(null);
       setResult(data);
@@ -64,6 +67,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
       return;
     }
     setFileName(file.name);
+    setCsv('');
     setErrorText(null);
     setResult(null);
     const text = await file.text();
@@ -141,7 +145,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
           <button
             type="button"
             className={styles.secondaryBtn}
-            disabled={!csv.trim() || Boolean(errorText) || mutation.isPending}
+            disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(true)}
           >
             {mutation.isPending ? 'Đang kiểm tra…' : 'Kiểm tra trước (Dry-run)'}
@@ -149,7 +153,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
           <button
             type="button"
             className={styles.primaryBtn}
-            disabled={!csv.trim() || Boolean(errorText) || mutation.isPending}
+            disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(false)}
           >
             {mutation.isPending ? 'Đang nhập…' : 'Nhập dữ liệu thật'}

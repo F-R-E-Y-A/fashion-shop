@@ -294,3 +294,77 @@ describe('ADR-216 số hiệu No. trong danh sách quản trị', () => {
     expect(rows[1]?.querySelector('td[data-label="No."]')).toHaveTextContent('—');
   });
 });
+
+describe('CsvImportDialog (#259)', () => {
+  it('cho phép bấm thử lại sau lỗi mạng/API tạm thời và xóa thông báo lỗi cũ khi gửi lại', async () => {
+    const api = backend();
+    let attempts = 0;
+    api.state.override = (r) => {
+      if (r.path !== '/api/admin/products/import-csv') return undefined;
+      attempts += 1;
+      if (attempts === 1) return Promise.reject(new TypeError('Failed to fetch'));
+      return reply({
+        dryRun: true,
+        totalRows: 1,
+        createdCount: 1,
+        updatedCount: 0,
+        errorCount: 0,
+        results: [
+          { rowNumber: 2, slug: 'ao-test', sku: 'SKU-1', status: 'created', message: null },
+        ],
+      });
+    };
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+    const dialog = screen.getByRole('dialog');
+    const textarea = within(dialog).getByRole('textbox');
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo test,ao-test,ao-thun,SKU-1,BLK,M,250000',
+      },
+    });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+
+    fireEvent.click(dryRunBtn);
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Không thể xử lý tệp CSV. Kiểm tra định dạng và thử lại.',
+    );
+    expect(dryRunBtn).not.toBeDisabled();
+    expect(importBtn).not.toBeDisabled();
+
+    fireEvent.click(dryRunBtn);
+    expect(await within(dialog).findByRole('status')).toHaveTextContent('Tạo mới 1');
+    expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
+    expect(attempts).toBe(2);
+  });
+
+  it('xóa nội dung CSV cũ và khóa nút khi chọn tệp vượt quá 1MB', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+    const dialog = screen.getByRole('dialog');
+    const textarea = within(dialog).getByRole('textbox');
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo cu,ao-cu,ao-thun,SKU-OLD,BLK,M,250000',
+      },
+    });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+    expect(dryRunBtn).not.toBeDisabled();
+
+    const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    const huge = new File(['x'.repeat(1_000_001)], 'huge.csv', { type: 'text/csv' });
+    fireEvent.change(fileInput, { target: { files: [huge] } });
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('vượt quá giới hạn 1MB');
+    expect(textarea).toHaveValue('');
+    expect(dryRunBtn).toBeDisabled();
+    expect(importBtn).toBeDisabled();
+  });
+});
