@@ -1,6 +1,6 @@
 ---
 title: Khám phá sản phẩm và quản trị catalog — đặc tả use case
-updated: 2026-12-18
+updated: 2026-12-21
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -84,7 +84,7 @@ Là một **khách vãng lai**, tôi muốn **nhập từ khoá và thấy sản
 |---|---|---|
 | 1 | Nhập từ khoá, nhấn Enter hoặc bấm kính lúp | |
 | 2 | | Đọc câu thành danh mục, đối tượng, màu, cỡ, giá, dịp mặc rồi tìm phần chữ còn lại trong tên, danh mục, màu và mô tả ([ADR-019](LOG.md#adr-019)); chưa tìm theo thương hiệu vì 0 sản phẩm có thương hiệu |
-| 3 | | Trả sản phẩm khớp, phân trang như UC-03.1, xếp theo độ liên quan, kèm các ý đã hiểu để khách bỏ từng ý |
+| 3 | | Trả sản phẩm khớp, phân trang như UC-03.1, xếp theo độ liên quan BM25F ([ADR-245](LOG.md#adr-245)), kèm các ý đã hiểu để khách bỏ từng ý |
 | 4 | Sửa từ khoá | Cập nhật kết quả sau 300 ms ngừng gõ |
 
 ### Luồng phụ và ngoại lệ
@@ -125,6 +125,7 @@ Dùng chung `GET /api/products?search=`, không tạo `/api/products/search`: tr
 - **AC18** (thuận) Từ gõ sai được sửa trước khi hiểu câu, theo từ vựng của từ điển và tên sản phẩm đang bán: đảo hai chữ kề nhau, thiếu, thừa hay sai một chữ ("ao khaoc nu", "quan jen nam", "legin tap nu"), dấu thiếu hay đặt sai, lẫn hỏi ngã ("thăt lung da", "áo nử"); phản hồi ghi `interpretation.corrections`, giao diện nói "Đang tìm “khoác” thay cho “khaoc”". Không sửa chữ đang gõ dở ("kho"), âm tiết tiếng Việt đúng chính tả ("tiệc", "sọt") và loại hàng chưa bán ([ADR-230](LOG.md#adr-230))
 - **AC19** (âm) Câu có cụm không sản phẩm nào khớp mà bỏ cụm đó chỉ còn danh mục hay đối tượng ("áo hoodie", "áo đi phỏng vấn", "đồ đi học cho nữ") trả `items: []`, `total: 0`, không nới; `unmatched` ghi cụm đó theo cách khách gõ và `related` đưa tối đa 8 gợi ý của phần còn lại (xếp theo độ gần nghĩa khi bật ngữ nghĩa, không thì theo bán chạy) kèm tổng số và câu còn lại. Giao diện nói "Không tìm thấy “hoodie”" và bày gợi ý ở khối riêng. Không còn danh mục hay đối tượng thì trả rỗng như AC3
 - **AC20** (biên) Nới vì giá, màu hay cỡ chứ không vì thiếu hàng ("polo nữ trắng dưới 1k") vẫn trả kết quả kèm `relaxed`, `unmatched` rỗng; câu còn từ khoá khớp được thì chỉ bỏ từ không khớp ("sơ mi nữ dài tây" bỏ "tây", vẫn ra sơ mi dài tay)
+- **AC21** (thuận) Xếp theo độ liên quan bằng BM25F trên bốn trường tên, danh mục, thuộc tính, mô tả: từ trong tên đứng trước từ chỉ có trong mô tả, từ hiếm nặng hơn từ phổ biến, nhóm từ đồng nghĩa của từ điển tính như một từ, sản phẩm khớp đúng đứng trước sản phẩm khớp gõ sai; tập sản phẩm khớp không đổi so với AC1–AC20, chỉ thứ tự đổi ([ADR-245](LOG.md#adr-245))
 
 ---
 
@@ -180,7 +181,7 @@ Là một **khách vãng lai**, tôi muốn **xem đủ ảnh, mô tả, giá, m
 | 2 | | Trả tên, mô tả, chất liệu, hướng dẫn bảo quản, thương hiệu, danh mục và đường dẫn phân cấp |
 | 3 | | Trả các màu đang bán, ảnh chung và ảnh theo từng màu |
 | 4 | | Trả các biến thể đang bán: màu, cỡ, mã hàng, giá niêm yết, giá khuyến mãi |
-| 5 | | Trả sản phẩm liên quan cùng danh mục |
+| 5 | | Trả sản phẩm tương tự cùng danh mục: giống món đang xem, cùng đối tượng, giá gần, không trùng nhau ([ADR-246](LOG.md#adr-246)) |
 | 6 | Chọn màu | Thư viện ảnh lọc theo màu đó; cỡ không có biến thể của màu đó hiện mờ |
 | 7 | Chọn cỡ | Giá và mã hàng đổi theo biến thể vừa chọn |
 
@@ -200,7 +201,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 | Phương thức | Đường dẫn | Việc | Lỗi |
 |---|---|---|---|
 | GET | `/api/products/:slug` | Chi tiết kèm ảnh và biến thể | 404 |
-| GET | `/api/products/:slug/related?limit=4` | Sản phẩm liên quan cùng danh mục, trừ chính nó | 404 |
+| GET | `/api/products/:slug/related?limit=4` | Sản phẩm tương tự cùng danh mục, trừ chính nó ([ADR-246](LOG.md#adr-246)) | 404 |
 
 ### Dữ liệu
 Đọc `products`, `product_variants`, `product_images`, `colors`, `sizes`, `brands`, `categories`. Người đã đăng nhập: `GET`, `POST` và `DELETE /api/recently-viewed` đọc, ghi và xoá các dòng `recently_viewed` của chính mình (AC8–AC12, [ADR-117](LOG.md#adr-117), [ADR-193](LOG.md#adr-193); hình dạng ở Swagger).
@@ -218,6 +219,7 @@ Tồn kho còn, sắp hết, hết theo từng cỡ và tóm tắt đánh giá *
 - **AC10** (biên) Xem lại một sản phẩm, kể cả nhiều yêu cầu cùng lúc, vẫn chỉ một dòng cho mỗi người và mỗi sản phẩm; sản phẩm đó lên đầu danh sách
 - **AC11** (biên) Mỗi khách giữ tối đa 50 lượt xem mới nhất, tính cả sản phẩm đang ẩn: xem lại một sản phẩm đã có không bỏ dòng nào; đã đủ 50 mà xem sản phẩm mới thì bỏ lượt xem cũ nhất; lịch sử của khách khác không đổi
 - **AC12** (thuận) Người đã đăng nhập bấm "Xóa lịch sử" ở mục "Đã xem gần đây" và xác nhận: mọi lượt xem của mình bị xoá, kể cả của sản phẩm đang ẩn, rồi mục ẩn đi. Bấm Hủy thì không xoá; xoá lỗi thì giữ mục và báo lỗi. `DELETE` khi chưa đăng nhập trả 401 và không xoá gì; gọi lại khi đã trống vẫn trả 204
+- **AC13** (thuận) Mục "liên quan" lấy tối đa `limit` sản phẩm cùng danh mục con, trừ chính nó, xếp theo cosine TF-IDF với món đang xem, cộng khi cùng đối tượng và giá gần, chọn bằng MMR để không có hai món gần như trùng nhau; danh mục ít món hơn thì trả ít hơn ([ADR-246](LOG.md#adr-246))
 
 ---
 

@@ -429,6 +429,28 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     }
   });
 
+  it('ADR-245: lan nap cu xong muon khong keo chi muc tim kiem lui', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    let rev = '7:t';
+    const { service, findMany } = makeCached(() => rev);
+    const belt = query({ search: 'bò', log: false });
+    findMany.mockResolvedValueOnce(CATALOG.slice(0, 2));
+    expect((await service.list(belt)).total).toBe(0);
+    // Kiem lai revision 7 o nen, CSDL cham, van chua co that lung.
+    let release!: () => void;
+    findMany.mockImplementationOnce(
+      () => new Promise((resolve) => (release = () => resolve(CATALOG.slice(0, 2)))),
+    );
+    now.mockReturnValue(1_000_000 + CATALOG_VERIFY_AFTER_MS);
+    await service.list(query());
+    // Revision 8 them that lung va nap xong truoc lan kiem lai.
+    rev = '8:t';
+    expect((await service.list(belt)).total).toBe(1);
+    release();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect((await service.list(belt)).total).toBe(1);
+  });
+
   it('ADR-240: doc nen khong chong luot; khong doc duoc revision thi khong nap catalog', async () => {
     vi.useFakeTimers();
     const env = process.env.NODE_ENV;

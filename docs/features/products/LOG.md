@@ -1437,3 +1437,113 @@ Thực tế: (điền sau khi đo trên staging).
 
 ### Điều kiện xem lại
 Còn lượt chậm sau quãng nghỉ (khi đó xem Render có ngủ hay CPU bị bóp); sắp xếp Bán chạy cần tươi hơn 5 phút; catalog lớn tới mức nạp lại ở nền làm chậm request đang chạy; nhóm thêm bảng catalog mới mà quên trigger revision.
+
+<a id="adr-245"></a>
+## 2026-12-21 · ADR-245 — Tìm kiếm xếp hạng bằng BM25F trên chỉ mục ngược trong bộ nhớ, cập nhật từng phần; tham số chọn bằng leo toạ độ trên bộ dev
+
+**Loại:** quyết định · **Phạm vi:** products (`catalog-engine.ts`, `search-index.ts`, `bm25f.ts`, `CatalogSearchService`), mọi đường dùng bộ máy tìm kiếm (`GET /api/products?search=`, gợi ý, chip gợi ý) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Điểm khớp từ là hằng số: 3 nếu từ nằm trong tên, 1 nếu trong văn bản, 0,6 nếu gõ sai một hai chữ; nhóm đồng nghĩa lấy điểm cao nhất; dịp mặc chặn ở 1,5 ([catalog-engine.ts:127–143, 221–238 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/products/search/catalog-engine.ts#L127)). Từ hiếm và từ phổ biến nặng như nhau; nhiều sản phẩm bằng điểm nên thứ tự trong nhóm bằng điểm là "mới nhất".
+- Khớp từ bằng `String.includes` trên văn bản của **từng** sản phẩm, mỗi lượt quét cả catalog. Câu loại hàng chưa bán chuẩn hoá lại tên của cả catalog ở mỗi lượt ([unavailable-items.ts:95 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/products/search/unavailable-items.ts#L95)). Đếm facet chạy ở mọi lượt kể cả khi không ai đọc.
+- GVHD muốn phần tìm kiếm nói được "AI ở mức thuật toán, không phải LLM"; Bảo chọn làm bậc 1 (BM25F, học tham số) và mức A (cổng chỉ mục, cập nhật từng phần, đo 10k/50k) trước, giữ bộ hiểu câu và từ điển (kế hoạch 20/12).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ điểm cố định, chỉ thêm chỉ mục | Nhanh hơn | Thứ hạng không đổi; không có gì để "học" | Được |
+| **B. BM25F (Robertson, Zaragoza, Taylor 2004) trên chỉ mục ngược tự viết; nhóm đồng nghĩa tính như một từ; tham số chọn bằng leo toạ độ trên dev; chỉ mục cập nhật từng phần theo mã băm (chọn)** | Thứ hạng có cơ sở (idf, bão hoà, chuẩn hoá độ dài); giải thích được từng công thức; nhanh hơn 5–30 lần; cổng `SearchIndex` để thay chỉ mục ngoài sau này | Thêm khoảng 400 dòng mã; bộ nhớ chỉ mục 23 MB ở 10k, 108 MB ở 50k sản phẩm | Được: `BM25F_PARAMS` và cổng `SearchIndex` |
+| C. PostgreSQL `tsvector` hay `pg_trgm` | Không giữ chỉ mục trong RAM | Không có từ điển tiếng Việt; phải viết lại bộ hiểu câu, nới dần, facet thành SQL; staging chưa bật `pg_trgm` | Khó |
+| D. OpenSearch | Chỉ mục chuyên dụng, BM25 sẵn | Thêm một dịch vụ phải trả tiền hoặc tự nuôi; quá cỡ với 300 sản phẩm | Được |
+
+**Chọn B.** Trade-off chấp nhận: chỉ mục nằm trong RAM của từng tiến trình API; nhiều tiến trình thì mỗi tiến trình một bản.
+
+Cách chấm: mỗi nhóm từ (một từ tự do, hay một nhóm đồng nghĩa của từ điển như "thể thao, coolmax, airycool") là **một** từ của BM25F: cộng tf các từ trong nhóm, df là số sản phẩm khớp bất kỳ từ nào (cách `SynonymQuery` của Lucene). Bốn trường: tên, danh mục, thuộc tính (đối tượng, màu, chất liệu, phom), mô tả. Dịp mặc đã gán cho sản phẩm (ADR-216) là một trường ảo cộng vào tf trước khi bão hoà. Sản phẩm chỉ khớp gõ sai một hai chữ (UC-03.2/BR2) nhận tf cố định `typo` và tính chung df với cả nhóm, cùng ý với Lucene trộn df của các từ mở rộng gõ sai (`TopTermsBlendedFreqScoringRewrite`) để từ gần đúng hiếm không được idf cao; điểm gõ sai còn bị kẹp dưới 0,99 lần điểm khớp đúng thấp nhất của nhóm, giữ UC-03.2/AC21 cả khi từ khớp đúng chỉ nằm trong mô tả rất dài. Các nhóm vẫn là VÀ, nên tập sản phẩm khớp, nới dần, chặn hàng chưa bán, câu âm không đổi; chỉ thứ tự đổi.
+
+Chỉ mục: mỗi từ trỏ tới danh sách sản phẩm (slot) kèm tf bốn trường gói 8 bit một trường; hai bảng từ có dấu và không dấu giữ luật UC-03.2/BR2. Từ một chữ khớp đầu từ bằng tìm nhị phân trên bảng từ đã sắp; cụm nhiều chữ lấy ứng viên từ danh sách của chữ đầu rồi đếm lại cụm. Gõ sai quét bảng từ (vài nghìn từ) thay vì quét từng sản phẩm. `sync` băm nội dung từng sản phẩm, chỉ đánh lại sản phẩm mới hay đã sửa, gỡ sản phẩm đã mất; slot của sản phẩm đã gỡ dọn khi quá một phần tư. Service giữ một chỉ mục qua các lần nạp catalog ([ADR-240](#adr-240)); engine trả điểm theo id nên request đang giữ bản catalog cũ vẫn đúng. Chỉ mục chỉ đi tới: mỗi lần nạp catalog mang số thứ tự, chỉ lần bắt đầu sau lần đã đồng bộ mới được đồng bộ; lần nạp cũ xong muộn (xem chốt chồng lượt ở [ADR-240](#adr-240)) dùng chỉ mục mới hơn, vẫn đúng vì engine trả điểm theo id.
+
+Học tham số: leo toạ độ (Metzler và Croft 2007) trên 12 tham số (k1, trọng số và b của bốn trường, gõ sai, dịp mặc, nổi bật), mục tiêu nDCG@10 trung bình của bộ **dev**, chỉ đổi khi tăng ít nhất 0,001 vì 45 câu dev có nhãn là ít. Kết quả: không tham số nào đạt ngưỡng, giữ giá trị mặc định của tài liệu gốc (k1 = 1,2, b = 0,75; tên 3, danh mục 2, thuộc tính và mô tả 1). Độ nhạy (đo lại 22/12 sau bản sửa gõ sai): trọng số tên dao động nhiều nhất (nDCG@10 dev 0,889 tới 0,903 trên lưới 1–12), rồi trọng số danh mục (0,898–0,903) và b của tên (0,899–0,903); chín tham số còn lại dao động dưới 0,002, và không giá trị nào hơn mặc định quá 0,001. Bộ **test** không dùng để chọn.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5, 21/12): BM25F, chỉ mục ngược, leo toạ độ, cổng `SearchIndex`, giữ nguyên tập khớp để chỉ đổi thứ hạng | giữ |
+| AI sai | Bản đầu lấy điểm cao nhất giữa các từ đồng nghĩa, mỗi từ một idf riêng. So từng câu với mốc thì "đồ chạy bộ nam" tụt nDCG 0,561 → 0,176, "đồ đi chơi mùa hè nam" 0,708 → 0,586: từ mở rộng hiếm "coolmax" trong tên quần jeans kéo jeans lên đầu nhóm "thể thao" | Claude tự bắt khi so từng câu; sửa thành nhóm đồng nghĩa là một từ; chưa ghi `H-NN` trong sổ lỗi AI ở kho docs |
+| Review (Duy, 22/12, trên c8f5692) | Khớp gõ sai lấy idf riêng theo số sản phẩm gõ sai: từ gần đúng hiếm ("pollo"; "thun" khớp "than" trong "tím than") có idf lớn, đứng trên mọi sản phẩm khớp đúng từ phổ biến, trái UC-03.2/AC21. Bài kiểm cũ chỉ có một sản phẩm mỗi bên nên df bằng nhau, không lộ | Sửa: df chung cả nhóm, kẹp điểm gõ sai dưới khớp đúng; thêm hai bài kiểm (5 sản phẩm khớp đúng với 1 gõ sai; khớp đúng chỉ trong mô tả dài), đỏ trên mã cũ. Cùng loại lỗi với dòng "AI sai" ở trên (idf riêng cho từ mở rộng); lần này Claude không tự bắt, Duy bắt khi review. Góp ý nhỏ (trừ ngược thưởng nổi bật có thể lệch 1 ulp, tách hai sản phẩm bằng điểm thành hai mức hạng luật): làm tròn 1e-9 |
+| Câu hỏi phản biện | "Học tham số" mà giữ mặc định thì có gọi là học không? | Có chạy tìm kiếm trên dev và đo độ nhạy; kết luận mặc định đã là cực đại địa phương trên dữ liệu này. Dữ liệu lớn hơn (nhãn của Bảo, câu thật từ `search_query_logs`) thì chạy lại cùng lệnh |
+| Câu hỏi phản biện | Nhanh hơn có nhờ bỏ đếm facet không? | Một phần: bộ cũ luôn đếm facet. Bảng đo có cột "tìm + facet" của bộ mới để so công bằng |
+
+**Kết luận:** thứ hạng theo BM25F tốt hơn điểm cố định trên cả dev và test, và bộ máy chịu được 50 000 sản phẩm trên một máy; tham số mặc định giữ nguyên sau khi học.
+
+**Bằng chứng** (đo 21/12 trên cây làm việc mà sau đó commit thành [946c95a](https://github.com/F-R-E-Y-A/fashion-shop/commit/946c95a), nền 8c4d596; DB cục bộ 300 sản phẩm; nhãn `ai-duyet`, nhãn test của Bảo chưa có):
+
+| Recall@10 / MRR / nDCG@10, `npm run search:eval:v2 -w apps/api -- --modes=rules` | Dev (45 câu) | Test (27 câu) |
+|---|---|---|
+| Điểm cố định, mốc 21/12 ở 8c4d596 | 0,922 / 0,967 / 0,887 | 0,864 / 0,893 / 0,824 |
+| BM25F, 21/12 | 0,922 / 1,000 / 0,904 | 0,875 / 0,913 / 0,850 |
+| BM25F sau bản sửa gõ sai (22/12, nền [c8f5692](https://github.com/F-R-E-Y-A/fashion-shop/commit/c8f5692)) | 0,920 / 1,000 / 0,902 | 0,875 / 0,913 / 0,850 |
+
+Bản sửa gõ sai chỉ đổi hai câu dev: "đồ đi chơi mùa hè nam" 0,967 → 0,862 (ba sơ mi "tím than" trước đứng đầu nhờ khớp gõ sai "thun"; nay các quần short khớp đúng lên trước), "áo phom rộng nữ" 0,898 → 0,916. So với mốc vẫn 17 câu tăng nDCG@10, 7 câu giảm; giảm nhiều nhất "áo thun họa tiết" 0,839 → 0,696, "đồ tập gym nữ" 0,824 → 0,726, "đồ chạy bộ nam" 0,561 → 0,455 (MRR 0,5 → 1). Câu âm vẫn trả 0 kết quả (5/5, 3/3).
+
+| `NODE_OPTIONS=--expose-gc npm run search:scale -w apps/api -- --old-dist=<dist của 8c4d596>`, Apple arm64, Node 26 | 300 | 10 000 | 50 000 |
+|---|---|---|---|
+| Dựng chỉ mục từ đầu | 18 ms | 392 ms | 2 031 ms |
+| Cập nhật khi 1% sản phẩm đổi | 0,8 ms | 25 ms | 114 ms |
+| Bộ nhớ chỉ mục | 1 MB | 23 MB | 108 MB |
+| Một lượt tìm p50 / p95, bộ mới | 0,1 / 0,8 ms | 1,1 / 22,0 ms | 7,8 / 121,8 ms |
+| Như trên, có đếm facet | 0,2 / 1,0 ms | 3,7 / 23,7 ms | 37,6 / 141,5 ms |
+| Bộ cũ (luôn đếm facet) | 1,6 / 6,2 ms | 60,0 / 184,9 ms | 260,4 / 1 090,7 ms |
+
+Catalog giả nhân bản 300 sản phẩm thật, đổi tên và giá có định hạt giống; bảng từ chỉ 2 945 từ nên danh sách mỗi từ dài hơn catalog thật cùng cỡ (suy luận: đây là trường hợp xấu cho chỉ mục ngược). Bài kiểm thử: `search-index.spec.ts` (công thức, khớp từ, gõ sai không vượt khớp đúng, nhóm đồng nghĩa, cập nhật từng phần khớp với chỉ mục dựng mới sau 600 lần thêm, sửa, xoá) và ba bài `ADR-245` trong `catalog-engine.spec.ts`. Bản đo đầy đủ: `npm run search:tune -w apps/api`, `npm run search:scale -w apps/api`.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: staging (0,1 CPU) trả lượt tìm nhanh hơn trước; đo lại 10 câu demo bằng Chrome sau khi gộp; khi Bảo chấm xong 30 câu test thì chạy lại `search:eval:v2`, ghi số vào đây (bộ test không dùng để học nên không cần chạy lại `search:tune`).
+Thực tế: (điền sau khi gộp và có nhãn).
+
+### Mở rộng khi catalog lớn (thiết kế, chưa làm)
+- **Mức B, nhật ký thay đổi:** trigger trên các bảng catalog ghi `catalog_changes(product_id, revision)`; service chỉ đọc lại sản phẩm đổi từ revision trước (`WHERE id IN …`) rồi `upsert`/`remove` vào chỉ mục, không nạp lại cả catalog. Làm khi nạp cả catalog trên staging vượt khoảng 1 giây.
+- **Mức C, chỉ mục ngoài:** một lớp khác cài `SearchIndex` gọi OpenSearch: bốn trường như trên, bộ lọc bỏ dấu `asciifolding` cho bảng không dấu, truy vấn `combined_fields` (BM25F của Lucene), nhóm đồng nghĩa lấy từ từ điển; đồng bộ qua nhật ký của mức B. Bộ hiểu câu, nới dần, facet giữ ở API. Làm khi chạy nhiều tiến trình API, hoặc khi catalog vượt khoảng 10 000 sản phẩm trên máy 0,1 CPU (suy luận: chậm hơn máy đo khoảng 10 lần, p95 ở 10k sẽ quanh 200 ms).
+
+### Điều kiện xem lại
+Nhãn của Bảo hay câu thật cho thứ hạng khác hẳn; bộ nhớ chỉ mục làm API trên Render vượt 512 MB; cần tìm trong thương hiệu hay trường mới (thêm trường vào `indexDocOf` và `FIELDS`).
+
+<a id="adr-246"></a>
+## 2026-12-21 · ADR-246 — Sản phẩm liên quan ở trang chi tiết chọn theo cosine TF-IDF, cùng đối tượng, giá gần và MMR, vẫn trong cùng danh mục con
+
+**Loại:** quyết định · **Phạm vi:** products (`GET /api/products/:slug/related`, `similar.ts`, `CatalogSearchService.similar`), trang chi tiết UC-03.4 · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+`related()` lấy `limit` sản phẩm cùng danh mục, mới nhất trước, bằng một truy vấn Prisma ([products.service.ts:578 tại 97afcac](https://github.com/F-R-E-Y-A/fashion-shop/blob/97afcac/apps/api/src/modules/products/products.service.ts#L578)). Polo nữ có thể nhận gợi ý polo nam giá gấp ba.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Giữ "mới nhất" | Không đổi gì | Gợi ý không liên quan tới món đang xem | — |
+| **B. Vector TF-IDF trên tên, danh mục, thuộc tính, mô tả (Salton và Buckley 1988); điểm = cosine + 0,1 nếu cùng đối tượng + tối đa 0,1 nếu giá gần; chọn bốn món bằng MMR λ = 0,7 (Carbonell và Goldstein 1998); vẫn trong cùng danh mục con (chọn)** | Gợi ý giống món đang xem mà không trùng nhau; chạy trên catalog đã nạp, không thêm truy vấn | Độ đa dạng giảm nhẹ | Được: hằng `SIMILAR` |
+| C. Lọc cộng tác theo đơn hàng | Học từ hành vi mua | Chưa đủ đơn hàng | Được |
+| D. Vector nhúng e5 | Gần nghĩa hơn | Mô hình khoảng 500 MB, staging đang tắt (ADR-048) | Được |
+
+**Chọn B.** Giữ luật "cùng danh mục" của UC-03.4 bước 5 và bài HTTP `related cùng danh mục`; danh mục ít hơn `limit` món thì trả ít hơn như trước.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.5, 21/12): TF-IDF + MMR thay "mới nhất"; đo bằng chỉ số thay thế vì chưa có nhãn | giữ |
+| Câu hỏi phản biện | Chỉ số cosine có thiên vị cách mới không? | Có, vì cách mới tối ưu chính nó; nên báo thêm ba chỉ số độc lập (đối tượng, giá, đa dạng) và ghi rõ là chỉ số thay thế |
+
+**Kết luận:** gợi ý ở trang chi tiết giống món đang xem hơn hẳn, đúng đối tượng và tầm giá, đổi lại độ đa dạng giảm nhẹ.
+**Bằng chứng** (`npm run build -w apps/api && npx tsx apps/api/scripts/search-eval/similar-eval.ts`, đo trên mã của [946c95a](https://github.com/F-R-E-Y-A/fashion-shop/commit/946c95a), 300 sản phẩm, 4 gợi ý mỗi sản phẩm):
+
+| Cách | Cosine với món đang xem | Cùng đối tượng | Giá trong ±30% | Độ đa dạng | Cặp gần trùng |
+|---|---:|---:|---:|---:|---:|
+| Cũ: cùng danh mục, mới nhất | 0,124 | 0,499 | 0,317 | 0,870 | 0 |
+| Mới: TF-IDF + MMR | 0,341 | 0,899 | 0,705 | 0,794 | 0 |
+
+Ở 50 000 sản phẩm giả, một lần chọn p95 dưới 45 ms (bảng của ADR-245). Bài kiểm thử: `similar.spec.ts`; `test/products.http.spec.ts` (cùng danh mục, không chứa chính nó) giữ nguyên.
+
+### Kết quả mong đợi → thực tế
+Mong đợi: nhìn trên staging, bốn gợi ý của một polo nữ là polo nữ cùng tầm giá, không bốn bản gần như một.
+Thực tế: (điền sau khi gộp).
+
+### Điều kiện xem lại
+Có đủ đơn hàng để thử lọc cộng tác; bật lại ngữ nghĩa trên staging; khách hay quản trị muốn gợi ý khác danh mục (phối đồ đã có ở ADR-217).
