@@ -309,6 +309,16 @@ describe('PH-11 Cart storefront', () => {
     // ADR-238 quyen loi 1: khach thay muc freeship thanh vien kem link dang nhap.
     expect(within(summary).getByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument();
     expect(within(summary).getByText(/miễn phí giao hàng từ/u)).toHaveTextContent(/350\.000/u);
+    // Nguong thanh vien 0: moi don deu mien phi, khong viet "tu 0 ₫".
+    act(() => {
+      view.client.setQueryData(settingsKeys.public(), {
+        ...DEFAULT_PUBLIC_SHOP_SETTINGS,
+        freeShipThreshold: '1000000.00',
+        memberFreeShipThreshold: '0.00',
+      });
+    });
+    expect(await within(summary).findByText(/miễn phí giao hàng mọi đơn/u)).toBeInTheDocument();
+    expect(within(summary).queryByText(/từ 0/u)).not.toBeInTheDocument();
     expect(view.request.mock.calls.some(([url]) => String(url).includes('/settings'))).toBe(false);
   });
 

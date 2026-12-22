@@ -7,7 +7,7 @@ import {
 
 import { OtpPurpose, type Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
-import { OtpService, type OtpVerifyOutcome } from '../auth/index.js';
+import { OtpService } from '../auth/index.js';
 import type { CartOwner } from '../cart/index.js';
 import { NotificationsService } from '../notifications/index.js';
 import { OrdersService } from '../orders/index.js';
@@ -25,11 +25,15 @@ const NIL_UUID = '00000000-0000-4000-8000-000000000000';
 export const LOOKUP_ACCEPTED =
   'Nếu mã đơn và email khớp một đơn mua không cần tài khoản, mã xác minh đã được gửi tới email đó.';
 
-const LOOKUP_ERRORS: Record<Exclude<OtpVerifyOutcome['status'], 'VERIFIED'>, [string, string]> = {
-  INVALID: ['LOOKUP_CODE_INVALID', 'Mã xác minh không đúng.'],
-  EXPIRED: ['LOOKUP_CODE_EXPIRED', 'Mã xác minh đã hết hạn. Gửi lại mã mới.'],
-  ATTEMPTS_EXCEEDED: ['LOOKUP_ATTEMPTS_EXCEEDED', 'Nhập sai quá 5 lần. Gửi lại mã mới.'],
-};
+/**
+ * Mot ma, mot cau cho moi lan xac minh hong: sai, het han, het luot hay cap ma don + email khong co
+ * that. Tach rieng thi "het han", "het luot" chi xay ra voi don co that, tuc la lo cap do co that.
+ */
+const LOOKUP_FAILED = {
+  error: 'LOOKUP_CODE_INVALID',
+  message:
+    'Mã xác minh không đúng, đã hết hạn hoặc đã nhập sai quá 5 lần. Kiểm tra lại hoặc gửi mã mới.',
+} as const;
 
 /**
  * Don cua khach vang lai sau khi dat (ADR-236): mo don bang ma truy cap, tra cuu bang ma don + email
@@ -108,20 +112,21 @@ export class GuestOrdersService {
    * doc sau khi transaction commit de lan nhap sai van duoc dem (OtpService.verify).
    */
   async verifyLookup(orderCode: string, email: string, code: string) {
-    let status: OtpVerifyOutcome['status'] = 'INVALID';
     const granted = await this.prisma.$transaction(async (tx) => {
       const order = await this.findGuestOrder(orderCode, email, tx);
       if (!order) return null;
-      status = (await this.otp.verify(tx, { email, purpose: OtpPurpose.ORDER_LOOKUP, code }))
-        .status;
+      const { status } = await this.otp.verify(tx, {
+        email,
+        purpose: OtpPurpose.ORDER_LOOKUP,
+        code,
+      });
       if (status !== 'VERIFIED') return null;
       const expiresAt = new Date(Date.now() + GUEST_LOOKUP_TOKEN_MINUTES * 60_000);
       const accessToken = await this.checkout.grantGuestAccess(order.id, null, tx, expiresAt);
       return { orderId: order.id, accessToken, expiresAt: expiresAt.toISOString() };
     });
     if (granted) return granted;
-    const [error, message] = LOOKUP_ERRORS[status as keyof typeof LOOKUP_ERRORS];
-    throw new UnprocessableEntityException({ error, message });
+    throw new UnprocessableEntityException(LOOKUP_FAILED);
   }
 
   /**

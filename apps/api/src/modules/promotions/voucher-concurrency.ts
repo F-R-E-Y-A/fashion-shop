@@ -19,6 +19,7 @@ export interface VoucherLockedRow {
   categorySlug?: string | null;
   usageLimit: number | null;
   perUserLimit: number | null;
+  isWelcome?: boolean;
   startsAt: Date | null;
   endsAt: Date | null;
   createdAt: Date;
@@ -72,6 +73,7 @@ export async function lockVoucher(
            category_slug AS "categorySlug",
            usage_limit AS "usageLimit",
            per_user_limit AS "perUserLimit",
+           is_welcome AS "isWelcome",
            starts_at AS "startsAt",
            ends_at AS "endsAt",
            created_at AS "createdAt",

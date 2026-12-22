@@ -123,7 +123,13 @@ function FreeShipProgress({
           <Link to="/login" state={{ from: '/gio-hang' }}>
             Đăng nhập
           </Link>{' '}
-          để được miễn phí giao hàng từ <b>{formatPrice(memberThreshold)}</b>.
+          {Number(memberThreshold) <= 0 ? (
+            'để được miễn phí giao hàng mọi đơn.'
+          ) : (
+            <>
+              để được miễn phí giao hàng từ <b>{formatPrice(memberThreshold)}</b>.
+            </>
+          )}
         </p>
       )}
     </div>

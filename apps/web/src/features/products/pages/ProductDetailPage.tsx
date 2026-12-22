@@ -77,7 +77,7 @@ function ProductDetailContent({ slug }: { slug: string }) {
     Number.isFinite(freeShipNumber) && freeShipNumber <= 0
       ? 'Miễn phí vận chuyển cho mọi đơn hàng.'
       : Number.isFinite(memberShipNumber) && memberShipNumber < freeShipNumber
-        ? `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}, thành viên từ ${formatPrice(settings.memberFreeShipThreshold)}.`
+        ? `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}, ${memberShipNumber <= 0 ? 'thành viên được miễn phí mọi đơn' : `thành viên từ ${formatPrice(settings.memberFreeShipThreshold)}`}.`
         : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}.`;
   /** Bien the nam tren URL (?color=&size=): mo tu ket qua loc se chon san mau do, refresh khong mat. */
   const [searchParams, setSearchParams] = useSearchParams();

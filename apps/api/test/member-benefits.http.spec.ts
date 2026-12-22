@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { seedShipping } from '../prisma/seed/shipping.seed.js';
+import { grantAdminRole } from '../src/modules/auth/grant-admin-role.js';
 import { EmailOutboxService } from '../src/modules/notifications/email-outbox.service.js';
 import { DiscountType, VoucherStatus } from '../src/modules/promotions/promotions.types.js';
 import { createTestApp } from './helpers/create-test-app.js';
@@ -241,6 +242,31 @@ describe('PH-11 quyen loi thanh vien (ADR-238): PostgreSQL', () => {
     await returning.order();
     await returning.fill(2);
     expect(JSON.stringify(await offersOf(returning))).not.toContain(WELCOME);
+  });
+
+  it('UC-10.2/AC3.7 admin chi doi o ma chao mung: luu that, khong bao thanh cong roi giu gia tri cu', async () => {
+    const voucher = await welcomeVoucher();
+    const admin = await member('quan.tri@fixture.test', '0906666666');
+    expect((await grantAdminRole(t.prisma, 'quan.tri@fixture.test')).outcome).toBe('GRANTED');
+    const { ver } = await t.prisma.user
+      .findUniqueOrThrow({ where: { id: admin.user.id }, select: { authVersion: true } })
+      .then((row) => ({ ver: row.authVersion }));
+    const token = await t.app.get(JwtService).signAsync({ sub: admin.user.id, ver });
+    const save = async (isWelcome: boolean) => {
+      const current = await t.prisma.voucher.findUniqueOrThrow({ where: { id: voucher.id } });
+      return t.http
+        .patch(`/api/admin/vouchers/${voucher.id}`)
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ isWelcome, expectedUpdatedAt: current.updatedAt.toISOString() })
+        .expect(200);
+    };
+    const stored = async () =>
+      (await t.prisma.voucher.findUniqueOrThrow({ where: { id: voucher.id } })).isWelcome;
+
+    expect((await save(false)).body.isWelcome).toBe(false);
+    expect(await stored()).toBe(false);
+    expect((await save(true)).body.isWelcome).toBe(true);
+    expect(await stored()).toBe(true);
   });
 
   it('UC-07.2/AC10 xac minh email xong thi nhan email chao mung kem ma, mot lan', async () => {

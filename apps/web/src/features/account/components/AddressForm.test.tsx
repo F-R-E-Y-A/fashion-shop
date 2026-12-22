@@ -114,6 +114,41 @@ describe('ADR-239 AddressForm báo lỗi dưới đúng ô', () => {
     expect(phone.closest('form')).toHaveAttribute('novalidate');
   });
 
+  it('sửa địa chỉ chưa lưu (khách vãng lai): mọi ô điền sẵn, đổi số rồi gửi lại được ngay', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    const draft = {
+      recipientName: 'Nguyễn Văn An',
+      phone: '0901234567',
+      provinceId: province.id,
+      administrativeAreaId: commune.id,
+      detailAddress: '72 Lê Thánh Tôn',
+      postalCode: null,
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <AddressForm
+          isSaving={false}
+          allowDefault={false}
+          draft={draft}
+          rejection={rejected('ADDRESS_PHONE_REJECTED', 'Không nhận số này.')}
+          onSave={onSave}
+        />
+      </QueryClientProvider>,
+    );
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toHaveValue(commune.id));
+    expect(screen.getByLabelText('Tỉnh / thành phố')).toHaveValue(province.id);
+    expect(screen.getByLabelText('Tên người nhận')).toHaveValue(draft.recipientName);
+    expect(screen.getByLabelText('Địa chỉ chi tiết')).toHaveValue(draft.detailAddress);
+    const phone = screen.getByLabelText('Số điện thoại');
+    expect(phone).toHaveAttribute('aria-invalid', 'true');
+    await user.clear(phone);
+    await user.type(phone, '0912345678');
+    await user.click(screen.getByRole('button', { name: 'Lưu địa chỉ' }));
+    const { provinceId, ...sent } = { ...draft, phone: '0912345678' };
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(sent, { ...sent, provinceId }));
+  });
+
   it('đơn vị vận chuyển từ chối số: câu máy chủ hiện dưới ô số điện thoại', async () => {
     const message =
       'Đơn vị vận chuyển không nhận số điện thoại này. Nhập số di động 10 số của người nhận.';

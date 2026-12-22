@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import {
@@ -8,16 +8,18 @@ import {
   classifyRequestError,
   formatPrice,
   rememberCartMergeIntent,
+  requestErrorCode,
   requestErrorText,
 } from '@/core';
-import { AddressForm, type CreateAddressInput, MemberBenefits } from '@/features/account';
+import { type AddressDraft, AddressForm, MemberBenefits } from '@/features/account';
 import { cartKeys } from '@/features/cart';
 import { useAppliedPromotion } from '@/features/promotions';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
-import { guestScope, rememberGuestOrder } from './guest-orders.js';
+import { guestOrderToken, guestScope, readGuestToken, rememberGuestOrder } from './guest-orders.js';
 import {
+  ADDRESS_REJECTED,
   checkoutKey,
   checkoutKeys,
   type GatewayCode,
@@ -26,7 +28,6 @@ import {
   rotateCheckoutKey,
 } from './types.js';
 
-type GuestAddress = Omit<CreateAddressInput, 'isDefault'>;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 const gatewayHints: Record<GatewayCode, string> = {
   VNPAY: 'Thẻ ATM nội địa, thẻ quốc tế hoặc quét mã VNPAY-QR.',
@@ -44,10 +45,17 @@ export function GuestCheckoutPage() {
   const navigate = useNavigate();
   const client = useQueryClient();
   const ids = useId();
-  const guestToken = localStorage.getItem('guestToken') ?? '';
+  const guestToken = readGuestToken();
   const [email, setEmail] = useState('');
   const [committedEmail, setCommittedEmail] = useState('');
-  const [address, setAddress] = useState<GuestAddress | null>(null);
+  const [draft, setDraft] = useState<AddressDraft | null>(null);
+  // Dang sua: giu dia chi da nhap de dien san bieu mau, kem ly do don vi van chuyen tu choi (neu co).
+  const [editing, setEditing] = useState<{ rejection: Error | null } | null>(null);
+  const address = useMemo(() => {
+    if (!draft || editing) return null;
+    const { provinceId: _province, ...sent } = draft;
+    return sent;
+  }, [draft, editing]);
   const [consent, setConsent] = useState(false);
   const [marketing, setMarketing] = useState(false);
   const [preferredGateway, setGateway] = useState<GatewayCode | ''>('');
@@ -135,13 +143,28 @@ export function GuestCheckoutPage() {
         void client.invalidateQueries({ queryKey: cartKeys.all });
     },
   });
+  // Don vi van chuyen tu choi dia chi (ADR-239): khoa nut dat va dua khach ve dung o can sua.
+  const addressRejection: Error | null = ADDRESS_REJECTED.has(requestErrorCode(preview.error) ?? '')
+    ? preview.error
+    : ADDRESS_REJECTED.has(requestErrorCode(submit.error) ?? '')
+      ? submit.error
+      : null;
+  const editAddress = () => {
+    setEditing({ rejection: addressRejection });
+    submit.reset();
+  };
   useEffect(() => {
     if (hasVoucher) removePromotion();
   }, [hasVoucher, removePromotion]);
-  const code = preview.error instanceof ApiError ? preview.error.body.code : undefined;
-  const selectionMissing = code === 'SELECTION_REQUIRED';
+  const code = requestErrorCode(preview.error);
+  // Chua co ma gio khach thi bao gia khong chay: noi ro chua co mon nao, khong de trang im lang.
+  const selectionMissing = !guestToken || code === 'SELECTION_REQUIRED';
   const submitUnknown =
     !!submit.error && classifyRequestError(submit.error, 'mutation') === 'unknown';
+  const pendingOrder = quote?.pendingOrder ?? null;
+  // Mat phan hoi luc dat: don cho thuong chinh la don vua tao. Gui lai cung khoa idempotency thi may
+  // chu tra dung don do kem ma truy cap moi, nen khong khoa nut (UC-07.1/AC24).
+  const resend = submitUnknown && !!pendingOrder;
   const count = quote?.items.reduce((sum, item) => sum + item.quantity, 0) ?? 0;
   const loginLink = (
     <Link
@@ -204,18 +227,32 @@ export function GuestCheckoutPage() {
               </span>
               Địa chỉ giao hàng
             </h2>
+            {addressRejection && (
+              <p
+                className={`${styles.notice} ${styles.noticeDanger}`}
+                role="alert"
+                data-testid="address-rejected"
+              >
+                {addressRejection.message}{' '}
+                <button type="button" className={styles.sectionLink} onClick={editAddress}>
+                  Sửa địa chỉ
+                </button>
+              </p>
+            )}
             {address ? (
               <p className={styles.optionText} data-testid="guest-address">
                 {address.recipientName} · {address.phone} · {address.detailAddress}
                 {quote ? `, ${quote.address.commune}, ${quote.address.province}` : ''}{' '}
-                <button
-                  type="button"
-                  className={styles.sectionLink}
-                  onClick={() => setAddress(null)}
-                  disabled={submit.isPending}
-                >
-                  Sửa
-                </button>
+                {!addressRejection && (
+                  <button
+                    type="button"
+                    className={styles.sectionLink}
+                    onClick={editAddress}
+                    disabled={submit.isPending}
+                  >
+                    Sửa
+                  </button>
+                )}
               </p>
             ) : (
               <AddressForm
@@ -223,11 +260,13 @@ export function GuestCheckoutPage() {
                 submitLabel="Dùng địa chỉ này"
                 allowDefault={false}
                 isSaving={false}
-                onSave={async (data) => {
-                  const { isDefault: _ignored, ...rest } = data;
+                draft={draft ?? undefined}
+                rejection={editing?.rejection}
+                onSave={async (_data, entered) => {
                   setCommittedEmail(email.trim().toLowerCase());
                   submit.reset();
-                  setAddress(rest);
+                  setDraft(entered);
+                  setEditing(null);
                 }}
               />
             )}
@@ -246,7 +285,7 @@ export function GuestCheckoutPage() {
               </Link>
             </div>
           )}
-          {preview.error && !selectionMissing && (
+          {preview.error && !selectionMissing && !addressRejection && (
             <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
               {requestErrorText(preview.error, 'detail')}{' '}
               {code === 'PENDING_ORDER_EXISTS' ? (
@@ -374,12 +413,30 @@ export function GuestCheckoutPage() {
               Nhận email về sản phẩm mới và khuyến mãi (không bắt buộc).
             </span>
           </label>
-          {submit.error && (
+          {pendingOrder && !resend && (
+            <p className={styles.notice} role="alert">
+              Bạn còn đơn {pendingOrder.orderCode} đang chờ thanh toán. Mỗi lần chỉ giữ hàng cho một
+              đơn:{' '}
+              <Link
+                to={
+                  guestOrderToken(pendingOrder.id)
+                    ? `/don-hang/${pendingOrder.id}`
+                    : `/tra-cuu-don?don=${pendingOrder.orderCode}`
+                }
+              >
+                tiếp tục hoặc hủy đơn đó
+              </Link>{' '}
+              trước khi đặt đơn mới.
+            </p>
+          )}
+          {submit.error && !addressRejection && (
             <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
               {submitUnknown ? (
                 <>
                   {requestErrorText(submit.error, 'mutation')}{' '}
-                  <Link to="/tra-cuu-don">Tra cứu đơn để kiểm tra</Link>
+                  <Link to={`/tra-cuu-don${pendingOrder ? `?don=${pendingOrder.orderCode}` : ''}`}>
+                    Tra cứu đơn để kiểm tra
+                  </Link>
                 </>
               ) : (
                 submit.error.message
@@ -390,9 +447,10 @@ export function GuestCheckoutPage() {
             className={styles.cta}
             disabled={
               !quote ||
+              !!addressRejection ||
               !consent ||
               !selectedGateway?.configured ||
-              !!quote.pendingOrder ||
+              (!!pendingOrder && !resend) ||
               preview.isFetching ||
               submit.isPending
             }
@@ -400,9 +458,11 @@ export function GuestCheckoutPage() {
           >
             {submit.isPending
               ? 'Đang tạo đơn…'
-              : gateway === 'COD'
-                ? 'Xác nhận đặt hàng (COD)'
-                : `Xác nhận và sang ${selectedGateway?.label ?? 'thanh toán'}`}
+              : resend
+                ? 'Gửi lại để mở đơn vừa đặt'
+                : gateway === 'COD'
+                  ? 'Xác nhận đặt hàng (COD)'
+                  : `Xác nhận và sang ${selectedGateway?.label ?? 'thanh toán'}`}
           </button>
           {!consent && quote && (
             <p className={styles.summaryNote}>Tick ô đồng ý xử lý dữ liệu để đặt hàng.</p>

@@ -204,6 +204,12 @@ function accountOf(owner: CartOwner): string | undefined {
 
 /** Nguoi bam huy khi khach vang lai tu huy don da tra: ghi vao lenh hoan gui cong, khong phai id tai khoan. */
 const GUEST_ACTOR = 'guest';
+/**
+ * Lich su don chi nhan id tai khoan (cot uuid, khoa ngoai toi users): he thong va khach vang lai ghi
+ * null. Truyen nguyen nhan ky hieu thi ca transaction chot so hoan bi rollback sau khi cong da hoan.
+ */
+const accountActor = (actor: string): string | undefined =>
+  actor === AUTO_REFUND_ACTOR || actor === GUEST_ACTOR ? undefined : actor;
 
 /** Khach chon toi da mot uu dai cho mot don (UC-07.2). */
 export interface DiscountInput {
@@ -1812,7 +1818,7 @@ export class CheckoutService {
       orderId,
       paymentsHoldingMoney(order.payments).length ? 'PARTIALLY_REFUNDED' : 'REFUNDED',
       tx,
-      actor === AUTO_REFUND_ACTOR ? undefined : actor,
+      accountActor(actor),
       { refundedAmount, ...(reason ? { reason } : {}) },
     );
   }
@@ -1827,7 +1833,7 @@ export class CheckoutService {
     if (!review || review.surplus.isNegative()) return false;
     const pending = order.payments.some((row) => refundSummary(row.transactions).pending);
     if (review.surplus.isZero() && !pending)
-      await this.orders.resumeAfterReview(order.id, review.resume, tx, actor);
+      await this.orders.resumeAfterReview(order.id, review.resume, tx, accountActor(actor));
     return true;
   }
 

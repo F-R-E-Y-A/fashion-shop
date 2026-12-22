@@ -25,7 +25,7 @@ export {
   updateAddress,
 } from './api/profile-address.api.js';
 export { AuthProvider, useAuth, useOptionalAuth } from './AuthProvider.js';
-export { AddressForm } from './components/AddressForm.js';
+export { type AddressDraft, AddressForm } from './components/AddressForm.js';
 export {
   type MemberBenefitLine,
   MemberBenefits,
