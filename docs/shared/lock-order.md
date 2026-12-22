@@ -1,6 +1,6 @@
 ---
 title: Thứ tự khoá cơ sở dữ liệu
-updated: 2026-12-21
+updated: 2026-12-22
 status: đang dùng
 owner: Bảo
 ---
@@ -34,7 +34,7 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 - Khách huỷ, gồm cả huỷ-và-hoàn: `:1173`, `:1203`.
 - IPN, return và query của cổng: `settlement.service.ts:89`.
 - Worker hết hạn: `settlement.service.ts:207` gọi `cancel(…, true)`.
-- Quản trị đơn: `order-admin.service.ts:274`.
+- Quản trị đơn: `order-admin.service.ts:280`. Bước nào cần giỏ thì dùng đúng chủ đã khoá mà `step()` truyền xuống (`:142`), không đọc lại chủ từ đơn khi đang giữ khoá đơn: `POST /api/orders/claim` gắn đơn khách vào tài khoản mà không lấy `order:<id>`, đọc lại sẽ ra `userId` và xin `cart:user:<id>` sau bậc 3 (bài `order-admin.service.spec.ts`).
 - Trả hàng: `returns.service.ts:117, 222` và `admin-returns.service.ts:349`.
 
 Vì cả ba bên IPN, khách huỷ và worker cùng xếp hàng trên khoá giỏ của chủ đơn, kết cục chỉ phụ thuộc ai lấy khoá trước. Bài `PH-11 Pha 3` trong [checkout-payment.http.spec.ts](../../apps/api/test/checkout-payment.http.spec.ts) ép từng thứ tự (`UC-07.4/AC8`, `UC-08.2/AC10`).

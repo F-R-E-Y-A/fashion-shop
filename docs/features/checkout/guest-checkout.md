@@ -1,6 +1,6 @@
 ---
 title: Checkout — mua không cần tài khoản
-updated: 2026-12-21
+updated: 2026-12-22
 status: PR A2 của phương án A, chờ duyệt
 owner: Bảo
 ---
@@ -12,10 +12,10 @@ Quyết định: [ADR-236](../../LOG.md#adr-236) (đề xuất ở PR #250). Ti�
 
 ## Đặt đơn
 
-- Trang `/thanh-toan` không còn nằm sau `RequireAuth`. Đã đăng nhập thì dùng luồng thành viên như cũ; chưa thì dùng trang khách ([CheckoutEntry.tsx](../../../apps/web/src/features/checkout/CheckoutEntry.tsx), [routes.tsx:164](../../../apps/web/src/app/routes.tsx#L164)). Đầu trang có câu báo mua không cần tài khoản kèm link đăng nhập ([GuestCheckoutPage.tsx:159](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L159)).
+- Trang `/thanh-toan` không còn nằm sau `RequireAuth`. Đã đăng nhập thì dùng luồng thành viên như cũ; chưa thì dùng trang khách ([CheckoutEntry.tsx](../../../apps/web/src/features/checkout/CheckoutEntry.tsx), [routes.tsx:164](../../../apps/web/src/app/routes.tsx#L164)). Đầu trang có câu báo mua không cần tài khoản kèm link đăng nhập ([GuestCheckoutPage.tsx:163](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L163)).
 - Khách nhập email và địa chỉ ngay tại trang bằng form của sổ địa chỉ, không có ô "mặc định". API `POST /api/checkout/guest/preview` và `POST /api/checkout/guest/orders` nhận header `x-guest-token` của giỏ khách, cùng luật với API giỏ ([guest-access.ts:15](../../../apps/api/src/modules/checkout/guest-access.ts#L15)). Địa chỉ qua cùng luật trường với sổ địa chỉ và phải là xã đang giao được, sai thì 422 `INVALID_ADMINISTRATIVE_AREA` ([checkout-address.service.ts:37](../../../apps/api/src/modules/users/checkout-address.service.ts#L37)).
 - Báo giá và tạo đơn dùng chung lõi với thành viên. Người mua là `CheckoutBuyer`, chủ giỏ là `CartOwner`: id tài khoản hoặc `{ guestToken }` ([cart-transaction.ts:22](../../../apps/api/src/modules/cart/cart-transaction.ts#L22)). Không truyền `userId: undefined` vì Prisma bỏ điều kiện `undefined` và sẽ khớp giỏ, đơn của người khác. Fingerprint của khách gồm giỏ khách và email; của thành viên giữ khoá `userId` như cũ để đơn đang chờ không đổi fingerprint ([checkout.service.ts:580](../../../apps/api/src/modules/checkout/checkout.service.ts#L580)).
-- Ô "Tôi đồng ý xử lý dữ liệu" bắt buộc, không tick sẵn, link Chính sách bảo mật; ô nhận khuyến mãi tách riêng, không tick sẵn ([GuestCheckoutPage.tsx:352](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L352)). API thiếu `dataConsent: true` trả 400. Căn cứ pháp lý (Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15) ghi ở ADR-236 luật 1.
+- Ô "Tôi đồng ý xử lý dữ liệu" bắt buộc, không tick sẵn, link Chính sách bảo mật; ô nhận khuyến mãi tách riêng, không tick sẵn ([GuestCheckoutPage.tsx:356](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L356)). API thiếu `dataConsent: true` trả 400. Căn cứ pháp lý (Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15) ghi ở ADR-236 luật 1.
 - Mã giảm giá là quyền lợi thành viên: khách gửi `voucherCode` thì 422 `DISCOUNT_INVALID`; web gỡ mã đã áp ở giỏ và mời đăng nhập ([checkout.service.ts:338](../../../apps/api/src/modules/checkout/checkout.service.ts#L338)). Khuyến mãi tự động vẫn áp.
 - Chống bom COD đếm theo SĐT người nhận cho cả khách; không có tài khoản thì bỏ phần đếm theo tài khoản ([checkout.service.ts:403](../../../apps/api/src/modules/checkout/checkout.service.ts#L403)). Khách đặt COD cũng xếp hàng ở khoá theo SĐT rồi mới đếm lại, nên hai khách cùng SĐT đặt cùng lúc không vượt trần ([checkout.service.ts:853](../../../apps/api/src/modules/checkout/checkout.service.ts#L853), UC-07.1/AC27). Một đơn trả trước đang chờ cho mỗi giỏ khách, như mỗi tài khoản.
 - Giới hạn lượt: 10 lần tạo đơn mỗi phút một giỏ khách và 30 lần một IP ([guest-checkout.controller.ts:83](../../../apps/api/src/modules/checkout/guest-checkout.controller.ts#L83)).
@@ -33,7 +33,7 @@ Mã truy cập là 32 byte ngẫu nhiên dạng base64url, trả đúng một l�
 
 ## Xem, hủy, thanh toán lại
 
-- Web giữ mã trong `sessionStorage` của thẻ, không đưa vào URL nào, kể cả URL gửi cổng ([guest-orders.ts:41](../../../apps/web/src/features/checkout/guest-orders.ts#L41)). Trang quay về từ cổng dùng đơn vừa đặt gần nhất.
+- Web giữ mã trong `sessionStorage` của thẻ, không đưa vào URL nào, kể cả URL gửi cổng ([guest-orders.ts:45](../../../apps/web/src/features/checkout/guest-orders.ts#L45)). Trang quay về từ cổng dùng đơn vừa đặt gần nhất.
 - `GET /api/guest-orders/:id`, `by-payment/:reference`, `POST :id/cancel`, `:id/payments`, `:id/reconcile` nhận header `x-order-token`. Sai dạng, sai mã, hết hạn, mã của đơn khác hay đơn đã gắn tài khoản đều trả cùng một 404 ([guest-orders.service.ts:53](../../../apps/api/src/modules/checkout/guest-orders.service.ts#L53)).
 - Trang đơn dùng chung giao diện với thành viên, khác nguồn dữ liệu ([OrderPage.tsx:52](../../../apps/web/src/features/checkout/OrderPage.tsx#L52)). Khách không có đánh giá, đổi trả, chọn kênh hoàn; trang mời đăng ký hoặc đăng nhập bằng email đặt hàng ([OrderPage.tsx:389](../../../apps/web/src/features/checkout/OrderPage.tsx#L389)). Không có mã trong thẻ thì mời tra cứu.
 - IPN, vòng quét hết hạn, xác nhận COD và hủy-hoàn của admin tìm chủ đơn bằng `ownerOf`: tài khoản, hoặc giỏ khách lúc đặt ([checkout.service.ts:1021](../../../apps/api/src/modules/checkout/checkout.service.ts#L1021)). Trước A2 vòng quét bỏ qua đơn không có `userId` và IPN trả `UNKNOWN` ([settlement.service.ts:87](../../../apps/api/src/modules/checkout/settlement.service.ts#L87), [settlement.service.ts:206](../../../apps/api/src/modules/checkout/settlement.service.ts#L206)).

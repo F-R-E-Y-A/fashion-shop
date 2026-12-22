@@ -13,7 +13,11 @@ export const ORDER_TOKEN_HEADER = 'x-order-token';
  * hai gio khac nhau tren cung trinh duyet khong dung chung khoa.
  */
 export function guestScope(): string {
-  return `guest:${localStorage.getItem('guestToken') ?? ''}`;
+  try {
+    return `guest:${localStorage.getItem('guestToken') ?? ''}`;
+  } catch {
+    return 'guest:'; // trinh duyet chan storage: coi nhu chua co gio khach
+  }
 }
 
 interface Saved {
@@ -44,9 +48,16 @@ export function rememberGuestOrder(
   expiresAt: string | null = null,
 ) {
   const saved = JSON.stringify({ orderId, token, expiresAt } satisfies Saved);
-  sessionStorage.setItem(`${PREFIX}${orderId}`, saved);
-  // Trang quay ve tu cong chi co ma thanh toan; dung don vua dat gan nhat de mo.
-  sessionStorage.setItem(LAST, saved);
+  // Khong nem: ham nay chay ngay sau khi don da tao. Storage day (QuotaExceededError) hay bi chan ma
+  // nem o day thi khach khong duoc dua sang trang don hay cong thanh toan. Mat ma thi khach van mo
+  // lai don bang tra cuu ma don + email + OTP.
+  try {
+    sessionStorage.setItem(`${PREFIX}${orderId}`, saved);
+    // Trang quay ve tu cong chi co ma thanh toan; dung don vua dat gan nhat de mo.
+    sessionStorage.setItem(LAST, saved);
+  } catch {
+    // bo qua
+  }
 }
 
 export function guestOrderToken(orderId: string): string | null {
