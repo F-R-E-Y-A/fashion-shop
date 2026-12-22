@@ -100,13 +100,20 @@
   margin: 0;
   width: 100%;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .svg {
   display: block;
   width: 100%;
   height: auto;
+}
+
+.chartNote {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .gridLine {

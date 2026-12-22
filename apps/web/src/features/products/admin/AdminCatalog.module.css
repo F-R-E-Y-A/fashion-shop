@@ -136,8 +136,11 @@
   color: var(--muted);
   font-size: var(--s-1);
 }
-.table th:first-child {
+.table th:first-child:not(.checkboxCol) {
   width: 28%;
+}
+.table th.checkboxCol {
+  width: 2.75rem;
 }
 /* So hieu "No." (ADR-216): cot hep dau bang danh sach, nhan mono o dau trang chi tiet. */
 .table th.styleNoCol {
@@ -808,7 +811,7 @@
 }
 
 .checkboxCol {
-  width: 2.25rem;
+  width: 2.75rem;
   text-align: center;
 }
 

@@ -134,12 +134,14 @@ export function CodReconciliationPage() {
             <tbody>
               {list.data.items.map((row) => (
                 <tr key={row.orderId}>
-                  <td>
+                  <td data-label="Mã đơn">
                     <Link to={`/admin/orders/${row.orderId}`}>{row.orderCode}</Link>
                     <div className={styles.muted}>Vận đơn {row.trackingNumber}</div>
                   </td>
-                  <td className={styles.numeric}>{formatPrice(row.expectedAmount)}</td>
-                  <td className={styles.numeric}>
+                  <td data-label="Shop cần thu" className={styles.numeric}>
+                    {formatPrice(row.expectedAmount)}
+                  </td>
+                  <td data-label="GHN thu hộ" className={styles.numeric}>
                     {formatPrice(row.carrierCodAmount)}
                     <div className={styles.muted}>
                       {row.carrierTransferred
@@ -149,15 +151,15 @@ export function CodReconciliationPage() {
                           : 'Chưa thu'}
                     </div>
                   </td>
-                  <td>
+                  <td data-label="Trạng thái">
                     {COD_STATUS_LABEL[row.status]}
                     {row.issue && <div className={styles.muted}>{COD_ISSUE_LABEL[row.issue]}</div>}
                     {row.resolutionNote && (
                       <div className={styles.muted}>Ghi chú: {row.resolutionNote}</div>
                     )}
                   </td>
-                  <td>{formatDateTime(row.checkedAt)}</td>
-                  <td>
+                  <td data-label="Kiểm lúc">{formatDateTime(row.checkedAt)}</td>
+                  <td data-label="Thao tác">
                     <div className={styles.actions}>
                       <button
                         type="button"

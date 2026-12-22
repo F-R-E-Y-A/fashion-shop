@@ -355,8 +355,16 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     const toggle = screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị dịu mắt' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(container.firstChild).toHaveAttribute('data-theme', 'default');
+    expect(container.querySelector('aside svg image')).toHaveAttribute(
+      'href',
+      '/images/brand/freya/web/symbol-ivory-256.webp',
+    );
     await user.click(toggle);
     expect(container.firstChild).toHaveAttribute('data-theme', 'soft');
+    expect(container.querySelector('aside svg image')).toHaveAttribute(
+      'href',
+      '/images/brand/freya/web/symbol-espresso-256.webp',
+    );
     expect(window.localStorage.getItem('freya_admin_theme')).toBe('soft');
     expect(
       screen.getByRole('button', { name: 'Chuyển sang giao diện quản trị mặc định' }),

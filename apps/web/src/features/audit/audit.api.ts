@@ -32,14 +32,21 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   VIEW_REFUND_ACCOUNT: 'Xem TK ngân hàng hoàn tiền',
   VARIANT_PRICE_UPDATED: 'Cập nhật giá biến thể',
   ORDER_STATUS_CHANGED: 'Đổi trạng thái đơn hàng',
+  ORDER_INTERNAL_NOTE_UPDATED: 'Cập nhật ghi chú nội bộ đơn',
   REFUND_COMPLETED: 'Hoàn tiền thành công',
   REFUND_FAILED: 'Hoàn tiền thất bại',
   PRODUCT_BULK_UPDATED: 'Sửa sản phẩm hàng loạt',
   PRODUCTS_CSV_IMPORTED: 'Nhập sản phẩm từ CSV',
+  SHOP_SETTINGS_UPDATED: 'Cập nhật cài đặt cửa hàng',
+  ADMIN_2FA_ENABLED: 'Bật xác thực 2 bước (2FA)',
+  ADMIN_2FA_DISABLED: 'Tắt xác thực 2 bước (2FA)',
+  ADMIN_2FA_RECOVERY_REGENERATED: 'Tạo lại mã khôi phục 2FA',
+  ADMIN_2FA_RECOVERY_USED: 'Dùng mã khôi phục 2FA',
   GRANT_STAFF_ROLE: 'Cấp vai Nhân viên',
   REVOKE_STAFF_ROLE: 'Gỡ vai Nhân viên',
   LOCK_USER: 'Khóa tài khoản',
   UNLOCK_USER: 'Mở khóa tài khoản',
+  SELF_DELETE_ACCOUNT: 'Khách tự xóa tài khoản',
 };
 
 export const AUDIT_ENTITY_LABELS: Record<string, string> = {
@@ -48,6 +55,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   ORDER: 'Đơn hàng',
   PRODUCT: 'Sản phẩm',
   PRODUCT_VARIANT: 'Biến thể sản phẩm',
+  REVIEW: 'Đánh giá',
   USER: 'Tài khoản',
   SHOP_SETTINGS: 'Cài đặt cửa hàng',
 };

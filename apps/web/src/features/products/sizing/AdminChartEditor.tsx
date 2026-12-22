@@ -203,11 +203,11 @@ export function AdminChartEditor({
               {selectedSizes.map((size) => (
                 <tr key={size.id}>
                   <th scope="row">{size.code}</th>
-                  {selectedMeasurements.map(({ code, name }) => {
+                  {selectedMeasurements.map(({ code, name, unit }) => {
                     const key = cellKey(size.id, code);
                     const cell = cells[key] ?? { min: '', max: '' };
                     return (
-                      <td key={code}>
+                      <td key={code} data-label={`${name} (${unit})`}>
                         <div className={styles.range}>
                           <input
                             type="number"

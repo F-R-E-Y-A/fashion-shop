@@ -198,8 +198,8 @@ function AuditLogsView() {
               <tbody>
                 {data.items.map((item) => (
                   <tr key={item.id}>
-                    <td>{formatAdminDateTime(item.createdAt)}</td>
-                    <td>
+                    <td data-label="Thời điểm">{formatAdminDateTime(item.createdAt)}</td>
+                    <td data-label="Người thực hiện">
                       {item.actor ? (
                         <>
                           <strong>{item.actor.email}</strong>
@@ -211,7 +211,7 @@ function AuditLogsView() {
                         <span className={styles.sub}>Hệ thống / Webhook</span>
                       )}
                     </td>
-                    <td>
+                    <td data-label="Hành động">
                       <span
                         className={styles.badge}
                         data-sensitive={item.action === 'VIEW_REFUND_ACCOUNT' ? 'true' : 'false'}
@@ -220,11 +220,11 @@ function AuditLogsView() {
                       </span>
                       <span className={styles.mono}>{item.action}</span>
                     </td>
-                    <td>
+                    <td data-label="Đối tượng">
                       <div>{auditEntityLabel(item.entityType)}</div>
                       <span className={styles.mono}>{item.entityId}</span>
                     </td>
-                    <td>
+                    <td data-label="Chi tiết">
                       {item.metadata ? (
                         <details className={styles.details}>
                           <summary>Xem dữ liệu</summary>

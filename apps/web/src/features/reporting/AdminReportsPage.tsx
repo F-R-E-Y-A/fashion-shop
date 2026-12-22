@@ -353,6 +353,7 @@ export function AdminReportsPage() {
             className={styles.refreshButton}
             onClick={handleRefresh}
             disabled={query.isFetching}
+            title="Tải lại dữ liệu từ bản tổng hợp (snapshot) hiện tại"
           >
             {query.isFetching ? 'Đang tải…' : 'Làm mới'}
           </button>
@@ -361,6 +362,7 @@ export function AdminReportsPage() {
             className={styles.refreshButton}
             onClick={() => void handleRebuildSnapshot()}
             disabled={refreshingSnapshot || query.isFetching}
+            title="Chạy tổng hợp lại dữ liệu báo cáo mới nhất từ đơn hàng và thanh toán"
           >
             {refreshingSnapshot ? 'Đang tổng hợp…' : 'Tổng hợp lại'}
           </button>

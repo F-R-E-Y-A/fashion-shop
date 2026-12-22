@@ -323,7 +323,11 @@ function AdminOverview() {
 
         <div className={styles.panelFooter}>
           <Link
-            to="/admin/inventory?stockStatus=low_or_out&sort=available_asc"
+            to={
+              lowStock.data?.threshold !== undefined
+                ? `/admin/inventory?stockStatus=low_or_out&sort=available_asc&threshold=${lowStock.data.threshold}`
+                : '/admin/inventory?stockStatus=low_or_out&sort=available_asc'
+            }
             className={styles.footerLink}
           >
             Xem tất cả sắp hết
