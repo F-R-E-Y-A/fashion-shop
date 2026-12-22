@@ -1474,7 +1474,7 @@ Học tham số: leo toạ độ (Metzler và Croft 2007) trên 12 tham số (k1
 
 **Kết luận:** thứ hạng theo BM25F tốt hơn điểm cố định trên cả dev và test, và bộ máy chịu được 50 000 sản phẩm trên một máy; tham số mặc định giữ nguyên sau khi học.
 
-**Bằng chứng** (cây làm việc dựa trên 8c4d596, chưa commit; DB cục bộ 300 sản phẩm; nhãn `ai-duyet`, nhãn test của Bảo chưa có):
+**Bằng chứng** (đo 21/12 trên cây làm việc mà sau đó commit thành [946c95a](https://github.com/F-R-E-Y-A/fashion-shop/commit/946c95a), nền 8c4d596; DB cục bộ 300 sản phẩm; nhãn `ai-duyet`, nhãn test của Bảo chưa có):
 
 | Recall@10 / MRR / nDCG@10, `npm run search:eval:v2 -w apps/api -- --modes=rules` | Dev (45 câu) | Test (27 câu) |
 |---|---|---|
@@ -1530,7 +1530,7 @@ Nhãn của Bảo hay câu thật cho thứ hạng khác hẳn; bộ nhớ chỉ
 | Câu hỏi phản biện | Chỉ số cosine có thiên vị cách mới không? | Có, vì cách mới tối ưu chính nó; nên báo thêm ba chỉ số độc lập (đối tượng, giá, đa dạng) và ghi rõ là chỉ số thay thế |
 
 **Kết luận:** gợi ý ở trang chi tiết giống món đang xem hơn hẳn, đúng đối tượng và tầm giá, đổi lại độ đa dạng giảm nhẹ.
-**Bằng chứng** (`npm run build -w apps/api && npx tsx apps/api/scripts/search-eval/similar-eval.ts`, cây làm việc dựa trên 8c4d596, 300 sản phẩm, 4 gợi ý mỗi sản phẩm):
+**Bằng chứng** (`npm run build -w apps/api && npx tsx apps/api/scripts/search-eval/similar-eval.ts`, đo trên mã của [946c95a](https://github.com/F-R-E-Y-A/fashion-shop/commit/946c95a), 300 sản phẩm, 4 gợi ý mỗi sản phẩm):
 
 | Cách | Cosine với món đang xem | Cùng đối tượng | Giá trong ±30% | Độ đa dạng | Cặp gần trùng |
 |---|---:|---:|---:|---:|---:|
