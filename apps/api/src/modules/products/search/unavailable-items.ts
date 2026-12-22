@@ -74,7 +74,7 @@ export function unavailableItems(
   products: readonly Searchable[],
   /**
    * Hoi san pham nao co cum nay trong ten hay danh muc (ban co dau, ban khong dau). Engine hoi chi muc
-   * (ADR-242); vang mat thi quet ten va danh muc cua ca danh sach nhu truoc.
+   * (ADR-245); vang mat thi quet ten va danh muc cua ca danh sach nhu truoc.
    */
   sold?: (low: string, asc: string) => boolean,
 ): string[] {

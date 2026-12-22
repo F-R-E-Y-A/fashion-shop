@@ -3,7 +3,7 @@ import { indexDocOf, type PreparedProduct } from './catalog-engine.js';
 import { ascii } from './normalize-vi.js';
 
 /**
- * San pham tuong tu cho trang chi tiet (UC-03.4, ADR-243). Ham thuan, khong doc DB.
+ * San pham tuong tu cho trang chi tiet (UC-03.4, ADR-246). Ham thuan, khong doc DB.
  *
  * 1. Moi san pham thanh mot vector TF-IDF tren tu khong dau cua ten, danh muc, thuoc tinh, mo ta
  *    (Salton va Buckley 1988): (1 + ln tf) * idf, chuan hoa do dai 1, nen tich vo huong la cosine.

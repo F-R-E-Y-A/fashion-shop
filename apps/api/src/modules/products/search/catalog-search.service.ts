@@ -86,7 +86,7 @@ interface Catalog {
   byId: Map<string, CatalogProduct>;
   bySlug: Map<string, string>;
   products: PreparedProduct[];
-  /** Chi muc dung chung cua service, da dong bo voi `products` luc nap (ADR-242). */
+  /** Chi muc dung chung cua service, da dong bo voi `products` luc nap (ADR-245). */
   index: SearchIndex;
   categories: Map<string, CategoryMeta>;
   sizeOrder: Map<string, number>;
@@ -237,7 +237,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   private polling = false;
   /**
    * Chi muc nguoc giu qua cac lan nap catalog: moi lan nap chi danh lai san pham moi hay da sua
-   * (ADR-242). Request dang giu ban catalog cu van dung duoc: engine tra diem theo id san pham.
+   * (ADR-245). Request dang giu ban catalog cu van dung duoc: engine tra diem theo id san pham.
    */
   private readonly index = new InvertedIndex();
   /** So thu tu lan nap gan nhat da bat dau, va cua lan nap da dong bo chi muc. */
@@ -338,7 +338,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   }
 
   /**
-   * San pham tuong tu cho trang chi tiet (UC-03.4, ADR-243): cung danh muc con, xep theo cosine
+   * San pham tuong tu cho trang chi tiet (UC-03.4, ADR-246): cung danh muc con, xep theo cosine
    * TF-IDF, doi tuong va gia, chon da dang bang MMR. Thay cach cu "cung danh muc, moi nhat".
    */
   async similar(slug: string, limit: number): Promise<ProductResponse[]> {

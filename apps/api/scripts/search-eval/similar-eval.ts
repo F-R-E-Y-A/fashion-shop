@@ -3,7 +3,7 @@ import 'reflect-metadata';
 import { execSync } from 'node:child_process';
 
 /**
- * So "san pham lien quan" cu (cung danh muc con, moi nhat) va moi (TF-IDF + MMR, ADR-243) tren moi
+ * So "san pham lien quan" cu (cung danh muc con, moi nhat) va moi (TF-IDF + MMR, ADR-246) tren moi
  * san pham cua catalog. Chua co nhan nguoi cham nen chi do chi so thay the, ghi ro la thay the:
  * cosine TF-IDF voi san pham dang xem (cach moi toi uu chinh chi so nay nen nghieng ve cach moi),
  * ty le cung doi tuong, ty le gia trong khoang +-30%, do da dang trong danh sach
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     'Moi: TF-IDF + MMR': (t) => similarProducts(products, t.id, limit),
   };
   const out = [
-    '# San pham lien quan: cu va moi (ADR-243)\n',
+    '# San pham lien quan: cu va moi (ADR-246)\n',
     `Xuat tai commit \`${execSync('git rev-parse --short HEAD').toString().trim()}\`, ngay ${new Date().toISOString().slice(0, 10)}; ${products.length} san pham, moi san pham lay ${limit} goi y. Chi so thay the, chua co nhan nguoi cham.\n`,
     '| Cach | Cosine voi san pham dang xem | Cung doi tuong | Gia trong +-30% | Do da dang | Cap gan trung |',
     '|---|---:|---:|---:|---:|---:|',

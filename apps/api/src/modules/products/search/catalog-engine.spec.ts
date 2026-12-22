@@ -267,7 +267,7 @@ describe('search: facet', () => {
   });
 });
 
-describe('search: xep hang BM25F (ADR-242)', () => {
+describe('search: xep hang BM25F (ADR-245)', () => {
   const items = (products: ReturnType<typeof prepareProducts>, q: string) =>
     search(products, { q }).items.map((p) => p.id);
 

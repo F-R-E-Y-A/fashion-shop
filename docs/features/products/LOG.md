@@ -1438,8 +1438,8 @@ Thực tế: (điền sau khi đo trên staging).
 ### Điều kiện xem lại
 Còn lượt chậm sau quãng nghỉ (khi đó xem Render có ngủ hay CPU bị bóp); sắp xếp Bán chạy cần tươi hơn 5 phút; catalog lớn tới mức nạp lại ở nền làm chậm request đang chạy; nhóm thêm bảng catalog mới mà quên trigger revision.
 
-<a id="adr-242"></a>
-## 2026-12-21 · ADR-242 — Tìm kiếm xếp hạng bằng BM25F trên chỉ mục ngược trong bộ nhớ, cập nhật từng phần; tham số chọn bằng leo toạ độ trên bộ dev
+<a id="adr-245"></a>
+## 2026-12-21 · ADR-245 — Tìm kiếm xếp hạng bằng BM25F trên chỉ mục ngược trong bộ nhớ, cập nhật từng phần; tham số chọn bằng leo toạ độ trên bộ dev
 
 **Loại:** quyết định · **Phạm vi:** products (`catalog-engine.ts`, `search-index.ts`, `bm25f.ts`, `CatalogSearchService`), mọi đường dùng bộ máy tìm kiếm (`GET /api/products?search=`, gợi ý, chip gợi ý) · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
 
@@ -1492,7 +1492,7 @@ Học tham số: leo toạ độ (Metzler và Croft 2007) trên 12 tham số (k1
 | Như trên, có đếm facet | 0,2 / 1,0 ms | 3,7 / 23,7 ms | 37,6 / 141,5 ms |
 | Bộ cũ (luôn đếm facet) | 1,6 / 6,2 ms | 60,0 / 184,9 ms | 260,4 / 1 090,7 ms |
 
-Catalog giả nhân bản 300 sản phẩm thật, đổi tên và giá có định hạt giống; bảng từ chỉ 2 945 từ nên danh sách mỗi từ dài hơn catalog thật cùng cỡ (suy luận: đây là trường hợp xấu cho chỉ mục ngược). Bài kiểm thử: `search-index.spec.ts` (công thức, khớp từ, nhóm đồng nghĩa, cập nhật từng phần khớp với chỉ mục dựng mới sau 600 lần thêm, sửa, xoá) và ba bài `ADR-242` trong `catalog-engine.spec.ts`. Bản đo đầy đủ: `npm run search:tune -w apps/api`, `npm run search:scale -w apps/api`.
+Catalog giả nhân bản 300 sản phẩm thật, đổi tên và giá có định hạt giống; bảng từ chỉ 2 945 từ nên danh sách mỗi từ dài hơn catalog thật cùng cỡ (suy luận: đây là trường hợp xấu cho chỉ mục ngược). Bài kiểm thử: `search-index.spec.ts` (công thức, khớp từ, nhóm đồng nghĩa, cập nhật từng phần khớp với chỉ mục dựng mới sau 600 lần thêm, sửa, xoá) và ba bài `ADR-245` trong `catalog-engine.spec.ts`. Bản đo đầy đủ: `npm run search:tune -w apps/api`, `npm run search:scale -w apps/api`.
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: staging (0,1 CPU) trả lượt tìm nhanh hơn trước; đo lại 10 câu demo bằng Chrome sau khi gộp; khi Bảo chấm xong 30 câu test thì chạy lại `search:eval:v2` và `search:tune`, ghi số vào đây.
@@ -1505,8 +1505,8 @@ Thực tế: (điền sau khi gộp và có nhãn).
 ### Điều kiện xem lại
 Nhãn của Bảo hay câu thật cho thứ hạng khác hẳn; bộ nhớ chỉ mục làm API trên Render vượt 512 MB; cần tìm trong thương hiệu hay trường mới (thêm trường vào `indexDocOf` và `FIELDS`).
 
-<a id="adr-243"></a>
-## 2026-12-21 · ADR-243 — Sản phẩm liên quan ở trang chi tiết chọn theo cosine TF-IDF, cùng đối tượng, giá gần và MMR, vẫn trong cùng danh mục con
+<a id="adr-246"></a>
+## 2026-12-21 · ADR-246 — Sản phẩm liên quan ở trang chi tiết chọn theo cosine TF-IDF, cùng đối tượng, giá gần và MMR, vẫn trong cùng danh mục con
 
 **Loại:** quyết định · **Phạm vi:** products (`GET /api/products/:slug/related`, `similar.ts`, `CatalogSearchService.similar`), trang chi tiết UC-03.4 · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
 
@@ -1537,7 +1537,7 @@ Nhãn của Bảo hay câu thật cho thứ hạng khác hẳn; bộ nhớ chỉ
 | Cũ: cùng danh mục, mới nhất | 0,124 | 0,499 | 0,317 | 0,870 | 0 |
 | Mới: TF-IDF + MMR | 0,341 | 0,899 | 0,705 | 0,794 | 0 |
 
-Ở 50 000 sản phẩm giả, một lần chọn p95 dưới 45 ms (bảng của ADR-242). Bài kiểm thử: `similar.spec.ts`; `test/products.http.spec.ts` (cùng danh mục, không chứa chính nó) giữ nguyên.
+Ở 50 000 sản phẩm giả, một lần chọn p95 dưới 45 ms (bảng của ADR-245). Bài kiểm thử: `similar.spec.ts`; `test/products.http.spec.ts` (cùng danh mục, không chứa chính nó) giữ nguyên.
 
 ### Kết quả mong đợi → thực tế
 Mong đợi: nhìn trên staging, bốn gợi ý của một polo nữ là polo nữ cùng tầm giá, không bốn bản gần như một.

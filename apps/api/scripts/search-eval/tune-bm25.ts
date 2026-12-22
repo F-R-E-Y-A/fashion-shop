@@ -13,7 +13,7 @@ import {
 } from '../../src/modules/products/search/eval/scoring.js';
 
 /**
- * Hoc tham so BM25F (ADR-242) bang leo toa do (coordinate ascent, Metzler va Croft 2007): lan luot
+ * Hoc tham so BM25F (ADR-245) bang leo toa do (coordinate ascent, Metzler va Croft 2007): lan luot
  * thu tung tham so tren mot luoi gia tri, giu gia tri cho nDCG@10 trung binh cao nhat tren bo DEV,
  * lap toi khi mot vong khong doi gi. Chi doi khi nDCG@10 tang it nhat --min-gain (mac dinh 0,001):
  * 50 cau dev it, muc tang nho hon la nhieu, giu gia tri mac dinh thi de giai thich hon. Bo TEST chi de
@@ -147,7 +147,7 @@ async function main(): Promise<void> {
     ? ' (cay lam viec co thay doi chua commit)'
     : '';
   const out: string[] = [
-    '# Hoc tham so BM25F (ADR-242)\n',
+    '# Hoc tham so BM25F (ADR-245)\n',
     `Xuat bang \`npm run search:tune -w apps/api\` tai commit \`${sha}\`${dirty}, ngay ${new Date().toISOString().slice(0, 10)}. ${catalog.products.length} san pham, bo cau \`bo-cau-v2.json\`, chon tren DEV theo nDCG@${EVAL_K}, chi doi khi tang tu ${minGain}, leo toa do ${seconds} s.\n`,
     '## Tham so\n',
     '| Tham so | Mac dinh | Da hoc |\n|---|---:|---:|',

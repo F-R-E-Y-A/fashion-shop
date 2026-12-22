@@ -39,7 +39,7 @@ const CATALOG = prepareProducts([
   row({ id: 'quan', name: 'Quần polo nữ cotton', cat: 'quan-short', catName: 'Quần short' }),
 ]);
 
-describe('ADR-243 san pham tuong tu: TF-IDF va MMR', () => {
+describe('ADR-246 san pham tuong tu: TF-IDF va MMR', () => {
   it('vector da chuan hoa: cosine voi chinh no bang 1, voi san pham khac nho hon', () => {
     const model = similarModel(CATALOG);
     expect(cosine(model.get('goc')!, model.get('goc')!)).toBeCloseTo(1, 6);

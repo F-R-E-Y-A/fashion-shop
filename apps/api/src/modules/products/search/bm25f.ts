@@ -1,5 +1,5 @@
 /**
- * Diem BM25F cho tim kiem san pham (ADR-242). Ham thuan, khong doc DB.
+ * Diem BM25F cho tim kiem san pham (ADR-245). Ham thuan, khong doc DB.
  *
  * BM25 (Robertson va Zaragoza 2009) cho diem mot tu t trong san pham d:
  *   idf(t) * tf / (k1 + tf)
@@ -45,7 +45,7 @@ export const BM25F_DEFAULTS: Bm25fParams = {
  * Tham so dung that. Da chay leo toa do (coordinate ascent, Metzler va Croft 2007) tren 50 cau bo dev,
  * muc tieu nDCG@10, chi doi khi tang tu 0,001: khong tham so nao dat nguong, nen giu mac dinh; rieng
  * trong so ten la nhay (nDCG@10 dev 0,889 toi 0,904 tren luoi 1 toi 12). Lenh:
- * `npm run search:tune -w apps/api`; ket qua va bang do nhay o ADR-242.
+ * `npm run search:tune -w apps/api`; ket qua va bang do nhay o ADR-245.
  */
 export const BM25F_PARAMS: Bm25fParams = BM25F_DEFAULTS;
 

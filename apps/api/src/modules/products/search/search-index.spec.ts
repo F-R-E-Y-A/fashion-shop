@@ -19,7 +19,7 @@ function indexOf(...docs: IndexDoc[]): InvertedIndex {
 const ids = (scores: ReadonlyMap<string, number>): string[] =>
   [...scores.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => id);
 
-describe('ADR-242 BM25F: cong thuc', () => {
+describe('ADR-245 BM25F: cong thuc', () => {
   it('idf giam khi tu pho bien hon va khong am', () => {
     expect(idf(100, 1)).toBeGreaterThan(idf(100, 10));
     expect(idf(100, 100)).toBeGreaterThan(0);
@@ -40,7 +40,7 @@ describe('ADR-242 BM25F: cong thuc', () => {
   });
 });
 
-describe('ADR-242 chi muc nguoc: khop tu', () => {
+describe('ADR-245 chi muc nguoc: khop tu', () => {
   const index = indexOf(
     doc('a', 'Quần jeans nữ ống rộng'),
     doc('b', 'Áo sơ mi nữ tay dài', 'phối quần jeans rất hợp'),
@@ -78,7 +78,7 @@ describe('ADR-242 chi muc nguoc: khop tu', () => {
   });
 });
 
-describe('ADR-242 nhom tu dong nghia', () => {
+describe('ADR-245 nhom tu dong nghia', () => {
   const index = indexOf(
     doc('jeans-coolmax', 'Quần jeans nam vải coolmax'),
     doc('polo-tt', 'Polo thể thao nam'),
@@ -104,7 +104,7 @@ describe('ADR-242 nhom tu dong nghia', () => {
   });
 });
 
-describe('ADR-242 cap nhat tung phan', () => {
+describe('ADR-245 cap nhat tung phan', () => {
   it('sync chi danh lai san pham moi hay da sua, go san pham da mat', () => {
     const index = indexOf(doc('a', 'Áo polo'), doc('b', 'Quần short'), doc('c', 'Áo khoác'));
     const stats = index.sync([

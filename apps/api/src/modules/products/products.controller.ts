@@ -49,7 +49,7 @@ export class ProductsController {
   }
 
   @Get(':slug/related')
-  @ApiOperation({ summary: 'Sản phẩm tương tự cùng danh mục (TF-IDF và MMR, ADR-243)' })
+  @ApiOperation({ summary: 'Sản phẩm tương tự cùng danh mục (TF-IDF và MMR, ADR-246)' })
   @ApiOkResponse({ type: ProductResponse, isArray: true })
   related(
     @Param() { slug }: ProductSlugParam,

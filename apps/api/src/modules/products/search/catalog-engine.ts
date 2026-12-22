@@ -28,8 +28,8 @@ import { unavailableItems } from './unavailable-items.js';
 /**
  * Bo may loc va xep hang tren danh sach san pham da nap vao bo nho. Ham thuan, khong doc DB:
  * CatalogSearchService nap hang, engine loc, xep, dem facet. Khop tu qua chi muc nguoc va cham diem
- * BM25F (ADR-242, search-index.ts, bm25f.ts); loc va dem facet van quet danh sach trong tien trinh.
- * Nguong nang cap ghi o ADR-019 va ADR-242.
+ * BM25F (ADR-245, search-index.ts, bm25f.ts); loc va dem facet van quet danh sach trong tien trinh.
+ * Nguong nang cap ghi o ADR-019 va ADR-245.
  */
 
 /** Bien the dang ban cua san pham, giu cap (ho mau, co, ton) de loc khong cheo bien the (BUG-030). */
@@ -221,7 +221,7 @@ interface Scoring {
 
 /**
  * Moi nhom la HOAC giua cac tu, cac nhom la VA (cong diem). Diem null = khong qua nhom nao do. Diem
- * moi nhom la BM25F tren chi muc, ca nhom tinh nhu mot tu (ADR-242).
+ * moi nhom la BM25F tren chi muc, ca nhom tinh nhu mot tu (ADR-245).
  */
 function scoreAll(
   products: PreparedProduct[],

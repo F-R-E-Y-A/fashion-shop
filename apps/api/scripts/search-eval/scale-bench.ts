@@ -7,13 +7,13 @@ import { resolve } from 'node:path';
 import { percentile } from '../../src/modules/products/search/eval/scoring.js';
 
 /**
- * Do tai tim kiem voi catalog gia lon (ADR-242, muc A): nhan ban catalog that thanh 10 000 va
+ * Do tai tim kiem voi catalog gia lon (ADR-245, muc A): nhan ban catalog that thanh 10 000 va
  * 50 000 san pham, do thoi gian dung chi muc, cap nhat tung phan khi 1% san pham doi, bo nho, do tre
  * mot luot tim voi 80 cau cua bo-cau-v2.json, va do tre san pham tuong tu.
  *
  *   npm run search:scale -w apps/api [-- --sizes=10000,50000 --old-dist=<duong dan dist cu> --out=<tep.md>]
  *
- * --old-dist tro toi thu muc dist/ cua mot ban truoc ADR-242 (vd. worktree khac da `npm run build`)
+ * --old-dist tro toi thu muc dist/ cua mot ban truoc ADR-245 (vd. worktree khac da `npm run build`)
  * de do bo may cu (quet `includes` tren tung san pham) tren cung du lieu. Chay voi
  * NODE_OPTIONS=--expose-gc de so bo nho on dinh hon.
  */
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
   });
 
   const out: string[] = [
-    '# Do tai tim kiem voi catalog gia (ADR-242)\n',
+    '# Do tai tim kiem voi catalog gia (ADR-245)\n',
     `Xuat bang \`npm run search:scale -w apps/api\` tai commit \`${execSync('git rev-parse --short HEAD').toString().trim()}\`, ngay ${new Date().toISOString().slice(0, 10)}, ${process.version}, may ${execSync('uname -m').toString().trim()}. Catalog that ${base.length} san pham, nhan ban co dinh hat giong. Tim: ${queries.length} cau, moi cau 1 lan lanh + 3 lan nong, do tre tinh tren lan nong; chi muc dung san ngoai lan do. Bo may cu: ${oldEngine ? `\`${oldDist}\`` : 'khong do'}.\n`,
     '| San pham | Chuan bi | Dung chi muc | Cap nhat 1% | Bo nho chi muc | Tu, postings | Tim p50 / p95 (moi) | Tim + facet (moi) | Tim, luon co facet (cu) | Tuong tu p95 |',
     '|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',

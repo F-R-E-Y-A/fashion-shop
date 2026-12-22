@@ -429,7 +429,7 @@ describe('CatalogSearchService: cache catalog theo catalog_revision_seq', () => 
     }
   });
 
-  it('ADR-242: lan nap cu xong muon khong keo chi muc tim kiem lui', async () => {
+  it('ADR-245: lan nap cu xong muon khong keo chi muc tim kiem lui', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
     let rev = '7:t';
     const { service, findMany } = makeCached(() => rev);

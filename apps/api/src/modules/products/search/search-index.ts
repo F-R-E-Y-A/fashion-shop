@@ -4,14 +4,14 @@ import { bm25, type Bm25fParams, type Field, FIELDS, fieldTf, idf } from './bm25
 import { ascii, hasAccent, lower } from './normalize-vi.js';
 
 /**
- * Chi muc nguoc (inverted index) trong bo nho cho tim kiem san pham (ADR-242).
+ * Chi muc nguoc (inverted index) trong bo nho cho tim kiem san pham (ADR-245).
  *
  * Moi tu (token) tro toi danh sach san pham chua no (postings), kem so lan xuat hien o tung truong.
  * Tim mot tu chi doc danh sach cua tu do, khong quet van ban cua ca catalog nhu ban truoc
  * (`String.includes` tren tung san pham). Hai bang tu: ban co dau va ban khong dau, giu luat cu
  * "co dau so ban co dau, khong dau so ban khong dau" (UC-03.2/BR2).
  *
- * Cap nhat tung phan (muc A cua ADR-242): `sync` bam noi dung tung san pham, chi danh lai chi muc
+ * Cap nhat tung phan (muc A cua ADR-245): `sync` bam noi dung tung san pham, chi danh lai chi muc
  * cho san pham moi hay da sua, go san pham da mat. Cong `SearchIndex` de sau nay thay bang chi muc
  * ngoai (OpenSearch, muc C) ma bo hieu cau va bo loc khong doi.
  */
