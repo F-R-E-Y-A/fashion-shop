@@ -6,6 +6,8 @@ export const DEFAULT_SHOP_NAME = 'F.R.E.Y.A.';
 export const DEFAULT_TAX_CODE = '';
 export const DEFAULT_HOTLINE = '';
 export const DEFAULT_FREE_SHIP_THRESHOLD = '500000.00';
+/** ADR-238: thanh vien duoc freeship tu nguong thap hon (gia dinh theo ti le 50/75 cua Nike). */
+export const DEFAULT_MEMBER_FREE_SHIP_THRESHOLD = '350000.00';
 export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
 
 export const HOMEPAGE_SECTION_SOURCES = ['newest', 'featured', 'category', 'search'] as const;

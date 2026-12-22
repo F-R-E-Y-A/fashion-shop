@@ -18,6 +18,7 @@ import { NotificationReminders } from './notification-reminders.worker.js';
 import { NotificationStream } from './notification-stream.service.js';
 import { NotificationsController } from './notifications.controller.js';
 import { NotificationsService } from './notifications.service.js';
+import { WelcomeEmailListener } from './welcome-email.listener.js';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { NotificationsService } from './notifications.service.js';
     NotificationReminders,
     BackInStockService,
     CartAlertsService,
+    WelcomeEmailListener,
   ],
   exports: [NotificationsService],
 })

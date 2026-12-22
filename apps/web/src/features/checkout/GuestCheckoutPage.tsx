@@ -10,7 +10,7 @@ import {
   rememberCartMergeIntent,
   requestErrorText,
 } from '@/core';
-import { AddressForm, type CreateAddressInput } from '@/features/account';
+import { AddressForm, type CreateAddressInput, MemberBenefits } from '@/features/account';
 import { cartKeys } from '@/features/cart';
 import { useAppliedPromotion } from '@/features/promotions';
 
@@ -122,7 +122,7 @@ export function GuestCheckoutPage() {
       return send();
     },
     onSuccess: (order) => {
-      rememberGuestOrder(order.id, order.accessToken);
+      rememberGuestOrder(order.id, order.accessToken, null, committedEmail.trim().toLowerCase());
       removePromotion();
       void client.invalidateQueries({ queryKey: cartKeys.all });
       navigate(`/don-hang/${order.id}`, { replace: true });
@@ -164,6 +164,8 @@ export function GuestCheckoutPage() {
         Bạn có thể mua không cần tài khoản. Đã có tài khoản? {loginLink} để dùng địa chỉ đã lưu và
         mã giảm giá.
       </p>
+      {/* ADR-238 quyen loi 3: noi ro thanh vien duoc gi, so lay tu cai dat; khong chan mua khach. */}
+      <MemberBenefits context="first" title="Thành viên được thêm" className={styles.benefits} />
       <CheckoutSteps current={2} />
       <div className={styles.grid}>
         <div className={styles.main}>

@@ -98,7 +98,7 @@ phân biệt "phiên đã đổi" với lỗi mạng. Trang đổi mật khẩu 
 
 ## Cơ chế ở máy chủ
 
-`AuthService.logout` (`apps/api/src/modules/auth/auth.service.ts:517`) chạy một giao dịch:
+`AuthService.logout` (`apps/api/src/modules/auth/auth.service.ts:523`) chạy một giao dịch:
 
 1. Đọc `userId`, `familyId` của token được gửi lên. Token lạ thì không làm gì.
 2. `SELECT … FOR NO KEY UPDATE` dòng `users` (`lockUserForSessionEnd`, `user-session-lock.ts:45`).

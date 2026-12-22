@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsBoolean,
   IsDateString,
   IsEnum,
   IsInt,
@@ -106,6 +107,15 @@ export class CreateVoucherDto {
   @Max(MAX_INT32, { message: 'Giới hạn mỗi khách hàng vượt quá giới hạn cho phép' })
   @IsOptional()
   perUserLimit?: number;
+
+  @ApiPropertyOptional({
+    description:
+      'ADR-238: mã chào mừng. Chỉ dùng cho đơn đầu tiên đặt bằng tài khoản, mỗi tài khoản và mỗi SĐT nhận hàng một lần; gửi trong email sau khi xác minh email, không hiện ở danh sách mã công khai',
+    example: false,
+  })
+  @IsBoolean({ message: 'Mã chào mừng phải là true hoặc false' })
+  @IsOptional()
+  isWelcome?: boolean;
 
   @ApiPropertyOptional({
     description: 'Thời điểm bắt đầu hiệu lực (chuỗi ISO 8601)',

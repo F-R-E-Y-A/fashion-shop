@@ -170,9 +170,9 @@ Owner: BAO. Domain: Promotion. Classification: Core.
 
 | Table | Columns, constraints and meaning |
 |---|---|
-| vouchers | id PK; code UQ; status default INACTIVE; discount type/value; optional max/min money, limits, dates; timestamps required. |
+| vouchers | id PK; code UQ; status default INACTIVE; discount type/value; optional max/min money, limits, dates; is_welcome boolean default false (welcome code, ADR-243); timestamps required. |
 | promotions | id PK; name; discount type/value; optional max/min money and conditions JSONB; status default INACTIVE; optional dates; timestamps required. |
-| voucher_usages | id PK; voucher_id/order_id required FKs RESTRICT; user_id nullable FK SET NULL; discount_amount decimal required >=0; created_at required; UQ(order_id). |
+| voucher_usages | id PK; voucher_id/order_id required FKs RESTRICT; user_id nullable FK SET NULL; discount_amount decimal required >=0; recipient_phone varchar(20) nullable (welcome code once per phone, ADR-243); created_at required; UQ(order_id); IX(voucher_id, recipient_phone). |
 
 Discount values positive; money limits non-negative; dates valid. Voucher usage is immutable checkout contribution; automatic promotion may also contribute.
 

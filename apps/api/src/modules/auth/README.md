@@ -31,6 +31,7 @@ Admin.1 thêm phân quyền theo vai (`RequireRoles`, `RolesGuard`, `RoleCode`).
 | `RequireRoles(...roles)` | Gắn `AuthGuard` rồi `RolesGuard`. Chưa đăng nhập `401`, thiếu vai `403 FORBIDDEN`. Một vai khớp là đủ. Gắn ở class hoặc method, không cả hai. |
 | `RoleCode`, `ROLE_CODES` | Mã vai `CUSTOMER`, `ADMIN`. Dùng hằng này, không gõ chuỗi vai tay. |
 | `RolesGuard` | Chỉ để `RequireRoles` dùng; gắn riêng mà thiếu metadata thì luôn từ chối. |
+| `AuthEventsService`, `EmailVerifiedListener`, `EmailVerifiedUser` | `onEmailVerified(listener)` để phân hệ khác nghe tài khoản vừa xác minh email (OTP, hoặc tạo mới qua Google/Zalo có email đã xác minh). Phát sau commit, listener lỗi chỉ ghi log. Notifications dùng để gửi email chào mừng mà auth không import notifications ([ADR-243](../../../../../docs/features/promotions/LOG.md#adr-243)). |
 | `OtpService`, `OtpVerifyOutcome` | Phát và kiểm OTP theo `OtpPurpose`, cùng chính sách 6 số, 10 phút, 5 lần thử, 60 giây mới gửi lại. Checkout dùng mục đích `ORDER_LOOKUP` cho tra cứu đơn khách; gửi thư do caller lo ([guest-orders.service.ts:88](../checkout/guest-orders.service.ts#L88)). |
 
 Ví dụ từ `apps/api/src/modules/cart`, module khác chỉ cần import qua public barrel:

@@ -64,6 +64,17 @@
 .formSide > * {
   width: min(420px, 100%);
 }
+.formStack {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+/* ADR-238: nua thuong hieu da co dong quyen loi tu 1024px; duoi muc do moi hien khoi nay. */
+@media (min-width: 1024px) {
+  .mobileBenefits {
+    display: none;
+  }
+}
 
 @media (min-width: 768px) {
   .brandSide {

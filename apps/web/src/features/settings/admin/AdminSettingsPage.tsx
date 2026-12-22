@@ -36,6 +36,7 @@ interface SettingsFormState {
   taxCode: string;
   hotline: string;
   freeShipThreshold: string;
+  memberFreeShipThreshold: string;
   lowStockThreshold: string;
   announcementEnabled: boolean;
   announcementText: string;
@@ -93,6 +94,7 @@ function toFormState(data: AdminShopSettings): SettingsFormState {
     taxCode: data.taxCode,
     hotline: data.hotline,
     freeShipThreshold: String(Math.round(Number(data.freeShipThreshold) || 0)),
+    memberFreeShipThreshold: String(Math.round(Number(data.memberFreeShipThreshold) || 0)),
     lowStockThreshold: String(data.lowStockThreshold),
     announcementEnabled: data.homepage.announcement.enabled,
     announcementText: data.homepage.announcement.text,
@@ -128,6 +130,17 @@ function validateForm(
   const freeShip = Number(form.freeShipThreshold);
   if (!Number.isFinite(freeShip) || freeShip < 0 || freeShip > 100_000_000) {
     return 'Ngưỡng miễn phí vận chuyển phải từ 0 đến 100.000.000 VNĐ.';
+  }
+  // ADR-238 quyen loi 1: may chu tu choi nguong thanh vien cao hon nguong chung; bao truoc o day.
+  if (!form.memberFreeShipThreshold.trim()) {
+    return 'Ngưỡng miễn phí vận chuyển cho thành viên không được để trống.';
+  }
+  const memberFreeShip = Number(form.memberFreeShipThreshold);
+  if (!Number.isFinite(memberFreeShip) || memberFreeShip < 0 || memberFreeShip > 100_000_000) {
+    return 'Ngưỡng miễn phí vận chuyển cho thành viên phải từ 0 đến 100.000.000 VNĐ.';
+  }
+  if (memberFreeShip > freeShip) {
+    return 'Ngưỡng cho thành viên không được cao hơn ngưỡng miễn phí vận chuyển chung.';
   }
   if (!form.lowStockThreshold.trim()) {
     return 'Ngưỡng cảnh báo tồn thấp không được để trống.';
@@ -419,6 +432,7 @@ export function AdminSettingsPage() {
       taxCode: form.taxCode.trim(),
       hotline: form.hotline.trim(),
       freeShipThreshold: Number(form.freeShipThreshold),
+      memberFreeShipThreshold: Number(form.memberFreeShipThreshold),
       lowStockThreshold: Number(form.lowStockThreshold),
       ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
       homepage: {
@@ -590,6 +604,22 @@ export function AdminSettingsPage() {
                 />
                 <span className={styles.hint}>
                   Áp dụng trên tiền hàng sau giảm giá. Đặt 0 để miễn phí vận chuyển mọi đơn.
+                </span>
+              </label>
+
+              <label className={styles.field}>
+                <span>Ngưỡng miễn phí vận chuyển cho thành viên (VNĐ)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000000}
+                  step={1000}
+                  value={form.memberFreeShipThreshold}
+                  onChange={(e) => updateField('memberFreeShipThreshold', e.target.value)}
+                />
+                <span className={styles.hint}>
+                  Áp cho đơn đặt khi đăng nhập; không cao hơn ngưỡng chung. Giỏ hàng của khách hiện
+                  lời mời đăng nhập theo mức này.
                 </span>
               </label>
 

@@ -9,6 +9,7 @@ import { GhnCarrierGateway } from '../src/modules/shipping/ghn.carrier.js';
 import { ShippingDestinationService, ShippingService } from '../src/modules/shipping/index.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { membersUseGuestFreeShipThreshold } from './helpers/settings.js';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const ghnError = (code_message: string, message: string) =>
@@ -52,6 +53,7 @@ describe('UC-01.6 + UC-07.1 ADR-239 kiểm địa chỉ với GHN (PostgreSQL)',
 
   beforeEach(async () => {
     await resetDatabase(t.prisma);
+    await membersUseGuestFreeShipThreshold(t.prisma);
     await t.resetRateLimits();
     ghnCalls.length = 0;
     preview = () => json({ code: 200, data: { order_code: '', total_fee: 22000 } });

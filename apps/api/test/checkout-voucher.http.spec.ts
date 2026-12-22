@@ -9,6 +9,7 @@ import { DiscountType, VoucherStatus } from '../src/modules/promotions/promotion
 import { ShippingService } from '../src/modules/shipping/index.js';
 import { createTestApp, type TestApp } from './helpers/create-test-app.js';
 import { resetDatabase } from './helpers/db.js';
+import { membersUseGuestFreeShipThreshold } from './helpers/settings.js';
 
 describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot khi huy (PostgreSQL)', () => {
   let t: TestApp;
@@ -35,6 +36,7 @@ describe('UC-07.2 checkout ap voucher: server tinh lai, luu vao don, tra luot kh
   });
   beforeEach(async () => {
     await resetDatabase(t.prisma);
+    await membersUseGuestFreeShipThreshold(t.prisma);
     const user = await t.prisma.user.create({
       data: { email: 'voucher@fixture.test', passwordHash: 'not-used', status: 'ACTIVE' },
     });

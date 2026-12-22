@@ -433,6 +433,8 @@ model Voucher {
   perUserLimit      Int?          @map("per_user_limit")
   startsAt          DateTime?     @map("starts_at") @db.Timestamptz(3)
   endsAt            DateTime?     @map("ends_at") @db.Timestamptz(3)
+  /// ADR-238 quyen loi 5: ma chao mung, chi don dau dat bang tai khoan, moi SDT nhan hang mot lan.
+  isWelcome         Boolean       @default(false) @map("is_welcome")
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -467,12 +469,15 @@ model VoucherUsage {
   orderId        String   @unique @map("order_id") @db.Uuid
   userId         String?  @map("user_id") @db.Uuid
   discountAmount Decimal  @map("discount_amount") @db.Decimal(12, 2)
+  /// ADR-238: SDT nhan hang cua don, de chan ma chao mung dung lai qua tai khoan khac.
+  recipientPhone String?  @map("recipient_phone") @db.VarChar(20)
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   voucher Voucher @relation(fields: [voucherId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   user    User?   @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
 
+  @@index([voucherId, recipientPhone])
   @@map("voucher_usages")
   @@schema("public")
 }

@@ -73,6 +73,10 @@ export class QuoteResponse {
       'Nguong tien hang sau giam de mien phi van chuyen (VND) tu cai dat shop; 0 la mien phi moi don',
   })
   freeShippingThreshold?: number;
+  @ApiPropertyOptional({
+    description: 'ADR-238: nguong freeship cua thanh vien (VND), de web moi khach dang nhap',
+  })
+  memberFreeShippingThreshold?: number;
   @ApiProperty() totalAmount!: string;
   @ApiProperty() paymentConfigured!: boolean;
   @ApiProperty({ type: [GatewayResponse] }) gateways!: GatewayResponse[];

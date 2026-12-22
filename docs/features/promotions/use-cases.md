@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá — đặc tả use case
-updated: 2026-12-18
+updated: 2026-12-21
 status: đang dùng
 owner: Duy
 ---
@@ -28,6 +28,8 @@ owner: Duy
 - **AC6** (thuận) Giỏ tự áp ưu đãi giảm nhiều tiền nhất. Khách có thể chọn mã khác và giữ mã đó khi còn đủ điều kiện. Checkout nhận mã đã áp và tính lại số tiền.
 - **AC7** (biên) Sau khi đổi lựa chọn, biến thể hoặc số lượng, giỏ tính lại. Nếu mã đang dùng mất điều kiện, giỏ bỏ mã và báo lý do.
 - **AC8** (biên) Tóm tắt giỏ gợi ý "mua thêm X để giảm Y" với mã gần nhất mà mua thêm thì dùng được và giảm nhiều hơn ưu đãi đang có ([ADR-199](LOG.md#adr-199)).
+- **AC9** (âm) Mã chào mừng chỉ dùng cho đơn đầu tiên đặt bằng tài khoản; mỗi tài khoản và mỗi SĐT nhận hàng một lần; đơn khách đã gắn vào tài khoản không làm mất mã ([ADR-243](LOG.md#adr-243)).
+- **AC10** (thuận) Mã chào mừng không có trong danh sách mã công khai; ở giỏ chỉ hiện khi thành viên dùng được; khối quyền lợi chỉ thấy số tiền; mã gửi trong email sau khi xác minh email ([ADR-243](LOG.md#adr-243)).
 
 ## UC-10.2 · Quản trị mã giảm giá (Admin Vouchers)
 
@@ -67,6 +69,7 @@ Là một **quản trị viên (ADMIN)**, tôi muốn **quản lý danh sách, t
 - **AC3.4 (âm)**: Từ chối nếu thời gian kết thúc trước hoặc bằng thời gian bắt đầu (`endsAt <= startsAt`) bằng `400 Bad Request`.
 - **AC3.5 (âm)**: Báo lỗi `409 Conflict` nếu mã voucher đã tồn tại trong hệ thống (kiểm tra trước và bắt lỗi vi phạm unique constraint `P2002`).
 - **AC3.6 (biên)**: Cơ chế kết quả chưa rõ (uncertain outcome): Khi gửi yêu cầu tạo mới gặp lỗi mạng/timeout/5xx, hệ thống lưu marker tạm thời, tạm khóa nút tạo để chống submit trùng lặp, và cung cấp nút "Kiểm tra lại" để đối chiếu thực tế trên máy chủ qua GET.
+- **AC3.7 (thuận)**: Admin bật "Mã chào mừng thành viên mới" (`isWelcome`) ở trang tạo và trang chi tiết; mã có cờ này theo luật UC-07.2/AC9, AC10 ([ADR-243](LOG.md#adr-243)).
 
 #### UC-10.2/AC4: Chi tiết, Cập nhật & Kiểm soát tương tranh CAS
 - **AC4.1 (thuận)**: Hiển thị đầy đủ thông tin chi tiết voucher cùng số lượt đã sử dụng thực tế (`usageCount`).

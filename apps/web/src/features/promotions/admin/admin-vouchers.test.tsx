@@ -38,6 +38,7 @@ const sampleVoucher1: AdminVoucher = {
   minOrderAmount: '300000',
   usageLimit: 200,
   perUserLimit: 2,
+  isWelcome: false,
   usageCount: 15,
   startsAt: '2026-06-01T10:30:45.123Z',
   endsAt: '2026-12-31T23:59:59.987Z',
@@ -55,6 +56,7 @@ const sampleVoucher2: AdminVoucher = {
   minOrderAmount: '200000',
   usageLimit: null,
   perUserLimit: 1,
+  isWelcome: false,
   usageCount: 0,
   startsAt: null,
   endsAt: null,
@@ -177,6 +179,7 @@ function setupBackend() {
           minOrderAmount: null,
           usageLimit: null,
           perUserLimit: 1,
+          isWelcome: false,
           usageCount: 0,
           startsAt: body.startsAt ?? null,
           endsAt: body.endsAt ?? null,
@@ -491,6 +494,27 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       });
     });
 
+    it('UC-10.2/AC3.7 ô Mã chào mừng (ADR-238) gửi isWelcome khi tạo mã', async () => {
+      const backend = setupBackend();
+      const user = userEvent.setup();
+      mountVouchers('/admin/vouchers/new');
+
+      await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
+      await user.type(screen.getByLabelText(/Mã voucher/), 'CHAOMUNG50');
+      await user.type(screen.getByLabelText(/Giá trị giảm/), '15');
+      const welcome = screen.getByLabelText('Mã chào mừng thành viên mới');
+      expect(welcome).not.toBeChecked();
+      await user.click(welcome);
+      await user.click(screen.getByRole('button', { name: 'Tạo mã giảm giá' }));
+
+      await waitFor(() => {
+        const created = backend.requests.find(
+          (r) => r.path === '/api/admin/vouchers' && r.method === 'POST',
+        );
+        expect(created?.body).toMatchObject({ code: 'CHAOMUNG50', isWelcome: true });
+      });
+    });
+
     it('Regression P2 #3: Form tạo mới gặp lỗi mạng/500 lưu marker uncertain, khóa submit và đối chiếu qua GET recheck', async () => {
       const backend = setupBackend();
       let failPost = true;
@@ -508,6 +532,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
             minOrderAmount: null,
             usageLimit: null,
             perUserLimit: null,
+            isWelcome: false,
             usageCount: 0,
             startsAt: null,
             endsAt: null,

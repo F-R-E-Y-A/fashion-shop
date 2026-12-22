@@ -1,6 +1,6 @@
 ---
 title: Phân hệ thông báo — bản đồ và ma trận đa kênh
-updated: 2026-12-07
+updated: 2026-12-21
 status: đang dùng
 owner: Duy
 ---
@@ -44,6 +44,7 @@ Nguyên tắc an toàn nội dung email & liên kết:
 - Khách có thể tắt từng loại thông báo in-app. Trả hàng hoặc đánh giá được duyệt dẫn đến trang tài khoản tương ứng. Nhắc mã giảm giá dẫn đến giỏ hàng, nơi khách chọn mã theo điều kiện đơn. [notifications.service.ts:212](../../../apps/api/src/modules/notifications/notifications.service.ts#L212) · [admin-returns.service.ts:117](../../../apps/api/src/modules/returns/admin-returns.service.ts#L117) · [admin-reviews.service.ts:111](../../../apps/api/src/modules/reviews/admin-reviews.service.ts#L111) · [notification-reminders.worker.ts:157](../../../apps/api/src/modules/notifications/notification-reminders.worker.ts#L157)
 - Chuông dùng SSE có Bearer, nối lại theo cursor và chuyển sang polling 30 giây khi luồng không cập nhật được. Thao tác đọc đồng bộ qua `BroadcastChannel`. [useNotificationRealtime.ts:12](../../../apps/web/src/features/notifications/useNotificationRealtime.ts#L12) · [NotificationBell.tsx:99](../../../apps/web/src/features/notifications/components/NotificationBell.tsx#L99) · [notification-updates.ts:1](../../../apps/web/src/features/notifications/notification-updates.ts#L1)
 - Biến thể hết hàng: khách đã đăng nhập bấm "Báo khi có hàng" trên trang sản phẩm. Khi có hàng lại, khách nhận đúng một thông báo `BACK_IN_STOCK` và một email dẫn về đúng màu, cỡ; biến thể ngừng bán thì đăng ký bị hủy kèm thông báo. Tắt loại này chỉ tắt in-app, email vẫn gửi vì khách chủ động đăng ký. [UC-13.4](../inventory/use-cases.md) · [back-in-stock.service.ts:143](../../../apps/api/src/modules/notifications/back-in-stock.service.ts#L143) · [BackInStockButton.tsx:39](../../../apps/web/src/features/notifications/components/BackInStockButton.tsx#L39)
+- Email chào mừng: tài khoản vừa xác minh email nhận một thông báo `SYSTEM` và một email kèm mã chào mừng đang chạy (không có mã thì chỉ chào mừng). [welcome-email.listener.ts:40](../../../apps/api/src/modules/notifications/welcome-email.listener.ts#L40) · [ADR-243](../promotions/LOG.md#adr-243)
 - Món trong giỏ của khách đã đăng nhập: worker quét 5 phút một lần, báo `CART_PRICE_DROP` khi giá xuống dưới giá khách đã thêm hoặc xác nhận, `CART_LOW_STOCK` khi khả dụng còn từ 1 tới ngưỡng `CART_LOW_STOCK_THRESHOLD`. Mỗi loại tối đa một thông báo mỗi ngày, gom nhiều món, dẫn tới `/gio-hang`. Mốc đã báo nằm ở `notification_cart_alerts`, không ghi vào giỏ. [UC-15.1/AC7–AC10](use-cases.md) · [cart-alerts.service.ts:63](../../../apps/api/src/modules/notifications/cart-alerts.service.ts#L63) · [cart-alerts.rules.ts:36](../../../apps/api/src/modules/notifications/cart-alerts.rules.ts#L36) · [notification-reminders.worker.ts:25](../../../apps/api/src/modules/notifications/notification-reminders.worker.ts#L25)
 
 ## Quyết định liên quan

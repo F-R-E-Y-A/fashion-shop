@@ -7,6 +7,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,6 +19,7 @@ import type { Env } from '../../infra/config/env.js';
 import { webPublicOrigin } from '../../infra/config/env.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { REDIS_CLIENT } from '../../infra/redis/redis.module.js';
+import { AuthEventsService } from './auth-events.service.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import type { AuthenticatedUserResponse } from './dto/auth.response.js';
 import type {
@@ -118,6 +120,7 @@ export class OAuthService {
     private readonly totp: TotpService,
     private readonly gateway: OAuthProviderGateway,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Optional() private readonly events?: AuthEventsService,
   ) {}
 
   private oauthStateKey(nonce: string): string {
@@ -547,6 +550,9 @@ export class OAuthService {
           include: { userRoles: { include: { role: { select: { code: true } } } } },
         }),
       );
+      // ADR-238: tai khoan moi qua Google/Zalo co email da xac minh cung nhan email chao mung.
+      if (hasVerifiedEmail)
+        await this.events?.emailVerified({ id: created.id, email: created.email });
       return { user: created, isNewUser: true, linkedExistingAccount: false };
     } catch (error) {
       // Xu ly race condition neu 2 request callback den cung luc cho cung email/providerUserId

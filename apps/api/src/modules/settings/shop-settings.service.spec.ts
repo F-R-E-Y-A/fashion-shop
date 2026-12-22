@@ -182,6 +182,34 @@ describe('ShopSettingsService', () => {
     });
   });
 
+  it('ADR-238 quyền lợi 1: ngưỡng freeship thành viên mặc định 350.000đ, không cao hơn ngưỡng chung khi đọc', async () => {
+    const { service } = setup({
+      findUnique: vi
+        .fn()
+        .mockResolvedValueOnce(createMockRow({ memberFreeShipThreshold: new Decimal('350000.00') }))
+        .mockResolvedValueOnce(
+          createMockRow({
+            freeShipThreshold: new Decimal('300000.00'),
+            memberFreeShipThreshold: new Decimal('350000.00'),
+          }),
+        ),
+    });
+    const pub = await service.getPublicSettings();
+    expect(pub.memberFreeShipThreshold).toBe('350000.00');
+    // Admin chi ha nguong chung: thanh vien dung so nho hon, khong bao gio chiu nguong cao hon khach.
+    const lowered = await service.getFreeShipThresholds();
+    expect(lowered.member.toFixed(2)).toBe('300000.00');
+    expect(lowered.guest.toFixed(2)).toBe('300000.00');
+  });
+
+  it('ADR-238 quyền lợi 1: gửi ngưỡng thành viên cao hơn ngưỡng chung thì 400, không ghi gì', async () => {
+    const { service, upsert } = setup({ findUnique: vi.fn().mockResolvedValue(createMockRow()) });
+    await expect(
+      service.updateSettings({ memberFreeShipThreshold: 600_000 }, 'admin-uuid-1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(upsert).not.toHaveBeenCalled();
+  });
+
   it('trả 409 SETTINGS_CONFLICT khi expectedUpdatedAt không khớp bản mới nhất', async () => {
     const existing = createMockRow({ updatedAt: new Date('2026-12-03T12:00:00.000Z') });
     const { service } = setup({

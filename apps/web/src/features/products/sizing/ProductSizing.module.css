@@ -405,3 +405,14 @@
   left: 4px;
   bottom: 12%;
 }
+
+/* ADR-238 quyen loi 4: loi moi luu so do vao tai khoan duoi ket qua goi y cua khach. */
+.saveToAccount {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+.saveHint {
+  font-size: 0.82rem;
+  color: var(--muted);
+}

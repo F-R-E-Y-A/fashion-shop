@@ -331,6 +331,8 @@ model ShopSetting {
   taxCode           String   @default("") @map("tax_code") @db.VarChar(32)
   hotline           String   @default("") @map("hotline") @db.VarChar(32)
   freeShipThreshold Decimal  @default(500000) @map("free_ship_threshold") @db.Decimal(12, 2)
+  /// ADR-238 quyen loi 1: nguong freeship cho don dat bang tai khoan; khong cao hon freeShipThreshold.
+  memberFreeShipThreshold Decimal @default(350000) @map("member_free_ship_threshold") @db.Decimal(12, 2)
   lowStockThreshold Int      @default(5) @map("low_stock_threshold")
   homepageConfig    Json?    @map("homepage_config") @db.JsonB
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)

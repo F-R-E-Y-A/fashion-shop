@@ -14,6 +14,7 @@ import { OtpPurpose, Prisma, UserStatus } from '../../generated/prisma/client.js
 import { MailService } from '../../infra/mail/mail.service.js';
 import { describeMailFailure } from '../../infra/mail/smtp-mail.service.js';
 import { PrismaService } from '../../infra/prisma/prisma.service.js';
+import { AuthEventsService } from './auth-events.service.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import type {
   AuthenticatedUserResponse,
@@ -80,6 +81,7 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly limits: AuthRateLimitService,
     @Optional() private readonly totp?: TotpService,
+    @Optional() private readonly events?: AuthEventsService,
   ) {}
 
   /**
@@ -212,6 +214,7 @@ export class AuthService {
     await this.limits.enforce('VERIFY_EMAIL', { ip });
     const email = normalizeEmail(request.email);
 
+    let verifiedUserId: string | null = null;
     const outcome = await this.prisma.$transaction(async (transaction) => {
       const user = await transaction.user.findUnique({
         where: { email },
@@ -220,6 +223,7 @@ export class AuthService {
       if (!user || user.status !== UserStatus.PENDING_VERIFICATION) {
         return { status: 'INVALID' } as const;
       }
+      verifiedUserId = user.id;
 
       const result = await this.otp.verify(transaction, {
         email,
@@ -237,6 +241,8 @@ export class AuthService {
     });
 
     if (outcome.status !== 'VERIFIED') throw this.otpInvalid();
+    // ADR-238: email chao mung kem ma, chay sau commit; loi chi ghi log.
+    if (verifiedUserId) await this.events?.emailVerified({ id: verifiedUserId, email });
     return { verified: true };
   }
 

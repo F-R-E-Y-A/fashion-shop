@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá
-updated: 2026-12-07
+updated: 2026-12-21
 status: đã hoàn thiện voucher, chiến dịch động và tự động đối soát lại trên giỏ hàng
 owner: Duy
 ---
@@ -20,12 +20,14 @@ owner: Duy
 Phân hệ sử dụng 3 bảng đã định nghĩa trong `apps/api/prisma/schema/catalog.prisma`:
 - `vouchers`: Lưu mã giảm giá, kiểu giảm (`PERCENTAGE` / `FIXED_AMOUNT`), giá trị, hạn mức tối thiểu, số lượt dùng toàn sàn và giới hạn mỗi tài khoản. API quản trị có thể cấu hình slug danh mục tùy chọn. Chi tiết tại Swagger. [create-voucher.dto.ts](../../../apps/api/src/modules/promotions/dto/create-voucher.dto.ts)
 - `promotions`: Lưu chương trình khuyến mãi tự động theo cấu hình điều kiện linh hoạt `conditions` (`JsonB`).
-- `voucher_usages`: Ghi nhận bất biến mỗi lượt dùng voucher gắn với đơn hàng (`order_id` duy nhất 1-1).
+- `voucher_usages`: Ghi nhận bất biến mỗi lượt dùng voucher gắn với đơn hàng (`order_id` duy nhất 1-1); `recipient_phone` lưu SĐT nhận hàng của lượt dùng mã chào mừng.
+
+Mã chào mừng ([ADR-243](LOG.md#adr-243), [quyền lợi thành viên](../checkout/member-benefits.md)): voucher có `isWelcome` chỉ dùng cho đơn đầu tiên đặt bằng tài khoản, mỗi tài khoản và mỗi SĐT nhận hàng một lần; không có trong danh sách công khai; ở giỏ chỉ hiện khi thành viên dùng được. `GET /api/promotions/welcome-offer` trả số tiền và đơn tối thiểu, không trả mã. Seed `CHAOMUNG50` (giảm 50.000đ cho đơn từ 300.000đ). `CHAOBANMOI` giữ luật cũ; có tắt khi đã có `CHAOMUNG50` hay không do Duy quyết.
 
 Ranh giới nghiệp vụ:
 - Khách hàng kiểm tra voucher qua `POST /api/promotions/vouchers/apply` (các mã gắn phân khúc khách hàng như `CHAOBANMOI` và `FREYAVIP` đều yêu cầu đăng nhập để kiểm tra lịch sử đơn hàng).
 - Khách hàng xem voucher khả dụng qua `GET /api/promotions/vouchers/available` (`Cache-Control: no-store`, đọc dư 50 dòng rồi lọc các mã đã hết `usageLimit` trước khi cắt 20 mã trả về).
-- Báo giá L11 đọc các món hợp lệ đang chọn từ Cart. Voucher dùng chung bộ kiểm với Checkout. Khuyến mãi tự động dùng chung bộ tính cho giỏ, preview và tạo đơn. [promotions.controller.ts:84](../../../apps/api/src/modules/promotions/promotions.controller.ts#L84), [promotions.service.ts:131](../../../apps/api/src/modules/promotions/promotions.service.ts#L131), [promotions.service.ts:315](../../../apps/api/src/modules/promotions/promotions.service.ts#L315)
+- Báo giá L11 đọc các món hợp lệ đang chọn từ Cart. Voucher dùng chung bộ kiểm với Checkout. Khuyến mãi tự động dùng chung bộ tính cho giỏ, preview và tạo đơn. [promotions.controller.ts:88](../../../apps/api/src/modules/promotions/promotions.controller.ts#L88), [promotions.service.ts:131](../../../apps/api/src/modules/promotions/promotions.service.ts#L131), [promotions.service.ts:332](../../../apps/api/src/modules/promotions/promotions.service.ts#L332)
 - Quản trị viên quản lý voucher qua `/admin/vouchers` (quyền `ADMIN`).
 - Checkout tính lại ưu đãi khi báo giá và đặt đơn, ghi lượt bằng `recordVoucherUsage` trong transaction tạo đơn (khóa `FOR UPDATE`), trả lượt khi đơn huỷ ([ADR-069](../checkout/LOG.md#adr-069)).
 
@@ -33,7 +35,7 @@ Ranh giới nghiệp vụ:
 
 Giao diện và API quản trị voucher cho phép Admin cấu hình và kiểm soát toàn bộ vòng đời mã giảm giá:
 - `GET /api/admin/vouchers`: Danh sách phân trang, tìm kiếm mã (`search`), lọc trạng thái (`status`).
-- `POST /api/admin/vouchers`: Tạo voucher mới (API DTO mặc định `ACTIVE` tại `create-voucher.dto.ts:35`; form tạo mới trên Web Admin đặt mặc định `INACTIVE` để an toàn vận hành).
+- `POST /api/admin/vouchers`: Tạo voucher mới (API DTO mặc định `ACTIVE` tại `create-voucher.dto.ts:36`; form tạo mới trên Web Admin đặt mặc định `INACTIVE` để an toàn vận hành).
 - `GET /api/admin/vouchers/:id`: Chi tiết voucher và số lượt đã sử dụng (`usageCount`).
 - `PATCH /api/admin/vouchers/:id`: Cập nhật cấu hình, điều kiện, chuyển đổi trạng thái (`ACTIVE` / `INACTIVE`).
 

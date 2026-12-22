@@ -18,6 +18,8 @@ Nhập qua [index.ts](index.ts). Khi truyền transaction, caller nhận danh s�
 | `notifyShipmentFailed(info, tx?)` | Ghi thông báo và email khi vận đơn lỗi hoặc hoàn kho ở nhánh trả trước. | Shipping |
 | `publish(recipients)` | Báo qua Redis để instance có stream đọc lại từ Postgres. | Orders, Shipping, Returns, Reviews |
 
+Email chào mừng: `WelcomeEmailListener` đăng ký `AuthEventsService.onEmailVerified` lúc khởi động, đọc `PromotionsService.welcomeVoucher()` rồi `deliver` một thông báo `SYSTEM` kèm email chứa mã, khoá `welcome:<userId>` nên gửi lại không trùng ([welcome-email.listener.ts:40](welcome-email.listener.ts#L40), [ADR-243](../../../../../docs/features/promotions/LOG.md#adr-243)).
+
 Báo món trong giỏ ([ADR-195](../../../../../docs/features/notifications/LOG.md#adr-195)) đọc giỏ qua `CartService.listCustomerCarts` và `holdItems`, giá qua `ProductsService.getVariantsForCart`, khả dụng và hold qua `InventoryService`; mốc đã báo ghi ở bảng riêng của Notifications, không ghi `cart_items`. [cart-alerts.service.ts:63](cart-alerts.service.ts#L63)
 
 [Ma trận sự kiện và kênh](../../../../../docs/features/notifications/README.md)

@@ -94,11 +94,12 @@ export function CheckoutSteps({ current }: { current: 1 | 2 | 3 }) {
 export function CheckoutPage() {
   const { user, authenticatedRequest: request, getSessionEpoch, isMergingCart } = useAuth();
   const settings = usePublicShopSettings();
-  const freeShipNumber = Number(settings.freeShipThreshold);
+  // ADR-238 quyen loi 1: trang nay chi cho thanh vien (CheckoutEntry), nen dung nguong thanh vien.
+  const freeShipNumber = Number(settings.memberFreeShipThreshold);
   const freeShipNote =
     Number.isFinite(freeShipNumber) && freeShipNumber <= 0
       ? 'Miễn phí giao hàng nội địa cho mọi đơn hàng.'
-      : `Phí giao hàng tính theo địa chỉ giao hàng; miễn phí từ ${formatPrice(settings.freeShipThreshold)} tiền hàng sau giảm giá.`;
+      : `Phí giao hàng tính theo địa chỉ giao hàng; thành viên được miễn phí từ ${formatPrice(settings.memberFreeShipThreshold)} tiền hàng sau giảm giá.`;
   const navigate = useNavigate();
   const client = useQueryClient();
   const [selected, setSelected] = useState('');
@@ -659,7 +660,7 @@ export function CheckoutPage() {
               </p>
             )}
             <p className={styles.summaryNote}>
-              {shippingSummaryNote(quote, settings.freeShipThreshold)}
+              {shippingSummaryNote(quote, settings.memberFreeShipThreshold)}
             </p>
             <p className={styles.total}>
               <span>Tổng thanh toán</span>

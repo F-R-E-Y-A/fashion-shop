@@ -20,7 +20,11 @@ import {
 } from './dto/evaluate-promotions.dto.js';
 import { PromotionResponse } from './dto/promotion.dto.js';
 import { ValidateVoucherDto } from './dto/validate-voucher.dto.js';
-import { VoucherApplyResult, VoucherResponse } from './dto/voucher.response.js';
+import {
+  VoucherApplyResult,
+  VoucherResponse,
+  WelcomeOfferEnvelope,
+} from './dto/voucher.response.js';
 import { OptionalAuthGuard } from './optional-auth.guard.js';
 import { PromotionsService } from './promotions.service.js';
 
@@ -100,6 +104,21 @@ export class PromotionsController {
         dto.code,
       )),
     };
+  }
+
+  @Get('welcome-offer')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Ưu đãi chào mừng thành viên mới (ADR-238 quyền lợi 3, 5)',
+    description:
+      'Số tiền và đơn tối thiểu của mã chào mừng đang chạy, để trang đăng ký, đăng nhập, thanh toán khách và trang cảm ơn nêu quyền lợi. Không trả mã: mã chỉ gửi qua email sau khi xác minh. Không có mã đang chạy thì `offer: null`.',
+  })
+  @ApiOkResponse({ type: WelcomeOfferEnvelope })
+  async welcomeOffer(): Promise<WelcomeOfferEnvelope> {
+    const voucher = await this.promotionsService.welcomeVoucher();
+    if (!voucher) return { offer: null };
+    const { code: _code, endsAt: _endsAt, ...offer } = voucher;
+    return { offer };
   }
 
   @Get('active')

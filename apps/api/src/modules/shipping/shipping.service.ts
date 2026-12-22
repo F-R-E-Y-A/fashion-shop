@@ -28,7 +28,11 @@ import {
 } from '../orders/index.js';
 import { PaymentsService } from '../payments/index.js';
 import { PromotionsService } from '../promotions/index.js';
-import { DEFAULT_FREE_SHIP_THRESHOLD, ShopSettingsService } from '../settings/index.js';
+import {
+  DEFAULT_FREE_SHIP_THRESHOLD,
+  DEFAULT_MEMBER_FREE_SHIP_THRESHOLD,
+  ShopSettingsService,
+} from '../settings/index.js';
 import {
   canTransitionShipment,
   type CarrierConfigResponse,
@@ -71,6 +75,8 @@ export interface ShippingQuoteResult {
   source: ShippingFeeSource;
   expectedDeliveryAt: string | null;
   freeShippingThreshold: number;
+  /** ADR-238: nguong cua thanh vien, de web moi khach dang nhap. */
+  memberFreeShippingThreshold: number;
 }
 
 /** Uoc luong can nang kien hang (gram): mac dinh 200g moi san pham, toi thieu 200g (ADR-203). */
@@ -613,7 +619,7 @@ export class ShippingService {
     areaId: string,
     subtotal: string,
     tx?: Prisma.TransactionClient,
-    options?: { carrierQuote?: ResolvedCarrierQuote },
+    options?: { carrierQuote?: ResolvedCarrierQuote; member?: boolean },
   ): Promise<ShippingQuoteResult> {
     const row = await (tx ?? this.prisma).shippingRate.findFirst({
       where: {
@@ -639,9 +645,14 @@ export class ShippingService {
       );
     }
     const baseFee = useGhn ? new Decimal(options!.carrierQuote!.fee!) : tableFee;
-    const freeShipThreshold = this.shopSettings
-      ? await this.shopSettings.getFreeShipThreshold(tx)
-      : new Decimal(DEFAULT_FREE_SHIP_THRESHOLD);
+    // ADR-238 quyen loi 1: don dat bang tai khoan dung nguong thanh vien (khong cao hon nguong chung).
+    const thresholds = this.shopSettings
+      ? await this.shopSettings.getFreeShipThresholds(tx)
+      : {
+          guest: new Decimal(DEFAULT_FREE_SHIP_THRESHOLD),
+          member: new Decimal(DEFAULT_MEMBER_FREE_SHIP_THRESHOLD),
+        };
+    const freeShipThreshold = options?.member ? thresholds.member : thresholds.guest;
     const freeApplied = new Decimal(subtotal).gte(freeShipThreshold);
     return {
       rateId: row.id,
@@ -650,6 +661,7 @@ export class ShippingService {
       source: useGhn ? 'GHN' : 'RATE_TABLE',
       expectedDeliveryAt: useGhn ? (options!.carrierQuote!.expectedDeliveryAt ?? null) : null,
       freeShippingThreshold: freeShipThreshold.toNumber(),
+      memberFreeShippingThreshold: thresholds.member.toNumber(),
     };
   }
 

@@ -21,6 +21,7 @@ import {
   localDateTimeLocalToUtcIso,
   sanitizeAdminReturnUrl,
   type UncertainActionMarker,
+  WELCOME_HINT,
 } from './admin-vouchers.api.js';
 import styles from './AdminVouchers.module.css';
 
@@ -49,6 +50,7 @@ export function AdminVoucherNewPage() {
   const [minOrderAmount, setMinOrderAmount] = useState('');
   const [usageLimit, setUsageLimit] = useState('');
   const [perUserLimit, setPerUserLimit] = useState('');
+  const [isWelcome, setIsWelcome] = useState(false);
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
 
@@ -267,6 +269,7 @@ export function AdminVoucherNewPage() {
       minOrderAmount: minOrderAmount.trim() ? minOrderAmount.trim() : null,
       usageLimit: usageLimit.trim() ? parseInt(usageLimit.trim(), 10) : null,
       perUserLimit: perUserLimit.trim() ? parseInt(perUserLimit.trim(), 10) : null,
+      isWelcome,
       startsAt: startsAt ? localDateTimeLocalToUtcIso(startsAt) : null,
       endsAt: endsAt ? localDateTimeLocalToUtcIso(endsAt) : null,
     };
@@ -540,6 +543,19 @@ export function AdminVoucherNewPage() {
             {validationErrors.perUserLimit && (
               <span className={styles.fieldError}>{validationErrors.perUserLimit}</span>
             )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label className={styles.formLabel} htmlFor="voucher-is-welcome">
+              <input
+                id="voucher-is-welcome"
+                type="checkbox"
+                checked={isWelcome}
+                onChange={(e) => setIsWelcome(e.target.checked)}
+              />{' '}
+              Mã chào mừng thành viên mới
+            </label>
+            <span className={styles.formHint}>{WELCOME_HINT}</span>
           </div>
 
           <div className={styles.formGroup}>

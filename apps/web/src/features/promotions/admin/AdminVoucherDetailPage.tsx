@@ -24,6 +24,7 @@ import {
   utcIsoToLocalDateTimeLocal,
   voucherErrorText,
   voucherStatusBadge,
+  WELCOME_HINT,
 } from './admin-vouchers.api.js';
 import styles from './AdminVouchers.module.css';
 import { useAdminVoucherDetail } from './use-admin-vouchers.js';
@@ -67,6 +68,7 @@ export function AdminVoucherDetailPage() {
   const [minOrderAmount, setMinOrderAmount] = useState('');
   const [usageLimit, setUsageLimit] = useState('');
   const [perUserLimit, setPerUserLimit] = useState('');
+  const [isWelcome, setIsWelcome] = useState(false);
   const [startsAt, setStartsAt] = useState('');
   const [endsAt, setEndsAt] = useState('');
 
@@ -145,6 +147,7 @@ export function AdminVoucherDetailPage() {
     setMinOrderAmount(voucher.minOrderAmount ?? '');
     setUsageLimit(voucher.usageLimit !== null ? String(voucher.usageLimit) : '');
     setPerUserLimit(voucher.perUserLimit !== null ? String(voucher.perUserLimit) : '');
+    setIsWelcome(voucher.isWelcome ?? false);
     setStartsAt(utcIsoToLocalDateTimeLocal(voucher.startsAt));
     setEndsAt(utcIsoToLocalDateTimeLocal(voucher.endsAt));
     setHasConflict(false);
@@ -186,6 +189,7 @@ export function AdminVoucherDetailPage() {
       if (!dirtyFields.has('perUserLimit')) {
         setPerUserLimit(voucher.perUserLimit !== null ? String(voucher.perUserLimit) : '');
       }
+      if (!dirtyFields.has('isWelcome')) setIsWelcome(voucher.isWelcome ?? false);
       if (!dirtyFields.has('startsAt')) setStartsAt(utcIsoToLocalDateTimeLocal(voucher.startsAt));
       if (!dirtyFields.has('endsAt')) setEndsAt(utcIsoToLocalDateTimeLocal(voucher.endsAt));
     } else {
@@ -205,6 +209,7 @@ export function AdminVoucherDetailPage() {
       if (!dirtyFields.has('perUserLimit')) {
         setPerUserLimit(voucher.perUserLimit !== null ? String(voucher.perUserLimit) : '');
       }
+      if (!dirtyFields.has('isWelcome')) setIsWelcome(voucher.isWelcome ?? false);
       if (!dirtyFields.has('startsAt')) setStartsAt(utcIsoToLocalDateTimeLocal(voucher.startsAt));
       if (!dirtyFields.has('endsAt')) setEndsAt(utcIsoToLocalDateTimeLocal(voucher.endsAt));
     }
@@ -449,6 +454,7 @@ export function AdminVoucherDetailPage() {
       minOrderAmount: minOrderAmount.trim() ? minOrderAmount.trim() : null,
       usageLimit: usageLimit.trim() ? parseInt(usageLimit.trim(), 10) : null,
       perUserLimit: perUserLimit.trim() ? parseInt(perUserLimit.trim(), 10) : null,
+      isWelcome,
       startsAt: submittedStartsAt,
       endsAt: submittedEndsAt,
       expectedUpdatedAt: expectedToken ?? voucher.updatedAt,
@@ -554,6 +560,7 @@ export function AdminVoucherDetailPage() {
     setMinOrderAmount(voucher.minOrderAmount ?? '');
     setUsageLimit(voucher.usageLimit !== null ? String(voucher.usageLimit) : '');
     setPerUserLimit(voucher.perUserLimit !== null ? String(voucher.perUserLimit) : '');
+    setIsWelcome(voucher.isWelcome ?? false);
     setStartsAt(utcIsoToLocalDateTimeLocal(voucher.startsAt));
     setEndsAt(utcIsoToLocalDateTimeLocal(voucher.endsAt));
     setDirtyFields(new Set());
@@ -843,6 +850,22 @@ export function AdminVoucherDetailPage() {
             {validationErrors.perUserLimit && (
               <span className={styles.fieldError}>{validationErrors.perUserLimit}</span>
             )}
+          </div>
+
+          <div className={styles.formGroup}>
+            <label className={styles.formLabel} htmlFor="voucher-is-welcome">
+              <input
+                id="voucher-is-welcome"
+                type="checkbox"
+                checked={isWelcome}
+                onChange={(e) => {
+                  setIsWelcome(e.target.checked);
+                  markDirty('isWelcome');
+                }}
+              />{' '}
+              Mã chào mừng thành viên mới
+            </label>
+            <span className={styles.formHint}>{WELCOME_HINT}</span>
           </div>
 
           <div className={styles.formGroup}>

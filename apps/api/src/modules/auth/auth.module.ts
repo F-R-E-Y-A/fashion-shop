@@ -9,6 +9,7 @@ import { RateLimitModule } from '../../infra/rate-limit/rate-limit.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthGuard } from './auth.guard.js';
 import { AuthService } from './auth.service.js';
+import { AuthEventsService } from './auth-events.service.js';
 import { AuthRateLimitService } from './auth-rate-limit.service.js';
 import { GlobalRateLimitGuard } from './global-rate-limit.guard.js';
 import { OAuthService } from './oauth.service.js';
@@ -33,6 +34,7 @@ import { TotpService } from './totp.service.js';
   ],
   controllers: [AuthController],
   providers: [
+    AuthEventsService,
     AuthGuard,
     AuthRateLimitService,
     AuthService,
@@ -47,6 +49,7 @@ import { TotpService } from './totp.service.js';
     { provide: APP_GUARD, useClass: GlobalRateLimitGuard },
   ],
   exports: [
+    AuthEventsService,
     AuthGuard,
     AuthService,
     OAuthService,

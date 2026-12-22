@@ -40,6 +40,11 @@ vi.mock('@/features/notifications', () => ({
   NotificationBell: () => null,
   NotificationPage: () => null,
 }));
+// ADR-238: khoi quyen loi o AuthLayout doc ma chao mung; bai nay dem tung request cua auth nen chan o day.
+vi.mock('@/features/promotions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/promotions')>()),
+  useWelcomeOffer: () => null,
+}));
 vi.mock('@/features/settings', () => ({
   AdminSettingsPage: () => null,
   isExternalHttpUrl: (v: string) => /^https?:\/\//i.test(v.trim()),
@@ -49,6 +54,7 @@ vi.mock('@/features/settings', () => ({
     taxCode: '',
     hotline: '',
     freeShipThreshold: '500000.00',
+    memberFreeShipThreshold: '350000.00',
     homepage: {
       announcement: { enabled: false, text: '', linkUrl: '' },
       hero: {

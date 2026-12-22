@@ -10,6 +10,8 @@ export interface AdminVoucher {
   minOrderAmount: string | null;
   usageLimit: number | null;
   perUserLimit: number | null;
+  /** ADR-238: ma chao mung (don dau bang tai khoan, moi SDT nhan hang mot lan). */
+  isWelcome: boolean;
   usageCount: number;
   startsAt: string | null;
   endsAt: string | null;
@@ -41,6 +43,7 @@ export interface CreateAdminVoucherInput {
   minOrderAmount?: string | null;
   usageLimit?: number | null;
   perUserLimit?: number | null;
+  isWelcome?: boolean;
   startsAt?: string | null;
   endsAt?: string | null;
 }
@@ -54,10 +57,15 @@ export interface UpdateAdminVoucherInput {
   minOrderAmount?: string | null;
   usageLimit?: number | null;
   perUserLimit?: number | null;
+  isWelcome?: boolean;
   startsAt?: string | null;
   endsAt?: string | null;
   expectedUpdatedAt?: string;
 }
+
+/** ADR-238: giai thich o "Ma chao mung" dung chung cho trang tao va trang chi tiet. */
+export const WELCOME_HINT =
+  'Chỉ dùng cho đơn đầu tiên đặt bằng tài khoản; mỗi tài khoản và mỗi số điện thoại nhận hàng một lần. Gửi trong email sau khi khách xác minh email, không hiện ở danh sách mã công khai.';
 
 export interface UncertainActionMarker {
   type: 'create' | 'edit';

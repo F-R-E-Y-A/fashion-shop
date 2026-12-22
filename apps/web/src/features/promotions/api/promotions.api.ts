@@ -1,4 +1,4 @@
-import { apiOptionalAuthRequest } from '@/core';
+import { apiGet, apiOptionalAuthRequest, formatPrice } from '@/core';
 
 export interface Voucher {
   id: string;
@@ -79,7 +79,26 @@ export const promotionKeys = {
   evaluate: (subtotal: string, count: number, itemsSignature = '', actor = 'guest', epoch = 0) =>
     [...promotionKeys.all, 'evaluate', actor, epoch, subtotal, count, itemsSignature] as const,
   activePromotions: () => [...promotionKeys.all, 'active'] as const,
+  welcomeOffer: () => [...promotionKeys.all, 'welcome-offer'] as const,
 };
+
+/** ADR-238 quyen loi 5: so tien cua ma chao mung dang chay; ma chi gui qua email sau xac minh. */
+export interface WelcomeOffer {
+  discountType: 'PERCENTAGE' | 'FIXED_AMOUNT';
+  discountValue: string;
+  maxDiscountAmount: string | null;
+  minOrderAmount: string | null;
+}
+
+export const getWelcomeOffer = async (): Promise<WelcomeOffer | null> =>
+  (await apiGet<{ offer: WelcomeOffer | null }>('/promotions/welcome-offer')).offer;
+
+/** "50.000 ₫" hoac "10%". */
+export function welcomeOfferAmount(offer: WelcomeOffer): string {
+  return offer.discountType === 'PERCENTAGE'
+    ? `${Number(offer.discountValue)}%`
+    : formatPrice(offer.discountValue);
+}
 
 export const getAvailableVouchers = ({ signal }: { signal?: AbortSignal } = {}): Promise<
   Voucher[]

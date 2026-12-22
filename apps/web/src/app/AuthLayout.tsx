@@ -1,6 +1,7 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 
-import { formatPrice, STORE_NAME, STORE_TAGLINE } from '@/core';
+import { STORE_NAME, STORE_TAGLINE } from '@/core';
+import { MemberBenefits, useMemberBenefitLines } from '@/features/account';
 import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './AuthLayout.module.css';
@@ -33,11 +34,10 @@ function SymbolIvory({ className }: { className?: string }) {
 export function AuthLayout() {
   const settings = usePublicShopSettings();
   const shopName = settings.shopName || STORE_NAME;
-  const freeShipNumber = Number(settings.freeShipThreshold);
-  const freeShipPerk =
-    Number.isFinite(freeShipNumber) && freeShipNumber <= 0
-      ? 'Miễn phí vận chuyển cho mọi đơn hàng'
-      : `Miễn phí vận chuyển cho đơn từ ${formatPrice(settings.freeShipThreshold)}`;
+  // ADR-238 quyen loi 3: cac dong cam ket la quyen loi thanh vien, so lay tu cai dat va ma chao mung.
+  const benefits = useMemberBenefitLines('first');
+  const { pathname } = useLocation();
+  const signUpOrIn = pathname === '/login' || pathname === '/register';
 
   return (
     <div className={styles.shell}>
@@ -62,14 +62,19 @@ export function AuthLayout() {
             Đăng nhập để đồng bộ giỏ hàng, lưu địa chỉ và theo dõi đơn của bạn.
           </p>
         </div>
-        <ul className={styles.perks}>
-          <li>{freeShipPerk}</li>
-          <li>Trả hàng trong 15 ngày kể từ khi nhận</li>
-          <li>Thanh toán linh hoạt qua VNPAY, MoMo và COD</li>
+        <ul className={styles.perks} aria-label="Quyền lợi thành viên">
+          {benefits.map((line) => (
+            <li key={line.key}>{line.text}</li>
+          ))}
         </ul>
       </aside>
       <main className={styles.formSide}>
-        <Outlet />
+        {/* Duoi 1024px nua thuong hieu an cac dong cam ket: hien khoi quyen loi o dau bieu mau,
+            chi o dang nhap va dang ky (trang OTP, quen mat khau khong can loi moi). */}
+        <div className={styles.formStack}>
+          {signUpOrIn && <MemberBenefits context="first" className={styles.mobileBenefits} />}
+          <Outlet />
+        </div>
       </main>
     </div>
   );

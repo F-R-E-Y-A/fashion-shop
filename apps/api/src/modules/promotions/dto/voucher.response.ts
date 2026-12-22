@@ -76,6 +76,9 @@ export class VoucherResponse {
   @ApiPropertyOptional({ description: 'Giới hạn lượt dùng mỗi tài khoản', example: 1 })
   perUserLimit!: number | null;
 
+  @ApiProperty({ description: 'ADR-238: mã chào mừng (đơn đầu, mỗi SĐT một lần)', example: false })
+  isWelcome!: boolean;
+
   @ApiProperty({ description: 'Số lượt đã sử dụng', example: 15 })
   usageCount!: number;
 
@@ -107,4 +110,24 @@ export class VoucherListResponse implements Page<VoucherResponse> {
 
   @ApiProperty({ description: 'Tổng số trang', example: 3 })
   totalPages!: number;
+}
+
+/** ADR-238: ưu đãi chào mừng cho trang quyền lợi. Không có mã: mã chỉ gửi qua email sau khi xác minh. */
+export class WelcomeOfferResponse {
+  @ApiProperty({ enum: ['PERCENTAGE', 'FIXED_AMOUNT'], example: 'FIXED_AMOUNT' })
+  discountType!: string;
+
+  @ApiProperty({ example: '50000.00' })
+  discountValue!: string;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  maxDiscountAmount!: string | null;
+
+  @ApiPropertyOptional({ example: '300000.00', nullable: true })
+  minOrderAmount!: string | null;
+}
+
+export class WelcomeOfferEnvelope {
+  @ApiPropertyOptional({ type: WelcomeOfferResponse, nullable: true })
+  offer!: WelcomeOfferResponse | null;
 }
