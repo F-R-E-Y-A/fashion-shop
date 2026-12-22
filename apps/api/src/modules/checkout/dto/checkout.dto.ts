@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -15,7 +15,33 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { PageQuery } from '../../../common/pagination/page.query.js';
 import { type GatewayCode, gatewayCodes } from '../../payments/index.js';
+import type { AdminOrderStatus } from './admin-orders.dto.js';
+
+export const MY_ORDER_TABS = ['all', 'pending', 'shipping', 'delivered', 'cancelled'] as const;
+export type MyOrderTab = (typeof MY_ORDER_TABS)[number];
+
+/** Nhom trang thai cho bo loc tab trang Don hang cua toi; khop nhan the tren storefront. */
+export const MY_ORDER_TAB_STATUSES: Record<
+  Exclude<MyOrderTab, 'all'>,
+  readonly AdminOrderStatus[]
+> = {
+  pending: ['PENDING_PAYMENT', 'PENDING_CONFIRMATION', 'CONFIRMED', 'PAYMENT_REVIEW'],
+  shipping: ['PROCESSING', 'SHIPPED'],
+  delivered: ['DELIVERED'],
+  cancelled: ['CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'],
+};
+
+export class ListMyOrdersQuery extends PageQuery {
+  @ApiPropertyOptional({
+    enum: MY_ORDER_TABS,
+    description: 'Nhóm trạng thái đơn hàng cần lọc trên trang Đơn hàng của tôi',
+  })
+  @IsOptional()
+  @IsIn(MY_ORDER_TABS)
+  tab?: MyOrderTab;
+}
 
 const lowercaseUuid = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim().toLowerCase() : value;

@@ -1,4 +1,9 @@
-import { apiOptionalAuthRequest, hasAccessToken } from '@/core';
+import {
+  apiOptionalAuthRequest,
+  type CartMergeIntent,
+  type CartMergeSummary,
+  hasAccessToken,
+} from '@/core';
 import type { Product } from '@/features/products';
 import type { CartOffers } from '@/features/promotions';
 
@@ -29,6 +34,8 @@ export interface Cart {
   itemCount: number;
   selectedItemCount: number;
   discountAmount: string;
+  /** Chi co trong ket qua `POST /cart/merge` (ADR-237). */
+  merge?: CartMergeSummary;
 }
 
 /** Lay headers dinh danh gio hang cho khach vang lai tu localStorage (neu co). */
@@ -96,6 +103,16 @@ export const addToCart = (variantId: string, quantity = 1): Promise<Cart> => {
   });
 };
 
+/** Mua ngay: chi chon rieng bien the nay voi so luong da chon, giu lai cac mon khac o trang thai bo chon. */
+export const buyNowCartItem = (variantId: string, quantity = 1): Promise<Cart> => {
+  ensureGuestToken();
+  return apiOptionalAuthRequest<Cart>('/cart/items', {
+    method: 'POST',
+    body: { variantId, quantity, buyNow: true },
+    headers: cartHeaders(),
+  });
+};
+
 export const updateCartItem = (variantId: string, quantity: number): Promise<Cart> =>
   apiOptionalAuthRequest<Cart>(`/cart/items/${variantId}`, {
     method: 'PATCH',
@@ -159,11 +176,16 @@ export const clearCart = (): Promise<{ ok: boolean }> =>
     headers: cartHeaders(),
   });
 
-export const mergeCart = (guestToken?: string): Promise<Cart | null> => {
+/** ADR-237: `intent` quyet dinh mon trung lay so lon hon (`browse`) hay lay dung lua chon cua phien khach (`checkout`). */
+export const mergeCart = (
+  guestToken?: string,
+  intent: CartMergeIntent = 'browse',
+): Promise<Cart | null> => {
   const token = guestToken ?? localStorage.getItem('guestToken');
   if (!token) return Promise.resolve(null);
   return apiOptionalAuthRequest<Cart>('/cart/merge', {
     method: 'POST',
     headers: { 'x-guest-token': token },
+    body: { intent },
   });
 };

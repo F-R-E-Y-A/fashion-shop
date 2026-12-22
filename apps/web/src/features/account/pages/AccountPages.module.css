@@ -163,6 +163,16 @@
   composes: field from '@/ui/StoreKit.module.css';
   min-width: 0;
 }
+/* Nhan va cau loi cua mot o: cau loi nam ngoai label de khong lan vao ten o (ADR-239). */
+.fieldGroup {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+.fieldError {
+  composes: fieldError from '@/ui/StoreKit.module.css';
+}
 .input[readonly] {
   background: transparent;
   color: var(--muted);

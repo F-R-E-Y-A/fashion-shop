@@ -1,13 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
-import { formatPrice, requestErrorText } from '@/core';
+import {
+  clearCartMergeNotice,
+  formatPrice,
+  onCartMergeNotice,
+  peekCartMergeNotice,
+  requestErrorText,
+} from '@/core';
 import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
 import { getPublicShopSettings, settingsKeys } from '@/features/settings';
-import { ErrorNote, VariantPicker } from '@/ui';
+import { ConfirmDialog, ErrorNote, VariantPicker } from '@/ui';
 
 import {
   acknowledgeCartPrice,
@@ -25,6 +31,7 @@ import {
 import { useCartMutation } from '../api/useCartMutation.js';
 import { useCartOffers } from '../api/useCartOffers.js';
 import { CartSuggestions } from '../components/CartSuggestions.js';
+import { cartMergeNoticeText } from './cart-merge-notice.js';
 import styles from './CartPage.module.css';
 
 /** Bieu tuong net manh dung trong dong hang; trang tri nen an voi trinh doc man hinh. */
@@ -298,7 +305,21 @@ function CartItemRow({
 
 export function CartPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const auth = useOptionalAuth();
+  // ADR-237: bao "Da gop N mon" mot lan sau khi dang nhap. Doc trong initializer, xoa trong effect:
+  // StrictMode goi initializer hai lan, xoa ngay o do thi lan thu hai mat thong bao. Khach mo gio
+  // truoc khi request gop tra ve thi nghe su kien luu ket qua de hien ngay.
+  const [mergeNotice, setMergeNotice] = useState(peekCartMergeNotice);
+  useEffect(() => onCartMergeNotice(() => setMergeNotice(peekCartMergeNotice())), []);
+  useEffect(() => {
+    if (mergeNotice) clearCartMergeNotice();
+  }, [mergeNotice]);
+  const initialReorderNotice =
+    (location.state as { reorderNotice?: string } | null)?.reorderNotice ?? null;
+  const [reorderNotice, setReorderNotice] = useState<string | null>(initialReorderNotice);
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
   // Chi DOC cai dat cua hang ma khung StoreLayout da nap (enabled: false): trang gio khong goi them
   // API nao. Chua co du lieu (dang nap, nap loi) thi khong ve thanh tien do, khong dung nguong mac dinh.
   const settings = useQuery({
@@ -353,6 +374,7 @@ export function CartPage() {
   const error = mutations.find((mutation) => mutation.error)?.error;
   // BUG-079: xoa loi cu cua cac mutation anh em ngay khi nguoi dung thuc hien thao tac gio moi.
   const clearMutationErrors = () => {
+    setReorderNotice(null);
     for (const mutation of mutations) {
       if (mutation.error) mutation.reset();
     }
@@ -460,9 +482,19 @@ export function CartPage() {
             {requestErrorText(error, 'mutation')}
           </p>
         )}
+        {mergeNotice && (
+          <p className={styles.notice} role="status" data-testid="cart-merge-notice">
+            {cartMergeNoticeText(mergeNotice)}
+          </p>
+        )}
         {offers.notice && (
           <p className={styles.notice} role="status">
             {offers.notice}
+          </p>
+        )}
+        {reorderNotice && (
+          <p className={styles.notice} role="status">
+            {reorderNotice}
           </p>
         )}
       </div>
@@ -574,11 +606,12 @@ export function CartPage() {
               Đơn hàng của tôi
             </Link>
             <button
+              ref={clearButtonRef}
               type="button"
               className={styles.clear}
               onClick={() => {
                 clearMutationErrors();
-                clearMut.mutate();
+                setConfirmingClear(true);
               }}
               disabled={busy}
             >
@@ -587,6 +620,29 @@ export function CartPage() {
           </div>
         </aside>
       </div>
+      {confirmingClear && (
+        <ConfirmDialog
+          open
+          title="Xóa toàn bộ giỏ hàng?"
+          subject={`${cart.itemCount} sản phẩm trong giỏ hiện tại`}
+          impacts={[
+            'Tất cả sản phẩm đang có trong giỏ sẽ bị xóa khỏi danh sách.',
+            'Không hoàn tác được: bạn sẽ cần chọn lại sản phẩm nếu muốn mua sau.',
+          ]}
+          confirmLabel="Xóa toàn bộ"
+          cancelLabel="Giữ lại"
+          pendingLabel="Đang xóa…"
+          tone="danger"
+          pending={clearMut.isPending}
+          onConfirm={() =>
+            clearMut.mutate(undefined, {
+              onSettled: () => setConfirmingClear(false),
+            })
+          }
+          onClose={() => setConfirmingClear(false)}
+          returnFocusRef={clearButtonRef}
+        />
+      )}
     </div>
   );
 }

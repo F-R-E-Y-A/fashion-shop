@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AdminLayout } from './AdminLayout.js';
+import { ADMIN_NAV_GROUPS_KEY } from './AdminNavigation.js';
 
 const mockUserState = {
   user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
@@ -30,6 +31,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   document.documentElement.style.overflow = '';
   window.localStorage.removeItem('freya_admin_theme');
+  window.localStorage.removeItem(ADMIN_NAV_GROUPS_KEY);
   mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
@@ -124,7 +126,9 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     mount();
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: 'Mở điều hướng quản trị' }));
-    await user.click(within(screen.getByRole('dialog')).getByRole('link', { name: 'Đơn hàng' }));
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: /Bán hàng & Hậu mãi/ }));
+    await user.click(within(dialog).getByRole('link', { name: 'Đơn hàng' }));
     expect(await screen.findByRole('heading', { name: 'Đơn hiện có' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Đơn hàng' })).toHaveAttribute('aria-current', 'page');
@@ -202,10 +206,22 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
     expect(within(breadcrumb).getByText(label)).toHaveAttribute('aria-current', 'page');
   });
-  it('UC-02.1/AC9 chỉ có menu đã hoạt động và tài khoản từ phiên, không thêm chức năng mẫu', () => {
+  it('UC-02.1/AC9 gom đủ 5 nhóm với 18 menu đã hoạt động và tài khoản từ phiên, không thêm chức năng mẫu', async () => {
     media();
     mount();
+    const user = userEvent.setup();
     const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    // Mặc định khi ở /admin/users: ghim mở Tổng quan và tự mở Hệ thống, 3 nhóm còn lại đóng gọn.
+    expect(within(nav).getByText('Tổng quan', { selector: 'p' })).toBeInTheDocument();
+    expect(within(nav).getByRole('button', { name: /Hệ thống/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    for (const groupName of ['Bán hàng & Hậu mãi', 'Sản phẩm & Kho', 'Tiếp thị']) {
+      const btn = within(nav).getByRole('button', { name: new RegExp(groupName) });
+      expect(btn).toHaveAttribute('aria-expanded', 'false');
+      await user.click(btn);
+    }
     expect(
       within(nav)
         .getAllByRole('link')
@@ -213,19 +229,19 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     ).toEqual([
       '/admin',
       '/admin/reports',
-      '/admin/inventory',
-      '/admin/categories',
-      '/admin/products',
-      '/admin/looks',
-      '/admin/size-charts',
-      '/admin/promotions',
-      '/admin/vouchers',
-      '/admin/users',
       '/admin/orders',
-      '/admin/reviews',
       '/admin/returns',
       '/admin/refunds',
       '/admin/cod-reconciliation',
+      '/admin/reviews',
+      '/admin/products',
+      '/admin/categories',
+      '/admin/inventory',
+      '/admin/size-charts',
+      '/admin/looks',
+      '/admin/promotions',
+      '/admin/vouchers',
+      '/admin/users',
       '/admin/audit-logs',
       '/admin/security',
       '/admin/settings',
@@ -233,25 +249,99 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     expect(screen.getByText('admin@example.test')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Cửa hàng/ })).toHaveAttribute('href', '/');
   });
-  it('PH-03 #198, ADR-224: vai STAFF ẩn các mục chỉ dành cho ADMIN (người dùng, mã giảm giá, trả hàng, hoàn tiền, nhật ký, bảo mật 2FA)', () => {
+  it('PH-03 #198, ADR-224: vai STAFF ẩn hoàn toàn nhóm Hệ thống và các mục chỉ dành cho ADMIN', async () => {
     media();
     mockUserState.user = { id: 'staff-1', email: 'staff@example.test', roles: ['STAFF'] };
     mount('/admin/orders');
+    const user = userEvent.setup();
     const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(nav).queryByRole('button', { name: /Hệ thống/ })).not.toBeInTheDocument();
+    await user.click(within(nav).getByRole('button', { name: /Sản phẩm & Kho/ }));
+    await user.click(within(nav).getByRole('button', { name: /Tiếp thị/ }));
     const hrefs = within(nav)
       .getAllByRole('link')
       .map((link) => link.getAttribute('href'));
-    expect(hrefs).toContain('/admin/orders');
-    expect(hrefs).toContain('/admin/products');
-    expect(hrefs).toContain('/admin/promotions');
+    expect(hrefs).toEqual([
+      '/admin',
+      '/admin/reports',
+      '/admin/orders',
+      '/admin/reviews',
+      '/admin/products',
+      '/admin/categories',
+      '/admin/inventory',
+      '/admin/size-charts',
+      '/admin/promotions',
+    ]);
     expect(hrefs).not.toContain('/admin/vouchers');
+    expect(hrefs).not.toContain('/admin/looks');
     expect(hrefs).not.toContain('/admin/users');
     expect(hrefs).not.toContain('/admin/returns');
     expect(hrefs).not.toContain('/admin/refunds');
+    expect(hrefs).not.toContain('/admin/cod-reconciliation');
     expect(hrefs).not.toContain('/admin/settings');
     expect(hrefs).not.toContain('/admin/audit-logs');
     expect(hrefs).not.toContain('/admin/security');
     expect(screen.getByText('Nhân viên')).toBeInTheDocument();
+  });
+  it('mở tự do nhiều nhóm cùng lúc, lưu trạng thái vào localStorage và khôi phục khi tải lại', async () => {
+    media();
+    const firstMount = mount('/admin/reports');
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    const salesBtn = within(nav).getByRole('button', { name: /Bán hàng & Hậu mãi/ });
+    const catalogBtn = within(nav).getByRole('button', { name: /Sản phẩm & Kho/ });
+    const marketingBtn = within(nav).getByRole('button', { name: /Tiếp thị/ });
+    // Ở trang thuộc nhóm ghim Tổng quan: mặc định mở sẵn Bán hàng & Hậu mãi.
+    expect(salesBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(catalogBtn).toHaveAttribute('aria-expanded', 'false');
+    // Mở thêm Sản phẩm & Kho và Tiếp thị không làm đóng Bán hàng & Hậu mãi.
+    await user.click(catalogBtn);
+    await user.click(marketingBtn);
+    expect(salesBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(catalogBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(marketingBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(JSON.parse(window.localStorage.getItem(ADMIN_NAV_GROUPS_KEY) ?? '[]')).toEqual([
+      'catalog',
+      'marketing',
+      'sales',
+    ]);
+    firstMount.unmount();
+
+    // Tải lại trang khôi phục đúng các nhóm đã mở.
+    mount('/admin/reports');
+    const navAfter = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(navAfter).getByRole('button', { name: /Bán hàng & Hậu mãi/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(navAfter).getByRole('button', { name: /Sản phẩm & Kho/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(navAfter).getByRole('button', { name: /Tiếp thị/ })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+  it('thu gọn nhóm chứa trang hiện tại vẫn giữ dấu nhận diện active và mở thẳng đường dẫn sẽ tự bung nhóm', async () => {
+    media();
+    window.localStorage.setItem(ADMIN_NAV_GROUPS_KEY, JSON.stringify(['sales']));
+    mount('/admin/settings');
+    const user = userEvent.setup();
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    // Dù localStorage chỉ lưu sales, vào thẳng /admin/settings vẫn tự bung nhóm Hệ thống.
+    const systemBtn = within(nav).getByRole('button', { name: /Hệ thống/ });
+    expect(systemBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(systemBtn).toHaveAttribute('data-has-active', 'true');
+    expect(within(nav).getByRole('link', { name: 'Cài đặt' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    // Người dùng chủ động thu gọn nhóm đang đứng: ẩn link con nhưng vẫn giữ đánh dấu active.
+    await user.click(systemBtn);
+    expect(systemBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(systemBtn).toHaveAttribute('data-has-active', 'true');
+    expect(within(nav).queryByRole('link', { name: 'Cài đặt' })).not.toBeInTheDocument();
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();

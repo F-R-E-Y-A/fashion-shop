@@ -18,10 +18,11 @@ import { CartService } from './cart.service.js';
 import {
   AddToCartDto,
   CartSelectionDto,
+  MergeCartDto,
   RemoveCartItemsDto,
   UpdateCartItemDto,
 } from './dto/cart.dto.js';
-import { CartResponse } from './dto/cart.response.js';
+import { CartMergeResponse, CartResponse } from './dto/cart.response.js';
 import { OptionalAuthGuard } from './optional-auth.guard.js';
 
 /**
@@ -50,7 +51,7 @@ export class CartController {
     @CurrentUser() user?: CurrentUserType,
     @Headers('x-guest-token') guestToken?: string,
   ): Promise<CartResponse> {
-    return this.cartService.addItem(dto.variantId, dto.quantity, user?.id, guestToken);
+    return this.cartService.addItem(dto.variantId, dto.quantity, user?.id, guestToken, dto.buyNow);
   }
 
   @Patch('items/:variantId')
@@ -116,12 +117,14 @@ export class CartController {
     return { ok: true };
   }
 
+  /** ADR-237: body `{ intent }` tuy chon; khong gui thi gop nhu `browse`. Tra them `merge` de web bao lai. */
   @Post('merge')
   @UseGuards(AuthGuard)
   mergeCarts(
     @Headers('x-guest-token') guestToken: string,
     @CurrentUser() user: CurrentUserType,
-  ): Promise<CartResponse> {
-    return this.cartService.mergeCarts(guestToken, user.id);
+    @Body() body: MergeCartDto = {},
+  ): Promise<CartMergeResponse> {
+    return this.cartService.mergeCarts(guestToken, user.id, body.intent ?? 'browse');
   }
 }

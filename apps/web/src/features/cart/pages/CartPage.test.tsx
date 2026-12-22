@@ -1,8 +1,9 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { saveCartMergeNotice } from '@/core';
 import type { CartOffers, CartVoucherOffer } from '@/features/promotions';
 import { DEFAULT_PUBLIC_SHOP_SETTINGS, settingsKeys } from '@/features/settings';
 
@@ -36,6 +37,18 @@ function fixture(): Cart {
     ],
   };
 }
+
+beforeAll(() => {
+  const proto = HTMLDialogElement.prototype as HTMLDialogElement & { showModal(): void };
+  if (typeof proto.showModal === 'function') return;
+  proto.showModal = function showModal(this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  proto.close = function close(this: HTMLDialogElement) {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -111,6 +124,7 @@ function offersResponse(cart: Cart, extra: Partial<CartOffers> = {}): Response {
 function setup(
   initial: Cart,
   describeOffers: (cart: Cart, code?: string) => Partial<CartOffers> = () => ({}),
+  initialEntry: string | { pathname: string; state?: unknown } = '/gio-hang',
 ) {
   let cart = initial;
   const request = vi.fn(async (url: string, options: RequestInit) => {
@@ -119,6 +133,16 @@ function setup(
     if (url.endsWith('/promotions/vouchers/available')) {
       const { code } = JSON.parse(options.body as string) as { code?: string };
       return offersResponse(cart, describeOffers(cart, code));
+    }
+    if (options.method === 'DELETE' && url.endsWith('/cart')) {
+      cart = {
+        ...cart,
+        items: [],
+        itemCount: 0,
+        selectedItemCount: 0,
+        total: '0.00',
+      };
+      return { ok: true, status: 200, json: async () => ({ ok: true }) } as Response;
     }
     if (options.method === 'PATCH' || url.endsWith('/cart/items/remove')) {
       const body = JSON.parse(options.body as string) as {
@@ -150,7 +174,7 @@ function setup(
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <CartPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -448,6 +472,36 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
   const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
   afterEach(() => onlineManager.setOnline(true));
 
+  it('UC-05.5/AC4 ADR-237 sau khi dang nhap gop gio: hien "Da gop N mon" mot lan roi xoa', async () => {
+    sessionStorage.setItem(
+      'cartMergeNotice',
+      JSON.stringify({
+        intent: 'browse',
+        mergedLines: 2,
+        selectedLines: 0,
+        reducedLines: [{ variantId: 'v1', requested: 6, quantity: 4 }],
+      }),
+    );
+    renderCart(async () => ok(fixture()));
+    expect(await screen.findByTestId('cart-merge-notice')).toHaveTextContent(
+      'Đã gộp 2 món từ giỏ trước khi đăng nhập. 1 món giảm số lượng vì cửa hàng chỉ còn đủ chừng đó.',
+    );
+    expect(sessionStorage.getItem('cartMergeNotice')).toBeNull();
+  });
+
+  it('UC-05.5/AC4 ADR-237 mở giỏ trước khi gộp xong: kết quả gộp lưu sau vẫn hiện ngay, không cần tải lại', async () => {
+    renderCart(async () => ok(fixture()));
+    await screen.findAllByText('Áo thử');
+    expect(screen.queryByTestId('cart-merge-notice')).not.toBeInTheDocument();
+    act(() =>
+      saveCartMergeNotice({ intent: 'browse', mergedLines: 3, selectedLines: 0, reducedLines: [] }),
+    );
+    expect(await screen.findByTestId('cart-merge-notice')).toHaveTextContent(
+      'Đã gộp 3 món từ giỏ trước khi đăng nhập.',
+    );
+    await waitFor(() => expect(sessionStorage.getItem('cartMergeNotice')).toBeNull());
+  });
+
   it('mở giỏ lúc đang mất mạng (truy vấn bị treo, chưa có dữ liệu): báo đang tải, không nói giỏ trống; có mạng lại thì hiện giỏ', async () => {
     onlineManager.setOnline(false);
     renderCart(async () => ok(fixture()));
@@ -586,5 +640,45 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
     // Bấm bỏ chọn sản phẩm (selectMut) thành công -> xóa sạch thông báo lỗi cũ của updateMut
     fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Áo thử' }));
     await waitFor(() => expect(screen.queryByText('Chỉ còn 2 sản phẩm.')).not.toBeInTheDocument());
+  });
+
+  it('PH-02 (#246) xóa toàn bộ giỏ mở hộp xác nhận: bấm Giữ lại không gửi DELETE, xác nhận mới xóa', async () => {
+    const view = setup(fixture());
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa toàn bộ giỏ' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Xóa toàn bộ giỏ hàng?')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ lại' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(
+      view.request.mock.calls.some(
+        ([url, init]) => url.endsWith('/cart') && init.method === 'DELETE',
+      ),
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa toàn bộ giỏ' }));
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Xóa toàn bộ' }));
+    expect(await screen.findByText('Giỏ của bạn đang trống')).toBeInTheDocument();
+    expect(
+      view.request.mock.calls.some(
+        ([url, init]) => url.endsWith('/cart') && init.method === 'DELETE',
+      ),
+    ).toBe(true);
+  });
+
+  it('PH-02 (#246) hiển thị thông báo Mua lại khi chuyển từ trang đơn hàng và ẩn khi thao tác tiếp', async () => {
+    setup(fixture(), () => ({}), {
+      pathname: '/gio-hang',
+      state: { reorderNotice: 'Đã thêm 1/2 sản phẩm từ đơn FRTEST vào giỏ.' },
+    });
+    expect(
+      await screen.findByText('Đã thêm 1/2 sản phẩm từ đơn FRTEST vào giỏ.'),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Chọn Áo thử' }));
+    await waitFor(() =>
+      expect(
+        screen.queryByText('Đã thêm 1/2 sản phẩm từ đơn FRTEST vào giỏ.'),
+      ).not.toBeInTheDocument(),
+    );
   });
 });

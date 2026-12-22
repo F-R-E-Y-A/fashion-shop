@@ -3,9 +3,10 @@ import { IsBoolean, IsOptional, IsUUID, ValidateIf } from 'class-validator';
 
 import {
   DETAIL_ADDRESS_MAX,
+  DETAIL_ADDRESS_MIN,
   IsDetailAddress,
+  IsMobilePhone,
   IsPersonName,
-  IsPhoneNumber,
   IsPostalCode,
   PERSON_NAME_MAX,
 } from './contact-fields.js';
@@ -22,15 +23,19 @@ export class CreateAddressRequest {
   @IsPersonName('recipientName')
   recipientName!: string;
 
-  @ApiProperty({ example: '0901234567', pattern: '^0\\d{9}$' })
-  @IsPhoneNumber('phone')
+  @ApiProperty({ example: '0901234567', pattern: '^0[35789]\\d{8}$' })
+  @IsMobilePhone('phone')
   phone!: string;
 
   @ApiProperty({ format: 'uuid', description: 'Id mot XA dang hoat dong (khong phai tinh)' })
   @IsUUID('all', { message: 'administrativeAreaId phai la UUID' })
   administrativeAreaId!: string;
 
-  @ApiProperty({ example: '12 Nguyễn Huệ', maxLength: DETAIL_ADDRESS_MAX })
+  @ApiProperty({
+    example: '12 Nguyễn Huệ',
+    minLength: DETAIL_ADDRESS_MIN,
+    maxLength: DETAIL_ADDRESS_MAX,
+  })
   @IsDetailAddress('detailAddress')
   detailAddress!: string;
 
@@ -56,9 +61,9 @@ export class UpdateAddressRequest {
   @IsPersonName('recipientName')
   recipientName?: string;
 
-  @ApiPropertyOptional({ pattern: '^0\\d{9}$' })
+  @ApiPropertyOptional({ pattern: '^0[35789]\\d{8}$' })
   @whenPresent
-  @IsPhoneNumber('phone')
+  @IsMobilePhone('phone')
   phone?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
@@ -66,7 +71,7 @@ export class UpdateAddressRequest {
   @IsUUID('all', { message: 'administrativeAreaId phai la UUID' })
   administrativeAreaId?: string;
 
-  @ApiPropertyOptional({ maxLength: DETAIL_ADDRESS_MAX })
+  @ApiPropertyOptional({ minLength: DETAIL_ADDRESS_MIN, maxLength: DETAIL_ADDRESS_MAX })
   @whenPresent
   @IsDetailAddress('detailAddress')
   detailAddress?: string;

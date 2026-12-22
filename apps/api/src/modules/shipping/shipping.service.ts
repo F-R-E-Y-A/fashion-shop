@@ -39,7 +39,7 @@ import {
   type ShipmentStatus,
   type ShipmentWebhookDto,
 } from './dto/shipment.dto.js';
-import { GhnAreaMissingError, GhnCarrierGateway } from './ghn.carrier.js';
+import { GhnApiRejectedError, GhnAreaMissingError, GhnCarrierGateway } from './ghn.carrier.js';
 import { MockCarrierGateway } from './mock.carrier.js';
 import type {
   CarrierMode,
@@ -352,7 +352,7 @@ export class ShippingService {
       throw new ConflictException('Chỉ in được nhãn cho vận đơn GHN thật đã có mã tra cứu.');
     }
     if (!this.ghn?.configured() || typeof this.ghn.printLabelUrl !== 'function') {
-      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+      throw new ServiceUnavailableException('Chưa cấu hình GHN (GHN_TOKEN, GHN_SHOP_ID).');
     }
     return { url: await this.ghn.printLabelUrl(shipment.trackingNumber) };
   }
@@ -390,7 +390,7 @@ export class ShippingService {
       );
     }
     if (!this.ghn?.configured() || typeof this.ghn.switchStatus !== 'function') {
-      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+      throw new ServiceUnavailableException('Chưa cấu hình GHN (GHN_TOKEN, GHN_SHOP_ID).');
     }
     await this.ghn.switchStatus(action, shipment.trackingNumber);
     try {
@@ -674,7 +674,7 @@ export class ShippingService {
     const ghnReady = Boolean(this.ghn?.configured());
 
     if (mode === 'GHN' && !customTracking && !ghnReady) {
-      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+      throw new ServiceUnavailableException('Chưa cấu hình GHN (GHN_TOKEN, GHN_SHOP_ID).');
     }
 
     const shouldCallGhn =
@@ -754,7 +754,7 @@ export class ShippingService {
             status: 'PENDING',
             isMock: false,
             carrierStatus: intentStatus,
-            statusNote: 'Đang khởi tạo vận đơn trên GHN Sandbox...',
+            statusNote: 'Đang khởi tạo vận đơn trên GHN...',
             expectedDeliveryAt: null,
           },
           update: {
@@ -763,7 +763,7 @@ export class ShippingService {
             status: 'PENDING',
             isMock: false,
             carrierStatus: intentStatus,
-            statusNote: 'Đang khởi tạo vận đơn trên GHN Sandbox...',
+            statusNote: 'Đang khởi tạo vận đơn trên GHN...',
             expectedDeliveryAt: null,
             carrierUpdatedAt: null,
           },
@@ -833,13 +833,19 @@ export class ShippingService {
             externalResult = postLookup.result;
           } else if (postLookup.outcome === 'failed') {
             verificationFailed = true;
-          } else if (mode === 'GHN' || err instanceof GhnAreaMissingError || !this.mockAllowed()) {
+          } else if (
+            mode === 'GHN' ||
+            err instanceof GhnAreaMissingError ||
+            // ADR-239: GHN noi ro du lieu nguoi nhan sai thi van don mo phong cung sai; tra 422 cho admin.
+            (err instanceof GhnApiRejectedError && err.rejection !== null) ||
+            !this.mockAllowed()
+          ) {
             cleanupIntentAndThrow = err;
           } else {
             fallbackReason = err instanceof Error ? err.message : String(err);
             fallbackUsed = true;
             this.logger.warn(
-              `GHN Sandbox tạo vận đơn lỗi cho đơn ${phase1.clientOrderCode}, đã xác nhận chưa có đơn trên GHN, chuyển sang dự phòng mô phỏng: ${fallbackReason}`,
+              `GHN tạo vận đơn lỗi cho đơn ${phase1.clientOrderCode}, đã xác nhận chưa có đơn trên GHN, chuyển sang dự phòng mô phỏng: ${fallbackReason}`,
             );
             externalResult = await this.getMockGateway().createOrder(phase1.carrierInput);
           }
@@ -877,7 +883,7 @@ export class ShippingService {
               isMock: false,
               carrierStatus: uncertainStatus,
               statusNote:
-                'Chưa xác minh được kết quả tạo vận đơn trên GHN Sandbox. Bấm "Đối soát / tạo lại vận đơn GHN" để kiểm tra lại theo mã đơn.',
+                'Chưa xác minh được kết quả tạo vận đơn trên GHN. Bấm "Đối soát / tạo lại vận đơn GHN" để kiểm tra lại theo mã đơn.',
               expectedDeliveryAt: null,
             },
             update: {
@@ -887,7 +893,7 @@ export class ShippingService {
               isMock: false,
               carrierStatus: uncertainStatus,
               statusNote:
-                'Chưa xác minh được kết quả tạo vận đơn trên GHN Sandbox. Bấm "Đối soát / tạo lại vận đơn GHN" để kiểm tra lại theo mã đơn.',
+                'Chưa xác minh được kết quả tạo vận đơn trên GHN. Bấm "Đối soát / tạo lại vận đơn GHN" để kiểm tra lại theo mã đơn.',
               expectedDeliveryAt: null,
             },
           });
@@ -895,7 +901,7 @@ export class ShippingService {
         });
         if (uncertainResult) return uncertainResult;
         throw new ServiceUnavailableException(
-          'Không xác minh được kết quả tạo vận đơn trên GHN Sandbox (có thể đã tạo đơn trước khi mất kết nối/timeout). Vui lòng thử lại để hệ thống đối soát theo mã đơn hàng, tránh tạo vận đơn mô phỏng lệch nhau.',
+          'Không xác minh được kết quả tạo vận đơn trên GHN (có thể đã tạo đơn trước khi mất kết nối/timeout). Vui lòng thử lại để hệ thống đối soát theo mã đơn hàng, tránh tạo vận đơn mô phỏng lệch nhau.',
         );
       }
 
@@ -956,6 +962,19 @@ export class ShippingService {
             await tx.shipment.delete({ where: { orderId } });
           }
         });
+        // ADR-239: GHN noi ro o nguoi nhan sai va da xac nhan chua co don tren GHN, nen day la du lieu
+        // sai (422) chu khong phai "chua ro ket qua" (503 lam web admin bao "co the da thuc hien").
+        const rejection =
+          cleanupIntentAndThrow instanceof GhnApiRejectedError
+            ? cleanupIntentAndThrow.rejection
+            : null;
+        if (rejection) {
+          throw new UnprocessableEntityException({
+            error: rejection.errorCode,
+            message: rejection.adminMessage,
+            detail: rejection.detail,
+          });
+        }
         throw cleanupIntentAndThrow;
       }
     }
@@ -1152,7 +1171,7 @@ export class ShippingService {
           status: 'PENDING',
           isMock: carrierResult.isMock,
           carrierStatus: 'ready_to_pick',
-          statusNote: 'Đã khôi phục vận đơn thật từ GHN Sandbox theo mã đơn hàng.',
+          statusNote: 'Đã khôi phục vận đơn thật từ GHN theo mã đơn hàng.',
           expectedDeliveryAt: expectedDeliveryDate,
         },
         update: {
@@ -1161,7 +1180,7 @@ export class ShippingService {
           status: 'PENDING',
           isMock: carrierResult.isMock,
           carrierStatus: 'ready_to_pick',
-          statusNote: 'Đã khôi phục vận đơn thật từ GHN Sandbox theo mã đơn hàng.',
+          statusNote: 'Đã khôi phục vận đơn thật từ GHN theo mã đơn hàng.',
           expectedDeliveryAt: expectedDeliveryDate,
           carrierUpdatedAt: null,
         },
@@ -1222,7 +1241,7 @@ export class ShippingService {
       throw new ConflictException('Vận đơn chưa có mã tra cứu GHN.');
     }
     if (!this.ghn?.configured()) {
-      throw new ServiceUnavailableException('Chưa cấu hình GHN Sandbox (GHN_TOKEN, GHN_SHOP_ID).');
+      throw new ServiceUnavailableException('Chưa cấu hình GHN (GHN_TOKEN, GHN_SHOP_ID).');
     }
 
     const event = await this.ghn.queryOrder(shipment.trackingNumber);
