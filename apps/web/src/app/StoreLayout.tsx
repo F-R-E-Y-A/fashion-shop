@@ -18,9 +18,17 @@ import { useHeaderState } from './useHeaderState.js';
  * Nhan dien F.R.E.Y.A. dang raster PNG (work/branding/freya-brand-kit-v1). Canvas co margin lon
  * nen hien qua SVG viewBox dung vung co mau cua tung ban (asset-manifest.json: rasterLogoViewBox),
  * khong keo gian ti le. Chuan V2.1: header va chan trang deu nen Ivory nen chi dung ban espresso.
+ * Dung ban web thu nho (tools/perf/brand-assets.mjs, ADR-241): cung ti le canvas nen <image> van
+ * khai kich thuoc canvas goc va viewBox khong doi.
  */
-const WORDMARK = { src: '/images/brand/freya/wordmark-espresso.png', viewBox: '57 178 2031 349' };
-const SYMBOL = { src: '/images/brand/freya/symbol-espresso.png', viewBox: '212 129 879 995' };
+const WORDMARK = {
+  src: '/images/brand/freya/web/wordmark-espresso-600.webp',
+  viewBox: '57 178 2031 349',
+};
+const SYMBOL = {
+  src: '/images/brand/freya/web/symbol-espresso-256.webp',
+  viewBox: '212 129 879 995',
+};
 
 function BrandSymbol({ className }: { className?: string }) {
   return (

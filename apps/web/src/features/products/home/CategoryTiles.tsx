@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { responsiveImageProps } from '@/core';
+import { responsiveImageProps, retryOriginalImage } from '@/core';
 
 import type { HomeAudience, HomeCategoryTile, HomeSummary } from '../api/index.js';
 import styles from './CategoryTiles.module.css';
@@ -27,6 +27,7 @@ function Tile({ tile, index }: { tile: HomeCategoryTile; index: number }) {
               height={1125}
               loading="lazy"
               decoding="async"
+              onError={(event) => retryOriginalImage(event.currentTarget)}
             />
           )}
         </span>

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { formatPrice, responsiveImageProps } from '@/core';
+import { formatPrice, responsiveImageProps, retryOriginalImage } from '@/core';
 
 import type { Look, LookItem } from '../api/index.js';
 import { formatStyleNumber } from '../lib/product-labels.js';
@@ -36,7 +36,9 @@ function ItemThumb({ item, current }: { item: LookItem; current: boolean }) {
             height={160}
             loading="lazy"
             decoding="async"
-            onError={() => setFailed(true)}
+            onError={(event) => {
+              if (!retryOriginalImage(event.currentTarget)) setFailed(true);
+            }}
           />
         )}
         {current ? (
@@ -102,7 +104,9 @@ export function LookCard({
             height={1000}
             loading="lazy"
             decoding="async"
-            onError={() => setCoverFailed(true)}
+            onError={(event) => {
+              if (!retryOriginalImage(event.currentTarget)) setCoverFailed(true);
+            }}
           />
         )}
       </div>
