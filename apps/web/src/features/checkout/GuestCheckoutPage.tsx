@@ -54,7 +54,11 @@ export function GuestCheckoutPage() {
   // Ma giam gia la quyen loi thanh vien; khuyen mai tu dong van ap cho khach (ADR-236 diem 5).
   const { applied, removePromotion } = useAppliedPromotion();
   const promotion = applied?.kind === 'PROMOTION' ? applied : null;
-  const voucherDropped = applied?.kind === 'VOUCHER';
+  const hasVoucher = applied?.kind === 'VOUCHER';
+  // Co rieng, bat len la giu: removePromotion() xoa `applied` ngay luot ve ke tiep, nen tinh thang tu
+  // `applied` thi loi moi dang nhap bien mat truoc khi khach kip doc (UC-07.1/AC23).
+  const [voucherDropped, setVoucherDropped] = useState(hasVoucher);
+  if (hasVoucher && !voucherDropped) setVoucherDropped(true);
   const emailValid = EMAIL.test(committedEmail);
   const body = {
     email: committedEmail,
@@ -132,8 +136,8 @@ export function GuestCheckoutPage() {
     },
   });
   useEffect(() => {
-    if (voucherDropped) removePromotion();
-  }, [voucherDropped, removePromotion]);
+    if (hasVoucher) removePromotion();
+  }, [hasVoucher, removePromotion]);
   const code = preview.error instanceof ApiError ? preview.error.body.code : undefined;
   const selectionMissing = code === 'SELECTION_REQUIRED';
   const submitUnknown =

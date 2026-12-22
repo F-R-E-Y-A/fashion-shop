@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 
-import { responsiveImageProps } from '@/core';
+import { responsiveImageProps, retryOriginalImage } from '@/core';
 
 import type { HomeOccasionTile } from '../api/index.js';
 import { occasionParam } from '../lib/product-labels.js';
@@ -40,6 +40,7 @@ export function OccasionTiles({ tiles }: { tiles: readonly HomeOccasionTile[] })
                       height={960}
                       loading={index < 2 ? 'eager' : 'lazy'}
                       decoding="async"
+                      onError={(event) => retryOriginalImage(event.currentTarget)}
                     />
                   )}
                 </span>

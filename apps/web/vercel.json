@@ -1,16 +1,25 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cd ../.. && npm run build -w apps/web",
+  "buildCommand": "cd ../.. && VITE_IMAGE_PROXY=vercel npm run build -w apps/web",
   "installCommand": "cd ../.. && npm ci --workspace apps/web",
   "outputDirectory": "dist",
   "framework": "vite",
+  "images": {
+    "sizes": [160, 320, 400, 480, 640, 800, 960, 1200],
+    "qualities": [75],
+    "formats": ["image/webp"],
+    "minimumCacheTTL": 2678400,
+    "remotePatterns": [
+      { "protocol": "https", "hostname": "buggy.yodycdn.com", "pathname": "/images/**" }
+    ]
+  },
   "github": { "silent": true },
   "rewrites": [
     {
       "source": "/api/:path*",
       "destination": "https://fashion-shop-api-rivi.onrender.com/api/:path*"
     },
-    { "source": "/((?!assets/|api(?:/|$)).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|_vercel/|api(?:/|$)).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

@@ -1,10 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createElement } from 'react';
+import { createElement, useState } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { guestOrderToken, rememberGuestOrder } from './guest-orders.js';
+import { guestOrderToken, guestScope, rememberGuestOrder } from './guest-orders.js';
 import { GuestCheckoutPage } from './GuestCheckoutPage.js';
 import { OrderLookupPage } from './OrderLookupPage.js';
 import { GuestOrderPage } from './OrderPage.js';
@@ -45,8 +45,21 @@ vi.mock('@/features/account', () => ({
       'Dùng địa chỉ này',
     ),
 }));
+// Hook gia co state that: removePromotion() xoa uu dai va ve lai trang, dung nhu hook that
+// (useAppliedPromotion.ts goi setRawApplied(null)). Gia chi ghi nhan loi goi thi khong bat duoc
+// thong bao bien mat sau luot ve dau.
 vi.mock('@/features/promotions', () => ({
-  useAppliedPromotion: () => ({ applied: applied.current, removePromotion }),
+  useAppliedPromotion: () => {
+    const [value, setValue] = useState(applied.current);
+    return {
+      applied: value,
+      removePromotion: () => {
+        removePromotion();
+        applied.current = null;
+        setValue(null);
+      },
+    };
+  },
   useWelcomeOffer: () => welcome.current,
   welcomeOfferAmount: (offer: { discountValue: string }) =>
     `${Number(offer.discountValue).toLocaleString('vi-VN')} ₫`,
@@ -177,11 +190,35 @@ describe('ADR-236 thanh toán không cần tài khoản', () => {
     await waitFor(() => expect(guestOrderToken('o1')).toBe('t'.repeat(43)));
   });
 
-  it('UC-07.1/AC23 mã giảm giá là quyền lợi thành viên: gỡ khỏi đơn khách, mời đăng nhập', async () => {
+  it('UC-07.1/AC23 mã giảm giá là quyền lợi thành viên: gỡ khỏi đơn khách, lời mời đăng nhập còn nguyên sau khi mã đã gỡ', async () => {
     applied.current = { kind: 'VOUCHER', id: 'v1', code: 'GIAM10' };
     show('/thanh-toan');
-    expect(await screen.findByText(/Mã giảm giá dành cho thành viên/)).toBeInTheDocument();
-    expect(removePromotion).toHaveBeenCalled();
+    await waitFor(() => expect(removePromotion).toHaveBeenCalled());
+    // Ma da go that (hook ve lai voi applied = null): thong bao phai con de khach doc.
+    await waitFor(() => expect(applied.current).toBeNull());
+    expect(screen.getByText(/Mã giảm giá dành cho thành viên/)).toBeInTheDocument();
+    expect(removePromotion).toHaveBeenCalledTimes(1);
+  });
+
+  it('UC-07.1/AC23 storage đầy hoặc bị chặn: nhớ mã đơn không ném để đơn vừa tạo vẫn chuyển trang được', () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('đầy', 'QuotaExceededError');
+    });
+    try {
+      expect(() => rememberGuestOrder('o1', 'T'.repeat(43))).not.toThrow();
+    } finally {
+      setItem.mockRestore();
+    }
+    expect(guestOrderToken('o1')).toBeNull();
+
+    const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('chặn', 'SecurityError');
+    });
+    try {
+      expect(guestScope()).toBe('guest:');
+    } finally {
+      getItem.mockRestore();
+    }
   });
 
   it('UC-07.3/AC13 tra cứu: mã đơn + email -> mã xác minh -> mở đơn, mã truy cập giữ trong sessionStorage', async () => {

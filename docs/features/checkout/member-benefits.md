@@ -1,6 +1,6 @@
 ---
 title: Quyền lợi thành viên 1–5 (ADR-238)
-updated: 2026-12-21
+updated: 2026-12-22
 status: đề xuất
 owner: Bảo
 ---
@@ -30,7 +30,7 @@ Thay câu "Đăng ký hoặc đăng nhập" cũ ở trang đơn khách bằng kh
 `useMemberBenefitLines` dựng ba dòng từ cài đặt và ưu đãi chào mừng ([MemberBenefits.tsx:19](../../../apps/web/src/features/account/components/MemberBenefits.tsx#L19)): "Freeship từ 350.000đ (khách vãng lai: 500.000đ)", "Mã 50.000đ cho đơn đầu tiên bằng tài khoản từ 300.000đ" (trang cảm ơn: "cho đơn kế tiếp"), "Lưu địa chỉ và số đo, lần sau gợi ý cỡ ngay". Không có mã đang chạy thì bỏ dòng mã. Đặt ở:
 
 - Trang đăng nhập, đăng ký: thay ba dòng cam kết ở nửa thương hiệu ([AuthLayout.tsx:35](../../../apps/web/src/app/AuthLayout.tsx#L35)); dưới 1024px nửa đó ẩn dòng cam kết nên khối hiện ở đầu biểu mẫu ([AuthLayout.tsx:72](../../../apps/web/src/app/AuthLayout.tsx#L72)).
-- Dưới dòng báo mua không cần tài khoản ở trang thanh toán khách ([GuestCheckoutPage.tsx:164](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L164)).
+- Dưới dòng báo mua không cần tài khoản ở trang thanh toán khách ([GuestCheckoutPage.tsx:168](../../../apps/web/src/features/checkout/GuestCheckoutPage.tsx#L168)).
 - Trang cảm ơn (mục 2).
 
 ## 4. Lưu số đo vào tài khoản
