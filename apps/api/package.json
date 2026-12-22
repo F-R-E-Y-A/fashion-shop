@@ -32,6 +32,8 @@
     "search:eval:v2": "npm run build && tsx scripts/search-eval/run-v2.ts",
     "search:eval:typo": "npm run build && tsx scripts/search-eval/typo-bench.ts",
     "search:labels": "tsx scripts/search-eval/export-labels.ts",
+    "search:tune": "npm run build && tsx scripts/search-eval/tune-bm25.ts",
+    "search:scale": "npm run build && tsx scripts/search-eval/scale-bench.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "ghn:sync-areas": "tsx scripts/sync-ghn-areas.ts",
     "areas:import": "tsx scripts/import-administrative-areas.ts",

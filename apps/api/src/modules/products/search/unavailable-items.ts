@@ -69,7 +69,15 @@ const padded = (text: string, fold: (s: string) => string): string =>
  * cau, khong lap. Go co dau so ban co dau; go khong dau so ban khong dau. Ten hay danh muc cua san
  * pham chi can chua mot trong hai ban la coi nhu co ban, de khong chan nham hang dang co.
  */
-export function unavailableItems(q: string, products: readonly Searchable[]): string[] {
+export function unavailableItems(
+  q: string,
+  products: readonly Searchable[],
+  /**
+   * Hoi san pham nao co cum nay trong ten hay danh muc (ban co dau, ban khong dau). Engine hoi chi muc
+   * (ADR-245); vang mat thi quet ten va danh muc cua ca danh sach nhu truoc.
+   */
+  sold?: (low: string, asc: string) => boolean,
+): string[] {
   const words = lower(q.normalize('NFC'))
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
@@ -92,14 +100,20 @@ export function unavailableItems(q: string, products: readonly Searchable[]): st
       continue;
     }
     const typed = words.slice(i, i + hit.low.length).join(' ');
-    haystacks ??= products.map((p) => {
-      const text = `${p.name} ${p.catName} ${p.rootName}`;
-      return { low: padded(text, lower), asc: padded(text, ascii) };
-    });
-    const sold = haystacks.some(
-      (h) => h.low.includes(` ${hit.low.join(' ')} `) || h.asc.includes(` ${hit.asc.join(' ')} `),
-    );
-    if (!sold && !found.includes(typed)) found.push(typed);
+    const lowPhrase = hit.low.join(' ');
+    const ascPhrase = hit.asc.join(' ');
+    let isSold: boolean;
+    if (sold) isSold = sold(lowPhrase, ascPhrase);
+    else {
+      haystacks ??= products.map((p) => {
+        const text = `${p.name} ${p.catName} ${p.rootName}`;
+        return { low: padded(text, lower), asc: padded(text, ascii) };
+      });
+      isSold = haystacks.some(
+        (h) => h.low.includes(` ${lowPhrase} `) || h.asc.includes(` ${ascPhrase} `),
+      );
+    }
+    if (!isSold && !found.includes(typed)) found.push(typed);
     i += hit.low.length;
   }
   return found;

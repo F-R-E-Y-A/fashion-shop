@@ -1,6 +1,7 @@
 import {
   Injectable,
   Logger,
+  NotFoundException,
   type OnApplicationBootstrap,
   type OnApplicationShutdown,
 } from '@nestjs/common';
@@ -10,7 +11,7 @@ import type { Prisma } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../../infra/prisma/prisma.service.js';
 import { InventoryService } from '../../inventory/index.js';
 import type { ListProductsQuery } from '../dto/list-products.query.js';
-import type { ProductListResponse } from '../dto/product.response.js';
+import type { ProductListResponse, ProductResponse } from '../dto/product.response.js';
 import { withProductStock } from '../stock.js';
 import {
   currentPriceFrom,
@@ -23,6 +24,7 @@ import {
 import type { Audience } from './audience.js';
 import {
   type CatalogRow,
+  indexDocOf,
   lexiconFor,
   type PreparedProduct,
   prepareProducts,
@@ -46,7 +48,9 @@ import {
   toAttrs,
 } from './product-attributes.js';
 import { SearchDictionaryService } from './search-dictionary.service.js';
+import { InvertedIndex, type SearchIndex } from './search-index.js';
 import { SemanticIndexService } from './semantic/semantic-index.service.js';
+import { similarProducts } from './similar.js';
 import type { Lexicon } from './typo-correction.js';
 
 // Lay het san pham hien thi duoc roi loc trong tien trinh: voi vai tram san pham la du nhanh
@@ -80,7 +84,10 @@ interface CategoryMeta {
 
 interface Catalog {
   byId: Map<string, CatalogProduct>;
+  bySlug: Map<string, string>;
   products: PreparedProduct[];
+  /** Chi muc dung chung cua service, da dong bo voi `products` luc nap (ADR-245). */
+  index: SearchIndex;
   categories: Map<string, CategoryMeta>;
   sizeOrder: Map<string, number>;
   /** Nhan hien thi cua chat lieu, phom, dip mac, kieu dang, theo `${nhom}:${khoa}`. */
@@ -228,6 +235,14 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   private loading: { revision: string; promise: Promise<Catalog> } | null = null;
   private poller: NodeJS.Timeout | null = null;
   private polling = false;
+  /**
+   * Chi muc nguoc giu qua cac lan nap catalog: moi lan nap chi danh lai san pham moi hay da sua
+   * (ADR-245). Request dang giu ban catalog cu van dung duoc: engine tra diem theo id san pham.
+   */
+  private readonly index = new InvertedIndex();
+  /** So thu tu lan nap gan nhat da bat dau, va cua lan nap da dong bo chi muc. */
+  private loadSeq = 0;
+  private indexedSeq = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -284,7 +299,9 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
     const dict = await this.dictionary.get();
     // Tu vung sua go sai dung tu mang goc cua catalog: `products` la mang moi khi co bien the het hang.
     const lexicon = lexiconFor(catalog.products, dict);
-    const result = search(products, toSearchState(query), dict, sim, lexicon);
+    const result = search(products, toSearchState(query), dict, sim, lexicon, {
+      index: catalog.index,
+    });
 
     const start = skipOf(query);
     // Dang loc dung mot ho mau thi the dung anh cua mau do (storefront.ts).
@@ -320,13 +337,28 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
     return response;
   }
 
+  /**
+   * San pham tuong tu cho trang chi tiet (UC-03.4, ADR-246): cung danh muc con, xep theo cosine
+   * TF-IDF, doi tuong va gia, chon da dang bang MMR. Thay cach cu "cung danh muc, moi nhat".
+   */
+  async similar(slug: string, limit: number): Promise<ProductResponse[]> {
+    const catalog = await this.catalog();
+    const id = catalog.bySlug.get(slug);
+    if (!id) throw new NotFoundException(`Không tìm thấy sản phẩm: ${slug}`);
+    const items = similarProducts(catalog.products, id, limit).flatMap((p) => {
+      const row = catalog.byId.get(p.id);
+      return row ? [toProductResponse(row)] : [];
+    });
+    return withProductStock(items, pageRows(items, catalog), this.inventory);
+  }
+
   /** Goi y cho o tim kiem toan cuc. Khong ghi search_query_logs: khach chua gui tim kiem. */
   async suggest(q: string): Promise<SuggestResponse> {
     const catalog = await this.catalog();
     const dict = await this.dictionary.get();
     const productsWithStock = await this.withLiveStock(catalog.products);
     const lexicon = lexiconFor(catalog.products, dict);
-    const result = search(productsWithStock, { q }, dict, null, lexicon);
+    const result = search(productsWithStock, { q }, dict, null, lexicon, { index: catalog.index });
 
     const products = result.items.slice(0, SUGGEST_PRODUCTS).flatMap((p) => {
       const row = catalog.byId.get(p.id);
@@ -351,7 +383,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
       unmatched: result.unmatched,
       products: await withProductStock(products, pageRows(products, catalog), this.inventory),
       categories,
-      queries: this.completions(q, productsWithStock, dict, lexicon),
+      queries: this.completions(q, productsWithStock, dict, lexicon, catalog.index),
     };
   }
 
@@ -368,7 +400,9 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
       if (out.length >= MAX_HINTS) return;
       const key = ascii(candidate.trim());
       if (!key || seen.has(key)) return;
-      const result = search(catalog.products, { q: candidate }, dict);
+      const result = search(catalog.products, { q: candidate }, dict, null, null, {
+        index: catalog.index,
+      });
       if (result.total > 0 && result.relaxed.length === 0) {
         seen.add(key);
         out.push(candidate.trim());
@@ -491,6 +525,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
   }
 
   private async loadCatalog(): Promise<Catalog> {
+    const seq = ++this.loadSeq;
     const rows = await this.prisma.product.findMany({
       where: storefrontProductWhere(),
       include: searchInclude,
@@ -542,9 +577,23 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
       return toCatalogRow(p, extracted, soldByVariant);
     });
 
+    const products = prepareProducts(catalogRows);
+    // Chi muc chi di toi: lan nap bat dau sau lan da dong bo moi duoc dong bo. Lan nap cu xong muon
+    // (vd kiem lai revision truoc) dung chi muc moi hon, van dung vi engine tra diem theo id.
+    if (seq > this.indexedSeq) {
+      this.indexedSeq = seq;
+      const synced = this.index.sync(products.map(indexDocOf));
+      if (synced.added || synced.updated || synced.removed) {
+        this.logger.log(
+          `Chi muc tim kiem: them ${synced.added}, sua ${synced.updated}, go ${synced.removed}, giu ${synced.unchanged} (${synced.ms.toFixed(0)} ms)`,
+        );
+      }
+    }
     return {
       byId: new Map(rows.map((r) => [r.id, r])),
-      products: prepareProducts(catalogRows),
+      bySlug: new Map(rows.map((r) => [r.slug, r.id])),
+      products,
+      index: this.index,
       categories,
       sizeOrder,
       attrLabels,
@@ -608,6 +657,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
     products: PreparedProduct[],
     dict: readonly DictEntry[],
     lexicon: Lexicon,
+    index: SearchIndex,
   ): Array<{ text: string; count: number }> {
     const typed = ascii(q.trim());
     const out: Array<{ text: string; count: number }> = [];
@@ -618,7 +668,7 @@ export class CatalogSearchService implements OnApplicationBootstrap, OnApplicati
         const words = ascii(text).split(' ');
         const startsWithTyped = words.some((_, i) => words.slice(i).join(' ').startsWith(typed));
         if (!startsWithTyped || ascii(text) === typed) continue;
-        const r = search(products, { q: text }, dict, null, lexicon);
+        const r = search(products, { q: text }, dict, null, lexicon, { index });
         if (r.total > 0 && r.relaxed.length === 0) out.push({ text, count: r.total });
       }
     }

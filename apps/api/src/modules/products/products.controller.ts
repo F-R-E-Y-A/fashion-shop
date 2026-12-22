@@ -49,13 +49,13 @@ export class ProductsController {
   }
 
   @Get(':slug/related')
-  @ApiOperation({ summary: 'Sản phẩm cùng danh mục' })
+  @ApiOperation({ summary: 'Sản phẩm tương tự cùng danh mục (TF-IDF và MMR, ADR-246)' })
   @ApiOkResponse({ type: ProductResponse, isArray: true })
   related(
     @Param() { slug }: ProductSlugParam,
     @Query() { limit }: RelatedProductsQuery,
   ): Promise<ProductResponse[]> {
-    return this.products.related(slug, limit);
+    return this.catalog.similar(slug, limit);
   }
 
   @Get(':slug')

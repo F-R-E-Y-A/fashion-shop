@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Đánh nhãn bộ câu tìm kiếm</title>
+    <style>
+      :root {
+        --ink: #17202e;
+        --muted: #5d6676;
+        --line: #e2e6ee;
+        --bg: #f5f6f9;
+        --card: #fff;
+        --l0: #9aa3b2;
+        --l1: #d98a00;
+        --l2: #1a8f4d;
+        --focus: #2457d6;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          14px/1.45 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          sans-serif;
+        color: var(--ink);
+        background: var(--bg);
+      }
+      .app {
+        display: grid;
+        grid-template-columns: 250px 1fr;
+        min-height: 100vh;
+      }
+      aside {
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow: auto;
+        background: #fff;
+        border-right: 1px solid var(--line);
+        padding: 12px;
+      }
+      aside h1 {
+        font-size: 15px;
+        margin: 0 0 4px;
+      }
+      aside .sub {
+        color: var(--muted);
+        font-size: 12px;
+        margin-bottom: 10px;
+      }
+      .qlink {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        width: 100%;
+        text-align: left;
+        border: 0;
+        background: none;
+        padding: 6px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+      }
+      .qlink:hover {
+        background: #eef2fb;
+      }
+      .qlink.cur {
+        background: #e3eafc;
+        font-weight: 600;
+      }
+      .qlink .id {
+        color: var(--muted);
+        width: 30px;
+        flex: none;
+      }
+      .qlink .t {
+        flex: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .qlink .ok {
+        color: var(--l2);
+        flex: none;
+      }
+      .tools {
+        display: grid;
+        gap: 6px;
+        margin-top: 12px;
+      }
+      button.b {
+        font: inherit;
+        border: 1px solid var(--line);
+        background: #fff;
+        border-radius: 8px;
+        padding: 7px 10px;
+        cursor: pointer;
+      }
+      button.b.primary {
+        background: var(--focus);
+        color: #fff;
+        border-color: var(--focus);
+      }
+      main {
+        padding: 16px 20px 80px;
+      }
+      .head {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: var(--bg);
+        padding: 6px 0 10px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 12px;
+      }
+      .head h2 {
+        margin: 0;
+        font-size: 22px;
+      }
+      .meta {
+        color: var(--muted);
+        font-size: 13px;
+        margin-top: 2px;
+      }
+      .rule {
+        font-size: 12.5px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+      .keys {
+        font-size: 12px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      kbd {
+        border: 1px solid var(--line);
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        padding: 0 4px;
+        background: #fff;
+        font-size: 11px;
+      }
+      .done-row {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        margin-top: 8px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+        gap: 12px;
+      }
+      .card {
+        background: var(--card);
+        border: 2px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        outline: none;
+      }
+      .card.focus {
+        border-color: var(--focus);
+        box-shadow: 0 0 0 3px #2457d633;
+      }
+      .card[data-l='2'] {
+        border-top: 6px solid var(--l2);
+      }
+      .card[data-l='1'] {
+        border-top: 6px solid var(--l1);
+      }
+      .card[data-l='0'] {
+        border-top: 6px solid var(--l0);
+      }
+      .card img {
+        width: 100%;
+        aspect-ratio: 3/4;
+        object-fit: cover;
+        background: #eee;
+        display: block;
+      }
+      .body {
+        padding: 8px 10px;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .name {
+        font-weight: 600;
+        font-size: 13.5px;
+      }
+      .small {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .desc {
+        font-size: 12px;
+        color: var(--muted);
+        display: -webkit-box;
+        -webkit-line-clamp: 3;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+      .chips {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .chip {
+        font-size: 11px;
+        border-radius: 999px;
+        padding: 1px 7px;
+        background: #eef1f6;
+        color: var(--muted);
+      }
+      .chip.changed {
+        background: #fff2d6;
+        color: #8a5a00;
+      }
+      .levels {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        border-top: 1px solid var(--line);
+      }
+      .levels button {
+        font: inherit;
+        border: 0;
+        background: #fff;
+        padding: 8px 0;
+        cursor: pointer;
+        font-weight: 600;
+        color: var(--muted);
+      }
+      .levels button + button {
+        border-left: 1px solid var(--line);
+      }
+      .levels button.on[data-v='0'] {
+        background: var(--l0);
+        color: #fff;
+      }
+      .levels button.on[data-v='1'] {
+        background: var(--l1);
+        color: #fff;
+      }
+      .levels button.on[data-v='2'] {
+        background: var(--l2);
+        color: #fff;
+      }
+      .empty {
+        background: #fff;
+        border: 1px dashed var(--line);
+        border-radius: 12px;
+        padding: 24px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <aside>
+        <h1>Đánh nhãn tìm kiếm</h1>
+        <div class="sub" id="prog"></div>
+        <div id="qlist"></div>
+        <div class="tools">
+          <input id="who" class="b" placeholder="Tên người duyệt" />
+          <button class="b primary" id="export">Xuất tệp nhãn (JSON)</button>
+          <button class="b" id="reset">Xoá bản đang chấm</button>
+        </div>
+      </aside>
+      <main>
+        <div class="head">
+          <h2 id="qt"></h2>
+          <div class="meta" id="qm"></div>
+          <div class="rule">
+            <b>Quy ước:</b> mức 2 = đúng thứ khách gõ và đủ mọi điều kiện trong câu; mức 1 = khách
+            chấp nhận được; mức 0 = không liên quan. Giá và đối tượng (nam/nữ) là điều kiện cứng.
+            Câu shop không bán thì mọi món đều mức 0.
+          </div>
+          <div class="keys">
+            <kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> chọn thẻ · <kbd>0</kbd><kbd>1</kbd
+            ><kbd>2</kbd> đặt mức rồi sang thẻ sau · <kbd>Enter</kbd> xong câu này, sang câu sau ·
+            <kbd>[</kbd><kbd>]</kbd> câu trước/sau. Mức sẵn có là nhãn AI cũ; thẻ đã đổi có chip "đã
+            đổi".
+          </div>
+          <div class="done-row">
+            <label><input type="checkbox" id="done" /> Đã xem xong câu này</label>
+            <span class="small" id="cnt"></span>
+          </div>
+        </div>
+        <div id="grid" class="grid"></div>
+      </main>
+    </div>
+    <script>
+      const DATA = /*__DATA__*/ null;
+      const KEY = 'freya-nhan-' + DATA.set;
+      const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+      const state = { labels: saved.labels || {}, done: saved.done || {}, who: saved.who || '' };
+      let qi = Math.min(saved.qi || 0, DATA.queries.length - 1);
+      let fi = 0;
+      const $ = (id) => document.getElementById(id);
+      const save = () => localStorage.setItem(KEY, JSON.stringify({ ...state, qi }));
+      const level = (q, it) => state.labels[q.id]?.[it.slug] ?? it.ai;
+      const esc = (s) =>
+        String(s ?? '').replace(
+          /[&<>"]/g,
+          (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c],
+        );
+      const money = (p) => Number(p).toLocaleString('vi-VN') + ' ₫';
+      const AUD = { nu: 'Nữ', nam: 'Nam', unisex: 'Unisex' };
+      const SRC = { luat: 'luật', bm25: 'BM25', ai: 'nhãn AI' };
+
+      function renderList() {
+        const done = DATA.queries.filter((q) => state.done[q.id]).length;
+        $('prog').textContent = `${done}/${DATA.queries.length} câu đã xem · bộ ${DATA.set}`;
+        $('qlist').innerHTML = DATA.queries
+          .map(
+            (q, i) =>
+              `<button class="qlink ${i === qi ? 'cur' : ''}" data-i="${i}"><span class="id">${q.id}</span><span class="t">${esc(q.q)}</span><span class="ok">${state.done[q.id] ? '✓' : ''}</span></button>`,
+          )
+          .join('');
+      }
+      function renderQuery() {
+        const q = DATA.queries[qi];
+        $('qt').textContent = `${q.id} · ${q.q}`;
+        const extra = q.outsideAi
+          ? ` · ${q.outsideAi} món ngoài hộp ứng viên giữ nhãn AI (chỉ ảnh hưởng mẫu số, đã chặn ở 10)`
+          : '';
+        $('qm').textContent =
+          `Nhóm: ${q.tags.join(', ')} · bộ máy luật hiện ra ${q.rulesTotal} kết quả · ${q.items.length} món cần chấm${extra}`;
+        $('done').checked = !!state.done[q.id];
+        const counts = [0, 0, 0];
+        q.items.forEach((it) => counts[level(q, it)]++);
+        $('cnt').textContent = `Mức 2: ${counts[2]} · mức 1: ${counts[1]} · mức 0: ${counts[0]}`;
+        if (!q.items.length) {
+          $('grid').innerHTML =
+            '<div class="empty">Không có món nào trong hộp ứng viên (bộ máy luật trả 0 và BM25 không thấy). Nếu đúng là shop không bán, đánh dấu "Đã xem xong".</div>';
+          return;
+        }
+        $('grid').innerHTML = q.items
+          .map((it, i) => {
+            const l = level(q, it);
+            const changed =
+              state.labels[q.id]?.[it.slug] !== undefined && state.labels[q.id][it.slug] !== it.ai;
+            return `<div class="card ${i === fi ? 'focus' : ''}" data-i="${i}" data-l="${l}" tabindex="-1">
+              ${it.image ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(it.image)}" alt="">` : '<img alt="">'}
+              <div class="body">
+                <div class="name">${esc(it.name)}</div>
+                <div class="small">${esc(it.category)} · ${AUD[it.audience] || 'Chưa rõ'} · ${money(it.price)}</div>
+                <div class="small">Màu: ${esc(it.colors || '—')}${it.material ? ' · ' + esc(it.material) : ''}</div>
+                <div class="desc">${esc(it.description)}</div>
+                <div class="chips">${it.src.map((s) => `<span class="chip">${SRC[s]}</span>`).join('')}${it.rulesRank ? `<span class="chip">hạng luật ${it.rulesRank}</span>` : ''}<span class="chip">AI: ${it.ai}</span>${changed ? '<span class="chip changed">đã đổi</span>' : ''}</div>
+              </div>
+              <div class="levels">${[0, 1, 2].map((v) => `<button data-v="${v}" class="${l === v ? 'on' : ''}">${v}</button>`).join('')}</div>
+            </div>`;
+          })
+          .join('');
+      }
+      function setLevel(i, v) {
+        const q = DATA.queries[qi];
+        const it = q.items[i];
+        (state.labels[q.id] ||= {})[it.slug] = v;
+        save();
+        renderQuery();
+      }
+      function focusCard(i) {
+        const q = DATA.queries[qi];
+        fi = Math.max(0, Math.min(q.items.length - 1, i));
+        document
+          .querySelectorAll('.card')
+          .forEach((c) => c.classList.toggle('focus', +c.dataset.i === fi));
+        document.querySelector(`.card[data-i="${fi}"]`)?.scrollIntoView({ block: 'nearest' });
+      }
+      function go(i) {
+        qi = Math.max(0, Math.min(DATA.queries.length - 1, i));
+        fi = 0;
+        save();
+        renderList();
+        renderQuery();
+        window.scrollTo(0, 0);
+      }
+      function cols() {
+        const cards = [...document.querySelectorAll('.card')];
+        if (cards.length < 2) return 1;
+        const top = cards[0].offsetTop;
+        const n = cards.findIndex((c) => c.offsetTop !== top);
+        return n === -1 ? cards.length : n;
+      }
+      $('qlist').addEventListener('click', (e) => {
+        const b = e.target.closest('.qlink');
+        if (b) go(+b.dataset.i);
+      });
+      $('grid').addEventListener('click', (e) => {
+        const card = e.target.closest('.card');
+        if (!card) return;
+        const btn = e.target.closest('.levels button');
+        if (btn) setLevel(+card.dataset.i, +btn.dataset.v);
+        focusCard(+card.dataset.i);
+      });
+      $('done').addEventListener('change', (e) => {
+        state.done[DATA.queries[qi].id] = e.target.checked;
+        save();
+        renderList();
+      });
+      $('who').value = state.who;
+      $('who').addEventListener('input', (e) => {
+        state.who = e.target.value;
+        save();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT') return;
+        const n = DATA.queries[qi].items.length;
+        if (['0', '1', '2'].includes(e.key) && n) {
+          setLevel(fi, +e.key);
+          focusCard(fi + 1);
+        } else if (e.key === 'ArrowRight') focusCard(fi + 1);
+        else if (e.key === 'ArrowLeft') focusCard(fi - 1);
+        else if (e.key === 'ArrowDown') focusCard(fi + cols());
+        else if (e.key === 'ArrowUp') focusCard(fi - cols());
+        else if (e.key === ']') go(qi + 1);
+        else if (e.key === '[') go(qi - 1);
+        else if (e.key === 'Enter') {
+          state.done[DATA.queries[qi].id] = true;
+          save();
+          go(qi + 1);
+        } else return;
+        e.preventDefault();
+      });
+      $('export').addEventListener('click', () => {
+        if (!state.who.trim()) {
+          alert('Nhập tên người duyệt trước khi xuất.');
+          return;
+        }
+        const labels = {};
+        for (const q of DATA.queries) {
+          labels[q.id] = Object.fromEntries(q.items.map((it) => [it.slug, level(q, it)]));
+        }
+        const out = {
+          set: DATA.set,
+          reviewer: state.who.trim(),
+          exportedAt: new Date().toISOString(),
+          pool: { k: DATA.k, sources: ['luat', 'bm25', 'ai'] },
+          done: DATA.queries.filter((q) => state.done[q.id]).map((q) => q.id),
+          labels,
+        };
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(
+          new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }),
+        );
+        a.download = `nhan-${DATA.set}-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+      });
+      $('reset').addEventListener('click', () => {
+        if (confirm('Xoá toàn bộ nhãn đang chấm trên máy này?')) {
+          localStorage.removeItem(KEY);
+          location.reload();
+        }
+      });
+      renderList();
+      renderQuery();
+    </script>
+  </body>
+</html>
