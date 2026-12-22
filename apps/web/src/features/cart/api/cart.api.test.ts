@@ -28,7 +28,19 @@ it('UC-05.5/AC3 #68 chỉ gửi yêu cầu gộp giỏ khi có guest token', asy
     expect.objectContaining({
       method: 'POST',
       headers: expect.objectContaining({ 'x-guest-token': 'existing-guest' }),
+      body: JSON.stringify({ intent: 'browse' }),
     }),
+  );
+});
+
+it('UC-05.5/AC6 ADR-237 gui intent checkout khi dang nhap tu trang thanh toan', async () => {
+  const fetchCart = vi.fn(async () => new Response(JSON.stringify({ cartId: 'cart' })));
+  vi.stubGlobal('fetch', fetchCart);
+  setAccessTokenGetter(() => 'account-token');
+  await mergeCart('guest', 'checkout');
+  expect(fetchCart).toHaveBeenLastCalledWith(
+    expect.stringMatching(/\/cart\/merge$/),
+    expect.objectContaining({ body: JSON.stringify({ intent: 'checkout' }) }),
   );
 });
 

@@ -160,7 +160,7 @@ dùng mutex trong bộ nhớ tiến trình.
   [AddressForm.tsx:121](../../../apps/web/src/features/account/components/AddressForm.tsx#L121)).
 - Khi xoá phiên đăng nhập, React Query bỏ riêng cache `profile` và `addresses`; dữ liệu khu vực hành chính là
   tham chiếu công khai nên vẫn được giữ
-  ([AuthProvider.tsx:70](../../../apps/web/src/features/account/AuthProvider.tsx#L70)).
+  ([AuthProvider.tsx:71](../../../apps/web/src/features/account/AuthProvider.tsx#L71)).
 
 ## Ranh giới với đặt hàng
 

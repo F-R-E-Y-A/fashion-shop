@@ -1,6 +1,6 @@
 ---
 title: Thứ tự khoá cơ sở dữ liệu
-updated: 2026-11-22
+updated: 2026-12-21
 status: đang dùng
 owner: Bảo
 ---
@@ -21,16 +21,17 @@ Mọi khoá dưới đây là khoá trong transaction: advisory `pg_advisory_xac
 
 | Bậc | Khoá | Ở đâu | Ai lấy |
 |---|---|---|---|
-| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:678` | chỉ tạo đơn |
-| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:679`; `withOrder` `:951`; CRUD và merge giỏ `cart-transaction.ts:37` |
-| 3 | advisory `order:<id>` | `orders.service.ts:175` | `withOrder` `checkout.service.ts:952`; vận chuyển `shipping.service.ts:704, 858, 911, 985, 1273` |
-| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:598` | tạo đơn ghi lượt voucher `checkout.service.ts:782` |
+| 1 | advisory `checkout:<idempotencyKey>` | `checkout.service.ts:705` | chỉ tạo đơn |
+| 2 | advisory `cart:<owner>` (băm sha256, sắp theo owner) | `cart-transaction.ts:17-20` | tạo đơn `checkout.service.ts:706`; `withOrder` `:988`; CRUD và merge giỏ `cart-transaction.ts:37` |
+| 3 | advisory `order:<id>` | `orders.service.ts:175` | `withOrder` `checkout.service.ts:989`; vận chuyển `shipping.service.ts:704, 858, 911, 985, 1273` |
+| 3b | advisory `cod-phone:<sha256(SĐT)>` | `cod-phone.ts:25` | chỉ tạo đơn COD, sau báo giá và trước voucher: `checkout.service.ts:770` rồi đếm lại `codBlock` ([ADR-236](../LOG.md#adr-236)) |
+| 4 | dòng `vouchers` FOR UPDATE | `promotions.service.ts:598` | tạo đơn ghi lượt voucher `checkout.service.ts:819` |
 | 5 | advisory `inventory:<variantId>` (sắp theo id) | `inventory-operations.ts:11-15` | `reserve`, `release`, `restock`, `restockReturned` `inventory.service.ts:32, 60, 77, 104`; chỉnh tồn `admin-inventory.service.ts:329` |
-| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1536` | ghi hoàn chuyển khoản, sau bậc 2–3 |
+| 6 | advisory `refund-transfer:<reference>` | `checkout.service.ts:1573` | ghi hoàn chuyển khoản, sau bậc 2–3 |
 
-`withOrder` (`checkout.service.ts:942-959`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
+`withOrder` (`checkout.service.ts:979-996`) là cửa vào chung cho mọi thao tác trên một đơn đã có. Nó lấy bậc 2 rồi bậc 3, rồi mới đọc đơn trong cùng transaction. Các đường đi qua đây:
 
-- Khách huỷ, gồm cả huỷ-và-hoàn: `:974`, `:1004`.
+- Khách huỷ, gồm cả huỷ-và-hoàn: `:1011`, `:1041`.
 - IPN, return và query của cổng: `settlement.service.ts:87`.
 - Worker hết hạn: `settlement.service.ts:203` gọi `cancel(…, true)`.
 - Quản trị đơn: `order-admin.service.ts:275`.
@@ -42,7 +43,7 @@ Vận chuyển chỉ lấy bậc 3 rồi tới bậc 5: `restock` ở `shipping.
 
 ### Vì sao huỷ đơn không ngược chiều với tạo đơn ở voucher và kho
 
-Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:782` rồi `:808`). Huỷ thì nhả kho trước (`checkout.service.ts:1017`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:663-667`) và không khoá dòng `vouchers`.
+Tạo đơn khoá dòng voucher (bậc 4) rồi mới giữ kho (bậc 5) (`checkout.service.ts:819` rồi `:845`). Huỷ thì nhả kho trước (`checkout.service.ts:1054`, `inventory.release`), rồi mới gọi `releaseVoucherUsage`. Hàm này chỉ `deleteMany` dòng `voucher_usages` (`promotions.service.ts:663-667`) và không khoá dòng `vouchers`.
 
 Xoá dòng con không khoá dòng cha. Hai bên cũng không đụng cùng một dòng `voucher_usages`, nên không có vòng chờ (suy luận theo cách PostgreSQL kiểm khoá ngoại; chưa có bài đo riêng). Nếu sau này huỷ đơn cần khoá dòng voucher, ví dụ để cộng lại lượt dùng, thì phải gọi trước `inventory.release`.
 

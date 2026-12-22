@@ -1,8 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
-import { formatPrice, requestErrorText } from '@/core';
+import {
+  clearCartMergeNotice,
+  formatPrice,
+  onCartMergeNotice,
+  peekCartMergeNotice,
+  requestErrorText,
+} from '@/core';
 import { useOptionalAuth } from '@/features/account';
 import { getProductDetail, productKeys } from '@/features/products';
 import { PromotionField } from '@/features/promotions';
@@ -25,6 +31,7 @@ import {
 import { useCartMutation } from '../api/useCartMutation.js';
 import { useCartOffers } from '../api/useCartOffers.js';
 import { CartSuggestions } from '../components/CartSuggestions.js';
+import { cartMergeNoticeText } from './cart-merge-notice.js';
 import styles from './CartPage.module.css';
 
 /** Bieu tuong net manh dung trong dong hang; trang tri nen an voi trinh doc man hinh. */
@@ -300,6 +307,14 @@ export function CartPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const auth = useOptionalAuth();
+  // ADR-237: bao "Da gop N mon" mot lan sau khi dang nhap. Doc trong initializer, xoa trong effect:
+  // StrictMode goi initializer hai lan, xoa ngay o do thi lan thu hai mat thong bao. Khach mo gio
+  // truoc khi request gop tra ve thi nghe su kien luu ket qua de hien ngay.
+  const [mergeNotice, setMergeNotice] = useState(peekCartMergeNotice);
+  useEffect(() => onCartMergeNotice(() => setMergeNotice(peekCartMergeNotice())), []);
+  useEffect(() => {
+    if (mergeNotice) clearCartMergeNotice();
+  }, [mergeNotice]);
   const initialReorderNotice =
     (location.state as { reorderNotice?: string } | null)?.reorderNotice ?? null;
   const [reorderNotice, setReorderNotice] = useState<string | null>(initialReorderNotice);
@@ -465,6 +480,11 @@ export function CartPage() {
         {error && (
           <p className={styles.noticeDanger} role="alert">
             {requestErrorText(error, 'mutation')}
+          </p>
+        )}
+        {mergeNotice && (
+          <p className={styles.notice} role="status" data-testid="cart-merge-notice">
+            {cartMergeNoticeText(mergeNotice)}
           </p>
         )}
         {offers.notice && (

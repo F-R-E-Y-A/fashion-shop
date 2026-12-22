@@ -42,6 +42,7 @@ import {
   ShippingService,
 } from '../shipping/index.js';
 import { CheckoutAddressService } from '../users/index.js';
+import { codPhoneLockKey, normalizeCodPhone } from './cod-phone.js';
 import {
   humanizeGatewayError,
   paymentsHoldingMoney,
@@ -337,24 +338,50 @@ export class CheckoutService {
   }
 
   /**
-   * Chong bom COD (ADR-038): don vuot tran hoac khach da co du so lan giao COD that bai thi chi
-   * nhan tra truoc. Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
+   * Chong bom COD (ADR-038, ADR-040, ADR-236): don vuot tran, hoac tai khoan HAY so dien thoai nhan
+   * hang da du so lan giao COD that bai / du so don COD cho xac nhan, thi chi nhan tra truoc. Dem
+   * rieng theo tai khoan va theo SDT, ben nao cham nguong truoc thi chan: tao tai khoan moi khong lach
+   * duoc, va don cua khach vang lai (sau nay) cung bi dem theo SDT. SDT doc tu ban chup dia chi cua
+   * don (`shippingAddressSnapshot.phone`), khong them cot vao bang cua Duy (CONTRIBUTING luat 2).
+   * SDT rong hay sai dang thi chi dem theo tai khoan (`normalizeCodPhone`).
+   * Tra ve ly do de checkout hien cho khach; null la duoc dung COD.
    */
-  async codBlock(userId: string, total: string, db: Prisma.TransactionClient) {
+  async codBlock(
+    owner: { userId: string; phone: string },
+    total: string,
+    db: Prisma.TransactionClient,
+  ) {
     const max = this.config.get('COD_MAX_AMOUNT', { infer: true });
     if (new Decimal(total).gt(max))
       return `Đơn trên ${new Intl.NumberFormat('vi-VN').format(max)}đ cần thanh toán trước.`;
+    const phone = normalizeCodPhone(owner.phone);
+    const byAccount: Prisma.OrderWhereInput = { userId: owner.userId };
+    const byPhone: Prisma.OrderWhereInput | null = phone
+      ? { shippingAddressSnapshot: { path: ['phone'], equals: phone } }
+      : null;
     const limit = this.config.get('COD_MAX_FAILED_DELIVERIES', { infer: true });
-    const failed = await db.payment.count({
-      where: { gateway: 'COD', status: 'FAILED', order: { userId } },
-    });
-    if (failed >= limit)
-      return `Tài khoản có ${failed} đơn COD giao không thành công, vui lòng thanh toán trước.`;
+    const failed = (order: Prisma.OrderWhereInput | null) =>
+      order ? db.payment.count({ where: { gateway: 'COD', status: 'FAILED', order } }) : 0;
+    const [failedByAccount, failedByPhone] = await Promise.all([
+      failed(byAccount),
+      failed(byPhone),
+    ]);
+    if (failedByAccount >= limit)
+      return `Tài khoản có ${failedByAccount} đơn COD giao không thành công, vui lòng thanh toán trước.`;
+    if (failedByPhone >= limit)
+      return `Số điện thoại nhận hàng này có ${failedByPhone} đơn COD giao không thành công, vui lòng thanh toán trước.`;
     // ADR-040: don COD cho xac nhan khong chan don moi nhu don tra truoc, nhung co tran.
     const maxPending = this.config.get('COD_MAX_PENDING_ORDERS', { infer: true });
-    const pending = await db.order.count({ where: { userId, status: 'PENDING_CONFIRMATION' } });
-    return pending >= maxPending
-      ? `Bạn đang có ${pending} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`
+    const pending = (where: Prisma.OrderWhereInput | null) =>
+      where ? db.order.count({ where: { ...where, status: 'PENDING_CONFIRMATION' } }) : 0;
+    const [pendingByAccount, pendingByPhone] = await Promise.all([
+      pending(byAccount),
+      pending(byPhone),
+    ]);
+    if (pendingByAccount >= maxPending)
+      return `Bạn đang có ${pendingByAccount} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`;
+    return pendingByPhone >= maxPending
+      ? `Số điện thoại nhận hàng này đang có ${pendingByPhone} đơn COD chờ shop xác nhận. Chờ shop xác nhận hoặc thanh toán trước cho đơn mới.`
       : null;
   }
 
@@ -493,7 +520,7 @@ export class CheckoutService {
         message: 'Tổng thanh toán của đơn hàng phải lớn hơn 0đ.',
       });
     }
-    const codBlocked = await this.codBlock(userId, totalAmount, tx);
+    const codBlocked = await this.codBlock({ userId, phone: address.phone }, totalAmount, tx);
     const fingerprint = createHash('sha256')
       .update(
         JSON.stringify({
@@ -734,11 +761,21 @@ export class CheckoutService {
             );
           const cod = code === 'COD';
           const codGateway = quote.gateways.find((gateway) => gateway.code === 'COD');
-          if (cod && codGateway && 'unavailableReason' in codGateway)
-            throw new ConflictException({
-              error: 'COD_UNAVAILABLE',
-              message: codGateway.unavailableReason,
-            });
+          let codUnavailable =
+            codGateway && 'unavailableReason' in codGateway ? codGateway.unavailableReason : null;
+          // ADR-236: hai tai khoan khac nhau dat COD cung SDT khong chung khoa gio, nen deu doc duoc
+          // "chua toi tran" o bao gia. Khoa theo SDT roi dem lai: ben sau thay don ben truoc da commit.
+          const codPhone = cod ? normalizeCodPhone(quote.address.phone) : null;
+          if (codPhone && !codUnavailable) {
+            await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${codPhoneLockKey(codPhone)}, 0))`;
+            codUnavailable = await this.codBlock(
+              { userId: user.id, phone: codPhone },
+              quote.totalAmount,
+              tx,
+            );
+          }
+          if (cod && codUnavailable)
+            throw new ConflictException({ error: 'COD_UNAVAILABLE', message: codUnavailable });
           const due = new Date(
             Date.now() + (cod ? COD_HOLD_DAYS * 24 * 60 : HOLD_MINUTES) * 60_000,
           );

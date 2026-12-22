@@ -4,6 +4,7 @@ import {
   ArrayUnique,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsUUID,
   Matches,
@@ -65,4 +66,16 @@ export class RemoveCartItemsDto {
   @ArrayUnique()
   @IsUUID(undefined, { each: true })
   variantIds!: string[];
+}
+
+/** POST /cart/merge (ADR-237). Khong gui body hay khong gui `intent` thi coi la `browse`. */
+export class MergeCartDto {
+  @ApiPropertyOptional({
+    enum: ['browse', 'checkout'],
+    description:
+      'browse: mon trung lay so lon hon, kep theo ton. checkout: chi chon mon dang chon o phien khach, dung so luong do; mon cu cua tai khoan bo chon.',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(['browse', 'checkout'])
+  intent?: 'browse' | 'checkout';
 }
