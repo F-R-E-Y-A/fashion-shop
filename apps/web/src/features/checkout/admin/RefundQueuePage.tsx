@@ -76,11 +76,17 @@ export function RefundQueuePage() {
     },
   ];
   return (
-    <main className={styles.page}>
-      <h1>Hàng đợi hoàn tiền</h1>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <h1 className={styles.title}>Hàng đợi hoàn tiền</h1>
+        <p className={styles.description}>
+          Theo dõi các đơn cần đối soát thanh toán và yêu cầu trả hàng đã nhận kho đang chờ hoàn
+          tiền.
+        </p>
+      </header>
       {groups.map(({ title, rows, result, page, change }) => (
         <section key={title}>
-          <h2>{title}</h2>
+          <h2 className={styles.sectionTitle}>{title}</h2>
           {result.isPending && <Loading />}
           {result.isError && (
             <ErrorNote
@@ -90,28 +96,32 @@ export function RefundQueuePage() {
           )}
           {rows?.length === 0 && <Empty label="Không có khoản chờ xử lý." />}
           {!!rows?.length && (
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Mã đơn</th>
-                  <th>Số tiền</th>
-                  <th>Kênh</th>
-                  <th>Thao tác</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.code}</td>
-                    <td>{row.amount ? formatPrice(row.amount) : 'Chờ đối soát'}</td>
-                    <td>{row.channel}</td>
-                    <td>
-                      <Link to={row.href}>Xử lý hoàn tiền</Link>
-                    </td>
+            <div className={styles.tableWrap}>
+              <table className={styles.table}>
+                <thead>
+                  <tr>
+                    <th scope="col">Mã đơn</th>
+                    <th scope="col">Số tiền</th>
+                    <th scope="col">Kênh</th>
+                    <th scope="col">Thao tác</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr key={row.id}>
+                      <td data-label="Mã đơn">{row.code}</td>
+                      <td data-label="Số tiền" className={styles.numeric}>
+                        {row.amount ? formatPrice(row.amount) : 'Chờ đối soát'}
+                      </td>
+                      <td data-label="Kênh">{row.channel}</td>
+                      <td data-label="Thao tác">
+                        <Link to={row.href}>Xử lý hoàn tiền</Link>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
           {result.data && result.data.totalPages > 1 && (
             <Pager
@@ -124,6 +134,6 @@ export function RefundQueuePage() {
           )}
         </section>
       ))}
-    </main>
+    </div>
   );
 }

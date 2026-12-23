@@ -28,6 +28,9 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
         method: 'POST',
         body: { csv, dryRun },
       }),
+    onMutate: () => {
+      setErrorText(null);
+    },
     onSuccess: (data) => {
       setErrorText(null);
       setResult(data);
@@ -58,11 +61,13 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     if (!file) return;
     if (file.size > 1_000_000) {
       setFileName(file.name);
+      setCsv('');
       setResult(null);
       setErrorText('Tệp CSV vượt quá giới hạn 1MB.');
       return;
     }
     setFileName(file.name);
+    setCsv('');
     setErrorText(null);
     setResult(null);
     const text = await file.text();
@@ -88,7 +93,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     >
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
-          <h2 id="csv-import-title" className={styles.panelTitle}>
+          <h2 id="csv-import-title" className={styles.modalTitle}>
             Nhập sản phẩm từ CSV
           </h2>
           <button type="button" className={styles.linkBtn} onClick={onClose}>
@@ -123,6 +128,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
             value={csv}
             onChange={(e) => {
               setCsv(e.target.value);
+              setErrorText(null);
               setResult(null);
             }}
             placeholder={CSV_TEMPLATE}
@@ -177,10 +183,10 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
                 <tbody>
                   {result.results.map((row) => (
                     <tr key={`${row.rowNumber}:${row.sku}`}>
-                      <td>{row.rowNumber}</td>
-                      <td>{row.slug || '—'}</td>
-                      <td>{row.sku || '—'}</td>
-                      <td>
+                      <td data-label="Dòng">{row.rowNumber}</td>
+                      <td data-label="Slug">{row.slug || '—'}</td>
+                      <td data-label="SKU">{row.sku || '—'}</td>
+                      <td data-label="Kết quả">
                         <span
                           className={styles.badge}
                           data-tone={row.status === 'error' ? 'muted' : 'accent'}
@@ -192,7 +198,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
                               : 'Lỗi'}
                         </span>
                       </td>
-                      <td>{row.message ?? '—'}</td>
+                      <td data-label="Chi tiết">{row.message ?? '—'}</td>
                     </tr>
                   ))}
                 </tbody>

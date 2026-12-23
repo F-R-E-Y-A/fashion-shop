@@ -227,6 +227,10 @@ describe('Issue #92: Tổng quan admin chỉ đọc (/admin)', () => {
 
     expect(screen.getByText(/Khả dụng từ 0 đến 5, gồm biến thể ngừng bán/)).toBeInTheDocument();
     expect(screen.getAllByText(/Áo Thun Cotton · Đen \/ M/).length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Xem tất cả sắp hết' })).toHaveAttribute(
+      'href',
+      '/admin/inventory?stockStatus=low_or_out&sort=available_asc&threshold=5',
+    );
     expect(screen.getByRole('link', { name: 'Mở tồn kho' })).toHaveAttribute(
       'href',
       '/admin/inventory',

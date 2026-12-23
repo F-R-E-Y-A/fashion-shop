@@ -25,10 +25,12 @@
 
 .title {
   margin: 0;
-  font-family: var(--font-heading, 'Playfair Display', Georgia, serif);
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: var(--color-espresso, #2d2424);
+  font-family: var(--font-display, 'Playfair Display', Georgia, serif);
+  font-size: 32px;
+  font-weight: 400;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+  color: var(--ink, #111111);
 }
 
 .subtitle {

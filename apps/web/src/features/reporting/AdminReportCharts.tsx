@@ -24,7 +24,8 @@ function shortDayLabel(isoDate: string): string {
 
 /** Biểu đồ cột SVG so sánh tiền thu và hoàn tiền theo từng ngày, giữ chiều cao ổn định khi hover/focus. */
 export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyMoney[] }) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
 
   if (items.length === 0) return null;
 
@@ -36,29 +37,37 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
   }));
 
   const rawMax = Math.max(...points.flatMap((p) => [p.collected, p.refunded]), 0);
-  const maxVal = rawMax > 0 ? rawMax : 1;
+  const hasActivity = rawMax > 0;
+  const maxVal = hasActivity ? rawMax : 1;
 
   const peakIndex = points.reduce(
     (best, cur, idx) => (cur.collected > points[best]!.collected ? idx : best),
     0,
   );
-  const activePoint =
-    selectedIndex !== null && points[selectedIndex] ? points[selectedIndex]! : points[peakIndex]!;
-  const isViewingPeak = selectedIndex === null || !points[selectedIndex];
+  const selectedIndex =
+    hoveredIndex !== null && points[hoveredIndex]
+      ? hoveredIndex
+      : pinnedIndex !== null && points[pinnedIndex]
+        ? pinnedIndex
+        : null;
+  const activePoint = selectedIndex !== null ? points[selectedIndex]! : points[peakIndex]!;
+  const isViewingPeak = selectedIndex === null;
 
-  const W = 720;
-  const H = 216;
   const padL = 56;
   const padR = 16;
   const padT = 16;
   const padB = 34;
+  // Giữ bề rộng tối thiểu 20 đơn vị/ngày để 2 cột không chồng nhau ở khoảng 90–366 ngày; cuộn ngang cục bộ.
+  const minStep = 20;
+  const W = Math.max(720, padL + padR + points.length * minStep);
+  const H = 216;
   const plotW = W - padL - padR;
   const plotH = H - padT - padB;
   const step = plotW / points.length;
   const barWidth = Math.max(4, Math.min(20, step * 0.34));
-  const labelStride = Math.max(1, Math.ceil(points.length / 10));
+  const labelStride = Math.max(1, Math.ceil(points.length / Math.max(10, Math.floor(plotW / 68))));
 
-  const ticks = [0, 0.5, 1];
+  const ticks = hasActivity ? [0, 0.5, 1] : [0];
 
   return (
     <div className={styles.chartCard} data-testid="daily-revenue-chart">
@@ -77,7 +86,9 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
         <div className={styles.inspectorSlot} aria-live="polite">
           <strong>
             {isViewingPeak
-              ? `Ngày cao điểm (${shortDayLabel(activePoint.date)})`
+              ? hasActivity
+                ? `Ngày cao điểm (${shortDayLabel(activePoint.date)})`
+                : 'Chưa có phát sinh'
               : activePoint.date}
             :
           </strong>
@@ -90,7 +101,11 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
       </div>
 
       <figure className={styles.svgWrap} aria-label="Biểu đồ doanh thu và hoàn tiền theo ngày">
-        <svg className={styles.svg} viewBox={`0 0 ${W} ${H}`}>
+        <svg
+          className={styles.svg}
+          viewBox={`0 0 ${W} ${H}`}
+          style={W > 720 ? { minWidth: `${W}px` } : undefined}
+        >
           {ticks.map((ratio) => {
             const y = padT + plotH * (1 - ratio);
             const val = rawMax * ratio;
@@ -110,7 +125,10 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
             const refundedH = Math.max(pt.refunded > 0 ? 3 : 0, (pt.refunded / maxVal) * plotH);
             const barX1 = centerX - barWidth - 1;
             const barX2 = centerX + 1;
-            const showLabel = idx % labelStride === 0 || idx === points.length - 1;
+            const isLast = idx === points.length - 1;
+            const nearLast =
+              !isLast && points.length - 1 - idx < Math.max(1, Math.floor(labelStride * 0.6));
+            const showLabel = isLast || (!nearLast && idx % labelStride === 0);
             const isSelected = selectedIndex === idx;
 
             return (
@@ -119,12 +137,19 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
                 className={styles.barGroup}
                 tabIndex={0}
                 role="button"
+                aria-pressed={pinnedIndex === idx}
                 aria-label={`${pt.date}: thu ${formatFullVnd(pt.collected)}, hoàn ${formatFullVnd(pt.refunded)}`}
-                onMouseEnter={() => setSelectedIndex(idx)}
-                onMouseLeave={() => setSelectedIndex(null)}
-                onFocus={() => setSelectedIndex(idx)}
-                onBlur={() => setSelectedIndex(null)}
-                onClick={() => setSelectedIndex((prev) => (prev === idx ? null : idx))}
+                onMouseEnter={() => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+                onFocus={() => setHoveredIndex(idx)}
+                onBlur={() => setHoveredIndex(null)}
+                onClick={() => setPinnedIndex((prev) => (prev === idx ? null : idx))}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    setPinnedIndex((prev) => (prev === idx ? null : idx));
+                  }
+                }}
               >
                 <rect
                   x={padL + step * idx}
@@ -161,6 +186,10 @@ export function DailyRevenueChart({ items }: { items: readonly AdminReportDailyM
           })}
         </svg>
       </figure>
+      <p className={styles.chartNote}>
+        Chỉ hiển thị các ngày có phát sinh thu hoặc hoàn tiền. Rê chuột hoặc bấm vào cột để ghim xem
+        chi tiết.
+      </p>
     </div>
   );
 }

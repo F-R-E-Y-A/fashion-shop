@@ -111,6 +111,15 @@
   composes: panelTitle from '../../../ui/AdminKit.module.css';
 }
 
+.sectionTitle {
+  margin: 0 0 12px;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
 .facts {
   composes: facts from '../../../ui/AdminKit.module.css';
 }
@@ -269,6 +278,27 @@
 .table th:nth-child(6) {
   width: 13%;
 }
+.codTable th:nth-child(1) {
+  width: 22%;
+}
+.codTable th:nth-child(2) {
+  width: 13%;
+}
+.codTable th:nth-child(3) {
+  width: 17%;
+}
+.codTable th:nth-child(4) {
+  width: 18%;
+}
+.codTable th:nth-child(5) {
+  width: 12%;
+}
+.codTable th:nth-child(6) {
+  width: 18%;
+}
+.codTable .actions > button {
+  white-space: nowrap;
+}
 .table th.right,
 .table td.right {
   text-align: right;
@@ -322,6 +352,14 @@
   min-height: auto;
 }
 @media (max-width: 720px) {
+  .tabs {
+    flex-wrap: wrap;
+    gap: 4px 16px;
+    overflow-x: visible;
+  }
+  .codTable .actions > button {
+    white-space: normal;
+  }
   .column {
     gap: 20px;
   }

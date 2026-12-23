@@ -96,7 +96,7 @@ export function AdminLayout() {
         Bỏ qua điều hướng
       </a>
       <aside className={styles.side}>
-        <AdminBrand />
+        <AdminBrand softTheme={softTheme} />
         <AdminNavigation isAdmin={isAdmin} />
         <div className={styles.account}>
           <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>

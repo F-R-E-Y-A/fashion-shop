@@ -250,6 +250,19 @@
   color: var(--danger);
 }
 
+.staleBanner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
 .retryButton {
   composes: dangerButton from '@/ui/AdminKit.module.css';
   min-height: 44px;

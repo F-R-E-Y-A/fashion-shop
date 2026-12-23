@@ -135,7 +135,7 @@ function ChartsPage({ access }: { access: ReturnType<typeof useChartAccess> }) {
                 <tbody>
                   {list.data.items.map((item) => (
                     <tr key={item.id}>
-                      <td>
+                      <td data-label="Tên bảng">
                         <button
                           type="button"
                           className={styles.secondary}
@@ -145,8 +145,8 @@ function ChartsPage({ access }: { access: ReturnType<typeof useChartAccess> }) {
                           {item.name}
                         </button>
                       </td>
-                      <td>{chartFitLabels[item.fit]}</td>
-                      <td>{item.isActive ? 'Đang dùng' : 'Ngừng dùng'}</td>
+                      <td data-label="Phom">{chartFitLabels[item.fit]}</td>
+                      <td data-label="Trạng thái">{item.isActive ? 'Đang dùng' : 'Ngừng dùng'}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -311,6 +311,43 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
     expect(screen.getByText('Ngày cao điểm (01/11):')).toBeInTheDocument();
   });
 
+  it('DailyRevenueChart giu ghim ngay sau khi click va khong chong cot voi 90 diem du lieu', () => {
+    const items90d = Array.from({ length: 90 }, (_, idx) => {
+      const date = new Date(Date.UTC(2026, 7, 1 + idx)).toISOString().slice(0, 10);
+      return {
+        date,
+        collectedAmount: idx === 0 ? '900000.00' : '150000.00',
+        refundedAmount: '50000.00',
+        netAmount: idx === 0 ? '850000.00' : '100000.00',
+      };
+    });
+
+    const { container } = render(<DailyRevenueChart items={items90d} />);
+    const svg = container.querySelector('svg')!;
+    const [, , widthStr] = (svg.getAttribute('viewBox') ?? '').split(' ');
+    expect(Number(widthStr)).toBeGreaterThanOrEqual(72 + 90 * 20);
+
+    const day5Btn = screen.getByRole('button', { name: new RegExp(items90d[4]!.date) });
+    fireEvent.mouseEnter(day5Btn);
+    fireEvent.click(day5Btn);
+    fireEvent.mouseLeave(day5Btn);
+    expect(screen.getByText(`${items90d[4]!.date}:`)).toBeInTheDocument();
+  });
+
+  it('DailyRevenueChart khong lap ba moc 0 d khi tat ca ngay deu bang 0', () => {
+    const emptyDays = [
+      { date: '2026-11-10', collectedAmount: '0.00', refundedAmount: '0.00', netAmount: '0.00' },
+      { date: '2026-11-11', collectedAmount: '0.00', refundedAmount: '0.00', netAmount: '0.00' },
+    ];
+
+    const { container } = render(<DailyRevenueChart items={emptyDays} />);
+    expect(screen.getByText('Chưa có phát sinh:')).toBeInTheDocument();
+    const zeroTicks = Array.from(container.querySelectorAll('svg text')).filter(
+      (el) => el.textContent === '0 đ',
+    );
+    expect(zeroTicks).toHaveLength(1);
+  });
+
   it('BUG-060 chan khoang 367 ngay (diff=366) o ca form lan parser URL nhung cho phep 366 ngay', async () => {
     // 2025-11-01 -> 2026-11-02 co 367 ngay bao gom 2 dau (diff=366): phai bi parser reset ve mac dinh
     const overRange = parseReportQueryParams(new URLSearchParams('from=2025-11-01&to=2026-11-02'));

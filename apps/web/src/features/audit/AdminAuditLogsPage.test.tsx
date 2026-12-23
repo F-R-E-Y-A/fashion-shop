@@ -90,4 +90,38 @@ describe('PH-03 #198: AdminAuditLogsPage', () => {
     renderAuditPage();
     expect(await screen.findByText('Chưa có bản ghi nhật ký nào.')).toBeInTheDocument();
   });
+
+  it('ánh xạ nhãn tiếng Việt cho thao tác cập nhật cài đặt và bật 2FA', async () => {
+    mockAuth.authenticatedRequest.mockResolvedValue({
+      items: [
+        {
+          id: 'log-2',
+          action: 'SHOP_SETTINGS_UPDATED',
+          entityType: 'SHOP_SETTINGS',
+          entityId: 'default',
+          actor: { id: 'admin-1', email: 'admin@freya.test', fullName: 'Quản trị viên' },
+          metadata: null,
+          createdAt: '2026-12-04T09:10:00.000Z',
+        },
+        {
+          id: 'log-3',
+          action: 'ADMIN_2FA_ENABLED',
+          entityType: 'USER',
+          entityId: 'admin-1',
+          actor: { id: 'admin-1', email: 'admin@freya.test', fullName: 'Quản trị viên' },
+          metadata: null,
+          createdAt: '2026-12-04T09:15:00.000Z',
+        },
+      ],
+      total: 2,
+      page: 1,
+      pageSize: 20,
+      totalPages: 1,
+    });
+
+    renderAuditPage();
+    const table = await screen.findByRole('table');
+    expect(table).toHaveTextContent('Cập nhật cài đặt cửa hàng');
+    expect(table).toHaveTextContent('Bật xác thực 2 bước (2FA)');
+  });
 });
