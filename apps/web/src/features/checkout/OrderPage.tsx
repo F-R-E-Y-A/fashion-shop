@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import {
@@ -58,16 +58,25 @@ export interface OrderSource {
 }
 
 export function OrderPage() {
+  const { id } = useParams();
   const { user, authenticatedRequest } = useAuth();
   const source = useMemo<OrderSource>(
     () => ({ scope: user!.id, base: '/orders', request: authenticatedRequest }),
     [user, authenticatedRequest],
   );
-  return <OrderDetail source={source} />;
+  // Dang dang nhap ma tra cuu don khach cua email khac: tai khoan khong co don nay (404) nhung the con
+  // ma truy cap thi mo bang ma do. Hoi tai khoan truoc, vi don da luu vao tai khoan thi ma cu het dung.
+  const guestToken = id ? guestOrderToken(id) : lastGuestOrder()?.token;
+  return (
+    <OrderDetail
+      source={source}
+      notFound={guestToken ? <GuestOrderPage saveOrder={false} /> : null}
+    />
+  );
 }
 
 /** Trang don cua khach vang lai: ma truy cap lay tu sessionStorage (luc dat hoac sau tra cuu OTP). */
-export function GuestOrderPage() {
+export function GuestOrderPage({ saveOrder = true }: { saveOrder?: boolean }) {
   const { id } = useParams();
   const token = id ? guestOrderToken(id) : (lastGuestOrder()?.token ?? null);
   const source = useMemo<OrderSource | null>(
@@ -99,10 +108,20 @@ export function GuestOrderPage() {
         </div>
       </div>
     );
-  return <OrderDetail source={source} />;
+  return <OrderDetail source={source} saveOrder={saveOrder} />;
 }
 
-function OrderDetail({ source }: { source: OrderSource }) {
+function OrderDetail({
+  source,
+  saveOrder = false,
+  notFound = null,
+}: {
+  source: OrderSource;
+  /** Moi khach vang lai tao tai khoan de luu don; nguoi da dang nhap thi khong. */
+  saveOrder?: boolean;
+  /** Ve thay khi nguon nay khong co don (404). */
+  notFound?: ReactNode;
+}) {
   const { id } = useParams();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -280,6 +299,8 @@ function OrderDetail({ source }: { source: OrderSource }) {
       order?.status === 'REFUNDED' ||
       order?.status === 'PARTIALLY_REFUNDED' ||
       (order?.status === 'CANCELLED' && cartConsumed));
+  if (notFound && result.error && classifyRequestError(result.error, 'detail') === 'not-found')
+    return notFound;
   return (
     <div className={styles.page}>
       {guest ? (
@@ -386,7 +407,7 @@ function OrderDetail({ source }: { source: OrderSource }) {
                   order.status === 'REFUNDED') && (
                   <ReturnOrderPrompt orderId={order.id} orderCode={order.orderCode} />
                 )}
-              {guest && <GuestSaveOrder order={order} />}
+              {guest && saveOrder && <GuestSaveOrder order={order} />}
               {order.refundPending && (
                 <p className={styles.notice} role="status">
                   Đang xử lý hoàn tiền với {gatewayLabel}. Shop sẽ đối soát và cập nhật đơn; bạn

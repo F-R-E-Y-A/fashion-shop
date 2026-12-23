@@ -251,6 +251,17 @@ describe('UC-15.1 hộp thông báo và email giao dịch', () => {
         endsAt: new Date(Date.now() + 3_600_000),
       },
     });
+    // Ma chao mung chi dung cho don dau tien (ADR-243): khong nhac toi moi khach.
+    await t.prisma.voucher.create({
+      data: {
+        code: 'CHAOMUNG',
+        status: 'ACTIVE',
+        discountType: 'FIXED_AMOUNT',
+        discountValue: 50000,
+        isWelcome: true,
+        endsAt: new Date(Date.now() + 3_600_000),
+      },
+    });
     const worker = t.app.get(NotificationReminders);
     await worker.checkVouchers();
     await worker.checkVouchers();

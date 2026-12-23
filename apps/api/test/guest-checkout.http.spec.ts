@@ -359,7 +359,24 @@ describe('PH-11 mua khong can tai khoan (ADR-236): PostgreSQL + VNPAY gia', () =
     for (let attempt = 1; attempt < 5; attempt++)
       expect((await verify(wrong).expect(422)).body.code).toBe('LOOKUP_CODE_INVALID');
     expect((await verify(wrong).expect(422)).body.code).toBe('LOOKUP_CODE_INVALID');
-    expect((await verify(code!).expect(422)).body.code).toBe('LOOKUP_ATTEMPTS_EXCEEDED');
+    // Het luot, ma het han hay cap ma don + email khong co that deu tra y het nhau: khong lo don co that.
+    const locked = (await verify(code!).expect(422)).body;
+    const absent = (
+      await t.http
+        .post('/api/order-lookup/verify')
+        .send({ orderCode: 'FR261221AAAAAAAA', email: guestEmail, code: wrong })
+        .expect(422)
+    ).body;
+    expect(locked).toMatchObject({ code: 'LOOKUP_CODE_INVALID', message: absent.message });
+    expect(absent.code).toBe('LOOKUP_CODE_INVALID');
+    await t.prisma.otpCode.updateMany({
+      where: { email: guestEmail, purpose: 'ORDER_LOOKUP' },
+      data: { attemptCount: 0, expiresAt: new Date(Date.now() - 1000) },
+    });
+    expect((await verify(code!).expect(422)).body).toMatchObject({
+      code: absent.code,
+      message: absent.message,
+    });
 
     // Qua 60 giay moi gui lai duoc ma moi.
     await t.prisma.otpCode.updateMany({

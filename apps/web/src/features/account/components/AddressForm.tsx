@@ -22,8 +22,14 @@ import {
 
 type FieldErrors = Partial<Record<AddressField, string>>;
 
+/** Dia chi khach vua nhap, chua luu vao so: du de mo lai bieu mau ma khong phai nhap lai. */
+export interface AddressDraft extends Omit<CreateAddressInput, 'isDefault'> {
+  provinceId: string;
+}
+
 export function AddressForm({
   address,
+  draft,
   isSaving,
   onCancel,
   onSave,
@@ -33,9 +39,11 @@ export function AddressForm({
   rejection,
 }: {
   address?: Address;
+  /** Gia tri dau khi sua dia chi chua luu (khach vang lai o trang thanh toan). */
+  draft?: AddressDraft;
   isSaving: boolean;
   onCancel?: () => void;
-  onSave: (data: CreateAddressInput) => Promise<void>;
+  onSave: (data: CreateAddressInput, draft: AddressDraft) => Promise<void>;
   /** Khach vang lai o trang thanh toan (ADR-236): dia chi khong vao so nen khong co "mac dinh". */
   title?: string;
   submitLabel?: string;
@@ -43,12 +51,20 @@ export function AddressForm({
   /** Loi don vi van chuyen tu choi dia chi nay (ADR-239), vd tu trang thanh toan: hien san duoi dung o. */
   rejection?: unknown;
 }) {
-  const [recipientName, setRecipientName] = useState(address?.recipientName ?? '');
-  const [phone, setPhone] = useState(address?.phone ?? '');
-  const [provinceId, setProvinceId] = useState(address?.administrativeArea.province?.id ?? '');
-  const [communeId, setCommuneId] = useState(address?.administrativeAreaId ?? '');
-  const [detailAddress, setDetailAddress] = useState(address?.detailAddress ?? '');
-  const [postalCode, setPostalCode] = useState(address?.postalCode ?? '');
+  const [recipientName, setRecipientName] = useState(
+    address?.recipientName ?? draft?.recipientName ?? '',
+  );
+  const [phone, setPhone] = useState(address?.phone ?? draft?.phone ?? '');
+  const [provinceId, setProvinceId] = useState(
+    address?.administrativeArea.province?.id ?? draft?.provinceId ?? '',
+  );
+  const [communeId, setCommuneId] = useState(
+    address?.administrativeAreaId ?? draft?.administrativeAreaId ?? '',
+  );
+  const [detailAddress, setDetailAddress] = useState(
+    address?.detailAddress ?? draft?.detailAddress ?? '',
+  );
+  const [postalCode, setPostalCode] = useState(address?.postalCode ?? draft?.postalCode ?? '');
   const [isDefault, setIsDefault] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>(() => {
@@ -115,14 +131,17 @@ export function AddressForm({
     if (Object.keys(errors).length) return;
 
     try {
-      await onSave({
+      const input = {
         recipientName: name,
         phone: number,
         administrativeAreaId: communeId,
         detailAddress: detail,
         postalCode: postal || null,
-        ...(!address && allowDefault ? { isDefault } : {}),
-      });
+      };
+      await onSave(
+        { ...input, ...(!address && allowDefault ? { isDefault } : {}) },
+        { ...input, provinceId },
+      );
     } catch (error) {
       // Don vi van chuyen tu choi mot o (ADR-239): hien cau may chu duoi dung o do.
       const rejected = addressRejectionField(error);

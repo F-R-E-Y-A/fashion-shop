@@ -63,6 +63,23 @@ function renderDetail(initialEntry = '/san-pham/mau-thu') {
 }
 afterEach(() => vi.unstubAllGlobals());
 describe('ProductDetailPage (UC-03.4)', () => {
+  it('ADR-238 ngưỡng freeship thành viên bằng 0: ghi miễn phí mọi đơn, không viết "từ 0 ₫"', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input));
+        if (url.pathname.endsWith('/settings/public'))
+          return response({ freeShipThreshold: '500000.00', memberFreeShipThreshold: '0.00' });
+        return response(url.pathname.endsWith('/related') ? [] : detail);
+      }),
+    );
+    renderDetail();
+    expect((await screen.findAllByText(/thành viên được miễn phí mọi đơn/)).length).toBeGreaterThan(
+      0,
+    );
+    expect(screen.queryByText(/từ 0/)).not.toBeInTheDocument();
+  });
+
   it('mo tu deep-link ?color= chon san mau do, gallery theo mau do', async () => {
     vi.stubGlobal(
       'fetch',

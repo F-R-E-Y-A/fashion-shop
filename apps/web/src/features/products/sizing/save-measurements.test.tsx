@@ -106,4 +106,43 @@ describe('ADR-238 quyền lợi 4: lưu số đo vào tài khoản', () => {
     await waitFor(() => expect(sessionStorage.getItem(PENDING_SAVE_KEY)).toBeNull());
     expect(screen.getByLabelText('Chiều cao (cm)')).toHaveValue(165);
   });
+
+  it.each(['lưu số đo mới', 'xoá số đo'])(
+    'UC-03.5/AC9 lần lưu đầu lỗi mạng rồi khách %s: số đo cũ đang chờ không ghi đè nữa',
+    async (next) => {
+      sessionStorage.setItem(PENDING_SAVE_KEY, JSON.stringify({ productId: 'p1', measurements }));
+      let first = true;
+      const authenticatedRequest = vi.fn(async (path: string, options?: { method?: string }) => {
+        if (path === '/users/me/body-profile' && options?.method === 'PUT' && first) {
+          first = false;
+          throw new TypeError('Failed to fetch');
+        }
+        return path === '/size-recommendations'
+          ? { sizeCode: 'M', inStock: true, alternateSizeCode: null, explanation: 'M phù hợp.' }
+          : {};
+      });
+      auth.current = { user: { id: 'u1' }, authenticatedRequest, getSessionEpoch: () => 1 };
+      render(
+        <MemoryRouter>
+          <ProductSizing chart={chart} productId="p1" colorCode="den" onChoose={vi.fn()} />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText(/Chưa lưu được số đo vào tài khoản/)).toBeInTheDocument();
+      // Con y dinh luu: mo lai bang co se thu lai.
+      expect(sessionStorage.getItem(PENDING_SAVE_KEY)).not.toBeNull();
+
+      fireEvent.change(screen.getByLabelText('Chiều cao (cm)'), { target: { value: '170' } });
+      fireEvent.change(screen.getByLabelText('Cân nặng (kg)'), { target: { value: '65' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Tiếp tục' }));
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: 'Xem gợi ý' }));
+      await screen.findByText('M phù hợp.');
+      if (next === 'xoá số đo') {
+        // Lan luu tay da don khoa cho; dat lai de rieng nut xoa phai tu don.
+        sessionStorage.setItem(PENDING_SAVE_KEY, JSON.stringify({ productId: 'p1', measurements }));
+        fireEvent.click(screen.getByRole('button', { name: /Xóa số đo/ }));
+      }
+      await waitFor(() => expect(sessionStorage.getItem(PENDING_SAVE_KEY)).toBeNull());
+    },
+  );
 });

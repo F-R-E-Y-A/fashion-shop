@@ -13,10 +13,15 @@ export const ORDER_TOKEN_HEADER = 'x-order-token';
  * hai gio khac nhau tren cung trinh duyet khong dung chung khoa.
  */
 export function guestScope(): string {
+  return `guest:${readGuestToken()}`;
+}
+
+/** Ma gio khach; rong khi chua co gio hay trinh duyet chan storage (coi nhu chua co gio khach). */
+export function readGuestToken(): string {
   try {
-    return `guest:${localStorage.getItem('guestToken') ?? ''}`;
+    return localStorage.getItem('guestToken') ?? '';
   } catch {
-    return 'guest:'; // trinh duyet chan storage: coi nhu chua co gio khach
+    return '';
   }
 }
 
@@ -77,11 +82,19 @@ export function guestOrderEmail(orderId: string): string {
 
 /** "De sau" o trang cam on: an khoi luu don cua don nay trong the hien tai. */
 export function dismissGuestSave(orderId: string) {
-  sessionStorage.setItem(`${PREFIX}dismissed:${orderId}`, '1');
+  try {
+    sessionStorage.setItem(`${PREFIX}dismissed:${orderId}`, '1');
+  } catch {
+    // storage day hay bi chan: chi an trong lan mo trang nay
+  }
 }
 
 export function guestSaveDismissed(orderId: string): boolean {
-  return sessionStorage.getItem(`${PREFIX}dismissed:${orderId}`) === '1';
+  try {
+    return sessionStorage.getItem(`${PREFIX}dismissed:${orderId}`) === '1';
+  } catch {
+    return false;
+  }
 }
 
 /** Goi API don khach kem header ma truy cap; cung chu ky voi authenticatedRequest. */

@@ -24,6 +24,7 @@ import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './Checkout.module.css';
 import {
+  ADDRESS_REJECTED,
   checkoutKey,
   checkoutKeys,
   type GatewayCode,
@@ -31,13 +32,6 @@ import {
   type Quote,
   rotateCheckoutKey,
 } from './types.js';
-
-/** Ma API khi don vi van chuyen tu choi mot o cua dia chi giao (ADR-239). */
-const ADDRESS_REJECTED = new Set([
-  'ADDRESS_PHONE_REJECTED',
-  'ADDRESS_AREA_REJECTED',
-  'ADDRESS_DETAIL_REJECTED',
-]);
 
 const gatewayHints: Record<GatewayCode, string> = {
   VNPAY: 'Thẻ ATM nội địa, thẻ quốc tế hoặc quét mã VNPAY-QR.',

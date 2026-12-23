@@ -51,7 +51,7 @@ Kiến trúc cổng vận chuyển tách interface `ShippingCarrierGateway` ([sh
 
 ## 3. Ánh xạ địa giới GHN
 
-Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:196-254](../../../apps/web/src/features/account/components/AddressForm.tsx#L196-L254)); snapshot đơn giữ `administrativeAreaId` ([checkout-address.service.ts:68-70](../../../apps/api/src/modules/users/checkout-address.service.ts#L68-L70)). Tạo vận đơn GHN chỉ tra bảng `ghn_area_mappings` theo cặp (ID xã, host GHN) rồi gửi tên tỉnh, tên phường chuẩn của GHN; không còn so tên lúc tạo đơn ([ghn.carrier.ts:218-234](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L218-L234)).
+Khách chọn tỉnh rồi xã/phường từ danh sách ([AddressForm.tsx:215-273](../../../apps/web/src/features/account/components/AddressForm.tsx#L215-L273)); snapshot đơn giữ `administrativeAreaId` ([checkout-address.service.ts:68-70](../../../apps/api/src/modules/users/checkout-address.service.ts#L68-L70)). Tạo vận đơn GHN chỉ tra bảng `ghn_area_mappings` theo cặp (ID xã, host GHN) rồi gửi tên tỉnh, tên phường chuẩn của GHN; không còn so tên lúc tạo đơn ([ghn.carrier.ts:218-234](../../../apps/api/src/modules/shipping/ghn.carrier.ts#L218-L234)).
 
 **Đồng bộ.** Sau `npm run areas:import -w apps/api` (hoặc seed), chạy `npm run ghn:sync-areas -w apps/api -- [--overrides=<tệp.json>] [--report=<tệp.json>] [--dry-run]`. Đường dẫn tương đối tính từ `apps/api`. Lệnh dùng `DATABASE_URL` và `GHN_*` hiện hành, in host GHN và CSDL đích, không in mật khẩu hay token ([sync-ghn-areas.ts](../../../apps/api/scripts/sync-ghn-areas.ts)).
 

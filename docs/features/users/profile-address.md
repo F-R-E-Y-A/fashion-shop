@@ -151,13 +151,13 @@ dùng mutex trong bộ nhớ tiến trình.
 - Form gọi `GET /api/administrative-areas` để lấy tỉnh và `GET /api/administrative-areas?parentId=<id tỉnh>`
   để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo
   địa chỉ; địa chỉ đã lưu vẫn có thể sửa các trường khác mà không gửi lại `administrativeAreaId`
-  ([AddressForm.tsx:50](../../../apps/web/src/features/account/components/AddressForm.tsx#L50),
-  [AddressForm.tsx:142](../../../apps/web/src/features/account/components/AddressForm.tsx#L142),
+  ([AddressForm.tsx:55](../../../apps/web/src/features/account/components/AddressForm.tsx#L55),
+  [AddressForm.tsx:161](../../../apps/web/src/features/account/components/AddressForm.tsx#L161),
   [AddressPage.tsx:38](../../../apps/web/src/features/account/pages/AddressPage.tsx#L38)).
 - Lỗi nằm dưới đúng ô: kiểm tại chỗ theo cùng luật với API ([address-rules.ts](../../../apps/web/src/features/account/components/address-rules.ts)),
   và mã `ADDRESS_*_REJECTED` của API được đặt dưới ô số, ô xã hay ô địa chỉ chi tiết; ô có lỗi mang
-  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:61](../../../apps/web/src/features/account/components/AddressForm.tsx#L61),
-  [AddressForm.tsx:128](../../../apps/web/src/features/account/components/AddressForm.tsx#L128)).
+  `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:77](../../../apps/web/src/features/account/components/AddressForm.tsx#L77),
+  [AddressForm.tsx:147](../../../apps/web/src/features/account/components/AddressForm.tsx#L147)).
 - Khi xoá phiên đăng nhập, React Query bỏ riêng cache `profile` và `addresses`; dữ liệu khu vực hành chính là
   tham chiếu công khai nên vẫn được giữ
   ([AuthProvider.tsx:71](../../../apps/web/src/features/account/AuthProvider.tsx#L71)).

@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { expect, type Page } from '@playwright/test';
 
 /** Hinh dang dong JSON ma apps/api/test/e2e/seed.ts in ra. */
@@ -29,4 +33,18 @@ export async function login(page: Page, account: { email: string; password: stri
   await page.getByLabel('Mật khẩu', { exact: true }).fill(account.password);
   await page.getByRole('button', { name: 'Đăng nhập' }).click();
   await expect(page).not.toHaveURL(/\/login/u);
+}
+
+/** Thu trong hang doi cua CSDL kiem thu gui toi `recipient`, moi truoc cu sau. */
+export function emailsTo(recipient: string): { subject: string; text: string }[] {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+  const output = execFileSync(
+    'npm',
+    ['run', 'e2e:emails', '-w', 'apps/api', '--silent', '--', recipient],
+    { cwd: root, encoding: 'utf8' },
+  );
+  return JSON.parse(output.trim().split(/\r?\n/u).at(-1) ?? '[]') as {
+    subject: string;
+    text: string;
+  }[];
 }

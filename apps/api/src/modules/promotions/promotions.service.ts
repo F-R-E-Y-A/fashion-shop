@@ -536,6 +536,8 @@ export class PromotionsService {
     const vouchers = await this.prisma.voucher.findMany({
       where: {
         status: VoucherStatus.ACTIVE,
+        // ADR-243: ma chao mung chi dung cho don dau tien, khong nhac toi moi khach.
+        isWelcome: false,
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         endsAt: { gt: now, lte: deadline },
       },
@@ -1057,6 +1059,7 @@ export class PromotionsService {
         (dto.categorySlug === undefined || dto.categorySlug === existing.categorySlug) &&
         usageLimitMatches &&
         perUserMatches &&
+        (dto.isWelcome === undefined || dto.isWelcome === existing.isWelcome) &&
         startsMatches &&
         endsMatches
       ) {

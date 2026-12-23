@@ -54,6 +54,12 @@ export interface Quote {
   payMinutes?: number;
   pendingOrder?: { id: string; orderCode: string } | null;
 }
+/** Ma API khi don vi van chuyen tu choi mot o cua dia chi giao (ADR-239). */
+export const ADDRESS_REJECTED: ReadonlySet<string> = new Set([
+  'ADDRESS_PHONE_REJECTED',
+  'ADDRESS_AREA_REJECTED',
+  'ADDRESS_DETAIL_REJECTED',
+]);
 export const checkoutKeys = {
   all: sessionQueryKeys.scope('checkout'),
   /** `discount`: 'VOUCHER:<id>' hoac 'PROMOTION:<id>'; doi uu dai la query moi. */

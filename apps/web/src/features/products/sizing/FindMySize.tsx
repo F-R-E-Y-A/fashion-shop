@@ -93,6 +93,15 @@ function readPendingSave(): PendingSave | null {
   }
 }
 
+/** So do moi da luu hay khach da xoa so do: bo so do cu dang cho, neu khong lan mo sau se ghi de. */
+function clearPendingSave() {
+  try {
+    sessionStorage.removeItem(PENDING_SAVE_KEY);
+  } catch {
+    // trinh duyet chan storage: khong co gi de xoa
+  }
+}
+
 /** Trang chi tiet mo san bang co khi vua dang nhap de luu so do cho san pham nay. */
 export function hasPendingSizingSave(productId: string): boolean {
   return readPendingSave()?.productId === productId;
@@ -292,6 +301,7 @@ export function FindMySize({
     try {
       if (userId) await request(PROFILE_PATH, { method: 'DELETE' });
       else localStorage.removeItem(GUEST_MEASUREMENTS_KEY);
+      clearPendingSave();
       setRemember(false);
       setHasProfile(false);
       setValues({});
@@ -340,6 +350,7 @@ export function FindMySize({
               body: { ...measurements, consent: true },
             });
           else localStorage.setItem(GUEST_MEASUREMENTS_KEY, JSON.stringify(measurements));
+          clearPendingSave();
           setHasProfile(true);
         } catch {
           setStorageError('Đã tìm cỡ nhưng chưa thể lưu số đo.');

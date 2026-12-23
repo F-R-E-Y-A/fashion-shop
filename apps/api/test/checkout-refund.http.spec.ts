@@ -340,6 +340,82 @@ describe('PH-11 hoàn tiền: khoá đơn, sổ hoàn và đối soát tay (Post
       expect(sent).toHaveLength(1);
     });
 
+    it('UC-07.4/AC9 khách vãng lai hủy đơn đã trả: cổng hoàn xong thì sổ chốt REFUNDED, lịch sử không gắn tài khoản', async () => {
+      const guestToken = randomUUID();
+      const { administrativeAreaId } = await t.prisma.address.findUniqueOrThrow({
+        where: { id: addressId },
+      });
+      const { id: variantId } = await t.prisma.productVariant.findFirstOrThrow({
+        orderBy: { id: 'asc' },
+      });
+      await t.http
+        .post('/api/cart/items')
+        .set('x-guest-token', guestToken)
+        .send({ variantId, quantity: 1 })
+        .expect(201);
+      const body = {
+        email: 'khach.vang.lai@fixture.test',
+        address: {
+          recipientName: 'Khách vãng lai',
+          phone: '0912345678',
+          administrativeAreaId,
+          detailAddress: '12 Đường Thử',
+        },
+      };
+      const quote = (
+        await t.http
+          .post('/api/checkout/guest/preview')
+          .set('x-guest-token', guestToken)
+          .send(body)
+          .expect(201)
+      ).body;
+      const order = (
+        await t.http
+          .post('/api/checkout/guest/orders')
+          .set('x-guest-token', guestToken)
+          .send({
+            ...body,
+            gateway: 'VNPAY',
+            fingerprint: quote.fingerprint,
+            idempotencyKey: randomUUID(),
+            dataConsent: true,
+          })
+          .expect(201)
+      ).body as { id: string; accessToken: string; payments: { reference: string }[] };
+      const ipn: VnpParams = {
+        vnp_TmnCode: merchant,
+        vnp_TxnRef: order.payments[0]!.reference,
+        vnp_Amount: '23000000',
+        vnp_ResponseCode: '00',
+        vnp_TransactionStatus: '00',
+        vnp_TransactionNo: '14999001',
+      };
+      await t.http
+        .get('/api/payments/vnpay/ipn')
+        .query({ ...ipn, vnp_SecureHash: hmac(secret, queryString(ipn)) })
+        .expect(200);
+      expect(await orderStatus(order.id)).toBe('CONFIRMED');
+
+      const after = (
+        await t.http
+          .post(`/api/guest-orders/${order.id}/cancel`)
+          .set('x-order-token', order.accessToken)
+          .expect(201)
+      ).body;
+      expect(sent).toHaveLength(1);
+      expect(after).toMatchObject({
+        status: 'REFUNDED',
+        refundedAmount: '230000.00',
+        refundPending: false,
+      });
+      expect(await intents('RECEIVED')).toHaveLength(0);
+      const history = await t.prisma.orderStatusHistory.findMany({
+        where: { orderId: order.id, status: { in: ['CANCELLED', 'REFUNDED'] } },
+      });
+      expect(history).toHaveLength(2);
+      expect(history.every((row) => row.actorUserId === null)).toBe(true);
+    });
+
     it('UC-07.4/AC5 cổng từ chối: đơn vẫn hủy, lệnh hoàn chờ đối soát và hiện ở tab cần xử lý của admin', async () => {
       const { orderId, paymentId } = await soldOrder();
       mode = 'reject';

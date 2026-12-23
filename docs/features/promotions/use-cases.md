@@ -1,6 +1,6 @@
 ---
 title: Khuyến mãi và Mã giảm giá — đặc tả use case
-updated: 2026-12-21
+updated: 2026-12-22
 status: đang dùng
 owner: Duy
 ---
@@ -69,7 +69,7 @@ Là một **quản trị viên (ADMIN)**, tôi muốn **quản lý danh sách, t
 - **AC3.4 (âm)**: Từ chối nếu thời gian kết thúc trước hoặc bằng thời gian bắt đầu (`endsAt <= startsAt`) bằng `400 Bad Request`.
 - **AC3.5 (âm)**: Báo lỗi `409 Conflict` nếu mã voucher đã tồn tại trong hệ thống (kiểm tra trước và bắt lỗi vi phạm unique constraint `P2002`).
 - **AC3.6 (biên)**: Cơ chế kết quả chưa rõ (uncertain outcome): Khi gửi yêu cầu tạo mới gặp lỗi mạng/timeout/5xx, hệ thống lưu marker tạm thời, tạm khóa nút tạo để chống submit trùng lặp, và cung cấp nút "Kiểm tra lại" để đối chiếu thực tế trên máy chủ qua GET.
-- **AC3.7 (thuận)**: Admin bật "Mã chào mừng thành viên mới" (`isWelcome`) ở trang tạo và trang chi tiết; mã có cờ này theo luật UC-07.2/AC9, AC10 ([ADR-243](LOG.md#adr-243)).
+- **AC3.7 (thuận)**: Admin bật "Mã chào mừng thành viên mới" (`isWelcome`) ở trang tạo và trang chi tiết; mã có cờ này theo luật UC-07.2/AC9, AC10 ([ADR-243](LOG.md#adr-243)). Chỉ đổi riêng ô này cũng được lưu.
 
 #### UC-10.2/AC4: Chi tiết, Cập nhật & Kiểm soát tương tranh CAS
 - **AC4.1 (thuận)**: Hiển thị đầy đủ thông tin chi tiết voucher cùng số lượt đã sử dụng thực tế (`usageCount`).
