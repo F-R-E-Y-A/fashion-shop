@@ -28,9 +28,7 @@ for (const viewport of [
 
     // 1. Tieu de chinh va phu de
     await expect(page.getByRole('heading', { level: 1, name: 'Báo cáo bán hàng' })).toBeVisible();
-    await expect(
-      page.getByText('Tổng hợp số liệu thu/hoàn tiền và phân tích đơn hàng theo snapshot định kỳ'),
-    ).toBeVisible();
+    await expect(page.getByText('Thống kê doanh thu, hoàn tiền và đơn hàng theo kỳ')).toBeVisible();
 
     // 2. Thong tin trang thai snapshot
     await expect(page.getByText(/● Sẵn sàng/)).toBeVisible();

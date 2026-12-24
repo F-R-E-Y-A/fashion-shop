@@ -356,4 +356,19 @@ describe('UC-14.2 quản trị viên duyệt và xử lý trả hàng', () => {
     expect(screen.getByText('Hoàn phí vận chuyển')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'FR-O1' })).toHaveAttribute('href', '/admin/orders/o1');
   });
+
+  it('hoàn tiền bằng mã giảm giá hiển thị nút "Cấp mã giảm giá" thay cho "Phát voucher"', async () => {
+    request.mockResolvedValue(
+      adminReturn({
+        status: 'RECEIVED',
+        refundMethod: 'VOUCHER',
+        refundAmount: '200000.00',
+      }),
+    );
+    show('/admin/returns/r1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tiền' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Hoàn tiền cho khách' });
+    expect(dialog).toHaveTextContent('Cấp mã giảm giá hoàn tiền');
+    expect(within(dialog).getByRole('button', { name: 'Cấp mã giảm giá' })).toBeInTheDocument();
+  });
 });

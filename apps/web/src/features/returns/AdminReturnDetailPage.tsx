@@ -298,7 +298,7 @@ function AdminReturnDetail() {
                 `Khách chưa nhập tài khoản nhận hoàn: liên hệ khách lấy số tài khoản, chuyển khoản ${formatPrice(data.refundAmount)}, rồi điền mã giao dịch.`,
               ]
           : data.refundMethod === 'VOUCHER'
-            ? [`Phát voucher bằng ${formatPrice(data.refundAmount)} cho khách.`]
+            ? [`Cấp mã giảm giá hoàn tiền ${formatPrice(data.refundAmount)} cho khách.`]
             : [
                 `Hoàn ${formatPrice(data.refundAmount)} về ${GATEWAY_NAMES[data.paymentGateway ?? ''] ?? 'cổng đã thanh toán'}; thời gian tiền về tuỳ ngân hàng hoặc ví.`,
                 'Không hoàn tác được.',
@@ -307,7 +307,7 @@ function AdminReturnDetail() {
       confirm: bank
         ? 'Đã hoàn tay'
         : data?.refundMethod === 'VOUCHER'
-          ? 'Phát voucher'
+          ? 'Cấp mã giảm giá'
           : 'Hoàn tiền',
       pending: 'Đang hoàn…',
       danger: true,

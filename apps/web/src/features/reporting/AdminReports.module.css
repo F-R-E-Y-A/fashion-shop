@@ -152,7 +152,7 @@
 }
 
 .kpiValue {
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-size: 26px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -197,7 +197,8 @@
 
 .panelTitle {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-body);
+  font-size: 15px;
   font-weight: 600;
   color: var(--ink);
 }
@@ -275,7 +276,7 @@
 .progressBarTrack {
   height: 6px;
   background: var(--bg);
-  border-radius: 3px;
+  border-radius: var(--radius);
   overflow: hidden;
   margin-top: 4px;
 }
@@ -283,7 +284,7 @@
 .progressBarFill {
   height: 100%;
   background: var(--accent);
-  border-radius: 3px;
+  border-radius: var(--radius);
 }
 
 @media (max-width: 1100px) {
@@ -292,13 +293,10 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .kpiGrid {
     grid-template-columns: 1fr;
   }
-}
-
-@media (max-width: 720px) {
   .filterCard {
     flex-direction: column;
     align-items: stretch;

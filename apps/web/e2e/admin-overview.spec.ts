@@ -15,7 +15,6 @@ for (const viewport of [
 
     await page.goto('/admin');
     await expect(page.getByRole('heading', { level: 1, name: 'Tổng quan cửa hàng' })).toBeVisible();
-    await expect(page.getByText('Số liệu hiện tại · cập nhật theo từng khối')).toBeVisible();
 
     // Nút làm mới
     const refreshBtn = page.getByRole('button', { name: 'Làm mới' });
@@ -41,10 +40,10 @@ for (const viewport of [
     await expect(attentionKpi).toBeVisible();
     await expect(attentionKpi).toHaveAttribute('href', '/admin/orders?tab=attention');
 
-    // Panel Đơn cần đối soát/xử lý
+    // Panel Đơn hàng cần xử lý
     const attentionPanel = page.locator('section[aria-labelledby="attention-heading"]');
     await expect(
-      attentionPanel.getByRole('heading', { level: 2, name: 'Đơn cần đối soát/xử lý' }),
+      attentionPanel.getByRole('heading', { level: 2, name: 'Đơn hàng cần xử lý' }),
     ).toBeVisible();
     const attentionListLink = attentionPanel.getByRole('link', { name: 'Mở danh sách' });
     await expect(attentionListLink).toHaveAttribute('href', '/admin/orders?tab=attention');
@@ -52,9 +51,7 @@ for (const viewport of [
     // Panel Tồn thấp
     const lowStockPanel = page.locator('section[aria-labelledby="low-stock-heading"]');
     await expect(lowStockPanel.getByRole('heading', { level: 2, name: 'Tồn thấp' })).toBeVisible();
-    await expect(
-      lowStockPanel.getByText('Khả dụng từ 0 đến 5, gồm biến thể ngừng bán'),
-    ).toBeVisible();
+    await expect(lowStockPanel.getByText('Sản phẩm còn từ 0 đến 5 chiếc trong kho')).toBeVisible();
     const inventoryLink = lowStockPanel.getByRole('link', { name: 'Mở tồn kho' });
     await expect(inventoryLink).toHaveAttribute('href', '/admin/inventory');
 

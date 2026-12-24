@@ -116,7 +116,7 @@ function CatalogDetail({ id }: { id: string }) {
                   {!data.category.isActive && ' · Đã ẩn'}
                 </Fact>
                 <Fact label="Thương hiệu">{data.brand?.name ?? 'Chưa có'}</Fact>
-                <Fact label="Giá tổng hợp đang lưu">{formatPrice(data.priceFrom)}</Fact>
+                <Fact label="Giá bán">{formatPrice(data.priceFrom)}</Fact>
                 <Fact label="Nổi bật">{data.isFeatured ? 'Có' : 'Không'}</Fact>
                 <Fact label="Đối tượng">
                   {{ nam: 'Nam', nu: 'Nữ', unisex: 'Unisex' }[data.audience ?? ''] ??
@@ -170,9 +170,6 @@ function CatalogDetail({ id }: { id: string }) {
                 <Fact label="Ngày tạo">{formatDateTime(data.createdAt)}</Fact>
                 <Fact label="Cập nhật">{formatDateTime(data.updatedAt)}</Fact>
               </dl>
-              <p className={styles.hint}>
-                Cờ hoạt động và giá tổng hợp không đảm bảo sản phẩm còn hàng hoặc mua được.
-              </p>
             </section>
             <section className={styles.panel} aria-labelledby="catalog-description">
               <h2 id="catalog-description" className={styles.panelTitle}>
@@ -197,8 +194,8 @@ function CatalogDetail({ id }: { id: string }) {
                       <th scope="col">Màu / Cỡ</th>
                       <th scope="col">Giá niêm yết</th>
                       <th scope="col">Giá giảm</th>
-                      <th scope="col">Cờ hoạt động</th>
-                      <th scope="col">Nguồn / Bảo vệ</th>
+                      <th scope="col">Trạng thái</th>
+                      <th scope="col">Nguồn</th>
                       <th scope="col">Thao tác</th>
                     </tr>
                   </thead>
@@ -215,15 +212,15 @@ function CatalogDetail({ id }: { id: string }) {
                         <td data-label="Giá giảm">
                           {variant.salePrice === null ? 'Không có' : formatPrice(variant.salePrice)}
                         </td>
-                        <td data-label="Cờ hoạt động">
+                        <td data-label="Trạng thái">
                           <span
                             className={styles.badge}
                             data-tone={variant.isActive ? 'accent' : 'muted'}
                           >
-                            {variant.isActive ? 'Đang bật' : 'Đã ngừng bán'}
+                            {variant.isActive ? 'Đang bán' : 'Đã ngừng bán'}
                           </span>
                         </td>
-                        <td data-label="Nguồn / Bảo vệ">
+                        <td data-label="Nguồn">
                           {variant.isCustom ? 'Tự tạo' : 'Từ nguồn'}
                           {variant.adminManagedFields && variant.adminManagedFields.length > 0 && (
                             <span className={styles.sub}>

@@ -232,12 +232,12 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
     // Chiến dịch đơn giản có nút "Chi tiết" và "Ngưng"
     const simpleRow = within(table).getByText('Khuyến mãi Mùa hè').closest('tr')!;
     expect(within(simpleRow).getByRole('link', { name: 'Chi tiết' })).toBeInTheDocument();
-    expect(within(simpleRow).getByRole('button', { name: 'Ngưng' })).toBeInTheDocument();
+    expect(within(simpleRow).getByRole('button', { name: 'Ngừng' })).toBeInTheDocument();
 
     // Chiến dịch phức tạp có nút "Xem" và KHÔNG có nút đổi trạng thái
     const complexRow = within(table).getByText('Khuyến mãi VIP Đa tầng').closest('tr')!;
     expect(within(complexRow).getByRole('link', { name: 'Xem' })).toBeInTheDocument();
-    expect(within(complexRow).queryByRole('button', { name: 'Ngưng' })).not.toBeInTheDocument();
+    expect(within(complexRow).queryByRole('button', { name: 'Ngừng' })).not.toBeInTheDocument();
     expect(within(complexRow).queryByRole('button', { name: 'Kích hoạt' })).not.toBeInTheDocument();
   });
 
@@ -377,10 +377,8 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
     ).toBeInTheDocument();
 
     // Hiển thị cảnh báo Chế độ Chỉ xem
-    expect(screen.getByText('Chế độ Chỉ xem (Read-only)')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Chiến dịch này có cấu hình điều kiện nâng cao \(JsonB\)/),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Chế độ chỉ xem')).toBeInTheDocument();
+    expect(screen.getByText(/Chiến dịch này dùng cấu hình điều kiện nâng cao/)).toBeInTheDocument();
 
     // Form inputs bị disabled
     expect(screen.getByLabelText(/Tên chương trình khuyến mãi/i)).toBeDisabled();
@@ -462,18 +460,18 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
     const simpleRow = within(table).getByText('Khuyến mãi Mùa hè').closest('tr')!;
 
     // Bấm nút "Ngưng" trên chiến dịch đang ACTIVE
-    const toggleBtn = within(simpleRow).getByRole('button', { name: 'Ngưng' });
+    const toggleBtn = within(simpleRow).getByRole('button', { name: 'Ngừng' });
     await user.click(toggleBtn);
 
     // Hộp ConfirmDialog mở ra
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Ngưng kích hoạt chiến dịch' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Ngừng kích hoạt chiến dịch' })).toBeInTheDocument();
     expect(
       screen.getByText(/Các đơn hàng mới sẽ không còn được áp dụng mức giảm giá từ chiến dịch này/),
     ).toBeInTheDocument();
 
     // Bấm xác nhận "Ngưng kích hoạt"
-    const confirmBtn = screen.getByRole('button', { name: 'Ngưng kích hoạt' });
+    const confirmBtn = screen.getByRole('button', { name: 'Ngừng kích hoạt' });
     await user.click(confirmBtn);
 
     // Kiểm tra request PATCH được gửi đi kèm expectedUpdatedAt
@@ -712,12 +710,12 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
       );
       const table = await screen.findByRole('table');
       const row = within(table).getByText('Khuyến mãi Mùa hè').closest('tr')!;
-      await user.click(within(row).getByRole('button', { name: 'Ngưng' }));
+      await user.click(within(row).getByRole('button', { name: 'Ngừng' }));
       await user.click(
-        within(screen.getByRole('dialog')).getByRole('button', { name: 'Ngưng kích hoạt' }),
+        within(screen.getByRole('dialog')).getByRole('button', { name: 'Ngừng kích hoạt' }),
       );
       await screen.findByText('Uncertain status write');
-      expect(within(row).getByRole('button', { name: 'Ngưng' })).toBeDisabled();
+      expect(within(row).getByRole('button', { name: 'Ngừng' })).toBeDisabled();
     });
   });
 
@@ -972,12 +970,12 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
         );
         const table = await screen.findByRole('table');
         const row = within(table).getByText('Khuyến mãi Mùa hè').closest('tr')!;
-        await user.click(within(row).getByRole('button', { name: 'Ngưng' }));
+        await user.click(within(row).getByRole('button', { name: 'Ngừng' }));
         await user.click(
-          within(screen.getByRole('dialog')).getByRole('button', { name: 'Ngưng kích hoạt' }),
+          within(screen.getByRole('dialog')).getByRole('button', { name: 'Ngừng kích hoạt' }),
         );
         await screen.findByText('Uncertain status write');
-        expect(within(row).getByRole('button', { name: 'Ngưng' })).toBeDisabled();
+        expect(within(row).getByRole('button', { name: 'Ngừng' })).toBeDisabled();
 
         // Marker status có gcTime Infinity
         const statusQuery = queryClient.getQueryCache().find({
@@ -998,7 +996,7 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
         }
 
         // Sau 5 phút, nút thao tác trên hàng vẫn phải bị vô hiệu hóa
-        expect(within(row).getByRole('button', { name: 'Ngưng' })).toBeDisabled();
+        expect(within(row).getByRole('button', { name: 'Ngừng' })).toBeDisabled();
       } finally {
         restoreGcInterceptor();
       }
@@ -1588,12 +1586,12 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
 
       const table = await screen.findByRole('table');
       const detailLink = within(table).getByRole('link', { name: 'Chi tiết' });
-      const toggleBtn = within(table).getByRole('button', { name: 'Ngưng' });
+      const toggleBtn = within(table).getByRole('button', { name: 'Ngừng' });
       const viewLink = within(table).getByRole('link', { name: 'Xem' });
 
-      expect(detailLink.style.minHeight).toBe('44px');
-      expect(toggleBtn.style.minHeight).toBe('44px');
-      expect(viewLink.style.minHeight).toBe('44px');
+      expect(detailLink.className).toMatch(/btnCompact/);
+      expect(toggleBtn.className).toMatch(/btnCompact/);
+      expect(viewLink.className).toMatch(/btnCompact/);
     });
 
     it('BUG-084 doesPromotionMatchPayload so sanh du maxDiscountAmount, minOrderAmount, startsAt va endsAt', () => {
@@ -1637,16 +1635,16 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
         `/admin/promotions/${sampleSimplePromotion.id}`,
       );
 
-      const toggleBtn = await screen.findByRole('button', { name: 'Ngưng chiến dịch' });
+      const toggleBtn = await screen.findByRole('button', { name: 'Ngừng chiến dịch' });
       await user.click(toggleBtn);
       const dialog = await screen.findByRole('dialog');
-      await user.click(within(dialog).getByRole('button', { name: 'Ngưng kích hoạt' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Ngừng kích hoạt' }));
 
       expect(
         await screen.findByRole('button', { name: 'Kiểm tra lại trạng thái' }),
       ).toBeInTheDocument();
       expect(screen.getAllByText(/Chưa xác nhận được kết quả/i).length).toBeGreaterThan(0);
-      expect(screen.getByRole('button', { name: 'Ngưng chiến dịch' })).toBeDisabled();
+      expect(screen.getByRole('button', { name: 'Ngừng chiến dịch' })).toBeDisabled();
     });
 
     it('BUG-094 bo qua maxDiscountAmount an khi doi sang FIXED_AMOUNT va hien nut Ve trang 1 o ?page=99', async () => {

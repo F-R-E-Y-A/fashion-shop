@@ -63,7 +63,7 @@ export function AdminPromotionsPage() {
         <div className={styles.titleGroup}>
           <h1 className={styles.title}>Chương trình khuyến mãi</h1>
           <p className={styles.subtitle}>
-            Quản trị các chiến dịch ưu đãi đơn giản và theo dõi cấu hình nâng cao
+            Quản lý chương trình giảm giá theo thời gian và điều kiện đơn hàng
           </p>
         </div>
         <Link
@@ -117,7 +117,7 @@ export function AdminPromotionsPage() {
               ? 'Số trang bạn mở vượt quá danh sách hiện có.'
               : 'Tạo chiến dịch khuyến mãi đầu tiên để thu hút khách hàng.'}
           </p>
-          <div style={{ marginTop: '1rem' }}>
+          <div className={styles.emptyActions}>
             {page > 1 ? (
               <button
                 type="button"
@@ -150,7 +150,7 @@ export function AdminPromotionsPage() {
                   <th scope="col">Đơn tối thiểu</th>
                   <th scope="col">Thời gian áp dụng</th>
                   <th scope="col">Trạng thái</th>
-                  <th scope="col" style={{ textAlign: 'right' }}>
+                  <th scope="col" className={styles.actionsHeader}>
                     Thao tác
                   </th>
                 </tr>
@@ -161,11 +161,10 @@ export function AdminPromotionsPage() {
                   return (
                     <tr key={item.id}>
                       <td>
-                        <div style={{ fontWeight: 600 }}>{item.name}</div>
+                        <div className={styles.promoName}>{item.name}</div>
                         {complex && (
                           <span
-                            className={`${styles.badge} ${styles.badgeComplex}`}
-                            style={{ marginTop: '0.25rem' }}
+                            className={`${styles.badge} ${styles.badgeComplex} ${styles.badgeSpacing}`}
                           >
                             Nâng cao (Chỉ xem)
                           </span>
@@ -178,7 +177,7 @@ export function AdminPromotionsPage() {
                       </td>
                       <td>{formatCurrencyVnd(item.minOrderAmount)}</td>
                       <td>
-                        <div style={{ fontSize: '0.8125rem' }}>
+                        <div className={styles.dateCell}>
                           <div>Từ: {formatDisplayDateTime(item.startsAt)}</div>
                           <div>Đến: {formatDisplayDateTime(item.endsAt)}</div>
                         </div>
@@ -187,21 +186,14 @@ export function AdminPromotionsPage() {
                         <span
                           className={`${styles.badge} ${item.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}`}
                         >
-                          {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+                          {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                        <div
-                          style={{
-                            display: 'inline-flex',
-                            gap: '0.5rem',
-                            justifyContent: 'flex-end',
-                          }}
-                        >
+                      <td className={styles.actionsCell}>
+                        <div className={styles.actionsRow}>
                           <Link
                             to={`/admin/promotions/${item.id}${returnToParam}`}
-                            className={`${styles.btn} ${styles.btnSecondary}`}
-                            style={{ minHeight: '44px', padding: '0.25rem 0.75rem' }}
+                            className={`${styles.btn} ${styles.btnSecondary} ${styles.btnCompact}`}
                           >
                             {complex ? 'Xem' : 'Chi tiết'}
                           </Link>
@@ -209,22 +201,16 @@ export function AdminPromotionsPage() {
                             <>
                               <button
                                 type="button"
-                                className={`${styles.btn} ${styles.btnSecondary}`}
-                                style={{ minHeight: '44px', padding: '0.25rem 0.75rem' }}
+                                className={`${styles.btn} ${styles.btnSecondary} ${styles.btnCompact}`}
                                 onClick={(e) => statusAction.openDialog(item, e.currentTarget)}
                                 disabled={statusAction.isItemLocked(item.id)}
                               >
-                                {item.status === 'ACTIVE' ? 'Ngưng' : 'Kích hoạt'}
+                                {item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt'}
                               </button>
                               {statusAction.isItemLocked(item.id) && (
                                 <button
                                   type="button"
-                                  className={`${styles.btn} ${styles.btnSecondary}`}
-                                  style={{
-                                    minHeight: '44px',
-                                    padding: '0.25rem 0.5rem',
-                                    fontSize: '0.75rem',
-                                  }}
+                                  className={`${styles.btn} ${styles.btnSecondary} ${styles.btnTiny}`}
                                   onClick={() => void statusAction.recheckStatus(item.id)}
                                   title="Kiểm tra lại trạng thái từ máy chủ"
                                 >
@@ -253,8 +239,7 @@ export function AdminPromotionsPage() {
                       <div className={styles.cardName}>{item.name}</div>
                       {complex && (
                         <span
-                          className={`${styles.badge} ${styles.badgeComplex}`}
-                          style={{ marginTop: '0.25rem' }}
+                          className={`${styles.badge} ${styles.badgeComplex} ${styles.badgeSpacing}`}
                         >
                           Nâng cao (Chỉ xem)
                         </span>
@@ -263,7 +248,7 @@ export function AdminPromotionsPage() {
                     <span
                       className={`${styles.badge} ${item.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}`}
                     >
-                      {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+                      {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                     </span>
                   </div>
 
@@ -285,7 +270,7 @@ export function AdminPromotionsPage() {
 
                   <div className={styles.cardRow}>
                     <span className={styles.cardLabel}>Hiệu lực:</span>
-                    <span className={styles.cardValue} style={{ fontSize: '0.8125rem' }}>
+                    <span className={`${styles.cardValue} ${styles.cardDateValue}`}>
                       {formatDisplayDateTime(item.startsAt)} — {formatDisplayDateTime(item.endsAt)}
                     </span>
                   </div>
@@ -293,8 +278,7 @@ export function AdminPromotionsPage() {
                   <div className={styles.cardActions}>
                     <Link
                       to={`/admin/promotions/${item.id}${returnToParam}`}
-                      className={`${styles.btn} ${styles.btnSecondary}`}
-                      style={{ flex: 1 }}
+                      className={`${styles.btn} ${styles.btnSecondary} ${styles.cardActionBtn}`}
                     >
                       {complex ? 'Xem' : 'Chi tiết'}
                     </Link>
@@ -302,18 +286,16 @@ export function AdminPromotionsPage() {
                       <>
                         <button
                           type="button"
-                          className={`${styles.btn} ${styles.btnSecondary}`}
-                          style={{ flex: 1 }}
+                          className={`${styles.btn} ${styles.btnSecondary} ${styles.cardActionBtn}`}
                           onClick={(e) => statusAction.openDialog(item, e.currentTarget)}
                           disabled={statusAction.isItemLocked(item.id)}
                         >
-                          {item.status === 'ACTIVE' ? 'Ngưng' : 'Kích hoạt'}
+                          {item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt'}
                         </button>
                         {statusAction.isItemLocked(item.id) && (
                           <button
                             type="button"
-                            className={`${styles.btn} ${styles.btnSecondary}`}
-                            style={{ flex: 1, fontSize: '0.8125rem' }}
+                            className={`${styles.btn} ${styles.btnSecondary} ${styles.cardRecheckBtn}`}
                             onClick={() => void statusAction.recheckStatus(item.id)}
                           >
                             Đối chiếu

@@ -690,7 +690,7 @@ export function useProductContentAction() {
     subject: target ? `Sản phẩm: ${target.name}` : '',
     impacts: [
       'Nội dung được sửa sẽ được bảo vệ khi nhập dữ liệu mới từ nguồn.',
-      'Không thay đổi slug, SKU, giá bán, cờ hoạt động hay kho hàng.',
+      'Không thay đổi đường dẫn, SKU, giá bán, trạng thái hay kho hàng.',
     ],
     confirmLabel: 'Lưu nội dung',
     pendingLabel: 'Đang lưu…',

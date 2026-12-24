@@ -676,7 +676,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-@media (max-width: 1040px) {
+@media (max-width: 1100px) {
   .mediaGrid {
     grid-template-columns: 1fr;
   }
@@ -817,15 +817,19 @@
 
 .secondaryBtn,
 .primaryBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 0.5rem 0.9rem;
-  border-radius: var(--radius, 8px);
+  border-radius: var(--radius);
   font: inherit;
   font-size: 0.88rem;
   cursor: pointer;
 }
 
 .secondaryBtn {
-  border: 1px solid var(--line, var(--border));
+  border: 1px solid var(--line);
   background: var(--paper);
   color: var(--ink);
 }
@@ -833,10 +837,16 @@
 .primaryBtn {
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--paper);
 }
 
 .linkBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 0.5rem;
   border: none;
   background: transparent;
   color: var(--accent);
@@ -845,12 +855,19 @@
   text-decoration: underline;
 }
 
+.secondaryBtn:disabled,
+.primaryBtn:disabled,
+.linkBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .bulkBar {
   display: grid;
   gap: 0.75rem;
   padding: 0.9rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line, #ddd));
-  border-radius: var(--radius, 8px);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  border-radius: var(--radius);
   background: color-mix(in srgb, var(--surface) 45%, var(--paper));
 }
 
@@ -886,8 +903,8 @@
 .bulkField select,
 .bulkField input {
   padding: 0.45rem 0.6rem;
-  border: 1px solid var(--line, var(--border));
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
@@ -895,9 +912,9 @@
 
 .bulkNotice {
   padding: 0.6rem 0.8rem;
-  border-radius: 6px;
+  border-radius: var(--radius);
   font-size: 0.86rem;
-  border: 1px solid var(--line, var(--border));
+  border: 1px solid var(--line);
   background: var(--paper);
 }
 
@@ -929,9 +946,9 @@
   display: grid;
   gap: 0.85rem;
   padding: 1.25rem;
-  border-radius: var(--radius, 10px);
+  border-radius: var(--radius);
   background: var(--paper);
-  border: 1px solid var(--line, var(--border));
+  border: 1px solid var(--line);
 }
 
 .modalHeader {
@@ -970,9 +987,9 @@
 .csvTextarea {
   width: 100%;
   padding: 0.6rem 0.7rem;
-  border: 1px solid var(--line, var(--border));
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-family: var(--font-admin-mono);
   font-size: 0.8rem;
   background: var(--paper);
   color: var(--ink);
@@ -986,6 +1003,6 @@
 .csvResultTableWrap {
   max-height: 240px;
   overflow: auto;
-  border: 1px solid var(--line, var(--border));
-  border-radius: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }

@@ -93,7 +93,7 @@ describe('PH-11 quản trị đơn hàng (ADR-038)', () => {
     show('/admin/refunds');
     expect(await screen.findByText('FRRETURN')).toBeInTheDocument();
     expect(await screen.findByText('FRREVIEW')).toBeInTheDocument();
-    expect(screen.getByText('Voucher')).toBeInTheDocument();
+    expect(screen.getByText('Mã giảm giá')).toBeInTheDocument();
     expect(
       screen
         .getAllByRole('link', { name: 'Xử lý hoàn tiền' })
@@ -485,12 +485,12 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     fireEvent.click(button);
 
     const dialog = screen.getByRole('dialog', {
-      name: 'Cập nhật vận chuyển: Shipper lấy hàng (IN_TRANSIT)',
+      name: 'Cập nhật vận chuyển: Shipper lấy hàng',
     });
     expect(dialog).toBeInTheDocument();
 
     const submitBtn = within(dialog).getByRole('button', {
-      name: 'Cập nhật vận chuyển: Shipper lấy hàng (IN_TRANSIT)',
+      name: 'Cập nhật vận chuyển: Shipper lấy hàng',
     });
     fireEvent.click(submitBtn);
 
@@ -532,7 +532,7 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
 
     show('/admin/orders/o1');
     fireEvent.click(await screen.findByRole('button', { name: 'Mô phỏng: Hàng hoàn về kho' }));
-    const title = 'Cập nhật vận chuyển: Hàng hoàn về kho (RETURNED)';
+    const title = 'Cập nhật vận chuyển: Hàng hoàn về kho';
     fireEvent.click(
       within(screen.getByRole('dialog', { name: title })).getByRole('button', { name: title }),
     );

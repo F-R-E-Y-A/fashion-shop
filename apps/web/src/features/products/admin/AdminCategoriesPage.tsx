@@ -285,8 +285,8 @@ export function AdminCategoriesPage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Tìm theo tên danh mục hoặc slug…"
-                aria-label="Tìm theo tên danh mục hoặc slug"
+                placeholder="Tìm theo tên danh mục hoặc đường dẫn…"
+                aria-label="Tìm theo tên danh mục hoặc đường dẫn"
                 className={styles.searchInput}
               />
               {hasSearch && (
@@ -324,7 +324,7 @@ export function AdminCategoriesPage() {
             <div className={styles.emptySearch} role="status">
               <p>Không tìm thấy danh mục phù hợp với “{trimmedSearch}”.</p>
               <button type="button" className="button-secondary" onClick={() => setSearchQuery('')}>
-                Xóa tìm kiếm
+                Đặt lại
               </button>
             </div>
           ) : (

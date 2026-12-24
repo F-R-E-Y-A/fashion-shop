@@ -689,12 +689,12 @@ export function AdminVoucherDetailPage() {
       )}
 
       <form onSubmit={handleSubmit} className={styles.formCard}>
-        <h2 className={styles.formTitle}>Thông tin voucher</h2>
+        <h2 className={styles.formTitle}>Thông tin mã giảm giá</h2>
 
         <div className={styles.formGrid}>
           <div className={styles.formGroup}>
             <label className={styles.formLabel} htmlFor="voucher-code">
-              Mã voucher *
+              Mã giảm giá *
             </label>
             <input
               id="voucher-code"
@@ -724,8 +724,8 @@ export function AdminVoucherDetailPage() {
                 markDirty('status');
               }}
             >
-              <option value="INACTIVE">Ngừng hoạt động (INACTIVE)</option>
-              <option value="ACTIVE">Kích hoạt (ACTIVE)</option>
+              <option value="INACTIVE">Ngừng hoạt động</option>
+              <option value="ACTIVE">Đang hoạt động</option>
             </select>
           </div>
 
@@ -779,7 +779,7 @@ export function AdminVoucherDetailPage() {
                 setMaxDiscountAmount(e.target.value);
                 markDirty('maxDiscountAmount');
               }}
-              placeholder="Không giới hạn trần"
+              placeholder="Không giới hạn"
             />
             <span className={styles.formHint}>Chỉ áp dụng với hình thức giảm theo phần trăm</span>
             {validationErrors.maxDiscountAmount && (

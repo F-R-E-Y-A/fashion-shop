@@ -362,7 +362,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       mountVouchers('/admin/vouchers');
 
       await screen.findAllByText('SUMMER20');
-      const searchInput = screen.getByPlaceholderText(/Tìm theo mã voucher/);
+      const searchInput = screen.getByPlaceholderText(/Tìm theo mã giảm giá/);
       await user.type(searchInput, 'SUMMER');
       await user.click(screen.getByRole('button', { name: 'Tìm kiếm' }));
 
@@ -397,7 +397,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       await screen.findAllByText('SUMMER20');
 
       // Nhấn + Thêm mã giảm giá
-      const createLink = screen.getByRole('link', { name: '+ Thêm mã giảm giá' });
+      const createLink = screen.getByRole('link', { name: '+ Tạo mã giảm giá' });
       await user.click(createLink);
 
       await waitFor(() => {
@@ -460,7 +460,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       expect(screen.getByText('Giá trị giảm phải là số lớn hơn 0.')).toBeInTheDocument();
 
       // Nhập mã đã tồn tại (SUMMER20)
-      const codeInput = screen.getByLabelText(/Mã voucher/);
+      const codeInput = screen.getByLabelText(/Mã giảm giá/);
       const valueInput = screen.getByLabelText(/Giá trị giảm/);
       await user.type(codeInput, 'SUMMER20');
       await user.type(valueInput, '10');
@@ -481,7 +481,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
 
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
 
-      const codeInput = screen.getByLabelText(/Mã voucher/);
+      const codeInput = screen.getByLabelText(/Mã giảm giá/);
       const valueInput = screen.getByLabelText(/Giá trị giảm/);
       await user.type(codeInput, 'FLASH15');
       await user.type(valueInput, '15');
@@ -500,7 +500,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       mountVouchers('/admin/vouchers/new');
 
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
-      await user.type(screen.getByLabelText(/Mã voucher/), 'CHAOMUNG50');
+      await user.type(screen.getByLabelText(/Mã giảm giá/), 'CHAOMUNG50');
       await user.type(screen.getByLabelText(/Giá trị giảm/), '15');
       const welcome = screen.getByLabelText('Mã chào mừng thành viên mới');
       expect(welcome).not.toBeChecked();
@@ -548,7 +548,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       mountVouchers('/admin/vouchers/new');
 
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
-      const codeInput = screen.getByLabelText(/Mã voucher/);
+      const codeInput = screen.getByLabelText(/Mã giảm giá/);
       const valueInput = screen.getByLabelText(/Giá trị giảm/);
       await user.type(codeInput, 'UNCERTAINCREATE');
       await user.type(valueInput, '10');
@@ -921,7 +921,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       const user = userEvent.setup();
       mountVouchers('/admin/vouchers/new');
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
-      const input = screen.getByLabelText(/Mã voucher/);
+      const input = screen.getByLabelText(/Mã giảm giá/);
       await user.type(input, 'PENDINGFIRST');
       await user.type(screen.getByLabelText(/Giá trị giảm/), '10');
       await user.click(screen.getByRole('button', { name: 'Tạo mã giảm giá' }));
@@ -993,7 +993,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       mountVouchers('/admin/vouchers/new');
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
 
-      const input = screen.getByLabelText(/Mã voucher/);
+      const input = screen.getByLabelText(/Mã giảm giá/);
       await user.type(input, 'LEAVEANDRETURN');
       await user.type(screen.getByLabelText(/Giá trị giảm/), '15');
       await user.click(screen.getByRole('button', { name: 'Tạo mã giảm giá' }));
@@ -1003,7 +1003,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       await user.click(screen.getByRole('link', { name: /Quay lại danh sách/ }));
       await screen.findByRole('heading', { name: 'Mã giảm giá' });
 
-      await user.click(screen.getByRole('link', { name: /Thêm mã giảm giá/ }));
+      await user.click(screen.getByRole('link', { name: /Tạo mã giảm giá/ }));
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
 
       expect(screen.getByRole('button', { name: 'Tạo mã giảm giá' })).toBeDisabled();
@@ -1029,7 +1029,7 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       mountVouchers('/admin/vouchers/new');
       await screen.findByRole('heading', { name: 'Tạo mã giảm giá mới' });
 
-      await user.type(screen.getByLabelText(/Mã voucher/), 'BADMONEY1');
+      await user.type(screen.getByLabelText(/Mã giảm giá/), 'BADMONEY1');
       await user.selectOptions(screen.getByLabelText(/Hình thức giảm giá/), 'FIXED_AMOUNT');
       await user.type(screen.getByLabelText(/Giá trị giảm/), '50,000');
       await user.click(screen.getByRole('button', { name: 'Tạo mã giảm giá' }));

@@ -18,7 +18,7 @@ for (const viewport of [
     await expect(page.getByRole('heading', { name: 'Mã giảm giá', exact: true })).toBeVisible();
 
     // 2. Chuyển sang trang tạo voucher mới
-    const addBtn = page.getByRole('link', { name: '+ Thêm mã giảm giá' });
+    const addBtn = page.getByRole('link', { name: '+ Tạo mã giảm giá' });
     await expect(addBtn).toBeVisible();
     await addBtn.click();
 
@@ -26,7 +26,7 @@ for (const viewport of [
 
     // 3. Điền thông tin voucher
     const code = `E2E${viewport.width}${Date.now().toString().slice(-4)}`;
-    await page.getByLabel(/Mã voucher/).fill(code);
+    await page.getByLabel(/Mã giảm giá/).fill(code);
     await page.getByLabel(/Giá trị giảm/).fill('20');
     await page.getByLabel(/Mức giảm tối đa/).fill('100000');
     await page.getByLabel(/đơn hàng tối thiểu/i).fill('300000');

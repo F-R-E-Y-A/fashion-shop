@@ -260,7 +260,7 @@ function AdminCategoryNewPageScope() {
     }
     if (!trimmedSlug || trimmedSlug.length > 120 || !CATEGORY_SLUG_REGEX.test(trimmedSlug)) {
       nextErrors.slug =
-        'Slug tối đa 120 ký tự, chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).';
+        'Đường dẫn tối đa 120 ký tự, chỉ gồm chữ thường không dấu, số và dấu gạch ngang (-).';
     }
     if (
       !Number.isInteger(parsedSortOrder) ||
@@ -314,7 +314,7 @@ function AdminCategoryNewPageScope() {
       if (!matches) {
         setNotice({
           error: true,
-          text: `Danh mục trên máy chủ ("${detail.name}", slug: "${detail.slug}") không khớp với yêu cầu đã gửi ("${uncertain.payload.name}", slug: "${uncertain.payload.slug}").`,
+          text: `Danh mục trên máy chủ ("${detail.name}", đường dẫn: "${detail.slug}") không khớp với yêu cầu đã gửi ("${uncertain.payload.name}", đường dẫn: "${uncertain.payload.slug}").`,
         });
         return;
       }
@@ -483,7 +483,7 @@ function AdminCategoryNewPageScope() {
 
             <div className={styles.formField}>
               <label htmlFor="category-slug" className={styles.formLabel}>
-                Slug (cố định sau khi tạo)
+                Đường dẫn (cố định sau khi tạo)
               </label>
               <input
                 id="category-slug"
@@ -501,7 +501,8 @@ function AdminCategoryNewPageScope() {
                 placeholder="ao-khoac-len"
               />
               <p className={styles.formHint}>
-                Tự sinh từ tên nếu không sửa. Sau khi tạo, slug không thể đổi để giữ ổn định URL.
+                Tự sinh từ tên nếu không sửa. Sau khi tạo, đường dẫn không thể đổi để giữ ổn định
+                liên kết.
               </p>
               {fieldErrors.slug && (
                 <p className={styles.formError} role="alert">

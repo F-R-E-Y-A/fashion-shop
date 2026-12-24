@@ -546,4 +546,80 @@ describe('ADR-218 cấu hình trang chủ v2 trong trang cài đặt', () => {
     expect(sentPatchBody().homepage.hero.imageUrl).toBe('');
     expect(sentPatchBody().homepage.hero).not.toHaveProperty('imageUploadKey');
   });
+
+  it('hiển thị thanh neo 4 mục cài đặt và thanh Lưu dính đáy chỉ hiện khi có thay đổi chưa lưu', async () => {
+    stubUploadConfig();
+    const initial = sampleSettings();
+    const updated = sampleSettings({ hotline: '1900 9999', updatedAt: '2026-12-03T10:05:00.000Z' });
+    mockRequest.mockResolvedValueOnce(initial).mockResolvedValueOnce(updated);
+    const user = userEvent.setup();
+    renderPage();
+
+    await screen.findByLabelText(/Hotline/i);
+
+    const anchorNav = screen.getByRole('navigation', { name: 'Mục cài đặt' });
+    expect(within(anchorNav).getByRole('link', { name: 'Cửa hàng' })).toHaveAttribute(
+      'href',
+      '#settings-shop-heading',
+    );
+    expect(within(anchorNav).getByRole('link', { name: 'Banner' })).toHaveAttribute(
+      'href',
+      '#settings-banner-heading',
+    );
+    expect(within(anchorNav).getByRole('link', { name: 'Ô dịp mặc' })).toHaveAttribute(
+      'href',
+      '#settings-occasion-heading',
+    );
+    expect(within(anchorNav).getByRole('link', { name: 'Khối sản phẩm' })).toHaveAttribute(
+      'href',
+      '#settings-blocks-heading',
+    );
+
+    // Chưa chỉnh sửa thì không hiện thanh Lưu dính đáy
+    expect(screen.queryByRole('region', { name: 'Thay đổi chưa lưu' })).not.toBeInTheDocument();
+
+    // Sửa 1 ô -> hiện thanh Lưu dính đáy; Hoàn tác -> ẩn thanh và trả giá trị cũ
+    const hotlineInput = screen.getByLabelText(/Hotline/i);
+    await user.clear(hotlineInput);
+    await user.type(hotlineInput, '1900 9999');
+
+    const saveBar = screen.getByRole('region', { name: 'Thay đổi chưa lưu' });
+    expect(within(saveBar).getByText('Có thay đổi chưa lưu')).toBeInTheDocument();
+
+    await user.click(within(saveBar).getByRole('button', { name: 'Hoàn tác' }));
+    expect(hotlineInput).toHaveValue('1900 6868');
+    expect(screen.queryByRole('region', { name: 'Thay đổi chưa lưu' })).not.toBeInTheDocument();
+
+    // Sửa lại và lưu từ thanh dính -> gọi PATCH và ẩn thanh sau khi lưu xong
+    await user.clear(hotlineInput);
+    await user.type(hotlineInput, '1900 9999');
+    const saveBarAgain = screen.getByRole('region', { name: 'Thay đổi chưa lưu' });
+    await user.click(within(saveBarAgain).getByRole('button', { name: 'Lưu cài đặt' }));
+
+    await waitFor(() => expect(sentPatchBody()?.hotline).toBe('1900 9999'));
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: 'Thay đổi chưa lưu' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('cuộn vùng thông báo lỗi vào khung nhìn khi lưu từ thanh dính đáy mà gặp lỗi kiểm tra', async () => {
+    stubUploadConfig();
+    mockRequest.mockResolvedValueOnce(sampleSettings());
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const shopNameInput = await screen.findByLabelText(/Tên cửa hàng/i);
+    await user.clear(shopNameInput);
+
+    const saveBar = screen.getByRole('region', { name: 'Thay đổi chưa lưu' });
+    await user.click(within(saveBar).getByRole('button', { name: 'Lưu cài đặt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tên cửa hàng không được để trống.');
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
 });

@@ -96,15 +96,15 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
     fireEvent.change(input, { target: { value: 'SKU' } });
     fireEvent.click(screen.getByRole('button', { name: /^Tìm$/ }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?q=SKU'));
-    fireEvent.change(screen.getByLabelText('Cờ hoạt động'), { target: { value: 'inactive' } });
+    fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'inactive' } });
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent('status=inactive'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'History back' }));
-    await waitFor(() => expect(screen.getByLabelText('Cờ hoạt động')).toHaveValue('all'));
+    await waitFor(() => expect(screen.getByLabelText('Trạng thái')).toHaveValue('all'));
     expect(input).toHaveValue('SKU');
     fireEvent.click(screen.getByRole('button', { name: 'History forward' }));
-    await waitFor(() => expect(screen.getByLabelText('Cờ hoạt động')).toHaveValue('inactive'));
+    await waitFor(() => expect(screen.getByLabelText('Trạng thái')).toHaveValue('inactive'));
   });
   it('UC-04.2/AC5 thay điều kiện về trang 1; trang rỗng có đường phục hồi', async () => {
     const api = backend();
@@ -150,9 +150,9 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
       return undefined;
     };
     mountCatalog();
-    await screen.findByLabelText('Cờ hoạt động');
+    await screen.findByLabelText('Trạng thái');
     await waitFor(() => expect(signal).toBeDefined());
-    fireEvent.change(screen.getByLabelText('Cờ hoạt động'), { target: { value: 'inactive' } });
+    fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'inactive' } });
     await loaded();
     expect(signal?.aborted).toBe(true);
     await act(async () =>
@@ -288,10 +288,10 @@ describe('ADR-216 số hiệu No. trong danh sách quản trị', () => {
     // Cột đầu là ô chọn hàng loạt (PR #222), không có chữ; số hiệu đứng cột thứ hai.
     const headers = screen.getAllByRole('columnheader');
     expect(within(headers[0]!).getByRole('checkbox')).toBeInTheDocument();
-    expect(headers[1]).toHaveTextContent(/^No\.$/);
+    expect(headers[1]).toHaveTextContent(/^Mã mẫu$/);
     const rows = screen.getAllByRole('row').slice(1);
-    expect(rows[0]?.querySelector('td[data-label="No."]')).toHaveTextContent('No.183');
-    expect(rows[1]?.querySelector('td[data-label="No."]')).toHaveTextContent('—');
+    expect(rows[0]?.querySelector('td[data-label="Mã mẫu"]')).toHaveTextContent('No.183');
+    expect(rows[1]?.querySelector('td[data-label="Mã mẫu"]')).toHaveTextContent('—');
   });
 });
 
@@ -325,8 +325,8 @@ describe('CsvImportDialog (#259)', () => {
           'name,slug,category_slug,sku,color_code,size_code,list_price\nAo test,ao-test,ao-thun,SKU-1,BLK,M,250000',
       },
     });
-    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
-    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập sản phẩm' });
 
     fireEvent.click(dryRunBtn);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -354,8 +354,8 @@ describe('CsvImportDialog (#259)', () => {
           'name,slug,category_slug,sku,color_code,size_code,list_price\nAo cu,ao-cu,ao-thun,SKU-OLD,BLK,M,250000',
       },
     });
-    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
-    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập sản phẩm' });
     expect(dryRunBtn).not.toBeDisabled();
 
     const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;
@@ -366,5 +366,200 @@ describe('CsvImportDialog (#259)', () => {
     expect(textarea).toHaveValue('');
     expect(dryRunBtn).toBeDisabled();
     expect(importBtn).toBeDisabled();
+  });
+
+  it('khóa cuộn trang, chuyển focus khi mở, đóng bằng Escape và trả focus về nút mở', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    const opener = screen.getByRole('button', { name: 'Nhập CSV' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Nhập sản phẩm từ CSV' });
+    const closeBtn = within(dialog).getByRole('button', { name: 'Đóng' });
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement.style.overflow).not.toBe('hidden');
+    expect(opener).toHaveFocus();
+  });
+
+  it('bấm backdrop ngoài modalCard đóng dialog; bấm trong modalCard giữ mở', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const backdrop = screen.getByRole('dialog');
+    fireEvent.click(within(backdrop).getByRole('heading', { name: 'Nhập sản phẩm từ CSV' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement.style.overflow).not.toBe('hidden');
+  });
+
+  it('chặn đóng bằng Escape, backdrop hoặc nút Đóng khi đang gửi CSV', async () => {
+    const api = backend();
+    const gate = deferred<Response>();
+    api.state.override = (r) =>
+      r.path === '/api/admin/products/import-csv' ? gate.promise : undefined;
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo test,ao-test,ao-thun,SKU-1,BLK,M,250000',
+      },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kiểm tra tệp' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Đóng' })).toBeDisabled();
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(dialog);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await act(async () =>
+      gate.resolve(
+        reply({
+          dryRun: true,
+          totalRows: 1,
+          createdCount: 1,
+          updatedCount: 0,
+          errorCount: 0,
+          results: [
+            { rowNumber: 2, slug: 'ao-test', sku: 'SKU-1', status: 'created', message: null },
+          ],
+        }),
+      ),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Đóng' })).not.toBeDisabled();
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('hiện badge Lỗi với data-tone="danger" và thành công với data-tone="accent"', async () => {
+    const api = backend();
+    api.state.override = (r) => {
+      if (r.path !== '/api/admin/products/import-csv') return undefined;
+      return reply({
+        dryRun: true,
+        totalRows: 2,
+        createdCount: 1,
+        updatedCount: 0,
+        errorCount: 1,
+        results: [
+          { rowNumber: 2, slug: 'ao-ok', sku: 'SKU-OK', status: 'created', message: null },
+          {
+            rowNumber: 3,
+            slug: 'ao-bad',
+            sku: 'SKU-BAD',
+            status: 'error',
+            message: 'Thiếu giá niêm yết',
+          },
+        ],
+      });
+    };
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo ok,ao-ok,ao-thun,SKU-OK,BLK,M,250000',
+      },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kiểm tra tệp' }));
+
+    const status = await within(dialog).findByRole('status');
+    const errorBadge = within(status).getByText('Lỗi');
+    const createdBadge = within(status).getByText('Tạo mới');
+    expect(errorBadge).toHaveAttribute('data-tone', 'danger');
+    expect(createdBadge).toHaveAttribute('data-tone', 'accent');
+  });
+
+  it('giữ vòng focus Tab/Shift+Tab bên trong dialog và giữ focus trên khung dialog khi đang gửi CSV', async () => {
+    const api = backend();
+    const gate = deferred<Response>();
+    api.state.override = (r) =>
+      r.path === '/api/admin/products/import-csv' ? gate.promise : undefined;
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Nhập sản phẩm từ CSV' });
+    const closeBtn = within(dialog).getByRole('button', { name: 'Đóng' });
+    const textarea = within(dialog).getByRole('textbox');
+    expect(closeBtn).toHaveFocus();
+
+    // Shift+Tab từ phần tử đầu tiên quay vòng xuống phần tử cuối đang bật (textarea vì 2 nút submit đang disabled)
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(textarea).toHaveFocus();
+
+    // Tab từ phần tử cuối quay lại nút Đóng
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(closeBtn).toHaveFocus();
+
+    // Điền CSV và bấm Kiểm tra tệp -> mọi nút trong dialog bị disabled khi đang gửi; focus vẫn giữ trong dialog
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo ok,ao-ok,ao-thun,SKU-1,BLK,M,250000',
+      },
+    });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    dryRunBtn.focus();
+    fireEvent.click(dryRunBtn);
+
+    await waitFor(() => {
+      expect(closeBtn).toBeDisabled();
+    });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await act(async () =>
+      gate.resolve(
+        reply({
+          dryRun: true,
+          totalRows: 1,
+          createdCount: 1,
+          updatedCount: 0,
+          errorCount: 0,
+          results: [
+            { rowNumber: 2, slug: 'ao-ok', sku: 'SKU-1', status: 'created', message: null },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it('không đóng dialog khi kéo chuột chọn chữ từ trong khung ra ngoài backdrop', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const backdrop = screen.getByRole('dialog');
+    const textarea = within(backdrop).getByRole('textbox');
+
+    // Nhấn chuột bên trong textarea rồi thả chuột ở backdrop (drag-release) -> KHÔNG đóng
+    fireEvent.mouseDown(textarea);
+    fireEvent.click(backdrop);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Nhấn và thả trực tiếp trên backdrop -> ĐÓNG bình thường
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

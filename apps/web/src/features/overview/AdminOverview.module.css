@@ -1,12 +1,7 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  width: 100%;
+  composes: page from '@/ui/AdminKit.module.css';
   max-width: 1280px;
   margin: 0 auto;
-  box-sizing: border-box;
-  font-family: var(--font-body, 'Be Vietnam Pro', sans-serif);
 }
 
 .header {
@@ -24,19 +19,13 @@
 }
 
 .title {
-  margin: 0;
-  font-family: var(--font-display, 'Playfair Display', Georgia, serif);
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1.25;
-  color: var(--ink, #1a1512);
-  letter-spacing: -0.02em;
+  composes: title from '@/ui/AdminKit.module.css';
 }
 
 .subtitle {
   margin: 0;
   font-size: 13px;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
   line-height: 1.5;
 }
 
@@ -51,9 +40,6 @@
   min-height: 44px;
   min-width: 44px;
   padding: 10px 18px;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
 }
 
 .refreshButton:disabled {
@@ -84,23 +70,23 @@
   gap: 6px;
   margin-top: 6px;
   font-size: 12px;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .ratioTrack {
   width: min(260px, 100%);
   height: 6px;
-  border-radius: 3px;
-  background: var(--bg, #f8f7f5);
-  border: 1px solid var(--line, #e4dcce);
+  border-radius: var(--radius);
+  background: var(--bg);
+  border: 1px solid var(--line);
   overflow: hidden;
 }
 
 .ratioFill {
   height: 100%;
-  background: var(--accent, #925d3b);
-  border-radius: 3px;
+  background: var(--accent);
+  border-radius: var(--radius);
 }
 
 .kpiGrid {
@@ -114,9 +100,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 18px 20px;
-  background: var(--paper, #ffffff);
-  border: 1px solid var(--line, #e4dcce);
-  border-radius: var(--radius, 8px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   text-decoration: none;
   color: inherit;
   min-height: 44px;
@@ -127,19 +113,19 @@
 }
 
 .kpiCard:hover {
-  border-color: var(--accent, #9a4924);
-  background-color: color-mix(in srgb, var(--bg, #f9f6f0) 45%, var(--paper, #ffffff));
+  border-color: var(--accent);
+  background-color: color-mix(in srgb, var(--bg) 45%, var(--paper));
 }
 
 .kpiCard:focus-visible {
-  outline: 2px solid var(--accent, #9a4924);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .kpiLabel {
   font-size: 13px;
   font-weight: 500;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -154,10 +140,10 @@
 
 .kpiLink {
   font-size: 12px;
-  color: var(--accent, #9a4924);
+  color: var(--accent);
   text-decoration: none;
   font-weight: 500;
-  min-height: 32px;
+  min-height: 36px;
   display: inline-flex;
   align-items: center;
 }
@@ -167,14 +153,15 @@
 }
 
 .kpiLink:focus-visible {
-  outline: 2px solid var(--accent, #9a4924);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .kpiValue {
-  font-size: 30px;
+  font-family: var(--font-body);
+  font-size: 28px;
   font-weight: 600;
-  color: var(--ink, #1a1512);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
 }
@@ -185,38 +172,39 @@
   justify-content: space-between;
   gap: 8px;
   font-size: 12px;
-  color: var(--danger, #9c281b);
+  color: var(--danger);
 }
 
 .kpiRetryBtn {
   background: none;
-  border: 1px solid var(--danger, #9c281b);
-  border-radius: var(--radius, 4px);
-  color: var(--danger, #9c281b);
-  padding: 4px 8px;
-  font-size: 11px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  min-height: 32px;
+  min-height: 36px;
 }
 
 .kpiRetryBtn:hover {
-  background: color-mix(in srgb, var(--danger, #9c281b) 10%, transparent);
+  background: var(--danger-soft);
 }
 
 .kpiLoading {
   font-size: 14px;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
 }
 
 .panel {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 24px;
-  background: var(--paper, #ffffff);
-  border: 1px solid var(--line, #e4dcce);
-  border-radius: var(--radius, 8px);
+  padding: 22px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   box-sizing: border-box;
 }
 
@@ -242,16 +230,17 @@
 
 .panelTitle {
   margin: 0;
-  font-size: 18px;
+  font-family: var(--font-body);
+  font-size: 15px;
   font-weight: 600;
-  color: var(--ink, #1a1512);
-  line-height: 1.3;
+  color: var(--ink);
+  line-height: 1.45;
 }
 
 .panelSubtitle {
   margin: 0;
   font-size: 13px;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
 }
 
 .badge {
@@ -277,7 +266,7 @@
   align-items: center;
   min-height: 44px;
   min-width: 44px;
-  color: var(--accent, #9a4924);
+  color: var(--accent);
   text-decoration: none;
   font-size: 13px;
   font-weight: 500;
@@ -288,7 +277,7 @@
 }
 
 .actionLink:focus-visible {
-  outline: 2px solid var(--accent, #9a4924);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -310,11 +299,11 @@
 .emptyState {
   padding: 32px 16px;
   text-align: center;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
   font-size: 14px;
-  background: var(--bg, #f9f6f0);
-  border-radius: var(--radius, 8px);
-  border: 1px dashed var(--line, #e4dcce);
+  background: var(--bg);
+  border-radius: var(--radius);
+  border: 1px dashed var(--line);
 }
 
 .errorState {
@@ -322,10 +311,10 @@
   justify-content: space-between;
   align-items: center;
   padding: 16px 20px;
-  background: color-mix(in srgb, var(--danger, #9c281b) 8%, var(--paper, #ffffff));
-  border: 1px solid var(--danger, #9c281b);
-  border-radius: var(--radius, 8px);
-  color: var(--danger, #9c281b);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
   font-size: 13px;
   gap: 12px;
 }
@@ -333,8 +322,8 @@
 .retryButton {
   composes: secondary from '@/ui/AdminKit.module.css';
   min-height: 44px;
-  border-color: var(--danger, #9c281b);
-  color: var(--danger, #9c281b);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .desktopView {
@@ -356,9 +345,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 14px 16px;
-  border: 1px solid var(--line, #e4dcce);
-  border-radius: var(--radius, 8px);
-  background: var(--bg, #f9f6f0);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
 }
 
 .mobileCardHeader {
@@ -371,12 +360,12 @@
 .mobileCardTitle {
   font-weight: 600;
   font-size: 14px;
-  color: var(--ink, #1a1512);
+  color: var(--ink);
 }
 
 .mobileCardMeta {
   font-size: 12px;
-  color: var(--muted, #6b6158);
+  color: var(--muted);
 }
 
 .mobileCardAction {
@@ -384,7 +373,7 @@
   align-self: flex-start;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1100px) {
   .kpiGrid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -394,6 +383,15 @@
   .page {
     gap: 16px;
     padding: 0;
+  }
+
+  .kpiGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .kpiLink,
+  .kpiRetryBtn {
+    min-height: 44px;
   }
 
   .panel {
@@ -407,12 +405,6 @@
 
   .mobileView {
     display: block;
-  }
-}
-
-@media (max-width: 480px) {
-  .kpiGrid {
-    grid-template-columns: 1fr;
   }
 }
 

@@ -283,7 +283,7 @@
 }
 
 .categorySlug {
-  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-family: var(--font-admin-mono);
   font-size: 12px;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -347,11 +347,16 @@
   color: var(--ink-2);
 }
 
-.categoryLink:hover,
+.categoryLink:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 .categoryLink:focus-visible {
   color: var(--accent);
   text-decoration: underline;
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Badges (uses AdminKit badge base + F.R.E.Y.A. tones) */
@@ -418,10 +423,14 @@
   white-space: nowrap;
 }
 
-.detailLink:hover,
+.detailLink:hover {
+  text-decoration: underline;
+}
+
 .detailLink:focus-visible {
   text-decoration: underline;
-  outline: none;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .toggleButton {
@@ -452,6 +461,22 @@
 /* Detail page layout (shared with AdminCategoryDetailPage) */
 .detailCard {
   composes: panel from '../../../ui/AdminKit.module.css';
+}
+
+.sectionTitle {
+  margin: 0 0 12px;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.sectionTitleInline {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
 }
 
 .detailGrid {
@@ -531,13 +556,14 @@
 }
 
 .primaryBtn {
-  background: var(--ink);
+  background: var(--accent);
   color: var(--paper);
-  border: 1px solid var(--ink);
+  border: 1px solid var(--accent);
 }
 
 .primaryBtn:hover:not(:disabled) {
-  opacity: 0.9;
+  background: color-mix(in srgb, var(--accent) 88%, var(--espresso));
+  border-color: color-mix(in srgb, var(--accent) 88%, var(--espresso));
 }
 
 .primaryBtn:disabled {
@@ -634,7 +660,7 @@
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  font-family: monospace;
+  font-family: var(--font-admin-mono);
   font-size: 13px;
   color: var(--muted);
 }
@@ -699,7 +725,7 @@
   gap: 8px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1100px) {
   .kpiGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -818,6 +844,10 @@
     width: 44px;
     height: 44px;
     font-size: 16px;
+  }
+
+  .toolbarBtn {
+    min-height: 44px;
   }
 
   .categoryLink {

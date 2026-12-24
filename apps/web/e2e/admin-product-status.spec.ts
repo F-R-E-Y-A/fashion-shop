@@ -51,12 +51,12 @@ for (const viewport of [
       await stop.click();
       await confirm.click();
       await expect(
-        page.getByText('Đã ngừng bán thủ công. Dữ liệu và đơn hiện có được giữ lại.'),
+        page.getByText('Đã ngừng bán sản phẩm. Dữ liệu và đơn hiện có được giữ lại.'),
       ).toBeVisible();
       await expect(row.getByRole('button', { name: 'Gỡ ngừng bán', exact: true })).toBeVisible();
       await productLink.click();
       await resume.click();
-      await expect(dialog).toHaveAccessibleName('Gỡ ngừng bán thủ công?');
+      await expect(dialog).toHaveAccessibleName('Mở bán lại sản phẩm?');
       await expect(dialog).toHaveCSS('animation-name', 'none');
       await expect(cancel).toBeFocused();
       await testInfo.attach('reduced-motion-dialog', {
@@ -65,7 +65,7 @@ for (const viewport of [
       });
       await dialog.getByRole('button', { name: 'Gỡ ngừng bán', exact: true }).click();
       const success = page.getByText(
-        'Đã gỡ ngừng bán thủ công. Trạng thái hiện tại được tải lại từ máy chủ.',
+        'Đã mở bán lại sản phẩm. Trạng thái hiện tại được tải lại từ máy chủ.',
         { exact: true },
       );
       await expect(success).toBeVisible();
