@@ -1,7 +1,7 @@
 ---
 title: Chuẩn giao diện chung
-updated: 2026-12-12
-status: đang dùng, cửa hàng theo chuẩn V2.1 (đề xuất, ADR-215)
+updated: 2026-12-24
+status: đang dùng, cửa hàng theo chuẩn V2.1 (đề xuất, ADR-215); khu quản trị theo chuẩn đồng nhất (đề xuất, ADR-247)
 owner: Bảo
 ---
 # Chuẩn giao diện chung
@@ -14,7 +14,7 @@ Chuẩn này là **sàn**, không phải trần. Feature ghi phần riêng của
 
 Màu, bo góc và phông nằm ở biến CSS trong khối `:root` đầu [styles.css](../../apps/web/src/styles.css#L1): `--ink`, `--muted`, `--line`, `--line-strong`, `--bg`, `--surface`, `--accent`, `--sale`, `--danger`, bốn mức bo `--radius*`, ba phông `--font-*`, thang tít `--d1`…`--d4`; nền trạng thái `--danger-soft`, `--success`/`--success-soft` và nền thẻ trắng `--paper` (thêm 20/10 cho trang đơn, chờ Bảo duyệt). Trang trạng thái đứng riêng (404, chờ phiên) dùng lớp chung `.page-state`. Dùng `var(--ink)`, **không gõ mã màu trực tiếp** trong tệp CSS của feature. Cần màu mới thì thêm biến vào `styles.css` trong pull request của mình và nhắn Bảo duyệt, vì tệp đó của chung.
 
-Hệ màu **theo bộ nhận diện F.R.E.Y.A. (04/10)**: palette Espresso/Ivory/Copper/Sand/Stone. Phông của **cửa hàng** đổi theo chuẩn V2.1 ([LOG#adr-215](../LOG.md#adr-215), đề xuất): tít Big Shoulders Display, chữ đọc Lexend, nhãn Space Mono. **Khu quản trị giữ** Playfair Display và Be Vietnam Pro bằng cách khai lại biến ở gốc [AdminLayout.module.css](../../apps/web/src/app/AdminLayout.module.css#L2). Tên, khẩu hiệu và asset logo lấy từ `core/brand.ts` và `public/images/brand/freya/`; quy tắc dùng logo ở bản bàn giao `work/branding/freya-brand-kit-v1/BRAND_GUIDE.md` (canvas PNG có margin, hiển thị qua `rasterLogoViewBox` trong `asset-manifest.json`).
+Hệ màu **theo bộ nhận diện F.R.E.Y.A. (04/10)**: palette Espresso/Ivory/Copper/Sand/Stone. Phông của **cửa hàng** đổi theo chuẩn V2.1 ([LOG#adr-215](../LOG.md#adr-215), đề xuất): tít Big Shoulders Display, chữ đọc Lexend, nhãn Space Mono. **Khu quản trị dùng thống nhất** một phông chữ giao diện `Be Vietnam Pro` và `--font-admin-mono` cho mã/SKU/UUID (chỉ giữ `Playfair Display` cho tên thương hiệu `F.R.E.Y.A.` trên logo) bằng cách khai lại biến ở gốc [AdminLayout.module.css](../../apps/web/src/app/AdminLayout.module.css#L2) ([LOG#adr-247](../LOG.md#adr-247), đề xuất). Tên, khẩu hiệu và asset logo lấy từ `core/brand.ts` và `public/images/brand/freya/`; quy tắc dùng logo ở bản bàn giao `work/branding/freya-brand-kit-v1/BRAND_GUIDE.md` (canvas PNG có margin, hiển thị qua `rasterLogoViewBox` trong `asset-manifest.json`).
 
 ## CSS đặt ở đâu
 
@@ -102,15 +102,18 @@ mở khóa mutation hoặc thay cache. Validation và trang mất quyền giữ 
 | Khung ảnh xám khi tải (skeleton) dùng chung | Khi trang thứ hai cần | Bảo |
 | Kiểm tra độ tương phản tự động | Chưa xếp lịch | — |
 
-## Giao diện admin — Issue #59, chờ review
+## Giao diện admin — Chuẩn đồng nhất (đề xuất, ADR-247)
 
-Khung [AdminLayout](../../apps/web/src/app/AdminLayout.tsx) giữ sidebar Espresso, thêm header và drawer mobile;
-[AdminNavigation](../../apps/web/src/app/AdminNavigation.tsx) quản lý focus và khóa cuộn của drawer.
-[AdminKit](../../apps/web/src/ui/AdminKit.module.css) dùng paper cho bảng/panel, Copper cho nút/focus,
-Playfair H1 và Be Vietnam Pro cho nội dung/điều khiển; không thêm token hoặc đổi CSS cửa hàng.
-Bộ lọc thu gọn chỉ Users cần nên nằm trong feature Account, không đưa thành UI dùng chung.
-Pager/Feedback chung chỉ được chỉnh hình thức qua selector nằm dưới gốc page admin; API component giữ nguyên.
+Khung [AdminLayout](../../apps/web/src/app/AdminLayout.tsx) và [AdminNavigation](../../apps/web/src/app/AdminNavigation.tsx) giữ thanh bên Espresso, thanh đỉnh dính (`position: sticky`), breadcrumb đầy đủ cho trang con và cập nhật `document.title` theo trang. Toàn khu quản trị tuân theo các luật sau ([LOG#adr-247](../LOG.md#adr-247), đề xuất):
 
-PR #58 đã merge tại `8fe405e`; nhánh Issue #59 đã cập nhật theo develop đó.
-Check/build/docs lint và QA trình duyệt đã đạt ở bản local; minh chứng tại kho docs.
-Bảo review app/ui và Duy/Bảo review vùng Orders trước merge; quyết định [ADR-042](../LOG.md#adr-042) vẫn đề xuất.
+- **Phông chữ & khóa rò kiểu:** dùng duy nhất `Be Vietnam Pro` cho tiêu đề (`h1` 26px/600, `h2` 15px/600), nội dung, bảng và nút; `--font-admin-mono` cho mã đơn, SKU, UUID; chỉ giữ `Playfair Display` cho tên thương hiệu `F.R.E.Y.A.` trên logo. Khóa quy tắc `.shell h1, .shell h2` để `@layer base` của cửa hàng không tràn vào trang quản trị.
+- **Màu, bo góc & điểm gãy:** bảng màu ấm thống nhất (`--ink: #1e140c`, `--muted: #6f655c`, `--line: #e0d6c9`, `--paper`, `--bg`, `--accent`, `--danger`/`--danger-soft`, `--success`/`--success-soft`); tuyệt đối không dùng biến CSS chưa khai báo hoặc mã màu Tailwind rời; bo góc đồng nhất `--radius: 2px`; mỗi màn hình có tối đa một CTA chính dùng `--accent`; điểm gãy chuẩn `1100px` và `720px`, nút tương tác trên mobile đạt `min-height: 44px`.
+- **Thanh bên & hộp thoại:** bỏ dấu chấm màu nhóm, bỏ số đếm tĩnh, bỏ nhãn lặp `Tổng quan`; mỗi mục có biểu tượng phân biệt, có nút `Đăng xuất` ở chân thanh bên và drawer; mọi hộp thoại quản trị (kể cả `CsvImportDialog`) hỗ trợ `Escape`, bấm nền ngoài, khóa cuộn và trả focus, đồng thời khóa thao tác đóng khi đang gửi dữ liệu.
+- **5 quy tắc ngôn ngữ tiếng Việt quản trị:**
+  1. Không trộn Anh–Việt trùng nghĩa: dùng `Mã giảm giá`, `Đường dẫn`, `Bản tổng hợp`, `Trạng thái` (thay cho `voucher`/`Mã code`, `slug` trên nhãn form, `snapshot`, `Cờ hoạt động`).
+  2. Không lộ mã hệ thống hay tên enum trong câu văn giao diện (`(ADMIN)`, `(STAFF)`, `(ACTIVE)`, `(DELIVERED)`, `TOTP`, `CMS`, `Dry-run`, `eyebrow`, `JsonB`).
+  3. Đồng nhất động từ nút: nút tạo mới dùng `+ Tạo <đối tượng>`, nút xóa bộ lọc dùng `Đặt lại`.
+  4. Thống nhất chính tả `Ngừng` (không trộn `Ngưng` và `Ngừng`).
+  5. Không viết câu giải thích kiến trúc (*"mà không cần sửa mã nguồn"*, *"máy chủ không xóa hẳn"*) và không để tên thương hiệu/dữ liệu mẫu bên thứ ba.
+
+Pager/Feedback chung chỉ được chỉnh hình thức qua selector nằm dưới gốc `.page` của [AdminKit](../../apps/web/src/ui/AdminKit.module.css); không đổi CSS hay hành vi của cửa hàng V2.1. Quyết định trước đó: [ADR-042](../LOG.md#adr-042).
