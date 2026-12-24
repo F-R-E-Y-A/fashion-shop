@@ -119,6 +119,11 @@
   .panel {
     padding: 16px;
   }
+  .cancelBtn,
+  .submitBtn,
+  .input {
+    min-height: 44px;
+  }
 }
 
 .actionsRow {

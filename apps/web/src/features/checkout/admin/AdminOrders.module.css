@@ -352,6 +352,9 @@
   .table td.email {
     min-width: 0;
   }
+  .dateInput {
+    min-height: 44px;
+  }
 }
 
 .headerRow {

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, useState } from 'react';
+import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from 'react';
 
 import { ApiError, classifyRequestError } from '@/core';
 import { useAdminForbidden, useAuth } from '@/features/account';
@@ -12,10 +12,21 @@ const CSV_TEMPLATE = [
   'Áo thun cơ bản,ao-thun-co-ban,ao-thun,SKU-DEMO-001,BLK,M,250000,199000,true,20',
 ].join('\n');
 
-export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function CsvImportDialog({
+  open,
+  onClose,
+  returnFocusRef,
+}: {
+  open: boolean;
+  onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const queryClient = useQueryClient();
   const { markForbidden } = useAdminForbidden(user?.id ?? '', getSessionEpoch);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
+  const pendingRef = useRef(false);
 
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -52,6 +63,38 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
       );
     },
   });
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    pendingRef.current = mutation.isPending;
+  }, [mutation.isPending]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.documentElement.style.overflow;
+    const previousFocus =
+      returnFocusRef?.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    document.documentElement.style.overflow = 'hidden';
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (pendingRef.current) return;
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.documentElement.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open, returnFocusRef]);
 
   if (!open) return null;
 
@@ -90,13 +133,24 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
       role="dialog"
       aria-modal="true"
       aria-labelledby="csv-import-title"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !mutation.isPending) {
+          onClose();
+        }
+      }}
     >
       <div className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <h2 id="csv-import-title" className={styles.modalTitle}>
             Nhập sản phẩm từ CSV
           </h2>
-          <button type="button" className={styles.linkBtn} onClick={onClose}>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className={styles.linkBtn}
+            disabled={mutation.isPending}
+            onClick={onClose}
+          >
             Đóng
           </button>
         </div>
@@ -189,7 +243,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
                       <td data-label="Kết quả">
                         <span
                           className={styles.badge}
-                          data-tone={row.status === 'error' ? 'muted' : 'accent'}
+                          data-tone={row.status === 'error' ? 'danger' : 'accent'}
                         >
                           {row.status === 'created'
                             ? 'Tạo mới'

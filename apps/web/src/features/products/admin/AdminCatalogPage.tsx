@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { formatDateTime, formatPrice } from '@/core';
@@ -43,6 +43,7 @@ function CatalogList() {
   const [draft, setDraft] = useState(query.q);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [csvOpen, setCsvOpen] = useState(false);
+  const csvTriggerRef = useRef<HTMLButtonElement>(null);
   const [locationKey, setLocationKey] = useState(location.key);
   if (location.key !== locationKey) {
     setLocationKey(location.key);
@@ -70,7 +71,12 @@ function CatalogList() {
           <h1 className={styles.title}>Sản phẩm</h1>
           <div className={styles.headerActions}>
             {data && <p className={styles.count}>{data.total} sản phẩm</p>}
-            <button type="button" className={styles.secondaryBtn} onClick={() => setCsvOpen(true)}>
+            <button
+              ref={csvTriggerRef}
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setCsvOpen(true)}
+            >
               Nhập CSV
             </button>
             <Link className={styles.primaryLink} to="/admin/products/new">
@@ -297,7 +303,11 @@ function CatalogList() {
           )}
         </>
       )}
-      <CsvImportDialog open={csvOpen} onClose={() => setCsvOpen(false)} />
+      <CsvImportDialog
+        open={csvOpen}
+        onClose={() => setCsvOpen(false)}
+        returnFocusRef={csvTriggerRef}
+      />
     </div>
   );
 }

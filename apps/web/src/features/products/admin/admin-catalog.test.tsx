@@ -367,4 +367,125 @@ describe('CsvImportDialog (#259)', () => {
     expect(dryRunBtn).toBeDisabled();
     expect(importBtn).toBeDisabled();
   });
+
+  it('khóa cuộn trang, chuyển focus khi mở, đóng bằng Escape và trả focus về nút mở', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    const opener = screen.getByRole('button', { name: 'Nhập CSV' });
+    opener.focus();
+    fireEvent.click(opener);
+
+    const dialog = screen.getByRole('dialog', { name: 'Nhập sản phẩm từ CSV' });
+    const closeBtn = within(dialog).getByRole('button', { name: 'Đóng' });
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement.style.overflow).not.toBe('hidden');
+    expect(opener).toHaveFocus();
+  });
+
+  it('bấm backdrop ngoài modalCard đóng dialog; bấm trong modalCard giữ mở', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const backdrop = screen.getByRole('dialog');
+    fireEvent.click(within(backdrop).getByRole('heading', { name: 'Nhập sản phẩm từ CSV' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.documentElement.style.overflow).not.toBe('hidden');
+  });
+
+  it('chặn đóng bằng Escape, backdrop hoặc nút Đóng khi đang gửi CSV', async () => {
+    const api = backend();
+    const gate = deferred<Response>();
+    api.state.override = (r) =>
+      r.path === '/api/admin/products/import-csv' ? gate.promise : undefined;
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo test,ao-test,ao-thun,SKU-1,BLK,M,250000',
+      },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kiểm tra tệp' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Đóng' })).toBeDisabled();
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    fireEvent.click(dialog);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await act(async () =>
+      gate.resolve(
+        reply({
+          dryRun: true,
+          totalRows: 1,
+          createdCount: 1,
+          updatedCount: 0,
+          errorCount: 0,
+          results: [
+            { rowNumber: 2, slug: 'ao-test', sku: 'SKU-1', status: 'created', message: null },
+          ],
+        }),
+      ),
+    );
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'Đóng' })).not.toBeDisabled();
+    });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('hiện badge Lỗi với data-tone="danger" và thành công với data-tone="accent"', async () => {
+    const api = backend();
+    api.state.override = (r) => {
+      if (r.path !== '/api/admin/products/import-csv') return undefined;
+      return reply({
+        dryRun: true,
+        totalRows: 2,
+        createdCount: 1,
+        updatedCount: 0,
+        errorCount: 1,
+        results: [
+          { rowNumber: 2, slug: 'ao-ok', sku: 'SKU-OK', status: 'created', message: null },
+          {
+            rowNumber: 3,
+            slug: 'ao-bad',
+            sku: 'SKU-BAD',
+            status: 'error',
+            message: 'Thiếu giá niêm yết',
+          },
+        ],
+      });
+    };
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo ok,ao-ok,ao-thun,SKU-OK,BLK,M,250000',
+      },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Kiểm tra tệp' }));
+
+    const status = await within(dialog).findByRole('status');
+    const errorBadge = within(status).getByText('Lỗi');
+    const createdBadge = within(status).getByText('Tạo mới');
+    expect(errorBadge).toHaveAttribute('data-tone', 'danger');
+    expect(createdBadge).toHaveAttribute('data-tone', 'accent');
+  });
 });
