@@ -477,31 +477,27 @@ export function AdminSettingsPage() {
         <p className={styles.eyebrow}>Cài đặt hệ thống</p>
         <div className={styles.headingRow}>
           <h1 className={styles.title}>Cài đặt cửa hàng & CMS trang chủ</h1>
-          {form && (
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={handleReset}
-                disabled={!dirty || saveMutation.isPending}
-              >
-                Hoàn tác
-              </button>
-              <button
-                type="submit"
-                form="admin-settings-form"
-                className={styles.primaryButton}
-                disabled={!dirty || saveMutation.isPending || uploadingBanner}
-              >
-                {saveMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
-              </button>
-            </div>
-          )}
         </div>
         <p className={styles.subtitle}>
           Chỉnh sửa thông tin cửa hàng, ngưỡng miễn phí vận chuyển, ngưỡng cảnh báo tồn thấp và nội
           dung hiển thị trên trang chủ mà không cần sửa mã nguồn.
         </p>
+        {form && (
+          <nav className={styles.sectionNav} aria-label="Mục cài đặt">
+            <a className={styles.sectionAnchor} href="#settings-shop-heading">
+              Cửa hàng
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-banner-heading">
+              Banner
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-occasion-heading">
+              Ô dịp mặc
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-blocks-heading">
+              Khối sản phẩm
+            </a>
+          </nav>
+        )}
       </header>
 
       {notice && (
@@ -544,7 +540,7 @@ export function AdminSettingsPage() {
       )}
 
       {form && (
-        <form id="admin-settings-form" onSubmit={handleSubmit} noValidate>
+        <form id="admin-settings-form" className={styles.form} onSubmit={handleSubmit} noValidate>
           <section className={styles.panel} aria-labelledby="settings-shop-heading">
             <div className={styles.panelHeader}>
               <div>
@@ -912,7 +908,7 @@ export function AdminSettingsPage() {
                       </button>
                       <button
                         type="button"
-                        className={styles.smallButton}
+                        className={styles.dangerSmallButton}
                         onClick={() => removeBlock(index)}
                         aria-label={`Xóa khối ${block.title}`}
                       >
@@ -1014,6 +1010,28 @@ export function AdminSettingsPage() {
               ))}
             </div>
           </section>
+          {dirty && (
+            <div className={styles.stickySaveBar} role="region" aria-label="Thay đổi chưa lưu">
+              <span className={styles.stickySaveText}>Có thay đổi chưa lưu</span>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={handleReset}
+                  disabled={saveMutation.isPending}
+                >
+                  Hoàn tác
+                </button>
+                <button
+                  type="submit"
+                  className={styles.primaryButton}
+                  disabled={saveMutation.isPending || uploadingBanner}
+                >
+                  {saveMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       )}
     </div>
