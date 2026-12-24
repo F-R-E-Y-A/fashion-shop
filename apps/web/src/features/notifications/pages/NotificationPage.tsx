@@ -117,17 +117,13 @@ export function NotificationPage({ isAdmin = false }: { isAdmin?: boolean }) {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        {isAdmin ? (
-          <h1>Thông báo</h1>
-        ) : (
-          <div className={styles.headText}>
-            <h1 className={styles.title}>Thông báo</h1>
-            {list.data && <span className={styles.count}>{list.data.unreadCount} chưa đọc</span>}
-          </div>
-        )}
+        <div className={styles.headText}>
+          <h1 className={styles.title}>Thông báo</h1>
+          {list.data && <span className={styles.count}>{list.data.unreadCount} chưa đọc</span>}
+        </div>
         <button
           type="button"
-          className={isAdmin ? 'button-secondary' : styles.markAll}
+          className={styles.markAll}
           disabled={markAll.isPending || !list.data?.unreadCount}
           onClick={() => markAll.mutate()}
         >
