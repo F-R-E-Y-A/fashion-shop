@@ -160,7 +160,10 @@ export function lookMutationProblem(error: unknown): LookMutationProblem {
   if (error instanceof ApiError) {
     const code = error.body.code;
     if (code === 'LOOK_SLUG_TAKEN') {
-      return { kind: 'slug-taken', text: 'Slug này đã có bộ phối khác dùng. Đặt slug khác.' };
+      return {
+        kind: 'slug-taken',
+        text: 'Đường dẫn này đã có bộ phối khác dùng. Hãy đặt tên khác.',
+      };
     }
     if (code === 'LOOK_CONFLICT' || error.body.statusCode === 409) {
       return {

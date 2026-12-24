@@ -59,7 +59,7 @@ async function fillNewProductForm(
   await expect(page.getByRole('heading', { name: 'Tạo sản phẩm mới' })).toBeVisible();
 
   await page.getByLabel(/Tên sản phẩm/i).fill(opts.productName);
-  await page.getByLabel(/Slug đường dẫn/i).fill(opts.productSlug);
+  await page.getByLabel(/Đường dẫn sản phẩm/i).fill(opts.productSlug);
 
   const categorySelect = page.getByLabel(/Danh mục lá/i);
   await expect(categorySelect.locator('option:not([disabled])').nth(1)).toBeAttached();

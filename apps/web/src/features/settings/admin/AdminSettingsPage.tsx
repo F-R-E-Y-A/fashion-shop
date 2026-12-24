@@ -70,7 +70,7 @@ interface FeedbackNotice {
 const SOURCE_LABELS: Record<HomepageSectionSource, string> = {
   newest: 'Hàng mới về (mới nhất)',
   featured: 'Sản phẩm nổi bật',
-  category: 'Theo slug danh mục',
+  category: 'Theo đường dẫn danh mục',
   search: 'Theo từ khóa tìm kiếm',
 };
 
@@ -474,13 +474,12 @@ export function AdminSettingsPage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>Cài đặt hệ thống</p>
+        <p className={styles.eyebrow}>Hệ thống</p>
         <div className={styles.headingRow}>
-          <h1 className={styles.title}>Cài đặt cửa hàng & CMS trang chủ</h1>
+          <h1 className={styles.title}>Cài đặt cửa hàng</h1>
         </div>
         <p className={styles.subtitle}>
-          Chỉnh sửa thông tin cửa hàng, ngưỡng miễn phí vận chuyển, ngưỡng cảnh báo tồn thấp và nội
-          dung hiển thị trên trang chủ mà không cần sửa mã nguồn.
+          Thiết lập thông tin cửa hàng, giao hàng, tồn kho và bố cục trang chủ.
         </p>
         {form && (
           <nav className={styles.sectionNav} aria-label="Mục cài đặt">
@@ -641,7 +640,7 @@ export function AdminSettingsPage() {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="settings-banner-heading" className={styles.panelTitle}>
-                  CMS trang chủ — Banner & thanh thông báo
+                  Trang chủ — Banner & thanh thông báo
                 </h2>
                 <p className={styles.panelText}>
                   Thay đổi tiêu đề, ảnh nền banner chính và dải thông báo chiến dịch trên trang chủ.
@@ -832,7 +831,7 @@ export function AdminSettingsPage() {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="settings-blocks-heading" className={styles.panelTitle}>
-                  CMS trang chủ — Khối sản phẩm & bố cục
+                  Trang chủ — Khối sản phẩm & bố cục
                 </h2>
                 <p className={styles.panelText}>
                   Bật/tắt các khối của trang chủ và sắp xếp tối đa 6 khối sản phẩm. Khối sản phẩm
@@ -919,7 +918,7 @@ export function AdminSettingsPage() {
 
                   <div className={styles.gridTwo}>
                     <label className={styles.field}>
-                      <span>Nhãn nhỏ (eyebrow)</span>
+                      <span>Nhãn phụ phía trên</span>
                       <input
                         type="text"
                         maxLength={60}
@@ -974,7 +973,7 @@ export function AdminSettingsPage() {
                       <label className={styles.fieldFull}>
                         <span>
                           {block.source === 'category'
-                            ? 'Slug danh mục (ví dụ: ao, quan, phu-kien)'
+                            ? 'Đường dẫn danh mục (ví dụ: ao, quan, phu-kien)'
                             : 'Từ khóa tìm kiếm (tối thiểu 2 ký tự, ví dụ: polo, linen)'}
                         </span>
                         <input

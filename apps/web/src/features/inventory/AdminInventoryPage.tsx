@@ -138,7 +138,7 @@ export function AdminInventoryPage() {
                   updateFilter({ q: '' });
                 }}
               >
-                Xóa tìm
+                Đặt lại
               </button>
             )}
           </div>
@@ -202,7 +202,7 @@ export function AdminInventoryPage() {
                 });
               }}
             >
-              Đặt lại bộ lọc
+              Đặt lại
             </button>
           )}
         </div>

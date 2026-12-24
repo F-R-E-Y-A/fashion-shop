@@ -96,15 +96,15 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
     fireEvent.change(input, { target: { value: 'SKU' } });
     fireEvent.click(screen.getByRole('button', { name: /^Tìm$/ }));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('?q=SKU'));
-    fireEvent.change(screen.getByLabelText('Cờ hoạt động'), { target: { value: 'inactive' } });
+    fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'inactive' } });
     await waitFor(() =>
       expect(screen.getByTestId('location')).toHaveTextContent('status=inactive'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'History back' }));
-    await waitFor(() => expect(screen.getByLabelText('Cờ hoạt động')).toHaveValue('all'));
+    await waitFor(() => expect(screen.getByLabelText('Trạng thái')).toHaveValue('all'));
     expect(input).toHaveValue('SKU');
     fireEvent.click(screen.getByRole('button', { name: 'History forward' }));
-    await waitFor(() => expect(screen.getByLabelText('Cờ hoạt động')).toHaveValue('inactive'));
+    await waitFor(() => expect(screen.getByLabelText('Trạng thái')).toHaveValue('inactive'));
   });
   it('UC-04.2/AC5 thay điều kiện về trang 1; trang rỗng có đường phục hồi', async () => {
     const api = backend();
@@ -150,9 +150,9 @@ describe('UC-04.2 catalog quản trị chỉ đọc', () => {
       return undefined;
     };
     mountCatalog();
-    await screen.findByLabelText('Cờ hoạt động');
+    await screen.findByLabelText('Trạng thái');
     await waitFor(() => expect(signal).toBeDefined());
-    fireEvent.change(screen.getByLabelText('Cờ hoạt động'), { target: { value: 'inactive' } });
+    fireEvent.change(screen.getByLabelText('Trạng thái'), { target: { value: 'inactive' } });
     await loaded();
     expect(signal?.aborted).toBe(true);
     await act(async () =>
@@ -288,10 +288,10 @@ describe('ADR-216 số hiệu No. trong danh sách quản trị', () => {
     // Cột đầu là ô chọn hàng loạt (PR #222), không có chữ; số hiệu đứng cột thứ hai.
     const headers = screen.getAllByRole('columnheader');
     expect(within(headers[0]!).getByRole('checkbox')).toBeInTheDocument();
-    expect(headers[1]).toHaveTextContent(/^No\.$/);
+    expect(headers[1]).toHaveTextContent(/^Mã mẫu$/);
     const rows = screen.getAllByRole('row').slice(1);
-    expect(rows[0]?.querySelector('td[data-label="No."]')).toHaveTextContent('No.183');
-    expect(rows[1]?.querySelector('td[data-label="No."]')).toHaveTextContent('—');
+    expect(rows[0]?.querySelector('td[data-label="Mã mẫu"]')).toHaveTextContent('No.183');
+    expect(rows[1]?.querySelector('td[data-label="Mã mẫu"]')).toHaveTextContent('—');
   });
 });
 
@@ -325,8 +325,8 @@ describe('CsvImportDialog (#259)', () => {
           'name,slug,category_slug,sku,color_code,size_code,list_price\nAo test,ao-test,ao-thun,SKU-1,BLK,M,250000',
       },
     });
-    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
-    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập sản phẩm' });
 
     fireEvent.click(dryRunBtn);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
@@ -354,8 +354,8 @@ describe('CsvImportDialog (#259)', () => {
           'name,slug,category_slug,sku,color_code,size_code,list_price\nAo cu,ao-cu,ao-thun,SKU-OLD,BLK,M,250000',
       },
     });
-    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra trước (Dry-run)' });
-    const importBtn = within(dialog).getByRole('button', { name: 'Nhập dữ liệu thật' });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    const importBtn = within(dialog).getByRole('button', { name: 'Nhập sản phẩm' });
     expect(dryRunBtn).not.toBeDisabled();
 
     const fileInput = dialog.querySelector('input[type="file"]') as HTMLInputElement;

@@ -249,7 +249,7 @@ function AdminOrders() {
                   update({ q: '' });
                 }}
               >
-                Xóa tìm
+                Đặt lại
               </button>
             )}
           </div>

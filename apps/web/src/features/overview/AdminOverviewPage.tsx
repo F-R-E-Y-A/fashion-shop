@@ -31,7 +31,6 @@ function AdminOverview() {
       <header className={styles.header}>
         <div className={styles.titleArea}>
           <h1 className={styles.title}>Tổng quan cửa hàng</h1>
-          <p className={styles.subtitle}>Số liệu hiện tại · cập nhật theo từng khối</p>
         </div>
         <div className={styles.actions}>
           <button
@@ -110,7 +109,7 @@ function AdminOverview() {
           <div className={styles.panelHeadingGroup}>
             <div className={styles.panelTitleRow}>
               <h2 id="attention-heading" className={styles.panelTitle}>
-                Đơn cần đối soát/xử lý
+                Đơn hàng cần xử lý
               </h2>
               {attention.data !== undefined && (
                 <span className={styles.badge}>{formatCount(attention.data.total)}</span>
@@ -238,7 +237,7 @@ function AdminOverview() {
               )}
             </div>
             <p className={styles.panelSubtitle}>
-              Khả dụng từ 0 đến {lowStock.data?.threshold ?? 5}, gồm biến thể ngừng bán
+              Sản phẩm còn từ 0 đến {lowStock.data?.threshold ?? 5} chiếc trong kho
             </p>
           </div>
         </div>

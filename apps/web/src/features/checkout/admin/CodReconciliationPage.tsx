@@ -85,8 +85,7 @@ export function CodReconciliationPage() {
           {list.data && <p className={styles.count}>{list.data.total} vận đơn</p>}
         </div>
         <p className={styles.description}>
-          So tiền thu hộ GHN báo với số shop cần thu cho vận đơn đã giao. Hệ thống tự hỏi lại GHN
-          định kỳ; đánh dấu đã xử lý chỉ ghi lại cách xử lý, không đổi tiền hay đơn.
+          Đối chiếu tiền thu hộ từ GHN với đơn đã giao. Đánh dấu đã xử lý chỉ ghi nhận đối soát.
         </p>
       </header>
 

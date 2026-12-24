@@ -266,7 +266,7 @@ export function useProductStatusAction() {
           'Các lần import sau không tự gỡ ngừng bán thủ công.',
         ]
       : [
-          'Gỡ ngừng bán thủ công và tính lại cờ sản phẩm theo ảnh nguồn hiện có.',
+          'Gỡ ngừng bán thủ công và tính lại trạng thái sản phẩm theo ảnh nguồn hiện có.',
           'Không tự bật danh mục, biến thể hoặc chọn lại giỏ; không đảm bảo còn hàng hay mua được.',
         ],
     confirmLabel: disabling ? 'Ngừng bán' : 'Gỡ ngừng bán',

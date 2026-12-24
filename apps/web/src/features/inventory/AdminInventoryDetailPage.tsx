@@ -387,7 +387,7 @@ export function AdminInventoryDetailPage() {
                   className={styles.textarea}
                   value={adjustReason}
                   onChange={(e) => setAdjustReason(e.target.value)}
-                  placeholder="VD: Nhập lô hàng NCC Yody, Hàng rách hỏng do ẩm ướt, Kiểm kê định kỳ..."
+                  placeholder="VD: Nhập hàng đợt mới, Kiểm kê cuối tháng, Hàng lỗi trả kho..."
                   maxLength={255}
                   required
                   disabled={isSubmitting}

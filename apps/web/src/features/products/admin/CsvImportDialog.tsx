@@ -148,7 +148,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
             disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(true)}
           >
-            {mutation.isPending ? 'Đang kiểm tra…' : 'Kiểm tra trước (Dry-run)'}
+            {mutation.isPending ? 'Đang kiểm tra…' : 'Kiểm tra tệp'}
           </button>
           <button
             type="button"
@@ -156,7 +156,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
             disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(false)}
           >
-            {mutation.isPending ? 'Đang nhập…' : 'Nhập dữ liệu thật'}
+            {mutation.isPending ? 'Đang nhập…' : 'Nhập sản phẩm'}
           </button>
         </div>
 
@@ -164,7 +164,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
           <div className={styles.csvResult} role="status">
             <p>
               <strong>
-                {result.dryRun ? 'Kết quả xem trước (chưa ghi DB):' : 'Đã hoàn tất nhập CSV:'}
+                {result.dryRun ? 'Kết quả xem trước (chưa lưu):' : 'Đã hoàn tất nhập CSV:'}
               </strong>{' '}
               Tổng {result.totalRows} dòng · Tạo mới {result.createdCount} · Cập nhật{' '}
               {result.updatedCount} · Lỗi {result.errorCount}

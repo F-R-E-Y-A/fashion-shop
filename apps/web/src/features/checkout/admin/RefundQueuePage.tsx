@@ -78,10 +78,9 @@ export function RefundQueuePage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h1 className={styles.title}>Hàng đợi hoàn tiền</h1>
+        <h1 className={styles.title}>Yêu cầu hoàn tiền</h1>
         <p className={styles.description}>
-          Theo dõi các đơn cần đối soát thanh toán và yêu cầu trả hàng đã nhận kho đang chờ hoàn
-          tiền.
+          Theo dõi đơn cần đối soát thanh toán và yêu cầu trả hàng đã nhận kho đang chờ hoàn tiền.
         </p>
       </header>
       {groups.map(({ title, rows, result, page, change }) => (

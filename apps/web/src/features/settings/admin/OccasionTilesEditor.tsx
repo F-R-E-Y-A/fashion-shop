@@ -95,7 +95,7 @@ export function OccasionTilesEditor({
       <div className={styles.panelHeader}>
         <div>
           <h2 id="settings-occasion-heading" className={styles.panelTitle}>
-            CMS trang chủ — Ô dịp mặc
+            Trang chủ — Ô dịp mặc
           </h2>
           <p className={styles.panelText}>
             Các ô “Mặc cho dịp nào?” dưới banner, mỗi ô dẫn tới trang tìm kiếm theo dịp. Chỉ chọn

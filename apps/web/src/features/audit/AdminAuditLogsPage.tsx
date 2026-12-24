@@ -71,14 +71,13 @@ function AuditLogsView() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>Kiểm soát &amp; truy vết</p>
+        <p className={styles.eyebrow}>Hệ thống</p>
         <div className={styles.titleRow}>
           <h1 className={styles.title}>Nhật ký hệ thống</h1>
           {data && <p className={styles.count}>{data.total} bản ghi</p>}
         </div>
         <p className={styles.intro}>
-          Ghi nhận đầy đủ thao tác nhạy cảm: xem tài khoản ngân hàng hoàn tiền, đổi giá biến thể,
-          chuyển trạng thái đơn hàng, hoàn tiền và phân quyền nhân viên.
+          Lịch sử các thao tác quan trọng của quản trị viên và nhân viên.
         </p>
       </header>
 
@@ -210,7 +209,7 @@ function AuditLogsView() {
                           )}
                         </>
                       ) : (
-                        <span className={styles.sub}>Hệ thống / Webhook</span>
+                        <span className={styles.sub}>Tự động (Hệ thống)</span>
                       )}
                     </td>
                     <td data-label="Hành động">

@@ -214,7 +214,7 @@ export function AdminChartEditor({
                             min={1}
                             max={400}
                             aria-label={`${size.code} · ${name} · nhỏ nhất`}
-                            placeholder="Min"
+                            placeholder="Tối thiểu"
                             disabled={busy}
                             value={cell.min}
                             onChange={(event) =>
@@ -227,7 +227,7 @@ export function AdminChartEditor({
                             min={1}
                             max={400}
                             aria-label={`${size.code} · ${name} · lớn nhất`}
-                            placeholder="Max"
+                            placeholder="Tối đa"
                             disabled={busy}
                             value={cell.max}
                             onChange={(event) =>

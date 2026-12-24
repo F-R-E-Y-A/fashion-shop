@@ -408,7 +408,7 @@ export function AdminPromotionDetailPage() {
                 <span
                   className={`${styles.badge} ${data.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}`}
                 >
-                  {data.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+                  {data.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                 </span>
                 {complex && (
                   <span className={`${styles.badge} ${styles.badgeComplex}`}>
@@ -430,7 +430,7 @@ export function AdminPromotionDetailPage() {
                   statusAction.isItemLocked(data.id)
                 }
               >
-                {data.status === 'ACTIVE' ? 'Ngưng chiến dịch' : 'Kích hoạt chiến dịch'}
+                {data.status === 'ACTIVE' ? 'Ngừng chiến dịch' : 'Kích hoạt chiến dịch'}
               </button>
             )}
           </header>
@@ -464,11 +464,10 @@ export function AdminPromotionDetailPage() {
 
           {complex && (
             <div role="alert" className={`${styles.banner} ${styles.bannerWarning}`}>
-              <div className={styles.bannerTitle}>Chế độ Chỉ xem (Read-only)</div>
+              <div className={styles.bannerTitle}>Chế độ chỉ xem</div>
               <div>
-                Chiến dịch này có cấu hình điều kiện nâng cao (JsonB). Hiện tại giao diện quản trị
-                chỉ hỗ trợ xem thông tin, không cho phép chỉnh sửa hoặc chuyển đổi trạng thái để bảo
-                vệ tính toàn vẹn của động cơ khuyến mãi.
+                Chiến dịch này dùng cấu hình điều kiện nâng cao. Giao diện hiện tại chỉ hỗ trợ xem
+                thông tin, chưa cho phép sửa hoặc đổi trạng thái.
               </div>
             </div>
           )}
@@ -674,7 +673,7 @@ export function AdminPromotionDetailPage() {
                     className={styles.label}
                     style={{ marginBottom: '0.5rem', display: 'block' }}
                   >
-                    Nội dung cấu hình điều kiện nâng cao (JsonB):
+                    Chi tiết cấu hình điều kiện nâng cao:
                   </label>
                   <pre className={styles.jsonViewer}>
                     <code>{JSON.stringify(data.conditions, null, 2)}</code>

@@ -1211,7 +1211,7 @@ const TITLE: Record<Dialog['kind'], string> = {
   createMockShipment: 'Tạo vận đơn mô phỏng (Dự phòng)',
   syncShipment: 'Đồng bộ trạng thái từ GHN Sandbox',
   shipmentInTransit: 'Cập nhật vận chuyển: Shipper lấy hàng (IN_TRANSIT)',
-  shipmentDelivered: 'Cập nhật vận chuyển: Giao thành công (DELIVERED)',
+  shipmentDelivered: 'Cập nhật vận chuyển: Giao thành công',
   shipmentFailed: 'Cập nhật vận chuyển: Giao thất bại (FAILED)',
   shipmentReturned: 'Cập nhật vận chuyển: Hàng hoàn về kho (RETURNED)',
   cancelRefund: 'Hủy và hoàn tiền',
