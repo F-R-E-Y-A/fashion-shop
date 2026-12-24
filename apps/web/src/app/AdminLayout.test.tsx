@@ -71,9 +71,11 @@ function mount(path = '/admin/users') {
               <Route path="categories/:id" element={<h1>Chi tiết danh mục</h1>} />
               <Route path="users" element={<h1>Danh sách hiện có</h1>} />
               <Route path="products" element={<h1>Danh sách sản phẩm</h1>} />
+              <Route path="products/new" element={<h1>Tạo sản phẩm mới</h1>} />
               <Route path="products/:id" element={<h1>Chi tiết sản phẩm</h1>} />
               <Route path="looks" element={<h1>Danh sách bộ phối</h1>} />
               <Route path="size-charts" element={<h1>Bảng cỡ</h1>} />
+              <Route path="size-charts/:id" element={<h1>Chi tiết bảng cỡ</h1>} />
               <Route path="promotions" element={<h1>Danh sách khuyến mãi</h1>} />
               <Route path="vouchers" element={<h1>Danh sách mã giảm giá</h1>} />
               <Route path="vouchers/:id" element={<h1>Chi tiết mã giảm giá</h1>} />
@@ -150,37 +152,56 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     view.unmount();
     expect(document.documentElement.style.overflow).toBe('');
   });
-  it.each(['/admin/products', '/admin/products/catalog-id'])(
-    'UC-04.2/AC9 route %s giữ menu Sản phẩm active và breadcrumb của shell',
-    (path) => {
-      media();
-      mount(path);
-      const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-      expect(within(nav).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
-        'aria-current',
-        'page',
+  it.each([
+    ['/admin/products', false],
+    ['/admin/products/catalog-id', true],
+  ])('UC-04.2/AC9 route %s giữ menu Sản phẩm active và breadcrumb của shell', (path, isDetail) => {
+    media();
+    mount(path);
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(nav).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    if (isDetail) {
+      expect(within(breadcrumb).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+        'href',
+        '/admin/products',
       );
-      const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+      expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    } else {
       expect(within(breadcrumb).getByText('Sản phẩm')).toHaveAttribute('aria-current', 'page');
-    },
-  );
-  it.each(['/admin/categories', '/admin/categories/cat-id'])(
-    'UC-04.1/AC6 route %s giữ menu Danh mục active và breadcrumb của shell',
-    (path) => {
-      media();
-      mount(path);
-      const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-      expect(within(nav).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
-        'aria-current',
-        'page',
+    }
+  });
+  it.each([
+    ['/admin/categories', false],
+    ['/admin/categories/cat-id', true],
+  ])('UC-04.1/AC6 route %s giữ menu Danh mục active và breadcrumb của shell', (path, isDetail) => {
+    media();
+    mount(path);
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(nav).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    if (isDetail) {
+      expect(within(breadcrumb).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
+        'href',
+        '/admin/categories',
       );
-      const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+      expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    } else {
       expect(within(breadcrumb).getByText('Danh mục')).toHaveAttribute('aria-current', 'page');
-    },
-  );
-  it.each(['/admin/vouchers', '/admin/vouchers/voucher-id'])(
+    }
+  });
+  it.each([
+    ['/admin/vouchers', false],
+    ['/admin/vouchers/voucher-id', true],
+  ])(
     'UC-10.1/AC6 route %s giữ menu Mã giảm giá active và breadcrumb của shell',
-    (path) => {
+    (path, isDetail) => {
       media();
       mount(path);
       const nav = within(screen.getByRole('complementary')).getByRole('navigation');
@@ -189,9 +210,45 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
         'page',
       );
       const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
-      expect(within(breadcrumb).getByText('Mã giảm giá')).toHaveAttribute('aria-current', 'page');
+      if (isDetail) {
+        expect(within(breadcrumb).getByRole('link', { name: 'Mã giảm giá' })).toHaveAttribute(
+          'href',
+          '/admin/vouchers',
+        );
+        expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+      } else {
+        expect(within(breadcrumb).getByText('Mã giảm giá')).toHaveAttribute('aria-current', 'page');
+      }
     },
   );
+  it('đồng bộ document.title theo tuyến quản trị, nhận đúng /admin/size-charts/*, /new và khôi phục khi rời trang', () => {
+    media();
+    const view1 = mount('/admin/settings');
+    expect(document.title).toBe('Cài đặt · F.R.E.Y.A.');
+    view1.unmount();
+    expect(document.title).toBe('F.R.E.Y.A.');
+
+    const view2 = mount('/admin/products/new');
+    expect(document.title).toBe('Tạo mới · Sản phẩm · F.R.E.Y.A.');
+    const breadcrumbNew = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    expect(within(breadcrumbNew).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+      'href',
+      '/admin/products',
+    );
+    expect(within(breadcrumbNew).getByText('Tạo mới')).toHaveAttribute('aria-current', 'page');
+    view2.unmount();
+
+    const view3 = mount('/admin/size-charts/chart-1');
+    expect(document.title).toBe('Chi tiết · Bảng cỡ · F.R.E.Y.A.');
+    const breadcrumbChart = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    expect(within(breadcrumbChart).getByRole('link', { name: 'Bảng cỡ' })).toHaveAttribute(
+      'href',
+      '/admin/size-charts',
+    );
+    expect(within(breadcrumbChart).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    view3.unmount();
+    expect(document.title).toBe('F.R.E.Y.A.');
+  });
   it.each([
     ['/admin/reports', 'Báo cáo', 'Báo cáo bán hàng'],
     ['/admin/looks', 'Bộ phối', 'Danh sách bộ phối'],
