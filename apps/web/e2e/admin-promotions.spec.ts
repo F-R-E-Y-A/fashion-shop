@@ -52,7 +52,7 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/admin\/promotions\/[0-9a-f-]+/u);
     const detailUrl = page.url();
     await expect(page.getByRole('heading', { name: campaignName })).toBeVisible();
-    await expect(page.getByText('Ngưng hoạt động')).toBeVisible();
+    await expect(page.getByText('Ngừng hoạt động')).toBeVisible();
 
     await testInfo.attach(`campaign-detail-${viewport.width}px`, {
       body: await page.screenshot({ fullPage: true }),
@@ -116,12 +116,12 @@ for (const viewport of [
       // BUG-095: luon tat chien dich E2E sau khi chay de khong lam lech tinh gia/khuyen mai cua cac bai sau.
       if (activated && !page.isClosed()) {
         await page.goto(detailUrl);
-        const deactivateBtn = page.getByRole('button', { name: 'Ngưng chiến dịch' });
+        const deactivateBtn = page.getByRole('button', { name: 'Ngừng chiến dịch' });
         if (await deactivateBtn.isVisible().catch(() => false)) {
           await deactivateBtn.click();
           const dialog = page.getByRole('dialog');
-          await dialog.getByRole('button', { name: 'Ngưng kích hoạt' }).click();
-          await expect(page.getByText('Ngưng hoạt động')).toBeVisible();
+          await dialog.getByRole('button', { name: 'Ngừng kích hoạt' }).click();
+          await expect(page.getByText('Ngừng hoạt động')).toBeVisible();
         }
       }
     }

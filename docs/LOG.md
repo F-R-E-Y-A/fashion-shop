@@ -1536,3 +1536,42 @@ Thực tế: [TBD].
 
 ### Điều kiện xem lại
 GHN đổi hay bỏ Preview Order; đổi hãng vận chuyển; số lời gọi GHN chạm hạn mức.
+
+<a id="adr-247"></a>
+## 2026-12-24 · ADR-247 — Chuẩn hóa đồng nhất giao diện, token, bố cục và ngôn ngữ 33 trang quản trị (không đổi cửa hàng V2.1)
+
+**Loại:** quyết định · **Phạm vi:** toàn bộ khu quản trị `apps/web/src/app/Admin*`, `apps/web/src/ui/AdminKit.module.css`, `apps/web/src/features/**` (33 trang quản trị); không chạm cửa hàng V2.1 và API · **Trạng thái:** đề xuất · **Người quyết:** Tài · **Commit:** (điền khi gộp PR #264, #265 và PR 3 của #263)
+
+### Hiện trạng
+Rà soát tĩnh toàn bộ `apps/web/src` tại nền `develop` (`960880f4`, Issue #263) ghi nhận năm nhóm lỗi gây thiếu nhất quán ở khu quản trị:
+- **Thanh bên & khung quản trị** ([AdminNavigation.tsx:203-233](https://github.com/F-R-E-Y-A/fashion-shop/blob/960880f4/apps/web/src/app/AdminNavigation.tsx#L203-L233), [AdminLayout.module.css:200-237](https://github.com/F-R-E-Y-A/fashion-shop/blob/960880f4/apps/web/src/app/AdminLayout.module.css#L200-L237)): chấm tròn cam `navGroupDot` gây hiểu nhầm thành thông báo chưa đọc; số đếm mục tĩnh `navGroupCount` mờ (tương phản ~2.44:1 trên nền dịu Sand `#f1ebe3`, không đạt WCAG AA); lặp nhãn `Tổng quan`; 4 mục trùng biểu tượng `orders`/`products`; thiếu nút đăng xuất nhanh và breadcrumb cho một số trang con (`/admin/size-charts/*`, `/admin/notifications`).
+- **Rò rỉ phông chữ cửa hàng & trộn 4 phông** ([styles.css:76-82](https://github.com/F-R-E-Y-A/fashion-shop/blob/960880f4/apps/web/src/styles.css#L76-L82)): quy tắc `@layer base` áp `Big Shoulders Display` in hoa lên mọi `h1, h2` tràn sang các trang quản trị không đặt lại `font-family` (`AdminSecurityPage`, `AdminAuditLogsPage`, `AdminSettingsPage`, `AdminPromotionsPage`), trong khi `AdminKit` dùng `Playfair Display` cho `h1` và `Be Vietnam Pro` cho nội dung.
+- **Phân mảnh token & biến CSS chết**: kiểm tra tự động phát hiện 29 biến CSS không tồn tại được tham chiếu rải rác (`--color-*`, `--space-*`, `--surface-1/2`, `--font-sans`, `--border`), pha màu xanh/xám Tailwind rời rạc (`#0f172a`, `#2563eb`, `#64748b`), 3 chuẩn bo góc (`2px`, `8px`, `12px`) và 4 điểm gãy (`640px`, `720px`, `768px`, `900px`).
+- **Trải nghiệm nội dung & tiếp cận**: `AdminSettingsPage` 4 khối dài thiếu thanh điều hướng nhanh và thanh lưu dính khi có thay đổi; `AdminOrdersPage` và `AdminInventoryPage` còn 2 khối `<details>` hướng dẫn thừa; `CsvImportDialog` thiếu phím `Escape`, bấm nền ngoài, khóa cuộn, trả focus và hiển thị badge lỗi màu xám `muted` thay vì `danger`.
+- **Ngôn ngữ hiển thị bị "AI hoá"**: lộ thuật ngữ kỹ thuật, tên enum và văn phong dịch cứng trên nhiều màn hình (*"mà không cần sửa mã nguồn"*, *"máy chủ không xoá hẳn dữ liệu"*, `JsonB`, `Read-only`, `Cờ hoạt động`, `Dry-run`, `Snapshot`, `2FA TOTP`, `CMS trang chủ`, `Mã code`, `Ngưng`/`Ngừng` lẫn lộn, placeholder `"NCC Yody"`).
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Chỉ vá thanh bên và lỗi rò phông `h1/h2` | Nhỏ gọn, gộp nhanh trong 1 PR | Giữ nguyên 29 biến CSS chết, giao diện 33 trang vẫn lệch màu/bo góc và văn phong AI hoá | Được |
+| **B. Chuẩn hóa toàn bộ khu quản trị tách làm 3 PR xếp chồng (chọn)** | Dứt điểm lỗi thanh bên, 1 phông `Be Vietnam Pro` + mono, dọn sạch 29 biến chết, tối ưu ergonomics/a11y và chuẩn hóa ngôn ngữ 33 trang; dễ review theo tầng | Khối lượng sửa rộng (~74 tệp), cần đồng bộ unit test và E2E | Được |
+| C. Thay khung quản trị bằng thư viện UI bên thứ ba | Có sẵn bảng/modal chuẩn | Trái nguyên tắc tối giản dependency, lệch nhận diện F.R.E.Y.A., tốn công viết lại toàn bộ 33 trang | Khó |
+
+**Chọn B** vì giải quyết triệt để đồng bộ UX/UI và ngôn ngữ cho cả 33 trang mà không thêm thư viện, không chạm cửa hàng V2.1 hay API, và tách thành 3 PR độc lập theo tầng (PR 1 khung & phông `#264`, PR 2 token & bảng `#265`, PR 3 nội dung, ngôn ngữ & tiếp cận) để nhóm dễ review. Trade-off chấp nhận: cần cập nhật lại các selector/chuỗi tiếng Việt trong bộ kiểm thử đơn vị và E2E tương ứng với từ điển mới.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| Câu hỏi phản biện | Tài báo 24/12: thanh bên tự dưng có chấm cam và số đếm gây rối, phông chữ không đồng nhất, văn phong trên các màn hình bị "AI hoá" và có mục thừa nên xóa | Ra phương án B, duyệt bản mẫu giao diện và kế hoạch 11 bước |
+| AI gợi ý | Bản nháp đầu dự định đổi toàn bộ bảng mobile của Promotions/Vouchers/Overview sang `td[data-label]` thay cho `.cardList` | Sửa: giữ `.cardList` / `.mobileCardList` đã đồng bộ token F.R.E.Y.A. ở `720px` để không vỡ bài kiểm thử E2E sẵn có |
+| Người phản biện | Bảo (`ui`/`design.md`), Duy (`orders`/`promotions`) | [TBD — hỏi khi review 3 PR của #263] |
+
+**Kết luận:** khu quản trị dùng thống nhất 1 phông `Be Vietnam Pro` + mono trên bảng màu ấm F.R.E.Y.A., thanh bên sạch không dấu chấm/số đếm, `CsvImportDialog` đủ tiếp cận và 33 trang sạch văn phong kỹ thuật/AI.
+**Bằng chứng:** Issue [#263](https://github.com/F-R-E-Y-A/fashion-shop/issues/263), PR [#264](https://github.com/F-R-E-Y-A/fashion-shop/pull/264), PR [#265](https://github.com/F-R-E-Y-A/fashion-shop/pull/265) · `npm run docs:lint`, `npm run check`, `npm run build` (chạy trên PR 3).
+
+### Kết quả mong đợi → thực tế
+Mong đợi: `0` biến CSS chưa khai báo trong khu quản trị, `0` chuỗi AI hoá/enum kỹ thuật ở UI admin, `docs:lint`, `check` và `build` xanh 100%, giữ nguyên hành vi cửa hàng V2.1.
+Thực tế: [TBD — điền sau khi gộp 3 PR và kiểm thử trên staging].
+
+### Điều kiện xem lại
+Khi dự án bổ sung chế độ tối (dark mode) cho khu quản trị hoặc tái cấu trúc bộ nhận diện vượt khỏi hệ F.R.E.Y.A. Espresso/Ivory/Copper.

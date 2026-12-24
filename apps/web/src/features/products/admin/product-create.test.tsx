@@ -59,7 +59,7 @@ async function fillRequiredCreateFields(overrides?: {
   fireEvent.change(screen.getByLabelText(/Tên sản phẩm/i), {
     target: { value: overrides?.name ?? 'Áo sơ mi poplin mới' },
   });
-  fireEvent.change(screen.getByLabelText(/Slug đường dẫn/i), {
+  fireEvent.change(screen.getByLabelText(/Đường dẫn sản phẩm/i), {
     target: { value: overrides?.slug ?? 'ao-so-mi-poplin-moi' },
   });
   fireEvent.change(screen.getByLabelText(/Màu sắc/i), {

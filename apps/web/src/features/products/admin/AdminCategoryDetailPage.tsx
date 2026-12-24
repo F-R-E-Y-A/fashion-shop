@@ -671,12 +671,12 @@ function AdminCategoryDetailPageScope() {
           </div>
 
           <div className={styles.formField}>
-            <span className={styles.formLabel}>Slug (bất biến)</span>
+            <span className={styles.formLabel}>Đường dẫn (cố định)</span>
             <div className={styles.readonlyValue} data-testid="edit-category-slug-readonly">
               {category.slug}
             </div>
             <p className={styles.formHint}>
-              Slug không thể thay đổi sau khi tạo để giữ ổn định đường dẫn cửa hàng.
+              Đường dẫn không thể thay đổi sau khi tạo để giữ ổn định liên kết cửa hàng.
             </p>
           </div>
 

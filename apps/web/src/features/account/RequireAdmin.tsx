@@ -46,7 +46,7 @@ export function RequireAdmin({
     if (inline) {
       return (
         <AdminForbidden
-          message="Chức năng này chỉ dành cho Quản trị viên (ADMIN). Tài khoản Nhân viên không có quyền truy cập."
+          message="Chức năng này chỉ dành cho Quản trị viên. Tài khoản Nhân viên không có quyền truy cập."
           backTo="/admin"
           backLabel="Về tổng quan quản trị"
         />

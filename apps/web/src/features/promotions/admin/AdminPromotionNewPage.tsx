@@ -290,7 +290,7 @@ export function AdminPromotionNewPage() {
       <header className={styles.header}>
         <div className={styles.titleGroup}>
           <h1 className={styles.title}>Tạo chiến dịch khuyến mãi mới</h1>
-          <p className={styles.subtitle}>Thiết lập chương trình giảm giá đơn giản cho cửa hàng</p>
+          <p className={styles.subtitle}>Thiết lập chương trình giảm giá cho cửa hàng</p>
         </div>
       </header>
 
@@ -491,11 +491,11 @@ export function AdminPromotionNewPage() {
                 onChange={(e) => setStatus(e.target.value as PromotionStatus)}
                 disabled={isSubmitting || isUncertain}
               >
-                <option value="INACTIVE">Ngưng hoạt động (Mặc định)</option>
+                <option value="INACTIVE">Ngừng hoạt động (Mặc định)</option>
                 <option value="ACTIVE">Kích hoạt ngay</option>
               </select>
               <span className={styles.hint}>
-                Khuyên dùng: Để ở trạng thái Ngưng hoạt động để kiểm tra kỹ trước khi kích hoạt
+                Khuyên dùng: Để ở trạng thái Ngừng hoạt động để kiểm tra kỹ trước khi kích hoạt
               </span>
             </div>
           </div>

@@ -63,7 +63,7 @@ export function AdminPromotionsPage() {
         <div className={styles.titleGroup}>
           <h1 className={styles.title}>Chương trình khuyến mãi</h1>
           <p className={styles.subtitle}>
-            Quản trị các chiến dịch ưu đãi đơn giản và theo dõi cấu hình nâng cao
+            Quản lý chương trình giảm giá theo thời gian và điều kiện đơn hàng
           </p>
         </div>
         <Link
@@ -186,7 +186,7 @@ export function AdminPromotionsPage() {
                         <span
                           className={`${styles.badge} ${item.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}`}
                         >
-                          {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+                          {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                         </span>
                       </td>
                       <td className={styles.actionsCell}>
@@ -205,7 +205,7 @@ export function AdminPromotionsPage() {
                                 onClick={(e) => statusAction.openDialog(item, e.currentTarget)}
                                 disabled={statusAction.isItemLocked(item.id)}
                               >
-                                {item.status === 'ACTIVE' ? 'Ngưng' : 'Kích hoạt'}
+                                {item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt'}
                               </button>
                               {statusAction.isItemLocked(item.id) && (
                                 <button
@@ -248,7 +248,7 @@ export function AdminPromotionsPage() {
                     <span
                       className={`${styles.badge} ${item.status === 'ACTIVE' ? styles.badgeActive : styles.badgeInactive}`}
                     >
-                      {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngưng hoạt động'}
+                      {item.status === 'ACTIVE' ? 'Đang hoạt động' : 'Ngừng hoạt động'}
                     </span>
                   </div>
 
@@ -290,7 +290,7 @@ export function AdminPromotionsPage() {
                           onClick={(e) => statusAction.openDialog(item, e.currentTarget)}
                           disabled={statusAction.isItemLocked(item.id)}
                         >
-                          {item.status === 'ACTIVE' ? 'Ngưng' : 'Kích hoạt'}
+                          {item.status === 'ACTIVE' ? 'Ngừng' : 'Kích hoạt'}
                         </button>
                         {statusAction.isItemLocked(item.id) && (
                           <button

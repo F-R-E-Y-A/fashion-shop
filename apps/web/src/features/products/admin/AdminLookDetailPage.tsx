@@ -369,7 +369,7 @@ function LookEditor({
               {look.isActive ? (
                 <>
                   <p className={styles.panelText}>
-                    Gỡ là tắt bộ: máy chủ không xoá hẳn dữ liệu, bộ vẫn ở danh sách và bật lại được.
+                    Ẩn bộ phối khỏi cửa hàng. Dữ liệu vẫn được giữ để bật lại khi cần.
                   </p>
                   {dirty && (
                     <p className={styles.hint}>

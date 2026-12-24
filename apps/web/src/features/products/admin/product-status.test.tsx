@@ -76,7 +76,7 @@ describe('UC-04.2 trang thai products va cache', () => {
     confirm(dialog, false);
     await screen.findByText(/Trạng thái đã thay đổi/);
     confirm(await open(true), true);
-    await screen.findByText(/Đã gỡ ngừng bán thủ công\./);
+    await screen.findByText(/Đã mở bán lại sản phẩm\./);
     expect(api.requests.filter((r) => r.method === 'PATCH').map((r) => r.body)).toEqual([
       { adminDisabled: true, expectedVersion: 0 },
       { adminDisabled: false, expectedVersion: 1 },
@@ -264,7 +264,7 @@ describe('UC-04.2 trang thai products va cache', () => {
           .every(([, data]) => data === undefined),
       ).toBe(true);
       expect(api.adminRequests()).toHaveLength(count);
-      expect(screen.queryByText(/Đã ngừng bán thủ công\./)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Đã ngừng bán sản phẩm\./)).not.toBeInTheDocument();
     },
   );
 
@@ -326,7 +326,7 @@ describe('UC-04.2 trang thai products va cache', () => {
       path.replace('&page=2', ''),
     );
     const notice = await screen.findByText(
-      disabled ? /Đã gỡ ngừng bán thủ công\./ : /Đã ngừng bán thủ công\./,
+      disabled ? /Đã mở bán lại sản phẩm\./ : /Đã ngừng bán sản phẩm\./,
     );
     expect(notice.closest('[role="status"]')).toBeInTheDocument();
     expect(notice.closest('[tabindex="-1"]')).not.toHaveFocus();

@@ -160,7 +160,7 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
     expect(await screen.findByRole('heading', { name: 'Báo cáo bán hàng' })).toBeInTheDocument();
 
     // 1. Snapshot metadata
-    expect(await screen.findByText(/● Sẵn sàng \(Snapshot v1\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/● Sẵn sàng \(Bản tổng hợp v1\)/)).toBeInTheDocument();
 
     // 2. 3 KPI cards
     const kpiCollected = await screen.findByTestId('kpi-collected');
@@ -188,7 +188,7 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Tính theo số lượng trong các đơn đã giao thành công (DELIVERED) trong kỳ (chưa trừ hàng trả/hoàn)',
+        'Tính theo số lượng trong các đơn đã giao thành công trong kỳ (chưa trừ hàng trả/hoàn)',
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('Áo sơ mi oxford trắng')).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
     setup('/admin/reports', adminActor, () => reply(mockSummaryNotReady));
 
     expect(await screen.findByRole('heading', { name: 'Báo cáo bán hàng' })).toBeInTheDocument();
-    expect(await screen.findByText(/▲ Chưa tổng hợp snapshot/)).toBeInTheDocument();
+    expect(await screen.findByText(/▲ Chưa có bản tổng hợp/)).toBeInTheDocument();
 
     expect(
       screen.getByText('Không có phát sinh doanh thu trong khoảng ngày này.'),
@@ -386,7 +386,7 @@ describe('AdminReportsPage (Issue #108 Web UI)', () => {
         }),
       );
 
-      await screen.findByText(/● Sẵn sàng \(Snapshot v1\)/);
+      await screen.findByText(/● Sẵn sàng \(Bản tổng hợp v1\)/);
       expect(screen.queryByText(/Dữ liệu có thể đã cũ/)).not.toBeInTheDocument();
 
       // Troi qua 6 phut (tong 11 phut tu lastCompletedAt) ma khong bam Lam moi

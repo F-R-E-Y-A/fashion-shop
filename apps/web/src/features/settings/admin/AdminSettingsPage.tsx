@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { ApiError, postExternalForm, sessionQueryKeys } from '@/core';
 import {
@@ -70,7 +70,7 @@ interface FeedbackNotice {
 const SOURCE_LABELS: Record<HomepageSectionSource, string> = {
   newest: 'Hàng mới về (mới nhất)',
   featured: 'Sản phẩm nổi bật',
-  category: 'Theo slug danh mục',
+  category: 'Theo đường dẫn danh mục',
   search: 'Theo từ khóa tìm kiếm',
 };
 
@@ -184,6 +184,7 @@ export function AdminSettingsPage() {
   const [notice, setNotice] = useState<FeedbackNotice | null>(null);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const noticeSeq = useRef(0);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
 
@@ -274,6 +275,17 @@ export function AdminSettingsPage() {
       pushNotice('error', message);
     },
   });
+
+  useEffect(() => {
+    if (notice?.tone !== 'error') return;
+    const node = noticeRef.current;
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+  }, [notice]);
 
   if (forbidden) return <AdminForbidden />;
 
@@ -474,53 +486,50 @@ export function AdminSettingsPage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>Cài đặt hệ thống</p>
+        <p className={styles.eyebrow}>Hệ thống</p>
         <div className={styles.headingRow}>
-          <h1 className={styles.title}>Cài đặt cửa hàng & CMS trang chủ</h1>
-          {form && (
-            <div className={styles.actions}>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={handleReset}
-                disabled={!dirty || saveMutation.isPending}
-              >
-                Hoàn tác
-              </button>
-              <button
-                type="submit"
-                form="admin-settings-form"
-                className={styles.primaryButton}
-                disabled={!dirty || saveMutation.isPending || uploadingBanner}
-              >
-                {saveMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
-              </button>
-            </div>
-          )}
+          <h1 className={styles.title}>Cài đặt cửa hàng</h1>
         </div>
         <p className={styles.subtitle}>
-          Chỉnh sửa thông tin cửa hàng, ngưỡng miễn phí vận chuyển, ngưỡng cảnh báo tồn thấp và nội
-          dung hiển thị trên trang chủ mà không cần sửa mã nguồn.
+          Thiết lập thông tin cửa hàng, giao hàng, tồn kho và bố cục trang chủ.
         </p>
+        {form && (
+          <nav className={styles.sectionNav} aria-label="Mục cài đặt">
+            <a className={styles.sectionAnchor} href="#settings-shop-heading">
+              Cửa hàng
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-banner-heading">
+              Banner
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-occasion-heading">
+              Ô dịp mặc
+            </a>
+            <a className={styles.sectionAnchor} href="#settings-blocks-heading">
+              Khối sản phẩm
+            </a>
+          </nav>
+        )}
       </header>
 
       {notice && (
-        <ActionFeedback
-          noticeKey={notice.key}
-          sessionScope={`${actorId}:${getSessionEpoch()}`}
-          tone={notice.tone}
-          message={notice.message}
-          onDismiss={() => setNotice(null)}
-          action={
-            notice.conflict
-              ? {
-                  label: 'Tải lại bản mới nhất',
-                  onClick: () => void handleReloadLatest(),
-                  disabled: settingsQuery.isRefetching,
-                }
-              : undefined
-          }
-        />
+        <div ref={noticeRef}>
+          <ActionFeedback
+            noticeKey={notice.key}
+            sessionScope={`${actorId}:${getSessionEpoch()}`}
+            tone={notice.tone}
+            message={notice.message}
+            onDismiss={() => setNotice(null)}
+            action={
+              notice.conflict
+                ? {
+                    label: 'Tải lại bản mới nhất',
+                    onClick: () => void handleReloadLatest(),
+                    disabled: settingsQuery.isRefetching,
+                  }
+                : undefined
+            }
+          />
+        </div>
       )}
 
       {settingsQuery.isLoading && (
@@ -544,7 +553,7 @@ export function AdminSettingsPage() {
       )}
 
       {form && (
-        <form id="admin-settings-form" onSubmit={handleSubmit} noValidate>
+        <form id="admin-settings-form" className={styles.form} onSubmit={handleSubmit} noValidate>
           <section className={styles.panel} aria-labelledby="settings-shop-heading">
             <div className={styles.panelHeader}>
               <div>
@@ -645,7 +654,7 @@ export function AdminSettingsPage() {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="settings-banner-heading" className={styles.panelTitle}>
-                  CMS trang chủ — Banner & thanh thông báo
+                  Trang chủ — Banner & thanh thông báo
                 </h2>
                 <p className={styles.panelText}>
                   Thay đổi tiêu đề, ảnh nền banner chính và dải thông báo chiến dịch trên trang chủ.
@@ -836,7 +845,7 @@ export function AdminSettingsPage() {
             <div className={styles.panelHeader}>
               <div>
                 <h2 id="settings-blocks-heading" className={styles.panelTitle}>
-                  CMS trang chủ — Khối sản phẩm & bố cục
+                  Trang chủ — Khối sản phẩm & bố cục
                 </h2>
                 <p className={styles.panelText}>
                   Bật/tắt các khối của trang chủ và sắp xếp tối đa 6 khối sản phẩm. Khối sản phẩm
@@ -912,7 +921,7 @@ export function AdminSettingsPage() {
                       </button>
                       <button
                         type="button"
-                        className={styles.smallButton}
+                        className={styles.dangerSmallButton}
                         onClick={() => removeBlock(index)}
                         aria-label={`Xóa khối ${block.title}`}
                       >
@@ -923,7 +932,7 @@ export function AdminSettingsPage() {
 
                   <div className={styles.gridTwo}>
                     <label className={styles.field}>
-                      <span>Nhãn nhỏ (eyebrow)</span>
+                      <span>Nhãn phụ phía trên</span>
                       <input
                         type="text"
                         maxLength={60}
@@ -978,7 +987,7 @@ export function AdminSettingsPage() {
                       <label className={styles.fieldFull}>
                         <span>
                           {block.source === 'category'
-                            ? 'Slug danh mục (ví dụ: ao, quan, phu-kien)'
+                            ? 'Đường dẫn danh mục (ví dụ: ao, quan, phu-kien)'
                             : 'Từ khóa tìm kiếm (tối thiểu 2 ký tự, ví dụ: polo, linen)'}
                         </span>
                         <input
@@ -1014,6 +1023,28 @@ export function AdminSettingsPage() {
               ))}
             </div>
           </section>
+          {dirty && (
+            <div className={styles.stickySaveBar} role="region" aria-label="Thay đổi chưa lưu">
+              <span className={styles.stickySaveText}>Có thay đổi chưa lưu</span>
+              <div className={styles.actions}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={handleReset}
+                  disabled={saveMutation.isPending}
+                >
+                  Hoàn tác
+                </button>
+                <button
+                  type="submit"
+                  className={styles.primaryButton}
+                  disabled={saveMutation.isPending || uploadingBanner}
+                >
+                  {saveMutation.isPending ? 'Đang lưu…' : 'Lưu cài đặt'}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       )}
     </div>

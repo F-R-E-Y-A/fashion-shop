@@ -101,9 +101,9 @@ export function validateLookForm(form: LookFormState, mode: 'create' | 'edit'): 
   else if (title.length > LOOK_TITLE_MAX) errors.title = `Tên bộ tối đa ${LOOK_TITLE_MAX} ký tự.`;
   const slug = form.slug.trim();
   if (mode === 'create' && slug) {
-    if (slug.length > LOOK_SLUG_MAX) errors.slug = `Slug tối đa ${LOOK_SLUG_MAX} ký tự.`;
+    if (slug.length > LOOK_SLUG_MAX) errors.slug = `Đường dẫn tối đa ${LOOK_SLUG_MAX} ký tự.`;
     else if (!LOOK_SLUG_PATTERN.test(slug)) {
-      errors.slug = 'Slug chỉ gồm chữ thường không dấu, số và gạch ngang.';
+      errors.slug = 'Đường dẫn chỉ gồm chữ thường không dấu, số và gạch ngang.';
     }
   }
   if (form.note.trim().length > LOOK_NOTE_MAX) {
@@ -228,7 +228,7 @@ export function LookDetailsFields({
       </label>
       {mode === 'create' ? (
         <label className={`${styles.field} ${styles.full}`}>
-          <span>Slug (không bắt buộc)</span>
+          <span>Đường dẫn (không bắt buộc)</span>
           <input
             value={form.slug}
             maxLength={LOOK_SLUG_MAX}
@@ -238,14 +238,14 @@ export function LookDetailsFields({
             onChange={(event) => onChange('slug', event.target.value)}
           />
           <span className={styles.hint}>
-            Để trống thì máy chủ tự sinh từ tên
+            Để trống sẽ tự tạo từ tên
             {derivedSlug ? ` (${derivedSlug}, thêm số nếu trùng)` : ''}. Không đổi được sau khi tạo.
           </span>
           {errorText('slug')}
         </label>
       ) : (
         <div className={`${styles.field} ${styles.full}`}>
-          <span>Slug</span>
+          <span>Đường dẫn</span>
           <p className={styles.readonly}>{form.slug}</p>
         </div>
       )}

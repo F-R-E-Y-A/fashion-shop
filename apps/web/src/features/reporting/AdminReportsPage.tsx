@@ -286,9 +286,7 @@ export function AdminReportsPage() {
         <div className={styles.headingRow}>
           <div className={styles.titleArea}>
             <h1 className={styles.title}>Báo cáo bán hàng</h1>
-            <p className={styles.subtitle}>
-              Tổng hợp số liệu thu/hoàn tiền và phân tích đơn hàng theo snapshot định kỳ
-            </p>
+            <p className={styles.subtitle}>Thống kê doanh thu, hoàn tiền và đơn hàng theo kỳ</p>
           </div>
         </div>
       </header>
@@ -353,7 +351,7 @@ export function AdminReportsPage() {
             className={styles.refreshButton}
             onClick={handleRefresh}
             disabled={query.isFetching}
-            title="Tải lại dữ liệu từ bản tổng hợp (snapshot) hiện tại"
+            title="Tải lại dữ liệu từ bản tổng hợp hiện tại"
           >
             {query.isFetching ? 'Đang tải…' : 'Làm mới'}
           </button>
@@ -410,16 +408,16 @@ export function AdminReportsPage() {
         </div>
       )}
 
-      {/* Snapshot Metadata & Status Indicator */}
+      {/* Trạng thái bản tổng hợp */}
       {data && (
-        <div className={styles.statusMetaBar} aria-label="Thông tin trạng thái snapshot">
+        <div className={styles.statusMetaBar} aria-label="Thông tin trạng thái bản tổng hợp">
           {data.status === 'READY' ? (
             <span className={`${styles.metaPill} ${styles.metaPillReady}`}>
-              ● Sẵn sàng (Snapshot v{data.metadata?.snapshotVersion ?? '1'})
+              ● Sẵn sàng (Bản tổng hợp v{data.metadata?.snapshotVersion ?? '1'})
             </span>
           ) : (
             <span className={`${styles.metaPill} ${styles.metaPillNotReady}`}>
-              ▲ Chưa tổng hợp snapshot
+              ▲ Chưa có bản tổng hợp
             </span>
           )}
 
@@ -570,8 +568,7 @@ export function AdminReportsPage() {
                     Đơn hàng theo trạng thái hiện tại
                   </h2>
                   <p className={styles.panelSubtitle}>
-                    Các đơn đặt trong kỳ được phân loại theo trạng thái ghi nhận tại thời điểm
-                    snapshot
+                    Các đơn đặt trong kỳ được phân loại theo trạng thái ở lần tổng hợp gần nhất
                   </p>
                 </div>
               </div>
@@ -646,8 +643,8 @@ export function AdminReportsPage() {
                     Top {queryParams.top} sản phẩm bán chạy
                   </h2>
                   <p className={styles.panelSubtitle}>
-                    Tính theo số lượng trong các đơn đã giao thành công (DELIVERED) trong kỳ (chưa
-                    trừ hàng trả/hoàn)
+                    Tính theo số lượng trong các đơn đã giao thành công trong kỳ (chưa trừ hàng
+                    trả/hoàn)
                   </p>
                 </div>
               </div>

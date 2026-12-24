@@ -846,6 +846,10 @@
     font-size: 16px;
   }
 
+  .toolbarBtn {
+    min-height: 44px;
+  }
+
   .categoryLink {
     display: inline-flex;
     align-items: center;

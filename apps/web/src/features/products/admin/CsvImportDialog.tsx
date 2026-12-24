@@ -1,5 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, useState } from 'react';
+import {
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { ApiError, classifyRequestError } from '@/core';
 import { useAdminForbidden, useAuth } from '@/features/account';
@@ -12,10 +19,26 @@ const CSV_TEMPLATE = [
   'Áo thun cơ bản,ao-thun-co-ban,ao-thun,SKU-DEMO-001,BLK,M,250000,199000,true,20',
 ].join('\n');
 
-export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+
+export function CsvImportDialog({
+  open,
+  onClose,
+  returnFocusRef,
+}: {
+  open: boolean;
+  onClose: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
+}) {
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const queryClient = useQueryClient();
   const { markForbidden } = useAdminForbidden(user?.id ?? '', getSessionEpoch);
+  const modalCardRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const pointerDownInsideRef = useRef(false);
+  const onCloseRef = useRef(onClose);
+  const pendingRef = useRef(false);
 
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -53,6 +76,50 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     },
   });
 
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    pendingRef.current = mutation.isPending;
+    if (open && mutation.isPending) {
+      const card = modalCardRef.current;
+      const active = document.activeElement;
+      if (
+        card &&
+        (!active ||
+          !card.contains(active) ||
+          (active instanceof HTMLButtonElement && active.disabled))
+      ) {
+        card.focus();
+      }
+    }
+  }, [open, mutation.isPending]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.documentElement.style.overflow;
+    const previousFocus =
+      returnFocusRef?.current ??
+      (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    document.documentElement.style.overflow = 'hidden';
+    closeBtnRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (pendingRef.current) return;
+      event.preventDefault();
+      onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKeyDown);
+
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.documentElement.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [open, returnFocusRef]);
+
   if (!open) return null;
 
   const onFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -84,19 +151,63 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
 
+  const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const card = modalCardRef.current;
+    if (!card) return;
+    const items = Array.from(card.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    if (items.length === 0) {
+      event.preventDefault();
+      card.focus();
+      return;
+    }
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === card || !card.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !card.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div
       className={styles.modalBackdrop}
       role="dialog"
       aria-modal="true"
       aria-labelledby="csv-import-title"
+      onPointerDown={(event) => {
+        pointerDownInsideRef.current = event.target !== event.currentTarget;
+      }}
+      onMouseDown={(event) => {
+        pointerDownInsideRef.current = event.target !== event.currentTarget;
+      }}
+      onClick={(event) => {
+        const startedInside = pointerDownInsideRef.current;
+        pointerDownInsideRef.current = false;
+        if (!startedInside && event.target === event.currentTarget && !mutation.isPending) {
+          onClose();
+        }
+      }}
+      onKeyDown={onDialogKeyDown}
     >
-      <div className={styles.modalCard}>
+      <div ref={modalCardRef} tabIndex={-1} className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <h2 id="csv-import-title" className={styles.modalTitle}>
             Nhập sản phẩm từ CSV
           </h2>
-          <button type="button" className={styles.linkBtn} onClick={onClose}>
+          <button
+            ref={closeBtnRef}
+            type="button"
+            className={styles.linkBtn}
+            disabled={mutation.isPending}
+            onClick={onClose}
+          >
             Đóng
           </button>
         </div>
@@ -148,7 +259,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
             disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(true)}
           >
-            {mutation.isPending ? 'Đang kiểm tra…' : 'Kiểm tra trước (Dry-run)'}
+            {mutation.isPending ? 'Đang kiểm tra…' : 'Kiểm tra tệp'}
           </button>
           <button
             type="button"
@@ -156,7 +267,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
             disabled={!csv.trim() || mutation.isPending}
             onClick={() => mutation.mutate(false)}
           >
-            {mutation.isPending ? 'Đang nhập…' : 'Nhập dữ liệu thật'}
+            {mutation.isPending ? 'Đang nhập…' : 'Nhập sản phẩm'}
           </button>
         </div>
 
@@ -164,7 +275,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
           <div className={styles.csvResult} role="status">
             <p>
               <strong>
-                {result.dryRun ? 'Kết quả xem trước (chưa ghi DB):' : 'Đã hoàn tất nhập CSV:'}
+                {result.dryRun ? 'Kết quả xem trước (chưa lưu):' : 'Đã hoàn tất nhập CSV:'}
               </strong>{' '}
               Tổng {result.totalRows} dòng · Tạo mới {result.createdCount} · Cập nhật{' '}
               {result.updatedCount} · Lỗi {result.errorCount}
@@ -189,7 +300,7 @@ export function CsvImportDialog({ open, onClose }: { open: boolean; onClose: () 
                       <td data-label="Kết quả">
                         <span
                           className={styles.badge}
-                          data-tone={row.status === 'error' ? 'muted' : 'accent'}
+                          data-tone={row.status === 'error' ? 'danger' : 'accent'}
                         >
                           {row.status === 'created'
                             ? 'Tạo mới'

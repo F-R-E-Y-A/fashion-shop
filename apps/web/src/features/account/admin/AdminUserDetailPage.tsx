@@ -50,8 +50,8 @@ function AdminUserDetail() {
         tone: 'ok',
         text:
           kind === 'grant-staff'
-            ? `Đã cấp vai Nhân viên (STAFF) cho ${updated.email}.`
-            : `Đã gỡ vai Nhân viên (STAFF) khỏi ${updated.email}.`,
+            ? `Đã cấp quyền Nhân viên cho ${updated.email}.`
+            : `Đã gỡ quyền Nhân viên khỏi ${updated.email}.`,
       });
     },
     onError: (err) => {
@@ -263,8 +263,8 @@ function AdminUserDetail() {
             ) : user.status === 'ACTIVE' ? (
               <>
                 <p className={styles.panelText}>
-                  Cấp vai Nhân viên (STAFF) để tài khoản này hỗ trợ vận hành cửa hàng mà không có
-                  quyền hoàn tiền hay cài đặt hệ thống.
+                  Cấp quyền Nhân viên để tài khoản này hỗ trợ vận hành cửa hàng mà không có quyền
+                  hoàn tiền hay cài đặt hệ thống.
                 </p>
                 <button
                   type="button"
@@ -277,7 +277,7 @@ function AdminUserDetail() {
               </>
             ) : (
               <p className={styles.panelText}>
-                Chỉ có thể cấp vai Nhân viên cho tài khoản đang hoạt động (ACTIVE).
+                Chỉ có thể cấp quyền Nhân viên cho tài khoản đang hoạt động.
               </p>
             )}
           </section>
@@ -287,9 +287,7 @@ function AdminUserDetail() {
       <ConfirmDialog {...action.dialogProps} />
       <ConfirmDialog
         open={staffDialog !== null}
-        title={
-          staffDialog === 'grant-staff' ? 'Cấp vai Nhân viên (STAFF)?' : 'Gỡ vai Nhân viên (STAFF)?'
-        }
+        title={staffDialog === 'grant-staff' ? 'Cấp quyền Nhân viên?' : 'Gỡ quyền Nhân viên?'}
         subject={user.email}
         impacts={
           staffDialog === 'grant-staff'

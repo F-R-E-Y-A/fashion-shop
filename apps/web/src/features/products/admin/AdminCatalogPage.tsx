@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { formatDateTime, formatPrice } from '@/core';
@@ -43,6 +43,7 @@ function CatalogList() {
   const [draft, setDraft] = useState(query.q);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [csvOpen, setCsvOpen] = useState(false);
+  const csvTriggerRef = useRef<HTMLButtonElement>(null);
   const [locationKey, setLocationKey] = useState(location.key);
   if (location.key !== locationKey) {
     setLocationKey(location.key);
@@ -70,7 +71,12 @@ function CatalogList() {
           <h1 className={styles.title}>Sản phẩm</h1>
           <div className={styles.headerActions}>
             {data && <p className={styles.count}>{data.total} sản phẩm</p>}
-            <button type="button" className={styles.secondaryBtn} onClick={() => setCsvOpen(true)}>
+            <button
+              ref={csvTriggerRef}
+              type="button"
+              className={styles.secondaryBtn}
+              onClick={() => setCsvOpen(true)}
+            >
               Nhập CSV
             </button>
             <Link className={styles.primaryLink} to="/admin/products/new">
@@ -103,14 +109,14 @@ function CatalogList() {
         </form>
         <div className={styles.filters}>
           <label className={styles.field}>
-            <span>Cờ hoạt động</span>
+            <span>Trạng thái</span>
             <select
               value={query.status}
               onChange={(event) => update({ status: event.target.value as CatalogQuery['status'] })}
             >
               <option value="all">Tất cả</option>
-              <option value="active">Đang bật</option>
-              <option value="inactive">Chưa bật / ngừng bán</option>
+              <option value="active">Đang bán</option>
+              <option value="inactive">Đang ẩn / ngừng bán</option>
             </select>
           </label>
           <label className={styles.field}>
@@ -143,7 +149,7 @@ function CatalogList() {
             query.sort !== 'newest' ||
             query.pageSize !== 12) && (
             <Link className={styles.back} to="/admin/products">
-              Đặt lại điều kiện
+              Đặt lại
             </Link>
           )}
         </div>
@@ -159,10 +165,6 @@ function CatalogList() {
       )}
       {data && (
         <>
-          <p className={styles.hint}>
-            “Đang bật” chỉ là cờ sản phẩm, không đảm bảo còn hàng hoặc mua được. Giá là giá tổng hợp
-            đang lưu.
-          </p>
           {data.items.length === 0 && (
             <>
               <Empty
@@ -208,12 +210,12 @@ function CatalogList() {
                       />
                     </th>
                     <th scope="col" className={styles.styleNoCol}>
-                      No.
+                      Mã mẫu
                     </th>
                     <th scope="col">Sản phẩm</th>
                     <th scope="col">Phân loại</th>
-                    <th scope="col">Giá tổng hợp</th>
-                    <th scope="col">Cờ hoạt động</th>
+                    <th scope="col">Giá bán</th>
+                    <th scope="col">Trạng thái</th>
                     <th scope="col">Ngày tạo</th>
                     <th scope="col">Thao tác</th>
                   </tr>
@@ -235,7 +237,7 @@ function CatalogList() {
                           }}
                         />
                       </td>
-                      <td data-label="No.">
+                      <td data-label="Mã mẫu">
                         <span className={styles.styleNo}>
                           {styleNumberLabel(product.styleNumber) ?? '—'}
                         </span>
@@ -271,8 +273,8 @@ function CatalogList() {
                           </span>
                         </div>
                       </td>
-                      <td data-label="Giá tổng hợp">{formatPrice(product.priceFrom)}</td>
-                      <td data-label="Cờ hoạt động">
+                      <td data-label="Giá bán">{formatPrice(product.priceFrom)}</td>
+                      <td data-label="Trạng thái">
                         <span
                           className={styles.badge}
                           data-tone={product.isActive ? 'accent' : 'muted'}
@@ -301,7 +303,11 @@ function CatalogList() {
           )}
         </>
       )}
-      <CsvImportDialog open={csvOpen} onClose={() => setCsvOpen(false)} />
+      <CsvImportDialog
+        open={csvOpen}
+        onClose={() => setCsvOpen(false)}
+        returnFocusRef={csvTriggerRef}
+      />
     </div>
   );
 }

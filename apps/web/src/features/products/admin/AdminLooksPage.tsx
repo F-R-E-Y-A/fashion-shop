@@ -137,9 +137,8 @@ function LooksList() {
           </div>
         </div>
         <p className={styles.intro}>
-          Bộ phối hiện ở khối “Phối đồ” trên trang chủ và “Gợi ý phối đồ” trong trang sản phẩm. Bộ
-          “Tự động” do luật ghép từ catalog thật (cùng đối tượng, cùng dịp) và nên được soạn lại;
-          sửa một bộ tự động sẽ chuyển nó sang “Quản trị”.
+          Quản lý các set phối đồ hiển thị trên trang chủ và trang sản phẩm. Bộ gợi ý tự động sẽ
+          chuyển sang thủ công khi bạn chỉnh sửa.
         </p>
       </header>
 
@@ -198,7 +197,7 @@ function LooksList() {
             className={styles.back}
             onClick={() => setParams(new URLSearchParams())}
           >
-            Đặt lại bộ lọc
+            Đặt lại
           </button>
         )}
       </section>

@@ -92,20 +92,6 @@ export function AdminInventoryPage() {
         </p>
       </header>
 
-      <details className={styles.guide}>
-        <summary className={styles.guideSummary}>Hướng dẫn kiểm kho và điều chỉnh tồn</summary>
-        <ol className={styles.guideSteps}>
-          <li>
-            Chọn tab <strong>Sắp hết / Hết hàng</strong> để lọc nhanh các biến thể dưới ngưỡng.
-          </li>
-          <li>Bấm vào tên biến thể cần xử lý để xem lịch sử biến động tồn kho.</li>
-          <li>
-            Chọn <strong>Nhập thêm hàng (+)</strong> hoặc <strong>Điều chỉnh kiểm kê (=)</strong> để
-            nhập số tồn thực tế kèm lý do; hệ thống tự ghi sổ cái và cập nhật tồn khả dụng.
-          </li>
-        </ol>
-      </details>
-
       <nav className={styles.tabs} aria-label="Lọc trạng thái tồn kho">
         {INVENTORY_STOCK_FILTERS.map((item) => (
           <button
@@ -152,7 +138,7 @@ export function AdminInventoryPage() {
                   updateFilter({ q: '' });
                 }}
               >
-                Xóa tìm
+                Đặt lại
               </button>
             )}
           </div>
@@ -216,7 +202,7 @@ export function AdminInventoryPage() {
                 });
               }}
             >
-              Đặt lại bộ lọc
+              Đặt lại
             </button>
           )}
         </div>

@@ -214,7 +214,7 @@ describe('PH-03 #199: 2FA TOTP & OAuth Google/Zalo UI', () => {
     );
 
     const user = userEvent.setup();
-    const setupBtn = await screen.findByRole('button', { name: 'Thiết lập 2FA (TOTP)' });
+    const setupBtn = await screen.findByRole('button', { name: 'Thiết lập 2FA' });
     await user.click(setupBtn);
 
     expect(await screen.findByText('JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP')).toBeInTheDocument();

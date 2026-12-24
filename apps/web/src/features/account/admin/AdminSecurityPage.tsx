@@ -72,7 +72,7 @@ export function AdminSecurityPage() {
     onError: (err) => {
       setNotice({
         tone: 'error',
-        text: err instanceof ApiError ? err.message : 'Mã TOTP không hợp lệ.',
+        text: err instanceof ApiError ? err.message : 'Mã xác thực không hợp lệ.',
       });
     },
   });
@@ -165,11 +165,11 @@ export function AdminSecurityPage() {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>Bảo mật tài khoản quản trị</p>
-        <h1 className={styles.title}>Xác thực 2 bước (2FA TOTP)</h1>
+        <p className={styles.eyebrow}>Hệ thống</p>
+        <h1 className={styles.title}>Xác thực 2 bước (2FA)</h1>
         <p className={styles.intro}>
-          Bảo vệ tài khoản ADMIN bằng ứng dụng Google Authenticator / Authy / 1Password và bộ 8 mã
-          khôi phục dự phòng khi mất thiết bị.
+          Bảo vệ tài khoản quản trị bằng ứng dụng xác thực (Google Authenticator, Authy, 1Password)
+          và bộ 8 mã khôi phục dự phòng khi mất thiết bị.
         </p>
       </header>
 
@@ -213,7 +213,7 @@ export function AdminSecurityPage() {
                 disabled={setupMutation.isPending}
                 onClick={() => setupMutation.mutate()}
               >
-                {setupMutation.isPending ? 'Đang tạo khóa…' : 'Thiết lập 2FA (TOTP)'}
+                {setupMutation.isPending ? 'Đang tạo khóa…' : 'Thiết lập 2FA'}
               </button>
             </div>
           )}
@@ -226,7 +226,7 @@ export function AdminSecurityPage() {
             Bước 1: Thêm khóa vào ứng dụng Authenticator
           </h2>
           <p className={styles.intro}>
-            Nhập khóa bí mật dưới đây (hoặc dán chuỗi <code>otpauth://</code>) vào ứng dụng Google
+            Nhập khóa bí mật dưới đây (hoặc dán liên kết thiết lập) vào ứng dụng Google
             Authenticator, Authy hoặc trình quản lý mật khẩu của bạn.
           </p>
           <div className={styles.codeBox}>{setupData.secret}</div>
@@ -234,16 +234,16 @@ export function AdminSecurityPage() {
             <button
               type="button"
               className={styles.secondaryBtn}
-              onClick={() => void copyText(setupData.secret, 'khóa bí mật Base32')}
+              onClick={() => void copyText(setupData.secret, 'khóa bí mật')}
             >
               Sao chép khóa bí mật
             </button>
             <button
               type="button"
               className={styles.secondaryBtn}
-              onClick={() => void copyText(setupData.otpauthUri, 'đường dẫn otpauth://')}
+              onClick={() => void copyText(setupData.otpauthUri, 'liên kết thiết lập 2FA')}
             >
-              Sao chép otpauth URI
+              Sao chép liên kết thiết lập
             </button>
           </div>
           <form className={styles.form} onSubmit={onEnableSubmit}>
@@ -332,7 +332,7 @@ export function AdminSecurityPage() {
                 />
               </label>
               <label className={styles.field}>
-                <span>Mã TOTP 6 chữ số hiện tại</span>
+                <span>Mã xác thực 6 chữ số hiện tại</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -370,7 +370,7 @@ export function AdminSecurityPage() {
                 />
               </label>
               <label className={styles.field}>
-                <span>Mã TOTP 6 chữ số hoặc mã khôi phục</span>
+                <span>Mã xác thực 6 chữ số hoặc mã khôi phục</span>
                 <input
                   type="text"
                   value={disableCode}
