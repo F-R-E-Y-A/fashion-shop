@@ -46,23 +46,6 @@ function AdminOverview() {
         </div>
       </header>
 
-      <nav className={styles.quickNav} aria-label="Thao tác nhanh">
-        <Link to="/admin/reports" className={styles.quickPrimaryLink}>
-          Xem báo cáo doanh thu
-        </Link>
-        <Link to="/admin/products/new" className={styles.quickLink}>
-          + Tạo sản phẩm mới
-        </Link>
-        <Link to="/admin/reviews" className={styles.quickLink}>
-          Duyệt đánh giá
-        </Link>
-        {isAdmin && (
-          <Link to="/admin/returns" className={styles.quickLink}>
-            Xử lý trả hàng
-          </Link>
-        )}
-      </nav>
-
       <section className={styles.kpiGrid} aria-label="Chỉ số hoạt động chính">
         {isAdmin && (
           <KpiCard
@@ -103,6 +86,23 @@ function AdminOverview() {
           onRetry={() => attention.refetch()}
         />
       </section>
+
+      <nav className={styles.quickNav} aria-label="Thao tác nhanh">
+        <Link to="/admin/reports" className={styles.quickLink}>
+          Xem báo cáo doanh thu
+        </Link>
+        <Link to="/admin/products/new" className={styles.quickLink}>
+          + Tạo sản phẩm
+        </Link>
+        <Link to="/admin/reviews" className={styles.quickLink}>
+          Duyệt đánh giá
+        </Link>
+        {isAdmin && (
+          <Link to="/admin/returns" className={styles.quickLink}>
+            Xử lý trả hàng
+          </Link>
+        )}
+      </nav>
 
       {/* Attention Orders Panel */}
       <section className={styles.panel} aria-labelledby="attention-heading">

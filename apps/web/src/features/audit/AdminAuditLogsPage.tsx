@@ -152,7 +152,7 @@ function AuditLogsView() {
 
           <div className={styles.filterActions}>
             <button type="submit" className={styles.primaryBtn}>
-              Lọc
+              Tìm
             </button>
             {hasFilters && (
               <button type="button" className={styles.secondaryBtn} onClick={resetFilters}>
@@ -220,23 +220,22 @@ function AuditLogsView() {
                       >
                         {auditActionLabel(item.action)}
                       </span>
-                      <span className={`${styles.mono} ${styles.actionCode}`}>{item.action}</span>
                     </td>
                     <td data-label="Đối tượng">
                       <div>{auditEntityLabel(item.entityType)}</div>
-                      <span className={styles.mono}>{item.entityId}</span>
                     </td>
                     <td data-label="Chi tiết">
-                      {item.metadata ? (
-                        <details className={styles.details}>
-                          <summary>Xem dữ liệu</summary>
+                      <details className={styles.details}>
+                        <summary>Xem chi tiết</summary>
+                        <div className={styles.mono}>
+                          Mã thao tác: {item.action} · ID: {item.entityId}
+                        </div>
+                        {item.metadata && (
                           <pre className={styles.json}>
                             {JSON.stringify(item.metadata, null, 2)}
                           </pre>
-                        </details>
-                      ) : (
-                        <span className={styles.sub}>—</span>
-                      )}
+                        )}
+                      </details>
                     </td>
                   </tr>
                 ))}

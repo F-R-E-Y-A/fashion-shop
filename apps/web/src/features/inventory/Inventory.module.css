@@ -50,27 +50,6 @@
   font-size: 13px;
   line-height: 1.6;
 }
-.guide {
-  padding: 10px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: var(--surface);
-  font-size: 13px;
-}
-.guideSummary {
-  display: flex;
-  align-items: center;
-  min-height: 36px;
-  color: var(--ink);
-  font-weight: 500;
-  cursor: pointer;
-}
-.guideSteps {
-  margin: 8px 0 4px;
-  padding-left: 20px;
-  color: var(--ink-2);
-  line-height: 1.6;
-}
 .panel {
   background: var(--paper);
   border: 1px solid var(--line);
