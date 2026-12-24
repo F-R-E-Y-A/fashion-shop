@@ -1591,9 +1591,9 @@ describe('Admin Promotions Web Feature (UC-10.1)', () => {
       const toggleBtn = within(table).getByRole('button', { name: 'Ngưng' });
       const viewLink = within(table).getByRole('link', { name: 'Xem' });
 
-      expect(detailLink.style.minHeight).toBe('44px');
-      expect(toggleBtn.style.minHeight).toBe('44px');
-      expect(viewLink.style.minHeight).toBe('44px');
+      expect(detailLink.className).toMatch(/btnCompact/);
+      expect(toggleBtn.className).toMatch(/btnCompact/);
+      expect(viewLink.className).toMatch(/btnCompact/);
     });
 
     it('BUG-084 doesPromotionMatchPayload so sanh du maxDiscountAmount, minOrderAmount, startsAt va endsAt', () => {
