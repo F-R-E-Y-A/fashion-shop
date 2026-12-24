@@ -532,7 +532,7 @@ function AdminCategoryDetailPageScope() {
       )}
 
       <div className={styles.detailCard}>
-        <h2 style={{ fontSize: '1.125rem', margin: '0 0 1rem 0' }}>Thông tin danh mục</h2>
+        <h2 className={styles.sectionTitle}>Thông tin danh mục</h2>
         <div className={styles.detailGrid}>
           <div className={styles.detailField}>
             <label>Trạng thái hiển thị</label>
@@ -642,7 +642,7 @@ function AdminCategoryDetailPageScope() {
       )}
 
       <form className={styles.detailCard} onSubmit={(e) => void handleSave(e)} noValidate>
-        <h2 style={{ fontSize: '1.125rem', margin: '0 0 1rem 0' }}>Chỉnh sửa danh mục</h2>
+        <h2 className={styles.sectionTitle}>Chỉnh sửa danh mục</h2>
         <div className={styles.formGrid}>
           <div className={styles.formField}>
             <label htmlFor="edit-category-name" className={styles.formLabel}>
@@ -821,7 +821,7 @@ function AdminCategoryDetailPageScope() {
               backgroundColor: 'var(--color-ivory-50, #faf8f5)',
             }}
           >
-            <h2 style={{ fontSize: '1rem', margin: 0, fontWeight: 600 }}>
+            <h2 className={styles.sectionTitleInline}>
               Các danh mục con ({category.children.length})
             </h2>
           </div>

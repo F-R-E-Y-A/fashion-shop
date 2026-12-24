@@ -170,12 +170,12 @@
 }
 
 .successNote {
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  color: #166534;
+  background: var(--success-soft);
+  border: 1px solid color-mix(in srgb, var(--success) 25%, var(--paper));
+  color: var(--success);
   padding: 12px 16px;
   border-radius: var(--radius);
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .modalOverlay {
@@ -232,7 +232,7 @@
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  background: #fafafa;
+  background: var(--bg);
 }
 
 .field {
@@ -280,15 +280,15 @@
 
 .errorAlert {
   padding: 10px 14px;
-  background: #fef2f2;
-  border: 1px solid #fecaca;
-  color: #991b1b;
+  background: var(--danger-soft);
+  border: 1px solid color-mix(in srgb, var(--danger) 25%, var(--paper));
+  color: var(--danger);
   border-radius: var(--radius);
   font-size: 13px;
 }
 
 .infoBox {
-  background: #f8fafc;
+  background: var(--bg);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px;
@@ -434,18 +434,18 @@
 .stockBadge {
   display: inline-block;
   margin-left: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 3px 8px;
+  border-radius: var(--radius);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .stockBadge[data-tone='danger'] {
-  background: #fef2f2;
-  color: #b91c1c;
+  background: var(--danger-soft);
+  color: var(--danger);
 }
 
 .stockBadge[data-tone='warning'] {
-  background: #fffbeb;
-  color: #b45309;
+  background: var(--surface);
+  color: var(--accent);
 }
