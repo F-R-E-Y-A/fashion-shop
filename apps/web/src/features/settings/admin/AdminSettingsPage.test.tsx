@@ -601,4 +601,25 @@ describe('ADR-218 cấu hình trang chủ v2 trong trang cài đặt', () => {
       expect(screen.queryByRole('region', { name: 'Thay đổi chưa lưu' })).not.toBeInTheDocument(),
     );
   });
+
+  it('cuộn vùng thông báo lỗi vào khung nhìn khi lưu từ thanh dính đáy mà gặp lỗi kiểm tra', async () => {
+    stubUploadConfig();
+    mockRequest.mockResolvedValueOnce(sampleSettings());
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: scrollIntoView,
+    });
+    const user = userEvent.setup();
+    renderPage();
+
+    const shopNameInput = await screen.findByLabelText(/Tên cửa hàng/i);
+    await user.clear(shopNameInput);
+
+    const saveBar = screen.getByRole('region', { name: 'Thay đổi chưa lưu' });
+    await user.click(within(saveBar).getByRole('button', { name: 'Lưu cài đặt' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Tên cửa hàng không được để trống.');
+    expect(scrollIntoView).toHaveBeenCalled();
+  });
 });

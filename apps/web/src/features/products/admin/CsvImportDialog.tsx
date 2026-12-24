@@ -1,5 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, type RefObject, useEffect, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 
 import { ApiError, classifyRequestError } from '@/core';
 import { useAdminForbidden, useAuth } from '@/features/account';
@@ -11,6 +18,9 @@ const CSV_TEMPLATE = [
   'name,slug,category_slug,sku,color_code,size_code,list_price,sale_price,is_active,stock',
   'Áo thun cơ bản,ao-thun-co-ban,ao-thun,SKU-DEMO-001,BLK,M,250000,199000,true,20',
 ].join('\n');
+
+const FOCUSABLE_SELECTOR =
+  'button:not(:disabled), a[href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 export function CsvImportDialog({
   open,
@@ -24,7 +34,9 @@ export function CsvImportDialog({
   const { user, authenticatedRequest: request, getSessionEpoch } = useAuth();
   const queryClient = useQueryClient();
   const { markForbidden } = useAdminForbidden(user?.id ?? '', getSessionEpoch);
+  const modalCardRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const pointerDownInsideRef = useRef(false);
   const onCloseRef = useRef(onClose);
   const pendingRef = useRef(false);
 
@@ -70,7 +82,19 @@ export function CsvImportDialog({
 
   useEffect(() => {
     pendingRef.current = mutation.isPending;
-  }, [mutation.isPending]);
+    if (open && mutation.isPending) {
+      const card = modalCardRef.current;
+      const active = document.activeElement;
+      if (
+        card &&
+        (!active ||
+          !card.contains(active) ||
+          (active instanceof HTMLButtonElement && active.disabled))
+      ) {
+        card.focus();
+      }
+    }
+  }, [open, mutation.isPending]);
 
   useEffect(() => {
     if (!open) return;
@@ -127,19 +151,52 @@ export function CsvImportDialog({
     setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
 
+  const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Tab') return;
+    const card = modalCardRef.current;
+    if (!card) return;
+    const items = Array.from(card.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    if (items.length === 0) {
+      event.preventDefault();
+      card.focus();
+      return;
+    }
+    const first = items[0]!;
+    const last = items[items.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey) {
+      if (active === first || active === card || !card.contains(active)) {
+        event.preventDefault();
+        last.focus();
+      }
+    } else if (active === last || !card.contains(active)) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   return (
     <div
       className={styles.modalBackdrop}
       role="dialog"
       aria-modal="true"
       aria-labelledby="csv-import-title"
+      onPointerDown={(event) => {
+        pointerDownInsideRef.current = event.target !== event.currentTarget;
+      }}
+      onMouseDown={(event) => {
+        pointerDownInsideRef.current = event.target !== event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget && !mutation.isPending) {
+        const startedInside = pointerDownInsideRef.current;
+        pointerDownInsideRef.current = false;
+        if (!startedInside && event.target === event.currentTarget && !mutation.isPending) {
           onClose();
         }
       }}
+      onKeyDown={onDialogKeyDown}
     >
-      <div className={styles.modalCard}>
+      <div ref={modalCardRef} tabIndex={-1} className={styles.modalCard}>
         <div className={styles.modalHeader}>
           <h2 id="csv-import-title" className={styles.modalTitle}>
             Nhập sản phẩm từ CSV

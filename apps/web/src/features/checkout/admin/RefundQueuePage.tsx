@@ -46,7 +46,7 @@ export function RefundQueuePage() {
         amount: row.reviewAmount,
         channel:
           row.refundChannel === 'VOUCHER'
-            ? 'Voucher'
+            ? 'Mã giảm giá'
             : row.refundChannel === 'BANK_TRANSFER'
               ? 'Chuyển khoản'
               : gatewayLabel(row.gateway),
@@ -64,7 +64,7 @@ export function RefundQueuePage() {
         amount: row.refundAmount,
         channel:
           row.refundMethod === 'VOUCHER'
-            ? 'Voucher'
+            ? 'Mã giảm giá'
             : row.refundMethod === 'BANK_TRANSFER'
               ? 'Chuyển khoản'
               : gatewayLabel(row.paymentGateway),

@@ -117,9 +117,9 @@ test('E2E-09 UC-14.1/AC1 UC-14.2/AC1 trả hàng COD: khách gửi từ đơn đ
   // 5. Khach chon voucher: admin phat voucher, khong can ma giao dich hay bien lai.
   await admin.getByRole('button', { name: 'Hoàn tiền' }).click();
   const refund = admin.getByRole('dialog', { name: 'Hoàn tiền cho khách' });
-  await expect(refund).toContainText('Phát voucher bằng');
+  await expect(refund).toContainText('Cấp mã giảm giá hoàn tiền');
   await expect(refund.getByLabel('Mã giao dịch chuyển khoản')).toHaveCount(0);
-  await refund.getByRole('button', { name: 'Phát voucher' }).click();
+  await refund.getByRole('button', { name: 'Cấp mã giảm giá' }).click();
   await expect(
     admin.getByRole('status').filter({ hasText: 'Đã hoàn tiền; yêu cầu hoàn tất.' }),
   ).toBeVisible();

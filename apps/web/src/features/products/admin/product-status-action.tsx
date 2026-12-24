@@ -142,10 +142,10 @@ export function useProductStatusAction() {
           sawNewer || hasNewerStatus(client, actor, updated)
             ? 'Yêu cầu đã được xử lý, nhưng sản phẩm có thay đổi mới hơn. Xem trạng thái vừa tải lại trước thao tác tiếp theo.'
             : updated.adminDisabled
-              ? 'Đã ngừng bán thủ công. Dữ liệu và đơn hiện có được giữ lại.'
+              ? 'Đã ngừng bán sản phẩm. Dữ liệu và đơn hiện có được giữ lại.'
               : updated.isActive
-                ? 'Đã gỡ ngừng bán thủ công. Trạng thái hiện tại được tải lại từ máy chủ.'
-                : 'Đã gỡ ngừng bán thủ công; sản phẩm vẫn chưa bật từ nguồn.',
+                ? 'Đã mở bán lại sản phẩm. Trạng thái hiện tại được tải lại từ máy chủ.'
+                : 'Đã mở bán lại sản phẩm; sản phẩm vẫn chưa bật từ nguồn.',
       });
     },
     onError: async (error, v) => {
@@ -257,16 +257,16 @@ export function useProductStatusAction() {
   const disabling = target ? !target.adminDisabled : false;
   const dialogProps: ComponentProps<typeof ConfirmDialog> = {
     open: target !== null,
-    title: disabling ? 'Ngừng bán sản phẩm này?' : 'Gỡ ngừng bán thủ công?',
+    title: disabling ? 'Ngừng bán sản phẩm này?' : 'Mở bán lại sản phẩm?',
     subject: target?.name ?? '',
     impacts: disabling
       ? [
           'Ẩn sản phẩm khỏi cửa hàng; lần đọc giỏ tiếp theo sẽ bỏ chọn sản phẩm ngừng bán.',
           'Giữ dữ liệu, đơn hàng và tồn kho hiện có. Không hủy đơn hoặc checkout đã đọc dữ liệu trước đó.',
-          'Các lần import sau không tự gỡ ngừng bán thủ công.',
+          'Các lần nhập dữ liệu sau sẽ không tự động mở bán lại sản phẩm này.',
         ]
       : [
-          'Gỡ ngừng bán thủ công và tính lại trạng thái sản phẩm theo ảnh nguồn hiện có.',
+          'Mở bán lại sản phẩm và tính lại trạng thái theo ảnh nguồn hiện có.',
           'Không tự bật danh mục, biến thể hoặc chọn lại giỏ; không đảm bảo còn hàng hay mua được.',
         ],
     confirmLabel: disabling ? 'Ngừng bán' : 'Gỡ ngừng bán',

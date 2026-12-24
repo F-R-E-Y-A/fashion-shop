@@ -286,7 +286,7 @@ test.describe('AC62 kho ảnh giả lập và DB test riêng: tạo ẩn → cô
         await publishDialog.getByRole('button', { name: 'Gỡ ngừng bán', exact: true }).click();
 
         await expect(
-          page.getByText('Đã gỡ ngừng bán thủ công. Trạng thái hiện tại được tải lại từ máy chủ.'),
+          page.getByText('Đã mở bán lại sản phẩm. Trạng thái hiện tại được tải lại từ máy chủ.'),
         ).toBeVisible();
         await expect(page.getByRole('button', { name: 'Ngừng bán', exact: true })).toBeVisible();
         await attachShot(page, testInfo, `ac62-published-admin-${viewport.width}px`);

@@ -488,4 +488,78 @@ describe('CsvImportDialog (#259)', () => {
     expect(errorBadge).toHaveAttribute('data-tone', 'danger');
     expect(createdBadge).toHaveAttribute('data-tone', 'accent');
   });
+
+  it('giữ vòng focus Tab/Shift+Tab bên trong dialog và giữ focus trên khung dialog khi đang gửi CSV', async () => {
+    const api = backend();
+    const gate = deferred<Response>();
+    api.state.override = (r) =>
+      r.path === '/api/admin/products/import-csv' ? gate.promise : undefined;
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Nhập sản phẩm từ CSV' });
+    const closeBtn = within(dialog).getByRole('button', { name: 'Đóng' });
+    const textarea = within(dialog).getByRole('textbox');
+    expect(closeBtn).toHaveFocus();
+
+    // Shift+Tab từ phần tử đầu tiên quay vòng xuống phần tử cuối đang bật (textarea vì 2 nút submit đang disabled)
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(textarea).toHaveFocus();
+
+    // Tab từ phần tử cuối quay lại nút Đóng
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(closeBtn).toHaveFocus();
+
+    // Điền CSV và bấm Kiểm tra tệp -> mọi nút trong dialog bị disabled khi đang gửi; focus vẫn giữ trong dialog
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          'name,slug,category_slug,sku,color_code,size_code,list_price\nAo ok,ao-ok,ao-thun,SKU-1,BLK,M,250000',
+      },
+    });
+    const dryRunBtn = within(dialog).getByRole('button', { name: 'Kiểm tra tệp' });
+    dryRunBtn.focus();
+    fireEvent.click(dryRunBtn);
+
+    await waitFor(() => {
+      expect(closeBtn).toBeDisabled();
+    });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    await act(async () =>
+      gate.resolve(
+        reply({
+          dryRun: true,
+          totalRows: 1,
+          createdCount: 1,
+          updatedCount: 0,
+          errorCount: 0,
+          results: [
+            { rowNumber: 2, slug: 'ao-ok', sku: 'SKU-1', status: 'created', message: null },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it('không đóng dialog khi kéo chuột chọn chữ từ trong khung ra ngoài backdrop', async () => {
+    backend();
+    mountCatalog();
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Nhập CSV' }));
+
+    const backdrop = screen.getByRole('dialog');
+    const textarea = within(backdrop).getByRole('textbox');
+
+    // Nhấn chuột bên trong textarea rồi thả chuột ở backdrop (drag-release) -> KHÔNG đóng
+    fireEvent.mouseDown(textarea);
+    fireEvent.click(backdrop);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Nhấn và thả trực tiếp trên backdrop -> ĐÓNG bình thường
+    fireEvent.mouseDown(backdrop);
+    fireEvent.click(backdrop);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
 });

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ChangeEvent, type FormEvent, useId, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useEffect, useId, useRef, useState } from 'react';
 
 import { ApiError, postExternalForm, sessionQueryKeys } from '@/core';
 import {
@@ -184,6 +184,7 @@ export function AdminSettingsPage() {
   const [notice, setNotice] = useState<FeedbackNotice | null>(null);
   const [uploadingBanner, setUploadingBanner] = useState(false);
   const noticeSeq = useRef(0);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileInputId = useId();
 
@@ -274,6 +275,17 @@ export function AdminSettingsPage() {
       pushNotice('error', message);
     },
   });
+
+  useEffect(() => {
+    if (notice?.tone !== 'error') return;
+    const node = noticeRef.current;
+    if (!node || typeof node.scrollIntoView !== 'function') return;
+    const reduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    node.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' });
+  }, [notice]);
 
   if (forbidden) return <AdminForbidden />;
 
@@ -500,22 +512,24 @@ export function AdminSettingsPage() {
       </header>
 
       {notice && (
-        <ActionFeedback
-          noticeKey={notice.key}
-          sessionScope={`${actorId}:${getSessionEpoch()}`}
-          tone={notice.tone}
-          message={notice.message}
-          onDismiss={() => setNotice(null)}
-          action={
-            notice.conflict
-              ? {
-                  label: 'Tải lại bản mới nhất',
-                  onClick: () => void handleReloadLatest(),
-                  disabled: settingsQuery.isRefetching,
-                }
-              : undefined
-          }
-        />
+        <div ref={noticeRef}>
+          <ActionFeedback
+            noticeKey={notice.key}
+            sessionScope={`${actorId}:${getSessionEpoch()}`}
+            tone={notice.tone}
+            message={notice.message}
+            onDismiss={() => setNotice(null)}
+            action={
+              notice.conflict
+                ? {
+                    label: 'Tải lại bản mới nhất',
+                    onClick: () => void handleReloadLatest(),
+                    disabled: settingsQuery.isRefetching,
+                  }
+                : undefined
+            }
+          />
+        </div>
       )}
 
       {settingsQuery.isLoading && (

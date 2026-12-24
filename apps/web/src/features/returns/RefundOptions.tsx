@@ -280,7 +280,7 @@ function Finish({ instruction, done }: { instruction: Instruction; done: () => v
           </label>
         </>
       )}
-      <button disabled={finish.isPending}>{bank ? 'Đã hoàn tay' : 'Phát voucher'}</button>
+      <button disabled={finish.isPending}>{bank ? 'Đã hoàn tay' : 'Cấp mã giảm giá'}</button>
       {(finish.error || reveal.error) && (
         <p role="alert">{(finish.error || reveal.error)?.message}</p>
       )}
