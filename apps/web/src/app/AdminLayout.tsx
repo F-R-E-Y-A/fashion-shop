@@ -21,13 +21,25 @@ function readSoftTheme(): boolean {
 
 /** RequireAdmin bọc ngoài layout; giữ toàn bộ kiểm quyền và request trong feature hiện có. */
 export function AdminLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [softTheme, setSoftTheme] = useState(readSoftTheme);
+  const [loggingOut, setLoggingOut] = useState(false);
   const openerRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const handleLogout = useCallback(() => {
+    if (loggingOut || typeof logout !== 'function') return;
+    setLoggingOut(true);
+    void Promise.resolve(logout())
+      .catch(() => {
+        // Loi mang khi dang xuat da duoc AuthProvider xu ly bang co pending-logout.
+      })
+      .finally(() => {
+        setLoggingOut(false);
+      });
+  }, [loggingOut, logout]);
   const toggleTheme = () => {
     setSoftTheme((current) => {
       const next = !current;
@@ -99,8 +111,22 @@ export function AdminLayout() {
         <AdminBrand softTheme={softTheme} />
         <AdminNavigation isAdmin={isAdmin} />
         <div className={styles.account}>
-          <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
-          {user && <span className={styles.accountEmail}>{user.email}</span>}
+          <div className={styles.accountInfo}>
+            <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
+            {user && <span className={styles.accountEmail}>{user.email}</span>}
+          </div>
+          {typeof logout === 'function' && (
+            <button
+              type="button"
+              className={styles.logoutButton}
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+            >
+              <AdminIcon name="logout" />
+            </button>
+          )}
         </div>
       </aside>
       <div className={styles.workspace}>
@@ -157,6 +183,8 @@ export function AdminLayout() {
           returnFocusRef={openerRef}
           mainRef={mainRef}
           isAdmin={isAdmin}
+          softTheme={softTheme}
+          onLogout={typeof logout === 'function' ? handleLogout : undefined}
         />
       )}
     </div>

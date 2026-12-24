@@ -1,31 +1,37 @@
 /* Khung admin chỉ dùng token F.R.E.Y.A.; không ảnh hưởng khung cửa hàng. */
 .shell {
-  /* Khu quan tri giu nguyen giao dien truoc dot V2.1 cua cua hang: khai lai bo bien cu ngay tai goc khung,
-     moi trang va hop thoai nam trong khung doc bien tu day. */
-  --ink: #111111;
-  --muted: #6b6a73;
-  --line: #e4e0da;
+  /* Khu quan tri dung bang mau am F.R.E.Y.A., 1 ho font Be Vietnam Pro (chi logo giu Playfair Display)
+     va bo goc sac 2px; chan ro ri @layer base h1/h2 cua cua hang ngay tai goc khung. */
+  --ink: #1e140c;
+  --muted: #6f655c;
+  --line: #e0d6c9;
   --radius: 2px;
   --radius-btn: 2px;
   --radius-field: 2px;
   --radius-layer: 2px;
   --font-display: 'Playfair Display', Georgia, serif;
   --font-body: 'Be Vietnam Pro', system-ui, sans-serif;
-  --display-weight: 400;
+  --font-admin-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --display-weight: 600;
   --display-case: none;
-  --display-leading: normal;
+  --display-leading: 1.28;
   --display-pad: 0;
-  --tracking-caps: 0.14em;
+  --tracking-caps: 0.12em;
   --ease: cubic-bezier(0.2, 0.7, 0.1, 1);
   --btn-bg: var(--accent);
   color: var(--ink);
   font-weight: 400;
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   min-height: 100dvh;
   background: var(--bg);
   font-family: var(--font-body);
   font-size: 14px;
+}
+.shell :where(h1, h2) {
+  font-family: var(--font-body);
+  text-transform: none;
+  padding-top: 0;
 }
 .side {
   position: sticky;
@@ -117,27 +123,19 @@
   padding-top: 8px;
   border-top: 1px solid color-mix(in srgb, var(--on-dark) 10%, transparent);
 }
-.navGroupHeader {
-  margin: 0;
-  padding: 4px 12px;
-  color: color-mix(in srgb, var(--on-dark-muted) 78%, transparent);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
 .navGroupButton {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 34px;
+  min-height: 40px;
   padding: 6px 12px;
   border: 0;
-  border-radius: var(--radius);
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius) var(--radius) 0;
   background: transparent;
-  color: color-mix(in srgb, var(--on-dark-muted) 84%, transparent);
+  color: color-mix(in srgb, var(--on-dark-muted) 88%, transparent);
   font-family: inherit;
   font-size: 11px;
   font-weight: 600;
@@ -153,33 +151,20 @@
 .navGroupButton:hover {
   background: color-mix(in srgb, var(--on-dark) 5%, transparent);
 }
+.navGroupButton[data-has-active='true'][aria-expanded='false'] {
+  border-left-color: var(--accent-bright);
+  color: var(--on-dark);
+  background: color-mix(in srgb, var(--on-dark) 8%, transparent);
+}
 .navGroupTitle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
   min-width: 0;
-}
-.navGroupDot {
-  width: 6px;
-  height: 6px;
-  flex: none;
-  border-radius: 999px;
-  background: var(--accent-bright);
-}
-.navGroupMeta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-}
-.navGroupCount {
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.65;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .navGroupChevron {
   width: 15px;
   height: 15px;
+  flex: none;
   transform: rotate(-90deg);
   transition: transform 150ms var(--ease);
 }
@@ -224,16 +209,46 @@
   outline-offset: 3px;
 }
 .account {
-  display: grid;
-  gap: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: auto;
-  padding: 14px 12px 0;
+  padding: 14px 8px 0 12px;
   border-top: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
   font-size: 11px;
 }
+.accountInfo {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
 .accountEmail {
+  color: var(--on-dark);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.logoutButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--on-dark-muted);
+  cursor: pointer;
+}
+.logoutButton:hover:not(:disabled) {
+  color: var(--on-dark);
+  background: color-mix(in srgb, var(--on-dark) 8%, transparent);
+}
+.logoutButton svg {
+  width: 17px;
+  height: 17px;
 }
 .workspace {
   min-height: 100dvh;
@@ -325,11 +340,15 @@
   color: var(--ink);
 }
 .shell[data-theme='soft'] .brandRole,
-.shell[data-theme='soft'] .navGroupHeader,
 .shell[data-theme='soft'] .navGroupButton,
 .shell[data-theme='soft'] .navLink,
-.shell[data-theme='soft'] .store {
+.shell[data-theme='soft'] .store,
+.shell[data-theme='soft'] .logoutButton,
+.shell[data-theme='soft'] .drawerLogout {
   color: var(--muted);
+}
+.shell[data-theme='soft'] .accountEmail {
+  color: var(--ink);
 }
 .shell[data-theme='soft'] .navGroupSeparated {
   border-top-color: var(--line);
@@ -338,11 +357,16 @@
 .shell[data-theme='soft'] .navGroupButtonActive {
   color: var(--ink);
 }
-.shell[data-theme='soft'] .navGroupButton:hover {
+.shell[data-theme='soft'] .navGroupButton:hover,
+.shell[data-theme='soft'] .logoutButton:hover:not(:disabled),
+.shell[data-theme='soft'] .drawerLogout:hover {
+  color: var(--ink);
   background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
-.shell[data-theme='soft'] .navGroupDot {
-  background: var(--accent);
+.shell[data-theme='soft'] .navGroupButton[data-has-active='true'][aria-expanded='false'] {
+  border-left-color: var(--accent);
+  color: var(--ink);
+  background: var(--paper);
 }
 .shell[data-theme='soft'] .navLink:hover {
   color: var(--ink);
@@ -354,7 +378,7 @@
   background: var(--paper);
 }
 .shell[data-theme='soft'] .account,
-.shell[data-theme='soft'] .store {
+.shell[data-theme='soft'] .drawerFooter {
   border-top-color: var(--line);
 }
 .shell[data-theme='soft'] .drawerHeading .iconButton {
@@ -440,20 +464,56 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 32px;
+  margin-bottom: 24px;
+}
+.drawerBrand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .drawerHeading .iconButton {
   border-color: color-mix(in srgb, var(--on-dark) 20%, transparent);
   background: transparent;
   color: var(--on-dark);
 }
+.drawerFooter {
+  display: grid;
+  gap: 4px;
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
+}
+.drawerLogout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--on-dark-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.drawerLogout:hover {
+  color: var(--on-dark);
+  background: color-mix(in srgb, var(--on-dark) 5%, transparent);
+}
+.drawerLogout svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
 .store {
   display: flex;
   align-items: center;
   min-height: 44px;
-  margin-top: 24px;
-  padding: 12px 14px;
-  border-top: 1px solid color-mix(in srgb, var(--on-dark) 14%, transparent);
+  padding: 10px 14px;
   color: var(--on-dark-muted);
   font-size: 12px;
   text-decoration: none;
@@ -488,6 +548,9 @@
   }
   .side {
     display: none;
+  }
+  .navGroupButton {
+    min-height: 44px;
   }
   .menuButton {
     display: inline-flex;

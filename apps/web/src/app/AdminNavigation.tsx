@@ -17,7 +17,7 @@ export function AdminBrand({ softTheme = false }: { softTheme?: boolean }) {
       </svg>
       <span className={styles.brandText}>
         <span className={styles.brandName}>{STORE_NAME}</span>
-        <span className={styles.brandRole}>Không gian quản trị</span>
+        <span className={styles.brandRole}>Quản trị cửa hàng</span>
       </span>
     </Link>
   );
@@ -57,8 +57,8 @@ const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       { path: '/admin/orders', label: 'Đơn hàng', icon: 'orders', adminOnly: false },
       { path: '/admin/returns', label: 'Trả hàng', icon: 'returns', adminOnly: true },
-      { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'returns', adminOnly: true },
-      { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'orders', adminOnly: true },
+      { path: '/admin/refunds', label: 'Hoàn tiền', icon: 'refunds', adminOnly: true },
+      { path: '/admin/cod-reconciliation', label: 'Đối soát COD', icon: 'cod', adminOnly: true },
       { path: '/admin/reviews', label: 'Đánh giá', icon: 'reviews', adminOnly: false },
     ],
   },
@@ -69,8 +69,8 @@ const NAV_GROUPS: readonly NavGroup[] = [
       { path: '/admin/products', label: 'Sản phẩm', icon: 'products', adminOnly: false },
       { path: '/admin/categories', label: 'Danh mục', icon: 'categories', adminOnly: false },
       { path: '/admin/inventory', label: 'Tồn kho', icon: 'inventory', adminOnly: false },
-      { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'products', adminOnly: false },
-      { path: '/admin/looks', label: 'Bộ phối', icon: 'categories', adminOnly: true },
+      { path: '/admin/size-charts', label: 'Bảng cỡ', icon: 'sizing', adminOnly: false },
+      { path: '/admin/looks', label: 'Bộ phối', icon: 'looks', adminOnly: true },
     ],
   },
   {
@@ -213,9 +213,7 @@ export function AdminNavigation({
             key={group.id}
             className={`${styles.navGroup}${index > 0 ? ` ${styles.navGroupSeparated}` : ''}`}
           >
-            {group.pinned ? (
-              <p className={styles.navGroupHeader}>{group.label}</p>
-            ) : (
+            {!group.pinned && (
               <button
                 type="button"
                 className={`${styles.navGroupButton}${isActiveGroup ? ` ${styles.navGroupButtonActive}` : ''}`}
@@ -224,29 +222,22 @@ export function AdminNavigation({
                 data-has-active={isActiveGroup ? 'true' : undefined}
                 onClick={() => toggleGroup(group.id)}
               >
-                <span className={styles.navGroupTitle}>
-                  {isActiveGroup && !isOpen && (
-                    <span className={styles.navGroupDot} aria-hidden="true" />
-                  )}
-                  <span>{group.label}</span>
-                </span>
-                <span className={styles.navGroupMeta} aria-hidden="true">
-                  <span className={styles.navGroupCount}>{group.items.length}</span>
-                  <svg
-                    className={`${styles.navGroupChevron}${isOpen ? ` ${styles.navGroupChevronOpen}` : ''}`}
-                    viewBox="0 0 20 20"
-                    fill="none"
-                    focusable="false"
-                  >
-                    <path
-                      d="M6 8l4 4 4-4"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                </span>
+                <span className={styles.navGroupTitle}>{group.label}</span>
+                <svg
+                  className={`${styles.navGroupChevron}${isOpen ? ` ${styles.navGroupChevronOpen}` : ''}`}
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path
+                    d="M6 8l4 4 4-4"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             )}
             {isOpen && (
@@ -282,14 +273,21 @@ export function AdminDrawer({
   returnFocusRef,
   mainRef,
   isAdmin = true,
+  softTheme = false,
+  onLogout,
 }: {
   onClose: () => void;
   returnFocusRef: RefObject<HTMLButtonElement | null>;
   mainRef: RefObject<HTMLElement | null>;
   isAdmin?: boolean;
+  softTheme?: boolean;
+  onLogout?: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
+  const symbolSrc = softTheme
+    ? '/images/brand/freya/web/symbol-espresso-256.webp'
+    : '/images/brand/freya/web/symbol-ivory-256.webp';
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -339,7 +337,17 @@ export function AdminDrawer({
       onKeyDown={onKeyDown}
     >
       <div className={styles.drawerHeading}>
-        <span className={styles.brandName}>{STORE_NAME}</span>
+        <div className={styles.drawerBrand}>
+          <svg
+            className={styles.symbol}
+            viewBox="212 129 879 995"
+            aria-hidden="true"
+            focusable="false"
+          >
+            <image href={symbolSrc} width={1254} height={1254} />
+          </svg>
+          <span className={styles.brandName}>{STORE_NAME}</span>
+        </div>
         <button
           ref={closeRef}
           type="button"
@@ -351,9 +359,24 @@ export function AdminDrawer({
         </button>
       </div>
       <AdminNavigation onNavigate={onClose} isAdmin={isAdmin} />
-      <Link className={styles.store} to="/" onClick={onClose}>
-        Về cửa hàng ↗
-      </Link>
+      <div className={styles.drawerFooter}>
+        {onLogout && (
+          <button
+            type="button"
+            className={styles.drawerLogout}
+            onClick={() => {
+              onClose();
+              onLogout();
+            }}
+          >
+            <AdminIcon name="logout" />
+            Đăng xuất
+          </button>
+        )}
+        <Link className={styles.store} to="/" onClick={onClose}>
+          Về cửa hàng ↗
+        </Link>
+      </div>
     </dialog>
   );
 }

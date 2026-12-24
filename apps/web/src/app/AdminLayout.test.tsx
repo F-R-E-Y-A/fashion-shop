@@ -8,13 +8,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdminLayout } from './AdminLayout.js';
 import { ADMIN_NAV_GROUPS_KEY } from './AdminNavigation.js';
 
+const mockLogout = vi.fn<() => Promise<void>>();
 const mockUserState = {
   user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
 };
 
 vi.mock('@/features/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/account')>()),
-  useAuth: () => ({ user: mockUserState.user }),
+  useAuth: () => ({ user: mockUserState.user, logout: mockLogout }),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -32,6 +33,8 @@ afterEach(() => {
   document.documentElement.style.overflow = '';
   window.localStorage.removeItem('freya_admin_theme');
   window.localStorage.removeItem(ADMIN_NAV_GROUPS_KEY);
+  mockLogout.mockReset();
+  mockLogout.mockResolvedValue(undefined);
   mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
@@ -211,14 +214,14 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     mount();
     const user = userEvent.setup();
     const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-    // Mặc định khi ở /admin/users: ghim mở Tổng quan và tự mở Hệ thống, 3 nhóm còn lại đóng gọn.
-    expect(within(nav).getByText('Tổng quan', { selector: 'p' })).toBeInTheDocument();
-    expect(within(nav).getByRole('button', { name: /Hệ thống/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    // Mặc định khi ở /admin/users: không lặp tiêu đề <p>Tổng quan</p>, không hiện số đếm mục tĩnh,
+    // và tự mở Hệ thống trong khi 3 nhóm còn lại đóng gọn.
+    expect(within(nav).queryByText('Tổng quan', { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.getByText('Quản trị cửa hàng')).toBeInTheDocument();
+    const systemBtn = within(nav).getByRole('button', { name: 'Hệ thống' });
+    expect(systemBtn).toHaveAttribute('aria-expanded', 'true');
     for (const groupName of ['Bán hàng & Hậu mãi', 'Sản phẩm & Kho', 'Tiếp thị']) {
-      const btn = within(nav).getByRole('button', { name: new RegExp(groupName) });
+      const btn = within(nav).getByRole('button', { name: groupName });
       expect(btn).toHaveAttribute('aria-expanded', 'false');
       await user.click(btn);
     }
@@ -337,11 +340,37 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       'aria-current',
       'page',
     );
-    // Người dùng chủ động thu gọn nhóm đang đứng: ẩn link con nhưng vẫn giữ đánh dấu active.
+    // Người dùng chủ động thu gọn nhóm đang đứng: ẩn link con, không hiện chấm tròn hay số đếm, vẫn giữ data-has-active.
     await user.click(systemBtn);
     expect(systemBtn).toHaveAttribute('aria-expanded', 'false');
     expect(systemBtn).toHaveAttribute('data-has-active', 'true');
+    expect(systemBtn.textContent?.trim()).toBe('Hệ thống');
+    expect(systemBtn.querySelector('[class*="navGroupDot"]')).toBeNull();
     expect(within(nav).queryByRole('link', { name: 'Cài đặt' })).not.toBeInTheDocument();
+  });
+  it('sidebar và drawer có nút Đăng xuất hoạt động an toàn kể cả khi logout lỗi mạng, đồng bộ logo drawer', async () => {
+    media();
+    mockLogout.mockRejectedValueOnce(new Error('network error'));
+    mount('/admin/settings');
+    const user = userEvent.setup();
+
+    const sidebar = screen.getByRole('complementary');
+    const logoutBtn = within(sidebar).getByRole('button', { name: 'Đăng xuất' });
+    await user.click(logoutBtn);
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+
+    mockLogout.mockResolvedValueOnce(undefined);
+    await user.click(screen.getByRole('button', { name: 'Mở điều hướng quản trị' }));
+    const dialog = screen.getByRole('dialog', { name: 'Menu quản trị' });
+    expect(dialog.querySelector('svg image')).toHaveAttribute(
+      'href',
+      '/images/brand/freya/web/symbol-ivory-256.webp',
+    );
+    const drawerLogout = within(dialog).getByRole('button', { name: 'Đăng xuất' });
+    await user.click(drawerLogout);
+    expect(mockLogout).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.documentElement.style.overflow).toBe('');
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();
