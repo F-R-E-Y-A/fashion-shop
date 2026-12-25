@@ -2,11 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { AdminLayout } from './AdminLayout.js';
 import { ADMIN_NAV_GROUPS_KEY } from './AdminNavigation.js';
+import { AppRoutes } from './routes.js';
 
 const mockLogout = vi.fn<() => Promise<void>>();
 const mockUserState = {
@@ -15,7 +16,13 @@ const mockUserState = {
 
 vi.mock('@/features/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/account')>()),
-  useAuth: () => ({ user: mockUserState.user, logout: mockLogout }),
+  RequireAdmin: () => <Outlet />,
+  useAuth: () => ({
+    isAuthenticated: true,
+    isLoading: false,
+    user: mockUserState.user,
+    logout: mockLogout,
+  }),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -469,6 +476,32 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       expect(scrollIntoView.mock.instances).toContain(activeLink);
     } finally {
       HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
+  it('đường dẫn /admin/* không tồn tại hiển thị trang 404 quản trị, breadcrumb và tiêu đề phù hợp', async () => {
+    media();
+    const scrollToSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    try {
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(
+        <QueryClientProvider client={client}>
+          <MemoryRouter initialEntries={['/admin/duong-dan-khong-ton-tai']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Không tìm thấy trang quản trị' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Về tổng quan' })).toHaveAttribute('href', '/admin');
+      expect(screen.getByRole('navigation', { name: 'Vị trí hiện tại' })).toHaveTextContent(
+        'Quản trị/Không tìm thấy trang',
+      );
+      expect(document.title).toBe('Không tìm thấy trang · F.R.E.Y.A.');
+    } finally {
+      scrollToSpy.mockRestore();
     }
   });
 });

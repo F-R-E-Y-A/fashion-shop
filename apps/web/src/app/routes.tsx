@@ -76,9 +76,9 @@ function lazyExport<T extends Record<string, unknown>>(load: () => Promise<T>, n
   });
 }
 
-const AdminLayout = lazy(() =>
-  import('./AdminLayout.js').then((module) => ({ default: module.AdminLayout })),
-);
+const loadAdminLayout = () => import('./AdminLayout.js');
+const AdminLayout = lazyExport(loadAdminLayout, 'AdminLayout');
+const AdminNotFoundPage = lazyExport(loadAdminLayout, 'AdminNotFoundPage');
 
 const loadInventory = () => import('@/features/inventory');
 const AdminInventoryDetailPage = lazyExport(loadInventory, 'AdminInventoryDetailPage');
@@ -246,6 +246,7 @@ export function AppRoutes() {
                 <Route path="looks/:id" element={<AdminLookDetailPage />} />
                 <Route path="settings" element={<AdminSettingsPage />} />
               </Route>
+              <Route path="*" element={<AdminNotFoundPage />} />
             </Route>
           </Route>
         </Routes>

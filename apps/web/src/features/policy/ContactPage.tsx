@@ -1,34 +1,32 @@
 import { Link } from 'react-router-dom';
 
-import { SHOP_POLICY_INFO } from './policy-shop-info.js';
+import { useShopPolicyInfo } from './policy-shop-info.js';
 import { PolicyLayout } from './PolicyLayout.js';
 import styles from './PolicyPages.module.css';
 
 export function ContactPage() {
+  const shopInfo = useShopPolicyInfo();
   return (
     <PolicyLayout
       eyebrow="HỖ TRỢ KHÁCH HÀNG"
       title="Liên hệ với chúng tôi"
-      lead={`Đội ngũ ${SHOP_POLICY_INFO.shopName} sẵn sàng hỗ trợ về đơn hàng, tư vấn kích cỡ, giao hàng và hoàn tiền.`}
+      lead={`Đội ngũ ${shopInfo.shopName} sẵn sàng hỗ trợ về đơn hàng, tư vấn kích cỡ, giao hàng và hoàn tiền.`}
     >
       <dl className={styles.contactRows}>
         <div className={styles.contactRow}>
           <dt className={styles.contactLabel}>Hotline chăm sóc khách hàng</dt>
           <dd>
-            <a
-              className={styles.contactValue}
-              href={`tel:${SHOP_POLICY_INFO.hotline.replace(/\s/g, '')}`}
-            >
-              {SHOP_POLICY_INFO.hotline}
+            <a className={styles.contactValue} href={`tel:${shopInfo.hotline.replace(/\s/g, '')}`}>
+              {shopInfo.hotline}
             </a>
-            <span className={styles.contactNote}>{SHOP_POLICY_INFO.workingHours}</span>
+            <span className={styles.contactNote}>{shopInfo.workingHours}</span>
           </dd>
         </div>
         <div className={styles.contactRow}>
           <dt className={styles.contactLabel}>Email hỗ trợ</dt>
           <dd>
-            <a className={styles.contactValue} href={`mailto:${SHOP_POLICY_INFO.supportEmail}`}>
-              {SHOP_POLICY_INFO.supportEmail}
+            <a className={styles.contactValue} href={`mailto:${shopInfo.supportEmail}`}>
+              {shopInfo.supportEmail}
             </a>
             <span className={styles.contactNote}>Phản hồi trong vòng 24 giờ làm việc.</span>
           </dd>
@@ -36,7 +34,7 @@ export function ContactPage() {
         <div className={styles.contactRow}>
           <dt className={styles.contactLabel}>Địa chỉ cửa hàng</dt>
           <dd>
-            <span className={styles.contactValue}>{SHOP_POLICY_INFO.address}</span>
+            <span className={styles.contactValue}>{shopInfo.address}</span>
           </dd>
         </div>
       </dl>
