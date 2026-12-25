@@ -726,7 +726,7 @@ describe('UC-04.2 sua noi dung san pham quan tri', () => {
       );
     });
 
-    await screen.findByText(/Đã ngừng bán thủ công/);
+    await screen.findByText(/Đã ngừng bán sản phẩm/);
     expect(
       screen.getByRole('heading', { level: 1, name: 'Tên mới sau khi sửa' }),
     ).toBeInTheDocument();

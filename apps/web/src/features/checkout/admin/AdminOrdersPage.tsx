@@ -209,23 +209,6 @@ function AdminOrders() {
         </div>
       </header>
 
-      <details className={styles.guide}>
-        <summary className={styles.guideSummary}>Hướng dẫn xử lý đơn hàng cho người mới</summary>
-        <ol className={styles.guideSteps}>
-          <li>
-            Chọn tab <strong>Chờ xác nhận COD</strong> để lọc các đơn COD mới, hoặc tab{' '}
-            <strong>Cần xử lý</strong> để xem đơn cần đối soát thanh toán và hoàn tiền.
-          </li>
-          <li>
-            Mở chi tiết đơn, kiểm tra địa chỉ giao hàng và bấm <strong>Xác nhận và giao COD</strong>{' '}
-            (hoặc <strong>Bắt đầu xử lý</strong> với đơn đã thanh toán).
-          </li>
-          <li>
-            Bấm <strong>Tạo vận đơn GHN</strong> để lấy mã vận đơn và in nhãn đóng gói A5.
-          </li>
-        </ol>
-      </details>
-
       <nav className={styles.tabs} aria-label="Lọc theo trạng thái">
         {ORDER_TABS.map((item) => (
           <button
@@ -266,7 +249,7 @@ function AdminOrders() {
                   update({ q: '' });
                 }}
               >
-                Xóa tìm
+                Đặt lại
               </button>
             )}
           </div>

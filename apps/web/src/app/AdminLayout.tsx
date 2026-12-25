@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
-import { STORE_NAME, STORE_TAGLINE } from '@/core';
+import { pageTitle, STORE_NAME, STORE_TAGLINE } from '@/core';
 import { useAuth } from '@/features/account';
 import { NotificationBell } from '@/features/notifications';
 import { AdminIcon } from '@/ui';
@@ -10,6 +10,46 @@ import styles from './AdminLayout.module.css';
 import { AdminBrand, AdminDrawer, AdminNavigation } from './AdminNavigation.js';
 
 const ADMIN_THEME_KEY = 'freya_admin_theme';
+
+const ADMIN_SECTIONS: readonly { readonly prefix: string; readonly label: string }[] = [
+  { prefix: '/admin/reports', label: 'Báo cáo' },
+  { prefix: '/admin/inventory', label: 'Tồn kho' },
+  { prefix: '/admin/categories', label: 'Danh mục' },
+  { prefix: '/admin/users', label: 'Người dùng' },
+  { prefix: '/admin/orders', label: 'Đơn hàng' },
+  { prefix: '/admin/products', label: 'Sản phẩm' },
+  { prefix: '/admin/looks', label: 'Bộ phối' },
+  { prefix: '/admin/promotions', label: 'Khuyến mãi' },
+  { prefix: '/admin/vouchers', label: 'Mã giảm giá' },
+  { prefix: '/admin/reviews', label: 'Đánh giá' },
+  { prefix: '/admin/returns', label: 'Trả hàng' },
+  { prefix: '/admin/refunds', label: 'Hoàn tiền' },
+  { prefix: '/admin/audit-logs', label: 'Nhật ký' },
+  { prefix: '/admin/security', label: 'Bảo mật 2FA' },
+  { prefix: '/admin/settings', label: 'Cài đặt' },
+  { prefix: '/admin/notifications', label: 'Thông báo' },
+  { prefix: '/admin/size-charts', label: 'Bảng cỡ' },
+  { prefix: '/admin/cod-reconciliation', label: 'Đối soát COD' },
+];
+
+function resolveAdminBreadcrumb(pathname: string): {
+  section: string;
+  sectionPath: string;
+  detailLabel?: 'Tạo mới' | 'Chi tiết';
+} {
+  for (const entry of ADMIN_SECTIONS) {
+    if (pathname === entry.prefix || pathname.startsWith(`${entry.prefix}/`)) {
+      const rest = pathname.slice(entry.prefix.length).replace(/^\/+/, '');
+      if (!rest) return { section: entry.label, sectionPath: entry.prefix };
+      return {
+        section: entry.label,
+        sectionPath: entry.prefix,
+        detailLabel: rest === 'new' ? 'Tạo mới' : 'Chi tiết',
+      };
+    }
+  }
+  return { section: 'Tổng quan', sectionPath: '/admin' };
+}
 
 function readSoftTheme(): boolean {
   try {
@@ -21,13 +61,25 @@ function readSoftTheme(): boolean {
 
 /** RequireAdmin bọc ngoài layout; giữ toàn bộ kiểm quyền và request trong feature hiện có. */
 export function AdminLayout() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [softTheme, setSoftTheme] = useState(readSoftTheme);
+  const [loggingOut, setLoggingOut] = useState(false);
   const openerRef = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
+  const handleLogout = useCallback(() => {
+    if (loggingOut || typeof logout !== 'function') return;
+    setLoggingOut(true);
+    void Promise.resolve(logout())
+      .catch(() => {
+        // Loi mang khi dang xuat da duoc AuthProvider xu ly bang co pending-logout.
+      })
+      .finally(() => {
+        setLoggingOut(false);
+      });
+  }, [loggingOut, logout]);
   const toggleTheme = () => {
     setSoftTheme((current) => {
       const next = !current;
@@ -40,43 +92,13 @@ export function AdminLayout() {
     });
   };
   const isAdmin = user?.roles.includes('ADMIN') ?? false;
-  const section = pathname.startsWith('/admin/reports')
-    ? 'Báo cáo'
-    : pathname.startsWith('/admin/inventory')
-      ? 'Tồn kho'
-      : pathname.startsWith('/admin/categories')
-        ? 'Danh mục'
-        : pathname.startsWith('/admin/users')
-          ? 'Người dùng'
-          : pathname.startsWith('/admin/orders')
-            ? 'Đơn hàng'
-            : pathname.startsWith('/admin/products')
-              ? 'Sản phẩm'
-              : pathname.startsWith('/admin/looks')
-                ? 'Bộ phối'
-                : pathname.startsWith('/admin/promotions')
-                  ? 'Khuyến mãi'
-                  : pathname.startsWith('/admin/vouchers')
-                    ? 'Mã giảm giá'
-                    : pathname.startsWith('/admin/reviews')
-                      ? 'Đánh giá'
-                      : pathname.startsWith('/admin/returns')
-                        ? 'Trả hàng'
-                        : pathname.startsWith('/admin/refunds')
-                          ? 'Hoàn tiền'
-                          : pathname.startsWith('/admin/audit-logs')
-                            ? 'Nhật ký'
-                            : pathname.startsWith('/admin/security')
-                              ? 'Bảo mật 2FA'
-                              : pathname.startsWith('/admin/settings')
-                                ? 'Cài đặt'
-                                : pathname.startsWith('/admin/notifications')
-                                  ? 'Thông báo'
-                                  : pathname === '/admin/size-charts'
-                                    ? 'Bảng cỡ'
-                                    : pathname.startsWith('/admin/cod-reconciliation')
-                                      ? 'Đối soát COD'
-                                      : 'Tổng quan';
+  const { section, sectionPath, detailLabel } = resolveAdminBreadcrumb(pathname);
+  useEffect(() => {
+    document.title = pageTitle(detailLabel ? `${detailLabel} · ${section}` : section);
+    return () => {
+      document.title = pageTitle();
+    };
+  }, [section, detailLabel]);
   useEffect(() => {
     window.addEventListener('popstate', closeMenu);
     return () => window.removeEventListener('popstate', closeMenu);
@@ -99,8 +121,22 @@ export function AdminLayout() {
         <AdminBrand softTheme={softTheme} />
         <AdminNavigation isAdmin={isAdmin} />
         <div className={styles.account}>
-          <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
-          {user && <span className={styles.accountEmail}>{user.email}</span>}
+          <div className={styles.accountInfo}>
+            <span>{isAdmin ? 'Quản trị viên' : 'Nhân viên'}</span>
+            {user && <span className={styles.accountEmail}>{user.email}</span>}
+          </div>
+          {typeof logout === 'function' && (
+            <button
+              type="button"
+              className={styles.logoutButton}
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label="Đăng xuất"
+              title="Đăng xuất"
+            >
+              <AdminIcon name="logout" />
+            </button>
+          )}
         </div>
       </aside>
       <div className={styles.workspace}>
@@ -120,7 +156,15 @@ export function AdminLayout() {
             <nav className={styles.breadcrumb} aria-label="Vị trí hiện tại">
               <Link to="/admin">Quản trị</Link>
               <span aria-hidden="true">/</span>
-              <span aria-current="page">{section}</span>
+              {detailLabel ? (
+                <>
+                  <Link to={sectionPath}>{section}</Link>
+                  <span aria-hidden="true">/</span>
+                  <span aria-current="page">{detailLabel}</span>
+                </>
+              ) : (
+                <span aria-current="page">{section}</span>
+              )}
             </nav>
           </div>
           <div className={styles.topbarEnd}>
@@ -157,6 +201,8 @@ export function AdminLayout() {
           returnFocusRef={openerRef}
           mainRef={mainRef}
           isAdmin={isAdmin}
+          softTheme={softTheme}
+          onLogout={typeof logout === 'function' ? handleLogout : undefined}
         />
       )}
     </div>

@@ -8,13 +8,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdminLayout } from './AdminLayout.js';
 import { ADMIN_NAV_GROUPS_KEY } from './AdminNavigation.js';
 
+const mockLogout = vi.fn<() => Promise<void>>();
 const mockUserState = {
   user: { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] as string[] },
 };
 
 vi.mock('@/features/account', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/features/account')>()),
-  useAuth: () => ({ user: mockUserState.user }),
+  useAuth: () => ({ user: mockUserState.user, logout: mockLogout }),
 }));
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {
@@ -32,6 +33,8 @@ afterEach(() => {
   document.documentElement.style.overflow = '';
   window.localStorage.removeItem('freya_admin_theme');
   window.localStorage.removeItem(ADMIN_NAV_GROUPS_KEY);
+  mockLogout.mockReset();
+  mockLogout.mockResolvedValue(undefined);
   mockUserState.user = { id: 'actor', email: 'admin@example.test', roles: ['ADMIN'] };
 });
 function media() {
@@ -68,9 +71,11 @@ function mount(path = '/admin/users') {
               <Route path="categories/:id" element={<h1>Chi tiết danh mục</h1>} />
               <Route path="users" element={<h1>Danh sách hiện có</h1>} />
               <Route path="products" element={<h1>Danh sách sản phẩm</h1>} />
+              <Route path="products/new" element={<h1>Tạo sản phẩm mới</h1>} />
               <Route path="products/:id" element={<h1>Chi tiết sản phẩm</h1>} />
               <Route path="looks" element={<h1>Danh sách bộ phối</h1>} />
               <Route path="size-charts" element={<h1>Bảng cỡ</h1>} />
+              <Route path="size-charts/:id" element={<h1>Chi tiết bảng cỡ</h1>} />
               <Route path="promotions" element={<h1>Danh sách khuyến mãi</h1>} />
               <Route path="vouchers" element={<h1>Danh sách mã giảm giá</h1>} />
               <Route path="vouchers/:id" element={<h1>Chi tiết mã giảm giá</h1>} />
@@ -147,37 +152,56 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     view.unmount();
     expect(document.documentElement.style.overflow).toBe('');
   });
-  it.each(['/admin/products', '/admin/products/catalog-id'])(
-    'UC-04.2/AC9 route %s giữ menu Sản phẩm active và breadcrumb của shell',
-    (path) => {
-      media();
-      mount(path);
-      const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-      expect(within(nav).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
-        'aria-current',
-        'page',
+  it.each([
+    ['/admin/products', false],
+    ['/admin/products/catalog-id', true],
+  ])('UC-04.2/AC9 route %s giữ menu Sản phẩm active và breadcrumb của shell', (path, isDetail) => {
+    media();
+    mount(path);
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(nav).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    if (isDetail) {
+      expect(within(breadcrumb).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+        'href',
+        '/admin/products',
       );
-      const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+      expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    } else {
       expect(within(breadcrumb).getByText('Sản phẩm')).toHaveAttribute('aria-current', 'page');
-    },
-  );
-  it.each(['/admin/categories', '/admin/categories/cat-id'])(
-    'UC-04.1/AC6 route %s giữ menu Danh mục active và breadcrumb của shell',
-    (path) => {
-      media();
-      mount(path);
-      const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-      expect(within(nav).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
-        'aria-current',
-        'page',
+    }
+  });
+  it.each([
+    ['/admin/categories', false],
+    ['/admin/categories/cat-id', true],
+  ])('UC-04.1/AC6 route %s giữ menu Danh mục active và breadcrumb của shell', (path, isDetail) => {
+    media();
+    mount(path);
+    const nav = within(screen.getByRole('complementary')).getByRole('navigation');
+    expect(within(nav).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    if (isDetail) {
+      expect(within(breadcrumb).getByRole('link', { name: 'Danh mục' })).toHaveAttribute(
+        'href',
+        '/admin/categories',
       );
-      const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+      expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    } else {
       expect(within(breadcrumb).getByText('Danh mục')).toHaveAttribute('aria-current', 'page');
-    },
-  );
-  it.each(['/admin/vouchers', '/admin/vouchers/voucher-id'])(
+    }
+  });
+  it.each([
+    ['/admin/vouchers', false],
+    ['/admin/vouchers/voucher-id', true],
+  ])(
     'UC-10.1/AC6 route %s giữ menu Mã giảm giá active và breadcrumb của shell',
-    (path) => {
+    (path, isDetail) => {
       media();
       mount(path);
       const nav = within(screen.getByRole('complementary')).getByRole('navigation');
@@ -186,9 +210,45 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
         'page',
       );
       const breadcrumb = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
-      expect(within(breadcrumb).getByText('Mã giảm giá')).toHaveAttribute('aria-current', 'page');
+      if (isDetail) {
+        expect(within(breadcrumb).getByRole('link', { name: 'Mã giảm giá' })).toHaveAttribute(
+          'href',
+          '/admin/vouchers',
+        );
+        expect(within(breadcrumb).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+      } else {
+        expect(within(breadcrumb).getByText('Mã giảm giá')).toHaveAttribute('aria-current', 'page');
+      }
     },
   );
+  it('đồng bộ document.title theo tuyến quản trị, nhận đúng /admin/size-charts/*, /new và khôi phục khi rời trang', () => {
+    media();
+    const view1 = mount('/admin/settings');
+    expect(document.title).toBe('Cài đặt · F.R.E.Y.A.');
+    view1.unmount();
+    expect(document.title).toBe('F.R.E.Y.A.');
+
+    const view2 = mount('/admin/products/new');
+    expect(document.title).toBe('Tạo mới · Sản phẩm · F.R.E.Y.A.');
+    const breadcrumbNew = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    expect(within(breadcrumbNew).getByRole('link', { name: 'Sản phẩm' })).toHaveAttribute(
+      'href',
+      '/admin/products',
+    );
+    expect(within(breadcrumbNew).getByText('Tạo mới')).toHaveAttribute('aria-current', 'page');
+    view2.unmount();
+
+    const view3 = mount('/admin/size-charts/chart-1');
+    expect(document.title).toBe('Chi tiết · Bảng cỡ · F.R.E.Y.A.');
+    const breadcrumbChart = screen.getByRole('navigation', { name: 'Vị trí hiện tại' });
+    expect(within(breadcrumbChart).getByRole('link', { name: 'Bảng cỡ' })).toHaveAttribute(
+      'href',
+      '/admin/size-charts',
+    );
+    expect(within(breadcrumbChart).getByText('Chi tiết')).toHaveAttribute('aria-current', 'page');
+    view3.unmount();
+    expect(document.title).toBe('F.R.E.Y.A.');
+  });
   it.each([
     ['/admin/reports', 'Báo cáo', 'Báo cáo bán hàng'],
     ['/admin/looks', 'Bộ phối', 'Danh sách bộ phối'],
@@ -211,14 +271,14 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
     mount();
     const user = userEvent.setup();
     const nav = within(screen.getByRole('complementary')).getByRole('navigation');
-    // Mặc định khi ở /admin/users: ghim mở Tổng quan và tự mở Hệ thống, 3 nhóm còn lại đóng gọn.
-    expect(within(nav).getByText('Tổng quan', { selector: 'p' })).toBeInTheDocument();
-    expect(within(nav).getByRole('button', { name: /Hệ thống/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    // Mặc định khi ở /admin/users: không lặp tiêu đề <p>Tổng quan</p>, không hiện số đếm mục tĩnh,
+    // và tự mở Hệ thống trong khi 3 nhóm còn lại đóng gọn.
+    expect(within(nav).queryByText('Tổng quan', { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.getByText('Quản trị cửa hàng')).toBeInTheDocument();
+    const systemBtn = within(nav).getByRole('button', { name: 'Hệ thống' });
+    expect(systemBtn).toHaveAttribute('aria-expanded', 'true');
     for (const groupName of ['Bán hàng & Hậu mãi', 'Sản phẩm & Kho', 'Tiếp thị']) {
-      const btn = within(nav).getByRole('button', { name: new RegExp(groupName) });
+      const btn = within(nav).getByRole('button', { name: groupName });
       expect(btn).toHaveAttribute('aria-expanded', 'false');
       await user.click(btn);
     }
@@ -337,11 +397,37 @@ describe('UC-02.1/AC9 khung admin — Issue #59', () => {
       'aria-current',
       'page',
     );
-    // Người dùng chủ động thu gọn nhóm đang đứng: ẩn link con nhưng vẫn giữ đánh dấu active.
+    // Người dùng chủ động thu gọn nhóm đang đứng: ẩn link con, không hiện chấm tròn hay số đếm, vẫn giữ data-has-active.
     await user.click(systemBtn);
     expect(systemBtn).toHaveAttribute('aria-expanded', 'false');
     expect(systemBtn).toHaveAttribute('data-has-active', 'true');
+    expect(systemBtn.textContent?.trim()).toBe('Hệ thống');
+    expect(systemBtn.querySelector('[class*="navGroupDot"]')).toBeNull();
     expect(within(nav).queryByRole('link', { name: 'Cài đặt' })).not.toBeInTheDocument();
+  });
+  it('sidebar và drawer có nút Đăng xuất hoạt động an toàn kể cả khi logout lỗi mạng, đồng bộ logo drawer', async () => {
+    media();
+    mockLogout.mockRejectedValueOnce(new Error('network error'));
+    mount('/admin/settings');
+    const user = userEvent.setup();
+
+    const sidebar = screen.getByRole('complementary');
+    const logoutBtn = within(sidebar).getByRole('button', { name: 'Đăng xuất' });
+    await user.click(logoutBtn);
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+
+    mockLogout.mockResolvedValueOnce(undefined);
+    await user.click(screen.getByRole('button', { name: 'Mở điều hướng quản trị' }));
+    const dialog = screen.getByRole('dialog', { name: 'Menu quản trị' });
+    expect(dialog.querySelector('svg image')).toHaveAttribute(
+      'href',
+      '/images/brand/freya/web/symbol-ivory-256.webp',
+    );
+    const drawerLogout = within(dialog).getByRole('button', { name: 'Đăng xuất' });
+    await user.click(drawerLogout);
+    expect(mockLogout).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(document.documentElement.style.overflow).toBe('');
   });
   it('hiển thị chuông thông báo quản trị viên trên topbar', async () => {
     media();

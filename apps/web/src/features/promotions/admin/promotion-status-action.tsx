@@ -283,7 +283,7 @@ export function usePromotionStatusAction(onSuccess?: () => void): PromotionStatu
     return (
       <ConfirmDialog
         open={Boolean(target)}
-        title={isActivating ? 'Kích hoạt chiến dịch khuyến mãi' : 'Ngưng kích hoạt chiến dịch'}
+        title={isActivating ? 'Kích hoạt chiến dịch khuyến mãi' : 'Ngừng kích hoạt chiến dịch'}
         subject={target.name}
         impacts={
           isActivating
@@ -296,7 +296,7 @@ export function usePromotionStatusAction(onSuccess?: () => void): PromotionStatu
                 'Các đơn hàng đã hoàn tất hoặc đang xử lý trước đó sẽ không bị ảnh hưởng.',
               ]
         }
-        confirmLabel={isActivating ? 'Kích hoạt ngay' : 'Ngưng kích hoạt'}
+        confirmLabel={isActivating ? 'Kích hoạt ngay' : 'Ngừng kích hoạt'}
         pendingLabel="Đang xử lý..."
         tone={isActivating ? 'primary' : 'danger'}
         pending={mutation.isPending}

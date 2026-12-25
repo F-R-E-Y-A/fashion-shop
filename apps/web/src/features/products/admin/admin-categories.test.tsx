@@ -846,7 +846,7 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     // Khi tìm kiếm thu hẹp danh sách, KPI vẫn giữ nguyên số liệu toàn cây
     const user = userEvent.setup();
     const searchInput = screen.getByRole('searchbox', {
-      name: 'Tìm theo tên danh mục hoặc slug',
+      name: 'Tìm theo tên danh mục hoặc đường dẫn',
     });
     await user.type(searchInput, 'ao-thun');
     expect(screen.getByTestId('kpi-total-categories')).toHaveTextContent('4');
@@ -862,7 +862,7 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     await screen.findByTestId('category-row-ao');
     const user = userEvent.setup();
     const searchInput = screen.getByRole('searchbox', {
-      name: 'Tìm theo tên danh mục hoặc slug',
+      name: 'Tìm theo tên danh mục hoặc đường dẫn',
     });
 
     // Tìm theo slug của danh mục con "quan-dai" -> giữ cha "Quần" làm ngữ cảnh, ẩn nhánh "Áo"
@@ -877,8 +877,8 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     expect(screen.getByText(/Không tìm thấy danh mục phù hợp/)).toBeInTheDocument();
     expect(screen.queryByText('Chưa có danh mục nào trong hệ thống.')).not.toBeInTheDocument();
 
-    // Bấm "Xóa tìm kiếm" khôi phục lại toàn bộ cây
-    await user.click(screen.getByRole('button', { name: 'Xóa tìm kiếm' }));
+    // Bấm "Đặt lại" khôi phục lại toàn bộ cây
+    await user.click(screen.getByRole('button', { name: 'Đặt lại' }));
     expect(screen.getByTestId('category-row-ao')).toBeInTheDocument();
     expect(screen.getByTestId('category-row-quan')).toBeInTheDocument();
   });
@@ -899,7 +899,7 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
 
     // Tìm "ao-thun" -> tự động mở nhánh "Áo" để thấy con khớp
     const searchInput = screen.getByRole('searchbox', {
-      name: 'Tìm theo tên danh mục hoặc slug',
+      name: 'Tìm theo tên danh mục hoặc đường dẫn',
     });
     await user.type(searchInput, 'ao-thun');
     expect(screen.getByTestId('category-row-ao')).toBeInTheDocument();
@@ -1005,7 +1005,7 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     });
 
     await user.type(await screen.findByLabelText(/Tên danh mục/i), 'Áo len mới');
-    expect(screen.getByLabelText(/Slug/i)).toHaveValue('ao-len-moi');
+    expect(screen.getByLabelText(/Đường dẫn \(cố định sau khi tạo\)/i)).toHaveValue('ao-len-moi');
 
     await user.click(screen.getByTestId('submit-create-category'));
 
@@ -1533,7 +1533,7 @@ describe('Admin Categories UI (UC-04.1/AC2, AC6)', () => {
     mountCatalog('/admin/categories/new');
 
     const nameInput = await screen.findByLabelText(/Tên danh mục/i);
-    const slugInput = screen.getByLabelText(/Slug/i);
+    const slugInput = screen.getByLabelText(/Đường dẫn \(cố định sau khi tạo\)/i);
     fireEvent.change(nameInput, { target: { value: 'A' } });
     fireEvent.change(slugInput, { target: { value: 'a'.repeat(121) } });
     fireEvent.click(screen.getByTestId('submit-create-category'));

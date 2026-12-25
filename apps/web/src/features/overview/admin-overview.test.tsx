@@ -225,7 +225,7 @@ describe('Issue #92: Tổng quan admin chỉ đọc (/admin)', () => {
     const skuElements = await screen.findAllByText('SKU-LOW-001');
     expect(skuElements.length).toBeGreaterThan(0);
 
-    expect(screen.getByText(/Khả dụng từ 0 đến 5, gồm biến thể ngừng bán/)).toBeInTheDocument();
+    expect(screen.getByText(/Sản phẩm còn từ 0 đến 5 chiếc trong kho/)).toBeInTheDocument();
     expect(screen.getAllByText(/Áo Thun Cotton · Đen \/ M/).length).toBeGreaterThan(0);
     expect(screen.getByRole('link', { name: 'Xem tất cả sắp hết' })).toHaveAttribute(
       'href',

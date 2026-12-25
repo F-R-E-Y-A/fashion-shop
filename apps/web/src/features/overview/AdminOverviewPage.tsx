@@ -31,7 +31,6 @@ function AdminOverview() {
       <header className={styles.header}>
         <div className={styles.titleArea}>
           <h1 className={styles.title}>Tổng quan cửa hàng</h1>
-          <p className={styles.subtitle}>Số liệu hiện tại · cập nhật theo từng khối</p>
         </div>
         <div className={styles.actions}>
           <button
@@ -45,23 +44,6 @@ function AdminOverview() {
           </button>
         </div>
       </header>
-
-      <nav className={styles.quickNav} aria-label="Thao tác nhanh">
-        <Link to="/admin/reports" className={styles.quickPrimaryLink}>
-          Xem báo cáo doanh thu
-        </Link>
-        <Link to="/admin/products/new" className={styles.quickLink}>
-          + Tạo sản phẩm mới
-        </Link>
-        <Link to="/admin/reviews" className={styles.quickLink}>
-          Duyệt đánh giá
-        </Link>
-        {isAdmin && (
-          <Link to="/admin/returns" className={styles.quickLink}>
-            Xử lý trả hàng
-          </Link>
-        )}
-      </nav>
 
       <section className={styles.kpiGrid} aria-label="Chỉ số hoạt động chính">
         {isAdmin && (
@@ -104,13 +86,30 @@ function AdminOverview() {
         />
       </section>
 
+      <nav className={styles.quickNav} aria-label="Thao tác nhanh">
+        <Link to="/admin/reports" className={styles.quickLink}>
+          Xem báo cáo doanh thu
+        </Link>
+        <Link to="/admin/products/new" className={styles.quickLink}>
+          + Tạo sản phẩm
+        </Link>
+        <Link to="/admin/reviews" className={styles.quickLink}>
+          Duyệt đánh giá
+        </Link>
+        {isAdmin && (
+          <Link to="/admin/returns" className={styles.quickLink}>
+            Xử lý trả hàng
+          </Link>
+        )}
+      </nav>
+
       {/* Attention Orders Panel */}
       <section className={styles.panel} aria-labelledby="attention-heading">
         <div className={styles.panelHeader}>
           <div className={styles.panelHeadingGroup}>
             <div className={styles.panelTitleRow}>
               <h2 id="attention-heading" className={styles.panelTitle}>
-                Đơn cần đối soát/xử lý
+                Đơn hàng cần xử lý
               </h2>
               {attention.data !== undefined && (
                 <span className={styles.badge}>{formatCount(attention.data.total)}</span>
@@ -238,7 +237,7 @@ function AdminOverview() {
               )}
             </div>
             <p className={styles.panelSubtitle}>
-              Khả dụng từ 0 đến {lowStock.data?.threshold ?? 5}, gồm biến thể ngừng bán
+              Sản phẩm còn từ 0 đến {lowStock.data?.threshold ?? 5} chiếc trong kho
             </p>
           </div>
         </div>

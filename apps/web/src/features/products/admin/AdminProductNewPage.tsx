@@ -143,7 +143,8 @@ function createErrorText(error: unknown): string {
         : Array.isArray(error.body.message) && error.body.message.length > 0
           ? String(error.body.message[0])
           : '';
-    if (code === 'SLUG_EXISTS') return 'Slug sản phẩm đã tồn tại. Vui lòng chọn slug khác.';
+    if (code === 'SLUG_EXISTS')
+      return 'Đường dẫn sản phẩm đã tồn tại. Vui lòng chọn đường dẫn khác.';
     if (code === 'SKU_EXISTS') return msg || 'Mã SKU đã tồn tại trên hệ thống.';
     if (code === 'IDEMPOTENCY_PAYLOAD_MISMATCH') {
       return 'Mã định danh (UUID) sản phẩm đã tồn tại với nội dung khác.';
@@ -469,7 +470,9 @@ function AdminProductNewScope() {
       resolvedSlug.length > 120 ||
       !CATEGORY_SLUG_REGEX.test(resolvedSlug)
     ) {
-      errors.push('Slug chỉ gồm chữ thường a-z, số 0-9 và dấu gạch ngang (-), dài 2–120 ký tự.');
+      errors.push(
+        'Đường dẫn chỉ gồm chữ thường a-z, số 0-9 và dấu gạch ngang (-), dài 2–120 ký tự.',
+      );
     }
     if (!draft.categoryId) {
       errors.push('Vui lòng chọn danh mục lá.');
@@ -678,8 +681,7 @@ function AdminProductNewScope() {
         <p className={styles.eyebrow}>Danh mục hàng hóa</p>
         <h1 className={styles.title}>Tạo sản phẩm mới</h1>
         <p className={styles.intro}>
-          Sản phẩm mới mặc định lưu ở trạng thái ẩn (ngừng bán thủ công). Sau khi tạo, kiểm tra ảnh
-          và biến thể trước khi công bố.
+          Sản phẩm mới lưu ở trạng thái nháp (ẩn). Kiểm tra ảnh và biến thể trước khi mở bán.
         </p>
       </header>
 
@@ -798,7 +800,7 @@ function AdminProductNewScope() {
                 </label>
 
                 <div className={`${styles.field} ${styles.fieldFull}`}>
-                  <label htmlFor="new-prod-slug">Slug đường dẫn</label>
+                  <label htmlFor="new-prod-slug">Đường dẫn sản phẩm</label>
                   <div className={styles.slugRow}>
                     <input
                       id="new-prod-slug"

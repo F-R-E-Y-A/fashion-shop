@@ -219,10 +219,9 @@ describe('UC-02.1 Quản trị tài khoản — cổng ADMIN và đường dẫn
     expect(
       await screen.findByRole('heading', { name: 'nguoi-dung-21@example.test' }),
     ).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Người dùng' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
+    expect(
+      within(screen.getByRole('complementary')).getByRole('link', { name: 'Người dùng' }),
+    ).toHaveAttribute('aria-current', 'page');
     fireEvent.click(screen.getByRole('link', { name: '← Danh sách người dùng' }));
     await waitFor(() => expect(location()).toHaveTextContent('/admin/users?page=2'));
   });

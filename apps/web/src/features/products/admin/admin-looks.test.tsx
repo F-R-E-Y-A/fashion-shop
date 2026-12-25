@@ -219,7 +219,7 @@ describe('ADR-217 quản trị bộ phối', () => {
     mountCatalog('/admin/looks/new');
 
     await user.type(await screen.findByLabelText('Tên bộ'), 'Thử QA quản trị');
-    expect(screen.getByLabelText(/^Slug \(không bắt buộc\)/)).toHaveAttribute(
+    expect(screen.getByLabelText(/^Đường dẫn \(không bắt buộc\)/)).toHaveAttribute(
       'placeholder',
       'thu-qa-quan-tri',
     );
@@ -364,7 +364,7 @@ describe('ADR-217 quản trị bộ phối', () => {
     mountCatalog('/admin/looks/new');
 
     await user.type(await screen.findByLabelText('Tên bộ'), 'Bộ trùng');
-    await user.type(screen.getByLabelText(/^Slug \(không bắt buộc\)/), 'cong-so-nu-01');
+    await user.type(screen.getByLabelText(/^Đường dẫn \(không bắt buộc\)/), 'cong-so-nu-01');
     const search = screen.getByLabelText('Thêm món: tên sản phẩm hoặc SKU');
     await user.type(search, 'quần');
     await user.click(screen.getByRole('button', { name: 'Tìm' }));
@@ -378,9 +378,9 @@ describe('ADR-217 quản trị bộ phối', () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.body).toMatchObject({ slug: 'cong-so-nu-01' });
     expect(
-      await screen.findAllByText('Slug này đã có bộ phối khác dùng. Đặt slug khác.'),
+      await screen.findAllByText('Đường dẫn này đã có bộ phối khác dùng. Hãy đặt tên khác.'),
     ).not.toHaveLength(0);
-    expect(screen.getByLabelText(/^Slug \(không bắt buộc\)/)).toHaveValue('cong-so-nu-01');
+    expect(screen.getByLabelText(/^Đường dẫn \(không bắt buộc\)/)).toHaveValue('cong-so-nu-01');
   });
 
   it('Gỡ bộ từ danh sách: hộp xác nhận rồi gửi DELETE, hàng chuyển sang Đang tắt', async () => {

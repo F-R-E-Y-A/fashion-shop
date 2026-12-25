@@ -1,100 +1,77 @@
 .page {
-  display: flex;
-  flex-direction: column;
-  gap: 1.5rem;
-  max-width: 780px;
+  composes: page from '@/ui/AdminKit.module.css';
+  max-width: 960px;
 }
 
 .header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  composes: header from '@/ui/AdminKit.module.css';
 }
 
 .eyebrow {
-  margin: 0;
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--muted);
+  composes: eyebrow from '@/ui/AdminKit.module.css';
 }
 
 .title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1.25;
-  letter-spacing: -0.025em;
-  color: var(--ink);
+  composes: title from '@/ui/AdminKit.module.css';
 }
 
 .intro {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 13px;
   color: var(--muted);
+  line-height: 1.55;
 }
 
 .panel {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  padding: 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md, 10px);
-  background: var(--paper);
+  composes: panel from '@/ui/AdminKit.module.css';
+  gap: 16px;
 }
 
 .panelTitle {
   margin: 0;
   font-family: var(--font-body);
-  font-size: 1.05rem;
+  font-size: 15px;
   font-weight: 600;
   line-height: 1.45;
+  color: var(--ink-2);
 }
 
 .statusBadge {
-  display: inline-flex;
-  align-items: center;
+  composes: badge from '@/ui/AdminKit.module.css';
   width: fit-content;
-  padding: 0.25rem 0.65rem;
-  border-radius: 999px;
-  font-size: 0.82rem;
-  font-weight: 600;
-  border: 1px solid var(--line);
 }
 
 .statusBadge[data-enabled='true'] {
-  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
-  color: var(--accent);
+  border-color: transparent;
+  background: var(--success-soft);
+  color: var(--success);
 }
 
 .codeBox {
-  padding: 0.75rem 0.9rem;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: color-mix(in srgb, var(--surface) 55%, var(--paper));
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.88rem;
+  font-family: var(--font-admin-mono);
+  font-size: 13px;
   word-break: break-all;
 }
 
 .recoveryGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 0.5rem;
+  gap: 8px;
   list-style: none;
   padding: 0;
   margin: 0;
 }
 
 .recoveryGrid li {
-  padding: 0.45rem 0.65rem;
+  padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.88rem;
+  border-radius: var(--radius);
+  font-family: var(--font-admin-mono);
+  font-size: 13px;
   text-align: center;
   background: color-mix(in srgb, var(--surface) 45%, var(--paper));
 }
@@ -102,23 +79,20 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  max-width: 360px;
+  gap: 12px;
+  max-width: 380px;
 }
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.86rem;
-  color: var(--muted);
+  composes: field from '@/ui/AdminKit.module.css';
 }
 
 .field input {
-  padding: 0.55rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--bg, #fff);
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--muted) 80%, var(--paper));
+  border-radius: var(--radius);
+  background: var(--paper);
   color: var(--ink);
   font: inherit;
 }
@@ -126,46 +100,27 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.6rem;
-}
-
-.primaryBtn,
-.secondaryBtn,
-.dangerBtn {
-  padding: 0.55rem 0.95rem;
-  border-radius: 8px;
-  font: inherit;
-  font-size: 0.88rem;
-  cursor: pointer;
+  gap: 10px;
 }
 
 .primaryBtn {
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
+  composes: primaryButton from '@/ui/AdminKit.module.css';
 }
 
 .secondaryBtn {
-  border: 1px solid var(--line);
-  background: transparent;
-  color: var(--ink);
+  composes: secondary from '@/ui/AdminKit.module.css';
 }
 
 .dangerBtn {
-  border: 1px solid var(--danger, #b91c1c);
-  background: var(--danger, #b91c1c);
-  color: #fff;
+  composes: dangerButton from '@/ui/AdminKit.module.css';
 }
 
 .notice {
-  margin: 0;
-  padding: 0.7rem 0.9rem;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  font-size: 0.88rem;
+  composes: notice from '@/ui/AdminKit.module.css';
 }
 
 .notice[data-tone='error'] {
-  border-color: var(--danger, #b91c1c);
-  color: var(--danger, #b91c1c);
+  border-color: color-mix(in srgb, var(--danger) 25%, var(--paper));
+  background: var(--danger-soft);
+  color: var(--danger);
 }

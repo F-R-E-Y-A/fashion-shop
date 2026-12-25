@@ -116,7 +116,7 @@ export function AdminVouchersPage() {
         <div>
           <h1 className={styles.title}>Mã giảm giá</h1>
           <p className={styles.description}>
-            Quản lý danh sách voucher, điều kiện áp dụng và trạng thái kích hoạt.
+            Quản lý mã giảm giá, điều kiện áp dụng và trạng thái hoạt động.
           </p>
         </div>
         <Link
@@ -124,7 +124,7 @@ export function AdminVouchersPage() {
           state={{ returnTo: currentListUrl }}
           className={styles.primaryButton}
         >
-          + Thêm mã giảm giá
+          + Tạo mã giảm giá
         </Link>
       </header>
 
@@ -154,10 +154,10 @@ export function AdminVouchersPage() {
           <input
             type="text"
             className={styles.searchInput}
-            placeholder="Tìm theo mã voucher (VD: CHAOBAN)..."
+            placeholder="Tìm theo mã giảm giá (VD: CHAOBAN)..."
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            aria-label="Tìm theo mã voucher"
+            aria-label="Tìm theo mã giảm giá"
           />
         </div>
         <select
@@ -237,7 +237,7 @@ export function AdminVouchersPage() {
             <table className={styles.table}>
               <thead>
                 <tr>
-                  <th>Mã code</th>
+                  <th>Mã</th>
                   <th>Mức giảm</th>
                   <th>Đơn tối thiểu</th>
                   <th>Lượt dùng</th>
