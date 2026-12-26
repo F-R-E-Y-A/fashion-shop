@@ -21,6 +21,7 @@ function makePrisma() {
     }),
     voucher: {
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
       findMany: vi.fn(),
       count: vi.fn(),
       create: vi.fn(),
@@ -1130,6 +1131,63 @@ describe('PromotionsService (UC-07.2 Áp dụng mã giảm giá & UC-10.2 Quản
 
       expect(res.updatedAt).toBe(now.toISOString());
       expect(prisma.promotion.update).not.toHaveBeenCalled();
+    });
+
+    it('listExpiringVouchers và welcomeVoucher loại trừ voucher hoàn tiền (refunds: { none: {} })', async () => {
+      prisma.voucher.findMany.mockResolvedValue([]);
+      await service.listExpiringVouchers(
+        new Date('2026-12-26T00:00:00.000Z'),
+        new Date('2026-12-29T00:00:00.000Z'),
+      );
+      expect(prisma.voucher.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            refunds: { none: {} },
+          }),
+        }),
+      );
+
+      prisma.voucher.findFirst.mockResolvedValue(null);
+      await service.welcomeVoucher();
+      expect(prisma.voucher.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            refunds: { none: {} },
+          }),
+        }),
+      );
+    });
+
+    it('updateVoucher ném 409 với mã VOUCHER_CODE_EXISTS khi đổi sang mã đã tồn tại', async () => {
+      const voucherId = 'a0000000-0000-4000-a000-000000000055';
+      const now = new Date('2026-12-03T00:00:00.000Z');
+      prisma.$queryRaw.mockResolvedValue([{ id: voucherId, updatedAt: now }]);
+      prisma.voucher.findUnique
+        .mockResolvedValueOnce({
+          id: voucherId,
+          code: 'OLD10',
+          discountType: DiscountType.FIXED_AMOUNT,
+          discountValue: new Decimal('10000'),
+          maxDiscountAmount: null,
+          minOrderAmount: null,
+          usageLimit: 100,
+          usedCount: 0,
+          status: VoucherStatus.ACTIVE,
+          startsAt: null,
+          endsAt: null,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .mockResolvedValueOnce({ id: 'other-voucher', code: 'DUP10' });
+
+      await expect(
+        service.updateVoucher(voucherId, {
+          code: 'DUP10',
+          expectedUpdatedAt: now.toISOString(),
+        }),
+      ).rejects.toMatchObject({
+        response: expect.objectContaining({ error: 'VOUCHER_CODE_EXISTS' }),
+      });
     });
   });
 });

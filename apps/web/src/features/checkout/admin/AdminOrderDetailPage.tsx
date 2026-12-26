@@ -571,7 +571,7 @@ function AdminOrderDetail() {
                       <span>{orderStatuses[row.status] ?? row.status}</span>
                       <span className={styles.sub}>
                         {formatDateTime(row.at)}
-                        {row.actorUserId === order.userId
+                        {row.actorUserId !== null && row.actorUserId === order.userId
                           ? ' · khách'
                           : row.actorUserId
                             ? ' · quản trị'

@@ -357,7 +357,7 @@ describe('UC-14.2 quản trị viên duyệt và xử lý trả hàng', () => {
     expect(screen.getByRole('link', { name: 'FR-O1' })).toHaveAttribute('href', '/admin/orders/o1');
   });
 
-  it('hoàn tiền bằng mã giảm giá hiển thị nút "Cấp mã giảm giá" thay cho "Phát voucher"', async () => {
+  it('hoàn tiền bằng mã giảm giá hiển thị đúng cách hoàn "Mã giảm giá (Voucher)" và nút "Cấp mã giảm giá"', async () => {
     request.mockResolvedValue(
       adminReturn({
         status: 'RECEIVED',
@@ -366,7 +366,9 @@ describe('UC-14.2 quản trị viên duyệt và xử lý trả hàng', () => {
       }),
     );
     show('/admin/returns/r1');
-    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tiền' }));
+    expect(await screen.findByText('Mã giảm giá (Voucher)')).toBeInTheDocument();
+    expect(screen.queryByText(/Chuyển khoản thủ công/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hoàn tiền' }));
     const dialog = await screen.findByRole('dialog', { name: 'Hoàn tiền cho khách' });
     expect(dialog).toHaveTextContent('Cấp mã giảm giá hoàn tiền');
     expect(within(dialog).getByRole('button', { name: 'Cấp mã giảm giá' })).toBeInTheDocument();

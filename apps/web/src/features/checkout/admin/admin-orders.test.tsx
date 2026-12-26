@@ -977,4 +977,31 @@ describe('UC-02.1/AC6, AC8 — bảo vệ dữ liệu admin dùng chung (#57)', 
     show('/admin/orders/o1');
     expect(await screen.findByText('Cước hãng (Biểu phí dự phòng)')).toBeInTheDocument();
   });
+
+  it('đơn khách vãng lai (userId: null) hiển thị sự kiện actorUserId: null là hệ thống, không nhầm thành khách', async () => {
+    request.mockImplementation(async (path: string) => {
+      if (path === '/admin/orders/shipping/config') {
+        return { ghnConfigured: false, mode: 'MOCK_ONLY', mockAllowed: true };
+      }
+      if (path === '/admin/orders/o1') {
+        return {
+          ...base,
+          userId: null,
+          history: [
+            {
+              status: 'PROCESSING',
+              note: 'Webhook GHN tự động cập nhật',
+              actorUserId: null,
+              at: '2026-12-26T01:00:00.000Z',
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    show('/admin/orders/o1');
+    expect(await screen.findByText(/· hệ thống/)).toBeInTheDocument();
+    expect(screen.queryByText(/· khách/)).not.toBeInTheDocument();
+  });
 });

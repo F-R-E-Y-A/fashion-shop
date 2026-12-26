@@ -61,13 +61,16 @@ export class GuestOrdersService {
       select: {
         orderId: true,
         expiresAt: true,
-        guestOrder: { select: { guestToken: true, order: { select: { userId: true } } } },
+        guestOrder: {
+          select: { guestToken: true, claimedAt: true, order: { select: { userId: true } } },
+        },
       },
     });
     if (
       !row ||
       row.orderId !== orderId ||
       (row.expiresAt && row.expiresAt <= new Date()) ||
+      row.guestOrder.claimedAt !== null ||
       row.guestOrder.order.userId
     )
       throw new NotFoundException(NOT_FOUND);
@@ -158,7 +161,7 @@ export class GuestOrdersService {
         orderCode,
         userId: null,
         customerEmail: { equals: email, mode: 'insensitive' },
-        guestOrder: { isNot: null },
+        guestOrder: { is: { claimedAt: null } },
       },
       select: { id: true, orderCode: true },
     });

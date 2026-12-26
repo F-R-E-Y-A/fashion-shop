@@ -88,7 +88,7 @@ export function GuestCheckoutPage() {
     staleTime: 0,
     gcTime: 0,
   });
-  const quote = preview.data;
+  const quote = preview.isError ? undefined : preview.data;
   const gateways = (quote?.gateways ?? []).filter(
     (item) => item.configured || item.code === 'VNPAY' || !!item.unavailableReason,
   );
@@ -159,6 +159,15 @@ export function GuestCheckoutPage() {
   const code = requestErrorCode(preview.error);
   // Chua co ma gio khach thi bao gia khong chay: noi ro chua co mon nao, khong de trang im lang.
   const selectionMissing = !guestToken || code === 'SELECTION_REQUIRED';
+  const discountInvalid =
+    !!promotion && (code === 'DISCOUNT_INVALID' || code === 'INVALID_ORDER_TOTAL');
+  const previewCanRetry =
+    !!preview.error &&
+    !selectionMissing &&
+    !addressRejection &&
+    !discountInvalid &&
+    code !== 'PENDING_ORDER_EXISTS' &&
+    code !== 'OUT_OF_STOCK';
   const submitUnknown =
     !!submit.error && classifyRequestError(submit.error, 'mutation') === 'unknown';
   const pendingOrder = quote?.pendingOrder ?? null;
@@ -288,8 +297,27 @@ export function GuestCheckoutPage() {
           {preview.error && !selectionMissing && !addressRejection && (
             <p className={`${styles.notice} ${styles.noticeDanger}`} role="alert">
               {requestErrorText(preview.error, 'detail')}{' '}
-              {code === 'PENDING_ORDER_EXISTS' ? (
+              {discountInvalid ? (
+                <button
+                  type="button"
+                  className={styles.sectionLink}
+                  onClick={() => removePromotion()}
+                >
+                  Bỏ ưu đãi và tính lại
+                </button>
+              ) : code === 'PENDING_ORDER_EXISTS' ? (
                 <Link to="/tra-cuu-don">Tra cứu đơn đang chờ</Link>
+              ) : previewCanRetry ? (
+                <>
+                  <button
+                    type="button"
+                    className={styles.sectionLink}
+                    onClick={() => void preview.refetch()}
+                  >
+                    Tính lại đơn
+                  </button>{' '}
+                  · <Link to="/gio-hang">Về giỏ hàng để kiểm tra</Link>
+                </>
               ) : (
                 <Link to="/gio-hang">Về giỏ hàng để kiểm tra</Link>
               )}
@@ -447,6 +475,7 @@ export function GuestCheckoutPage() {
             className={styles.cta}
             disabled={
               !quote ||
+              preview.isError ||
               !!addressRejection ||
               !consent ||
               !selectedGateway?.configured ||

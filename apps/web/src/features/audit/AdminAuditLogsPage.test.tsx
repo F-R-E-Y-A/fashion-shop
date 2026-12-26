@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -123,5 +123,44 @@ describe('PH-03 #198: AdminAuditLogsPage', () => {
     const table = await screen.findByRole('table');
     expect(table).toHaveTextContent('Cập nhật cài đặt cửa hàng');
     expect(table).toHaveTextContent('Bật xác thực 2 bước (2FA)');
+  });
+
+  it('chặn gọi API và hiện thông báo tại chỗ khi chọn khoảng ngày from > to hoặc vượt quá 366 ngày', async () => {
+    mockAuth.authenticatedRequest.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      pageSize: 20,
+      totalPages: 0,
+    });
+
+    renderAuditPage();
+    expect(await screen.findByText('Chưa có bản ghi nhật ký nào.')).toBeInTheDocument();
+    mockAuth.authenticatedRequest.mockClear();
+
+    const fromInput = screen.getByLabelText('Từ ngày');
+    const toInput = screen.getByLabelText('Đến ngày');
+
+    fireEvent.change(fromInput, { target: { value: '2026-12-20' } });
+    fireEvent.change(toInput, { target: { value: '2026-12-10' } });
+
+    expect(
+      await screen.findByText('Ngày bắt đầu không được lớn hơn ngày kết thúc.'),
+    ).toBeInTheDocument();
+    expect(mockAuth.authenticatedRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining('from=2026-12-20&to=2026-12-10'),
+      expect.any(Object),
+    );
+
+    fireEvent.change(fromInput, { target: { value: '2025-01-01' } });
+    fireEvent.change(toInput, { target: { value: '2026-12-31' } });
+
+    expect(
+      await screen.findByText('Khoảng ngày tra cứu nhật ký không được vượt quá 366 ngày.'),
+    ).toBeInTheDocument();
+    expect(mockAuth.authenticatedRequest).not.toHaveBeenCalledWith(
+      expect.stringContaining('from=2025-01-01&to=2026-12-31'),
+      expect.any(Object),
+    );
   });
 });

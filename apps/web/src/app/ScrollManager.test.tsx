@@ -87,4 +87,57 @@ describe('ScrollManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tìm mới' }));
     expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 0, behavior: 'instant' });
   });
+
+  it('does not override native browser scroll on same-path hash anchor jumps via POP', () => {
+    let scrollY = 0;
+    Object.defineProperty(window, 'scrollY', {
+      configurable: true,
+      get: () => scrollY,
+    });
+    const scrollTo = vi.fn((options: ScrollToOptions) => {
+      scrollY = options.top ?? scrollY;
+    });
+    vi.stubGlobal('scrollTo', scrollTo);
+
+    function SettingsAnchorsPage() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button onClick={() => navigate('/admin/settings#section-payment')}>Jump 1</button>
+          <button onClick={() => navigate('/admin/settings#section-shipping')}>Jump 2</button>
+          <button onClick={() => navigate(-1)}>Back hash</button>
+          <button onClick={() => navigate(-2)}>Back non-hash</button>
+        </>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/admin/settings']}>
+        <ScrollManager />
+        <Routes>
+          <Route path="/admin/settings" element={<SettingsAnchorsPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    scrollTo.mockClear();
+    scrollY = 180;
+    fireEvent.scroll(window);
+
+    // Push to #section-payment then #section-shipping -> keeps native hash jump (no window.scrollTo)
+    fireEvent.click(screen.getByRole('button', { name: 'Jump 1' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Jump 2' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    // POP back to #section-payment (same path, different non-empty hash) -> should NOT snap to saved scroll
+    fireEvent.click(screen.getByRole('button', { name: 'Back hash' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+
+    // POP back to /admin/settings (empty hash) -> restores saved scrollY=180
+    fireEvent.click(screen.getByRole('button', { name: 'Jump 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back non-hash' }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ left: 0, top: 180, behavior: 'instant' });
+  });
 });
