@@ -155,4 +155,39 @@ describe('HT-06 Trang chính sách, cookie và analytics gating', () => {
     expect(screen.getByText(/FREYA Flagship/)).toBeInTheDocument();
     terms.unmount();
   });
+
+  it('không lặp dấu chấm ở TermsPage khi tên shop kết thúc bằng dấu chấm và diễn đạt tự nhiên khi ngưỡng freeship bằng 0', () => {
+    const terms = renderWithQuery(<TermsPage />, '/chinh-sach/dieu-khoan', {
+      shopName: 'F.R.E.Y.A.',
+    });
+    expect(terms.container.textContent).not.toContain('F.R.E.Y.A..');
+    terms.unmount();
+
+    const memberZero = renderWithQuery(<ShippingPolicyPage />, '/chinh-sach/giao-hang', {
+      freeShipThreshold: '500000',
+      memberFreeShipThreshold: '0',
+    });
+    expect(screen.getByText(/thành viên đăng nhập được miễn phí mọi đơn/i)).toBeInTheDocument();
+    expect(memberZero.container.textContent).not.toContain('từ 0 ₫');
+    memberZero.unmount();
+
+    const allFreeShipping = renderWithQuery(<ShippingPolicyPage />, '/chinh-sach/giao-hang', {
+      freeShipThreshold: '0',
+      memberFreeShipThreshold: '0',
+    });
+    expect(screen.getByText(/Miễn phí vận chuyển cho mọi đơn hàng/i)).toBeInTheDocument();
+    expect(allFreeShipping.container.textContent).not.toContain('Với đơn dưới mức trên');
+    expect(allFreeShipping.container.textContent).not.toContain('từ 0 ₫');
+    allFreeShipping.unmount();
+
+    const allFreeFaq = renderWithQuery(<FaqPage />, '/hoi-dap', {
+      freeShipThreshold: '0',
+      memberFreeShipThreshold: '0',
+    });
+    fireEvent.click(
+      screen.getByRole('button', { name: /Đơn hàng bao nhiêu thì được miễn phí giao hàng/ }),
+    );
+    expect(screen.getByText(/hiện miễn phí vận chuyển cho mọi đơn hàng/i)).toBeInTheDocument();
+    allFreeFaq.unmount();
+  });
 });

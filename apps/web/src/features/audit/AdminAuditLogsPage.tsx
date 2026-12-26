@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 
+import { ApiError } from '@/core';
 import {
   AdminForbidden,
   formatAdminDateTime,
@@ -21,6 +22,20 @@ import {
   type AuditLogPage,
   type AuditLogQuery,
 } from './audit.api.js';
+
+const MAX_AUDIT_RANGE_DAYS = 366;
+
+function auditDateRangeError(from: string, to: string): string | null {
+  if (!from || !to) return null;
+  if (from > to) {
+    return 'Ngày bắt đầu không được lớn hơn ngày kết thúc.';
+  }
+  const diffDays = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+  if (Number.isFinite(diffDays) && diffDays > MAX_AUDIT_RANGE_DAYS) {
+    return `Khoảng ngày tra cứu nhật ký không được vượt quá ${MAX_AUDIT_RANGE_DAYS} ngày.`;
+  }
+  return null;
+}
 
 const DEFAULT_QUERY: AuditLogQuery = {
   action: '',
@@ -44,18 +59,19 @@ function AuditLogsView() {
 
   const [query, setQuery] = useState<AuditLogQuery>(DEFAULT_QUERY);
   const [searchDraft, setSearchDraft] = useState('');
+  const dateRangeError = auditDateRangeError(query.from, query.to);
 
   const result = useQuery({
     queryKey: auditLogKeys.list(actorId, query),
     queryFn: ({ signal }) =>
       guardQuery(() => request<AuditLogPage>(auditLogApiPath(query), { signal })),
-    enabled: Boolean(actorId) && !forbidden,
+    enabled: Boolean(actorId) && !forbidden && !dateRangeError,
     retry: shouldRetryAdminQuery,
   });
 
   if (forbidden) return <AdminForbidden />;
 
-  const data = result.data;
+  const data = dateRangeError ? undefined : result.data;
   const hasFilters = Boolean(query.action || query.entityType || query.q || query.from || query.to);
 
   const onSubmitSearch = (event: FormEvent) => {
@@ -122,6 +138,8 @@ function AuditLogsView() {
             <input
               type="date"
               value={query.from}
+              max={query.to || undefined}
+              aria-invalid={Boolean(dateRangeError) || undefined}
               onChange={(event) =>
                 setQuery((prev) => ({ ...prev, from: event.target.value, page: 1 }))
               }
@@ -133,6 +151,8 @@ function AuditLogsView() {
             <input
               type="date"
               value={query.to}
+              min={query.from || undefined}
+              aria-invalid={Boolean(dateRangeError) || undefined}
               onChange={(event) =>
                 setQuery((prev) => ({ ...prev, to: event.target.value, page: 1 }))
               }
@@ -162,11 +182,20 @@ function AuditLogsView() {
         </form>
       </section>
 
-      {result.isPending && <Loading label="Đang tải nhật ký hệ thống…" />}
-      {result.isError && (
+      {dateRangeError && <ErrorNote label={dateRangeError} />}
+      {!dateRangeError && result.isPending && <Loading label="Đang tải nhật ký hệ thống…" />}
+      {!dateRangeError && result.isError && (
         <ErrorNote
-          label="Không tải được nhật ký hệ thống. Vui lòng thử lại."
-          onRetry={() => void result.refetch()}
+          label={
+            result.error instanceof ApiError && result.error.body.statusCode === 400
+              ? result.error.message
+              : 'Không tải được nhật ký hệ thống. Vui lòng thử lại.'
+          }
+          onRetry={
+            result.error instanceof ApiError && result.error.body.statusCode === 400
+              ? undefined
+              : () => void result.refetch()
+          }
         />
       )}
 

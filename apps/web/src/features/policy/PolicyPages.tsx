@@ -76,9 +76,12 @@ export function ReturnPolicyPage() {
 
 export function ShippingPolicyPage() {
   const shopInfo = useShopPolicyInfo();
-  const hasMemberThreshold =
-    Number(shopInfo.memberFreeShipThreshold) > 0 &&
-    Number(shopInfo.memberFreeShipThreshold) < Number(shopInfo.freeShipThreshold);
+  const freeShip = Number(shopInfo.freeShipThreshold);
+  const memberFreeShip = Number(shopInfo.memberFreeShipThreshold);
+  const freeForAll = Number.isFinite(freeShip) && freeShip <= 0;
+  const hasLowerMemberThreshold =
+    !freeForAll && Number.isFinite(memberFreeShip) && memberFreeShip < freeShip;
+  const memberFreeForAll = hasLowerMemberThreshold && memberFreeShip <= 0;
   return (
     <PolicyLayout
       eyebrow="CHÍNH SÁCH"
@@ -88,22 +91,36 @@ export function ShippingPolicyPage() {
       <section>
         <h2 className={styles.sectionTitle}>1. Phí vận chuyển và ưu đãi miễn phí giao hàng</h2>
         <ul>
-          <li>
-            Miễn phí vận chuyển cho đơn hàng có giá trị tiền hàng sau khuyến mãi từ{' '}
-            <strong>{formatPrice(shopInfo.freeShipThreshold)}</strong> trở lên
-            {hasMemberThreshold && (
-              <>
-                {' '}
-                (thành viên đăng nhập được miễn phí từ{' '}
-                <strong>{formatPrice(shopInfo.memberFreeShipThreshold)}</strong>)
-              </>
-            )}
-            .
-          </li>
-          <li>
-            Với đơn dưới mức trên, phí vận chuyển được tính theo địa chỉ giao hàng và hiển thị minh
-            bạch ở bước thanh toán trước khi bạn xác nhận đặt đơn.
-          </li>
+          {freeForAll ? (
+            <li>Miễn phí vận chuyển cho mọi đơn hàng.</li>
+          ) : (
+            <>
+              <li>
+                Miễn phí vận chuyển cho đơn hàng có giá trị tiền hàng sau khuyến mãi từ{' '}
+                <strong>{formatPrice(shopInfo.freeShipThreshold)}</strong> trở lên
+                {hasLowerMemberThreshold && (
+                  <>
+                    {' '}
+                    (
+                    {memberFreeForAll ? (
+                      'thành viên đăng nhập được miễn phí mọi đơn'
+                    ) : (
+                      <>
+                        thành viên đăng nhập được miễn phí từ{' '}
+                        <strong>{formatPrice(shopInfo.memberFreeShipThreshold)}</strong>
+                      </>
+                    )}
+                    )
+                  </>
+                )}
+                .
+              </li>
+              <li>
+                Với đơn dưới mức trên, phí vận chuyển được tính theo địa chỉ giao hàng và hiển thị
+                minh bạch ở bước thanh toán trước khi bạn xác nhận đặt đơn.
+              </li>
+            </>
+          )}
         </ul>
       </section>
 
@@ -193,11 +210,14 @@ export function PrivacyPolicyPage() {
 
 export function TermsPage() {
   const shopInfo = useShopPolicyInfo();
+  const shopNameWithPeriod = shopInfo.shopName.endsWith('.')
+    ? shopInfo.shopName
+    : `${shopInfo.shopName}.`;
   return (
     <PolicyLayout
       eyebrow="PHÁP LÝ"
       title="Điều khoản sử dụng"
-      lead={`Các quy định chung khi truy cập và mua sắm trên website ${shopInfo.shopName}.`}
+      lead={`Các quy định chung khi truy cập và mua sắm trên website ${shopNameWithPeriod}`}
     >
       <section>
         <h2 className={styles.sectionTitle}>1. Tài khoản người dùng</h2>

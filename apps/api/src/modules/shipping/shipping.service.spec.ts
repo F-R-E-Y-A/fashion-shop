@@ -3324,5 +3324,126 @@ describe('ShippingService', () => {
         ).rejects.toBeInstanceOf(ConflictException);
       },
     );
+
+    it('ADR-165: cho phép tạo vận đơn cho đơn đã hoàn phần thu thừa từ PAYMENT_REVIEW khi netHeld vẫn đủ totalAmount, nhưng vẫn chặn lệnh hoàn đang chờ hoặc đơn hoàn thông thường', async () => {
+      const now = new Date('2026-12-26T00:00:00.000Z');
+      const makeService = (orderRow: Record<string, unknown>) => {
+        const mockPrisma = {
+          $transaction: vi.fn().mockImplementation((fn: (tx: unknown) => unknown) =>
+            fn({
+              order: { findUnique: vi.fn().mockResolvedValue(orderRow) },
+              shipment: {
+                upsert: vi.fn().mockResolvedValue({
+                  id: 'ship-overpaid',
+                  orderId: 'ord-overpaid',
+                  carrierName: 'GHN',
+                  trackingNumber: 'GHN-MOCK-1',
+                  status: 'PENDING',
+                  isMock: true,
+                  createdAt: now,
+                  updatedAt: now,
+                }),
+              },
+            }),
+          ),
+        } as unknown as PrismaService;
+        const mockOrders = {
+          lock: vi.fn().mockResolvedValue(undefined),
+          transition: vi.fn().mockResolvedValue(undefined),
+        } as unknown as OrdersService;
+        return new ShippingService(mockPrisma, mockOrders);
+      };
+
+      const baseOrder = {
+        id: 'ord-overpaid',
+        orderCode: 'FROVERPAID01',
+        status: 'PAID',
+        subtotalAmount: new Decimal('200000.00'),
+        totalAmount: new Decimal('200000.00'),
+        shippingAddressSnapshot: {},
+        shipment: null,
+        items: [],
+      };
+
+      // 1. Don thu thua 300k (tong 200k), da hoan 100k qua PAYMENT_REVIEW -> netHeld = 200k == totalAmount -> cho phep tao van don.
+      const overpaidResumed = makeService({
+        ...baseOrder,
+        statusHistory: [{ status: 'PAYMENT_REVIEW' }, { status: 'PAID' }],
+        payments: [
+          {
+            id: 'pay-1',
+            gateway: 'VNPAY',
+            status: 'SUCCEEDED',
+            amount: new Decimal('300000.00'),
+            transactions: [
+              {
+                externalTransactionId: 'REFUND:excess-1',
+                status: 'PROCESSED',
+                payload: { refundedAmount: '100000.00' },
+              },
+            ],
+          },
+        ],
+      });
+      const created = await overpaidResumed.createShipment(
+        'ord-overpaid',
+        { mode: 'MOCK' },
+        'admin-1',
+      );
+      expect(created.id).toBe('ship-overpaid');
+
+      // 2. Cung don PAYMENT_REVIEW nhung con lenh hoan cho ket qua (REFUND-INTENT RECEIVED) -> van chan 409.
+      const withPendingIntent = makeService({
+        ...baseOrder,
+        statusHistory: [{ status: 'PAYMENT_REVIEW' }, { status: 'PAID' }],
+        payments: [
+          {
+            id: 'pay-1',
+            gateway: 'VNPAY',
+            status: 'SUCCEEDED',
+            amount: new Decimal('300000.00'),
+            transactions: [
+              {
+                externalTransactionId: 'REFUND:excess-1',
+                status: 'PROCESSED',
+                payload: { refundedAmount: '100000.00' },
+              },
+              {
+                externalTransactionId: 'REFUND-INTENT:pending-1',
+                status: 'RECEIVED',
+                payload: { refundedAmount: '50000.00' },
+              },
+            ],
+          },
+        ],
+      });
+      await expect(
+        withPendingIntent.createShipment('ord-overpaid', { mode: 'MOCK' }, 'admin-1'),
+      ).rejects.toThrow('lệnh hoàn tiền chờ kết quả');
+
+      // 3. Don thuong (chua tung PAYMENT_REVIEW) co REFUND PROCESSED -> chan 409.
+      const regularRefunded = makeService({
+        ...baseOrder,
+        statusHistory: [{ status: 'PAID' }],
+        payments: [
+          {
+            id: 'pay-1',
+            gateway: 'VNPAY',
+            status: 'SUCCEEDED',
+            amount: new Decimal('200000.00'),
+            transactions: [
+              {
+                externalTransactionId: 'REFUND:normal-1',
+                status: 'PROCESSED',
+                payload: { refundedAmount: '50000.00' },
+              },
+            ],
+          },
+        ],
+      });
+      await expect(
+        regularRefunded.createShipment('ord-overpaid', { mode: 'MOCK' }, 'admin-1'),
+      ).rejects.toThrow('Đơn hàng đã hoàn tiền');
+    });
   });
 });

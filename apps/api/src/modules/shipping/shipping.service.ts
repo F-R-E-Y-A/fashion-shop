@@ -282,28 +282,68 @@ type LockedOrderWithShipment = {
   }>;
 };
 
-function hasOrderRefundActivity(order: {
+function refundedAmountOfRow(row: { payload?: unknown }): Decimal {
+  const payload = row.payload as { refundedAmount?: string; vnp_Amount?: string } | null;
+  if (payload?.refundedAmount) return new Decimal(payload.refundedAmount);
+  return new Decimal(payload?.vnp_Amount ?? '0').div(100);
+}
+
+type OrderRefundCheckInput = {
+  totalAmount?: Decimal.Value;
+  statusHistory?: Array<{ status: string }>;
   payments?: Array<{
+    id?: string;
     status?: string;
+    amount?: Decimal.Value;
     transactions?: Array<{
       externalTransactionId?: string | null;
       status?: string | null;
+      payload?: unknown;
     }>;
   }>;
-}): 'PENDING_REFUND' | 'REFUNDED' | null {
+};
+
+function hasOrderRefundActivity(
+  order: OrderRefundCheckInput,
+): 'PENDING_REFUND' | 'REFUNDED' | null {
+  let hasProcessedRefund = false;
   for (const payment of order.payments ?? []) {
-    if (payment.status === 'REFUNDED') return 'REFUNDED';
+    if (payment.status === 'REFUNDED') hasProcessedRefund = true;
     for (const txRow of payment.transactions ?? []) {
       const extId = txRow.externalTransactionId ?? '';
       if (extId.startsWith('REFUND-INTENT:') && txRow.status === 'RECEIVED') {
         return 'PENDING_REFUND';
       }
       if (extId.startsWith('REFUND:') && txRow.status === 'PROCESSED') {
-        return 'REFUNDED';
+        hasProcessedRefund = true;
       }
     }
   }
-  return null;
+  if (!hasProcessedRefund) return null;
+
+  // ADR-165: don tung vao PAYMENT_REVIEW vi thu trung, da hoan het phan thu thua va so giu lai
+  // khop tong don thi cho phep tao van don binh thuong (khop OrderAdminService.hasPendingOrProcessedRefund).
+  if (
+    order.totalAmount !== undefined &&
+    order.statusHistory?.some((row) => row.status === 'PAYMENT_REVIEW')
+  ) {
+    const netHeld = (order.payments ?? []).reduce((sum, payment) => {
+      if (payment.status !== 'SUCCEEDED' || payment.amount === undefined) return sum;
+      const refunded = (payment.transactions ?? [])
+        .filter(
+          (txRow) =>
+            (txRow.externalTransactionId ?? '').startsWith('REFUND:') &&
+            txRow.status === 'PROCESSED',
+        )
+        .reduce((acc, txRow) => acc.plus(refundedAmountOfRow(txRow)), new Decimal(0));
+      return sum.plus(new Decimal(payment.amount)).minus(refunded);
+    }, new Decimal(0));
+    if (netHeld.eq(new Decimal(order.totalAmount))) {
+      return null;
+    }
+  }
+
+  return 'REFUNDED';
 }
 
 function parseEventTime(raw?: string): Date | null {
@@ -721,6 +761,7 @@ export class ShippingService {
             shipment: true,
             items: true,
             payments: { include: { transactions: true } },
+            statusHistory: { select: { status: true } },
           },
         });
         if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
@@ -1002,6 +1043,7 @@ export class ShippingService {
           shipment: true,
           items: true,
           payments: { include: { transactions: true } },
+          statusHistory: { select: { status: true } },
         },
       });
       if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
@@ -1780,17 +1822,7 @@ export class ShippingService {
 
   private async findOrderRefundActivity(
     tx: Prisma.TransactionClient,
-    order: {
-      id: string;
-      payments?: Array<{
-        id?: string;
-        status?: string;
-        transactions?: Array<{
-          externalTransactionId?: string | null;
-          status?: string | null;
-        }>;
-      }>;
-    },
+    order: { id: string } & OrderRefundCheckInput,
   ): Promise<'PENDING_REFUND' | 'REFUNDED' | null> {
     const fromIncluded = hasOrderRefundActivity(order);
     if (fromIncluded) return fromIncluded;
@@ -1819,13 +1851,6 @@ export class ShippingService {
   private assertOrderReadyForShipment(
     order: {
       status: string;
-      payments?: Array<{
-        status?: string;
-        transactions?: Array<{
-          externalTransactionId?: string | null;
-          status?: string | null;
-        }>;
-      }>;
       shipment: {
         status: string;
         isMock?: boolean;
@@ -1833,7 +1858,7 @@ export class ShippingService {
         carrierStatus?: string | null;
         updatedAt?: Date;
       } | null;
-    },
+    } & OrderRefundCheckInput,
     allowGhnIntentReconcile = false,
   ) {
     if (
