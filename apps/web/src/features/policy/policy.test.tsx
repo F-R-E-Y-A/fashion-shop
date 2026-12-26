@@ -1,6 +1,10 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { type ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { DEFAULT_PUBLIC_SHOP_SETTINGS, settingsKeys } from '@/features/settings';
 
 import { ANALYTICS_SCRIPT_ATTR } from './analytics.js';
 import { ContactPage } from './ContactPage.js';
@@ -21,6 +25,27 @@ import {
 
 const TEST_ANALYTICS_URL = 'https://analytics.example.test/pixel.js';
 
+function renderWithQuery(
+  ui: ReactNode,
+  route = '/',
+  settingsOverride?: Partial<typeof DEFAULT_PUBLIC_SHOP_SETTINGS>,
+) {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  if (settingsOverride) {
+    client.setQueryData(settingsKeys.public(), {
+      ...DEFAULT_PUBLIC_SHOP_SETTINGS,
+      ...settingsOverride,
+    });
+  }
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe('HT-06 Trang chính sách, cookie và analytics gating', () => {
   beforeEach(() => {
     clearCookieConsent();
@@ -29,6 +54,7 @@ describe('HT-06 Trang chính sách, cookie và analytics gating', () => {
   afterEach(() => {
     cleanup();
     clearCookieConsent();
+    vi.restoreAllMocks();
   });
 
   it('HT-06/AC3 khách từ chối cookie thì không tải script analytics; chỉ nạp sau khi đồng ý và gỡ khi thu hồi', () => {
@@ -88,12 +114,45 @@ describe('HT-06 Trang chính sách, cookie và analytics gating', () => {
     ];
 
     for (const item of pages) {
-      const { container, unmount } = render(
-        <MemoryRouter initialEntries={[item.route]}>{item.el}</MemoryRouter>,
-      );
+      const { container, unmount } = renderWithQuery(item.el, item.route);
       expect(screen.getByRole('heading', { level: 1, name: item.heading })).toBeVisible();
       expect(container.textContent).not.toMatch(/đổi hàng|đổi\/trả|đổi trả/i);
       unmount();
     }
+  });
+
+  it('đọc động tên cửa hàng, hotline và ngưỡng miễn phí giao hàng từ usePublicShopSettings', () => {
+    const liveSettings = {
+      shopName: 'FREYA Flagship',
+      hotline: '1900 9999',
+      freeShipThreshold: '600000',
+      memberFreeShipThreshold: '300000',
+    };
+
+    const contact = renderWithQuery(<ContactPage />, '/lien-he', liveSettings);
+    expect(screen.getByText(/FREYA Flagship/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '1900 9999' })).toHaveAttribute('href', 'tel:19009999');
+    contact.unmount();
+
+    const shipping = renderWithQuery(<ShippingPolicyPage />, '/chinh-sach/giao-hang', liveSettings);
+    expect(screen.getByText(/600\.000/)).toBeInTheDocument();
+    expect(screen.getByText(/300\.000/)).toBeInTheDocument();
+    shipping.unmount();
+
+    const faq = renderWithQuery(<FaqPage />, '/hoi-dap', liveSettings);
+    fireEvent.click(
+      screen.getByRole('button', { name: /Đơn hàng bao nhiêu thì được miễn phí giao hàng/ }),
+    );
+    expect(screen.getByText(/600\.000/)).toBeInTheDocument();
+    expect(screen.getByText(/300\.000/)).toBeInTheDocument();
+    faq.unmount();
+
+    const returns = renderWithQuery(<ReturnPolicyPage />, '/chinh-sach/tra-hang', liveSettings);
+    expect(screen.getAllByText(/FREYA Flagship/).length).toBeGreaterThan(0);
+    returns.unmount();
+
+    const terms = renderWithQuery(<TermsPage />, '/chinh-sach/dieu-khoan', liveSettings);
+    expect(screen.getByText(/FREYA Flagship/)).toBeInTheDocument();
+    terms.unmount();
   });
 });

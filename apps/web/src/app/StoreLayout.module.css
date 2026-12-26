@@ -516,26 +516,46 @@
 /* Man hep da dang nhap co du chuong, gio co so, avatar: thu gon khoang dem de khong tran ngang o 360px. */
 @media (max-width: 520px) {
   .brand {
-    gap: 8px;
-    padding: 0 12px;
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .brandSymbol {
+    height: 24px;
   }
   .wordmark {
-    height: 13px;
+    height: 11px;
   }
   .loginLink {
-    display: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .registerBtn {
+    min-height: 36px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+    white-space: nowrap;
   }
   .cart {
-    padding: 0 10px;
+    padding: 0 8px;
   }
   .account {
-    gap: 8px;
-    padding: 0 8px 0 4px;
+    gap: 4px;
+    padding: 0 8px 0 2px;
   }
   .accountButton {
     padding: 4px;
   }
   .chevron {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .wordmark {
     display: none;
   }
 }

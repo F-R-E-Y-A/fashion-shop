@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { StoreLayout } from './StoreLayout.js';
 
@@ -85,6 +88,10 @@ function renderStore(path: string) {
 }
 
 describe('StoreLayout PH-03 announcement & footer shop info', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('hiển thị thanh thông báo phía TRƯỚC header ở trang chủ để không bị header đè, kèm hotline và MST ở chân trang', () => {
     renderStore('/');
 
@@ -102,5 +109,14 @@ describe('StoreLayout PH-03 announcement & footer shop info', () => {
   it('ẩn thanh thông báo đầu trang chủ trên các trang phụ như /tim-kiem', () => {
     renderStore('/tim-kiem');
     expect(screen.queryByRole('region', { name: 'Thông báo cửa hàng' })).not.toBeInTheDocument();
+  });
+
+  it('luôn giữ nút Đăng nhập hiển thị cùng Đăng ký trên header cả ở màn hình nhỏ <= 520px', () => {
+    renderStore('/');
+    expect(screen.getByRole('link', { name: 'Đăng nhập' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Đăng ký' })).toHaveAttribute('href', '/register');
+
+    const css = readFileSync(path.resolve(process.cwd(), 'src/app/StoreLayout.module.css'), 'utf8');
+    expect(css).not.toMatch(/\.loginLink\s*\{[^}]*display\s*:\s*none/s);
   });
 });

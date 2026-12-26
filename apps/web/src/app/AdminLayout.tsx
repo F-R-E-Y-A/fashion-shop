@@ -48,7 +48,10 @@ function resolveAdminBreadcrumb(pathname: string): {
       };
     }
   }
-  return { section: 'Tổng quan', sectionPath: '/admin' };
+  if (pathname === '/admin' || pathname === '/admin/') {
+    return { section: 'Tổng quan', sectionPath: '/admin' };
+  }
+  return { section: 'Không tìm thấy trang', sectionPath: '/admin' };
 }
 
 function readSoftTheme(): boolean {
@@ -57,6 +60,21 @@ function readSoftTheme(): boolean {
   } catch {
     return false;
   }
+}
+
+export function AdminNotFoundPage() {
+  return (
+    <section className={styles.notFound} aria-labelledby="admin-not-found-title">
+      <p className={styles.notFoundEyebrow}>Lỗi 404</p>
+      <h1 id="admin-not-found-title" className={styles.notFoundTitle}>
+        Không tìm thấy trang quản trị
+      </h1>
+      <p className={styles.notFoundText}>Đường dẫn quản trị này không tồn tại hoặc đã thay đổi.</p>
+      <Link className={styles.notFoundAction} to="/admin">
+        Về tổng quan
+      </Link>
+    </section>
+  );
 }
 
 /** RequireAdmin bọc ngoài layout; giữ toàn bộ kiểm quyền và request trong feature hiện có. */

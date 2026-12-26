@@ -3,19 +3,20 @@ import { Link } from 'react-router-dom';
 import { formatPrice } from '@/core';
 
 import { openCookiePreferences } from './cookie-consent.js';
-import { SHOP_POLICY_INFO } from './policy-shop-info.js';
+import { useShopPolicyInfo } from './policy-shop-info.js';
 import { PolicyLayout } from './PolicyLayout.js';
 import styles from './PolicyPages.module.css';
 
 export function ReturnPolicyPage() {
+  const shopInfo = useShopPolicyInfo();
   return (
     <PolicyLayout
       eyebrow="CHÍNH SÁCH"
       title="Chính sách trả hàng và hoàn tiền"
-      lead={`Áp dụng cho đơn hàng đặt tại ${SHOP_POLICY_INFO.shopName} trong vòng ${SHOP_POLICY_INFO.returnWindowDays} ngày kể từ thời điểm giao hàng thành công.`}
+      lead={`Áp dụng cho đơn hàng đặt tại ${shopInfo.shopName} trong vòng ${shopInfo.returnWindowDays} ngày kể từ thời điểm giao hàng thành công.`}
     >
       <div className={styles.highlight}>
-        <strong>Lưu ý quan trọng:</strong> {SHOP_POLICY_INFO.shopName} hiện chỉ hỗ trợ{' '}
+        <strong>Lưu ý quan trọng:</strong> {shopInfo.shopName} hiện chỉ hỗ trợ{' '}
         <strong>trả hàng và hoàn tiền</strong> (không áp dụng hoán sản phẩm trực tiếp sang mẫu hay
         cỡ khác). Nếu bạn muốn chọn cỡ hoặc màu khác, vui lòng gửi yêu cầu trả hàng để nhận hoàn
         tiền và đặt đơn mới.
@@ -25,9 +26,8 @@ export function ReturnPolicyPage() {
         <h2 className={styles.sectionTitle}>1. Thời hạn và điều kiện áp dụng</h2>
         <ul>
           <li>
-            Yêu cầu trả hàng được gửi trong vòng{' '}
-            <strong>{SHOP_POLICY_INFO.returnWindowDays} ngày</strong> kể từ khi đơn hàng chuyển
-            trạng thái Đã giao.
+            Yêu cầu trả hàng được gửi trong vòng <strong>{shopInfo.returnWindowDays} ngày</strong>{' '}
+            kể từ khi đơn hàng chuyển trạng thái Đã giao.
           </li>
           <li>
             Sản phẩm còn nguyên tem mác, chưa qua giặt ủi, chưa sử dụng và còn đủ phụ kiện kèm theo.
@@ -75,6 +75,10 @@ export function ReturnPolicyPage() {
 }
 
 export function ShippingPolicyPage() {
+  const shopInfo = useShopPolicyInfo();
+  const hasMemberThreshold =
+    Number(shopInfo.memberFreeShipThreshold) > 0 &&
+    Number(shopInfo.memberFreeShipThreshold) < Number(shopInfo.freeShipThreshold);
   return (
     <PolicyLayout
       eyebrow="CHÍNH SÁCH"
@@ -86,7 +90,15 @@ export function ShippingPolicyPage() {
         <ul>
           <li>
             Miễn phí vận chuyển cho đơn hàng có giá trị tiền hàng sau khuyến mãi từ{' '}
-            <strong>{formatPrice(SHOP_POLICY_INFO.freeShipThreshold)}</strong> trở lên.
+            <strong>{formatPrice(shopInfo.freeShipThreshold)}</strong> trở lên
+            {hasMemberThreshold && (
+              <>
+                {' '}
+                (thành viên đăng nhập được miễn phí từ{' '}
+                <strong>{formatPrice(shopInfo.memberFreeShipThreshold)}</strong>)
+              </>
+            )}
+            .
           </li>
           <li>
             Với đơn dưới mức trên, phí vận chuyển được tính theo địa chỉ giao hàng và hiển thị minh
@@ -180,11 +192,12 @@ export function PrivacyPolicyPage() {
 }
 
 export function TermsPage() {
+  const shopInfo = useShopPolicyInfo();
   return (
     <PolicyLayout
       eyebrow="PHÁP LÝ"
       title="Điều khoản sử dụng"
-      lead={`Các quy định chung khi truy cập và mua sắm trên website ${SHOP_POLICY_INFO.shopName}.`}
+      lead={`Các quy định chung khi truy cập và mua sắm trên website ${shopInfo.shopName}.`}
     >
       <section>
         <h2 className={styles.sectionTitle}>1. Tài khoản người dùng</h2>
