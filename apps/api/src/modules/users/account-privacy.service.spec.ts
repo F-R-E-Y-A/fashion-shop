@@ -23,6 +23,9 @@ function createMocks() {
       count: vi.fn().mockResolvedValue(0),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    refund: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     review: {
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -38,6 +41,8 @@ function createMocks() {
     notificationPreference: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
     otpCode: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     passwordResetGrant: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    userOAuthAccount: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    userRecoveryCode: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     userRole: { deleteMany: vi.fn().mockResolvedValue({ count: 1 }) },
     refreshToken: { updateMany: vi.fn().mockResolvedValue({ count: 2 }) },
     auditLog: { create: vi.fn().mockResolvedValue({}) },
@@ -236,9 +241,25 @@ describe('AccountPrivacyService (HT-06 viec 90)', () => {
     const res = await service.deleteMyAccount(USER_ID, 'Pass1234');
 
     expect(res).toEqual({ deleted: true, anonymizedOrdersCount: 2 });
+    expect(tx.refund.updateMany).toHaveBeenCalledWith({
+      where: {
+        OR: [{ returnRequest: { userId: USER_ID } }, { payment: { order: { userId: USER_ID } } }],
+      },
+      data: {
+        accountCipher: null,
+        accountIv: null,
+        accountTag: null,
+        accountLast4: null,
+        accountHolder: null,
+        bankBin: null,
+        eraseAfter: null,
+      },
+    });
     expect(orders.anonymizeUserOrders).toHaveBeenCalledWith(USER_ID, tx);
     expect(tx.address.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     expect(tx.cart.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+    expect(tx.userOAuthAccount.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
+    expect(tx.userRecoveryCode.deleteMany).toHaveBeenCalledWith({ where: { userId: USER_ID } });
     expect(tx.refreshToken.updateMany).toHaveBeenCalled();
     expect(tx.user.update).toHaveBeenCalledWith({
       where: { id: USER_ID },
@@ -248,9 +269,41 @@ describe('AccountPrivacyService (HT-06 viec 90)', () => {
         fullName: null,
         phone: null,
         avatarUrl: null,
+        totpEnabled: false,
+        totpSecretEncrypted: null,
+        totpEnabledAt: null,
         authVersion: { increment: 1 },
       }),
     });
     expect(tx.auditLog.create).toHaveBeenCalled();
+  });
+
+  it('exportMyData phan anh dung hasRefundBankAccount tu bang refunds ma hoa (ADR-168)', async () => {
+    const { service, prisma } = createMocks();
+    const now = new Date('2026-12-04T03:00:00.000Z');
+    prisma.user.findUnique.mockResolvedValue({
+      id: USER_ID,
+      email: 'khach@example.test',
+      fullName: 'Nguyễn Minh',
+      phone: '0901234567',
+      status: UserStatus.ACTIVE,
+      emailVerifiedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+    prisma.return.findMany.mockResolvedValue([
+      {
+        id: 'ret-encrypted',
+        status: 'COMPLETED',
+        reasonCode: 'DEFECTIVE',
+        reason: 'Lỗi đường may',
+        refundAccountNumber: null,
+        refunds: [{ accountCipher: 'cipher-blob', accountLast4: '6789' }],
+        createdAt: now,
+      },
+    ]);
+
+    const result = await service.exportMyData(USER_ID);
+    expect(result.returns[0]?.hasRefundBankAccount).toBe(true);
   });
 });

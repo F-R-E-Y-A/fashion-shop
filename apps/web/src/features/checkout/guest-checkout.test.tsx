@@ -495,4 +495,46 @@ describe('ADR-236 thanh toán không cần tài khoản', () => {
     expect(screen.queryByTestId('guest-save-order')).not.toBeInTheDocument();
     expect(sessionStorage.getItem('freya:guest-order:dismissed:o1')).toBe('1');
   });
+
+  it('xem trước đơn khách lỗi ưu đãi (DISCOUNT_INVALID): xóa báo giá cũ, khóa nút đặt và hiện nút bỏ ưu đãi', async () => {
+    applied.current = { kind: 'PROMOTION', id: 'p-expired' };
+    apiPost.mockRejectedValueOnce(
+      new ApiError({
+        statusCode: 400,
+        code: 'DISCOUNT_INVALID',
+        message: 'Chương trình khuyến mãi đã hết hạn',
+        path: '/api/checkout/guest/preview',
+        timestamp: '2026-12-26T00:00:00.000Z',
+      }),
+    );
+
+    show('/thanh-toan');
+    fillGuest();
+
+    expect(await screen.findByText('Chương trình khuyến mãi đã hết hạn')).toBeInTheDocument();
+    const dropBtn = screen.getByRole('button', { name: 'Bỏ ưu đãi và tính lại' });
+    expect(dropBtn).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi đồng ý/ }));
+    expect(screen.getByRole('button', { name: /Xác nhận/ })).toBeDisabled();
+
+    apiPost.mockResolvedValue(quote);
+    fireEvent.click(dropBtn);
+    await waitFor(() => expect(removePromotion).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Áo thử')).toBeInTheDocument();
+  });
+
+  it('xem trước đơn khách lỗi tạm thời: hiện nút Tính lại đơn và khóa đặt hàng tới khi báo giá hợp lệ', async () => {
+    apiPost.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(quote);
+
+    show('/thanh-toan');
+    fillGuest();
+
+    const retryBtn = await screen.findByRole('button', { name: 'Tính lại đơn' });
+    fireEvent.click(screen.getByRole('checkbox', { name: /Tôi đồng ý/ }));
+    expect(screen.getByRole('button', { name: /Xác nhận/ })).toBeDisabled();
+
+    fireEvent.click(retryBtn);
+    expect(await screen.findByText('Áo thử')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xác nhận đặt hàng (COD)' })).toBeEnabled();
+  });
 });

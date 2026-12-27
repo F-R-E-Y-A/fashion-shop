@@ -101,6 +101,7 @@ export class AccountPrivacyService {
           reasonCode: true,
           reason: true,
           refundAccountNumber: true,
+          refunds: { select: { accountCipher: true, accountLast4: true } },
           createdAt: true,
         },
       }),
@@ -162,7 +163,9 @@ export class AccountPrivacyService {
         status: ret.status,
         reasonCode: ret.reasonCode,
         reason: ret.reason,
-        hasRefundBankAccount: Boolean(ret.refundAccountNumber),
+        hasRefundBankAccount: Boolean(
+          ret.refundAccountNumber || ret.refunds?.some((r) => r.accountCipher || r.accountLast4),
+        ),
         createdAt: ret.createdAt.toISOString(),
       })),
       mutedNotificationTypes: preferences.map((p) => p.type),
@@ -259,6 +262,22 @@ export class AccountPrivacyService {
         return { status: 'ACTIVE_RETURNS_EXIST' };
       }
 
+      // Xoa so tai khoan hoan tien ma hoa tren bang refunds (ADR-168) truoc khi go userId khoi don/tra hang.
+      await tx.refund.updateMany({
+        where: {
+          OR: [{ returnRequest: { userId } }, { payment: { order: { userId } } }],
+        },
+        data: {
+          accountCipher: null,
+          accountIv: null,
+          accountTag: null,
+          accountLast4: null,
+          accountHolder: null,
+          bankBin: null,
+          eraseAfter: null,
+        },
+      });
+
       const anonymizedOrdersCount = await this.orders.anonymizeUserOrders(userId, tx);
 
       await tx.return.updateMany({
@@ -289,6 +308,8 @@ export class AccountPrivacyService {
       await tx.notificationPreference.deleteMany({ where: { userId } });
       await tx.otpCode.deleteMany({ where: { OR: [{ userId }, { email: locked.email }] } });
       await tx.passwordResetGrant.deleteMany({ where: { userId } });
+      await tx.userOAuthAccount.deleteMany({ where: { userId } });
+      await tx.userRecoveryCode.deleteMany({ where: { userId } });
       await tx.userRole.deleteMany({ where: { userId } });
 
       await tx.refreshToken.updateMany({
@@ -305,6 +326,9 @@ export class AccountPrivacyService {
           fullName: null,
           phone: null,
           avatarUrl: null,
+          totpEnabled: false,
+          totpSecretEncrypted: null,
+          totpEnabledAt: null,
           authVersion: { increment: 1 },
         },
       });

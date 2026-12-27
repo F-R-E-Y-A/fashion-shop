@@ -7,12 +7,21 @@ import { PolicyLayout } from './PolicyLayout.js';
 import styles from './PolicyPages.module.css';
 
 function buildFaqItems(shopInfo: ShopPolicyInfo) {
-  const hasMemberThreshold =
-    Number(shopInfo.memberFreeShipThreshold) > 0 &&
-    Number(shopInfo.memberFreeShipThreshold) < Number(shopInfo.freeShipThreshold);
-  const shippingAnswer = hasMemberThreshold
-    ? `Đơn hàng có tiền hàng sau giảm giá từ ${formatPrice(shopInfo.freeShipThreshold)} trở lên được miễn phí vận chuyển (thành viên đăng nhập được miễn phí từ ${formatPrice(shopInfo.memberFreeShipThreshold)}). Phí giao hàng cụ thể luôn hiển thị rõ ở bước thanh toán trước khi xác nhận đặt đơn.`
-    : `Đơn hàng có tiền hàng sau giảm giá từ ${formatPrice(shopInfo.freeShipThreshold)} trở lên được miễn phí vận chuyển. Phí giao hàng cụ thể luôn hiển thị rõ ở bước thanh toán trước khi xác nhận đặt đơn.`;
+  const freeShip = Number(shopInfo.freeShipThreshold);
+  const memberFreeShip = Number(shopInfo.memberFreeShipThreshold);
+  const freeForAll = Number.isFinite(freeShip) && freeShip <= 0;
+  const hasLowerMemberThreshold =
+    !freeForAll && Number.isFinite(memberFreeShip) && memberFreeShip < freeShip;
+  const memberFreeForAll = hasLowerMemberThreshold && memberFreeShip <= 0;
+  const shippingAnswer = freeForAll
+    ? 'Cửa hàng hiện miễn phí vận chuyển cho mọi đơn hàng.'
+    : hasLowerMemberThreshold
+      ? `Đơn hàng có tiền hàng sau giảm giá từ ${formatPrice(shopInfo.freeShipThreshold)} trở lên được miễn phí vận chuyển (${
+          memberFreeForAll
+            ? 'thành viên đăng nhập được miễn phí mọi đơn'
+            : `thành viên đăng nhập được miễn phí từ ${formatPrice(shopInfo.memberFreeShipThreshold)}`
+        }). Phí giao hàng cụ thể luôn hiển thị rõ ở bước thanh toán trước khi xác nhận đặt đơn.`
+      : `Đơn hàng có tiền hàng sau giảm giá từ ${formatPrice(shopInfo.freeShipThreshold)} trở lên được miễn phí vận chuyển. Phí giao hàng cụ thể luôn hiển thị rõ ở bước thanh toán trước khi xác nhận đặt đơn.`;
 
   return [
     {

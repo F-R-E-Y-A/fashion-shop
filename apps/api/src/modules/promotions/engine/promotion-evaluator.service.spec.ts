@@ -82,4 +82,25 @@ describe('PromotionEvaluatorService', () => {
     expect(result.eligible).toBe(false);
     expect(result.reason).toContain('khách hàng mới');
   });
+
+  it('từ chối khi khuyến mãi bậc thang (TIERED) chưa đạt bậc thấp nhất nên số tiền giảm bằng 0', async () => {
+    const candidate: PromotionCandidate = {
+      id: 'promo-tiered',
+      name: 'Giảm theo bậc đơn lớn',
+      discountType: DiscountType.FIXED_AMOUNT,
+      discountValue: '0',
+      conditions: {
+        type: 'TIERED',
+        tiers: [
+          { minAmount: '1000000', discount: '100000' },
+          { minAmount: '2000000', discount: '250000' },
+        ],
+      },
+    };
+
+    const result = await service.evaluateCandidate(candidate, context);
+    expect(result.eligible).toBe(false);
+    expect(result.evaluated).toBeUndefined();
+    expect(result.reason).toBeTruthy();
+  });
 });

@@ -75,6 +75,12 @@ export class PromotionEvaluatorService {
       discountAmount = maxDiscount;
     }
     discountAmount = Decimal.min(Decimal.max(discountAmount, new Decimal(0)), context.subtotal);
+    if (discountAmount.lte(0)) {
+      return {
+        eligible: false,
+        reason: 'Chưa đạt điều kiện mức giảm của chương trình khuyến mãi',
+      };
+    }
     const finalAmount = context.subtotal.sub(discountAmount);
 
     return {

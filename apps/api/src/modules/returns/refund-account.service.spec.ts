@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 
+import { NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 import type { PrismaService } from '../../infra/prisma/prisma.service.js';
 import { RefundAccountService } from './refund-account.service.js';
@@ -26,4 +27,22 @@ it('UC-14.3/AC15 mã hóa, giải mã, chặn sai khóa, sửa dữ liệu và t
   expect(missing.enabled).toBe(false);
   expect(() => missing.encrypt('x', account)).toThrow('đang tắt');
   expect(() => good.decrypt({ ...row, eraseAfter: new Date(0) })).toThrow();
+});
+
+it('reveal trả 404 NotFoundException thay vì 500 khi không tìm thấy khoản hoàn tiền', async () => {
+  const tx = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
+    refund: { findUnique: vi.fn().mockResolvedValue(null) },
+  };
+  const prisma = {
+    $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+  } as unknown as PrismaService;
+  const svc = new RefundAccountService(
+    new ConfigService({ REFUND_ACCOUNT_KEY: randomBytes(32).toString('base64') }),
+    prisma,
+  );
+
+  await expect(
+    svc.reveal('00000000-0000-4000-8000-000000000000', 'admin-1'),
+  ).rejects.toBeInstanceOf(NotFoundException);
 });

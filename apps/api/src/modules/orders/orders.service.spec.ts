@@ -340,4 +340,25 @@ describe('thông báo trong transaction, publish sau commit', () => {
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1' } }));
     expect(count).toHaveBeenCalledWith({ where: { userId: 'u1' } });
   });
+
+  it('anonymizeUserOrders thu hồi guestOrderToken của các đơn đã gắn trước khi gỡ userId', async () => {
+    const findMany = vi.fn().mockResolvedValue([
+      { id: 'ord-1', shippingAddressSnapshot: { recipientName: 'A', phone: '0901234567' } },
+      { id: 'ord-2', shippingAddressSnapshot: { recipientName: 'B', phone: '0901234567' } },
+    ]);
+    const deleteManyTokens = vi.fn().mockResolvedValue({ count: 2 });
+    const updateOrder = vi.fn().mockResolvedValue({});
+    const service = new OrdersService({} as never);
+
+    const count = await service.anonymizeUserOrders('u-1', {
+      order: { findMany, update: updateOrder },
+      guestOrderToken: { deleteMany: deleteManyTokens },
+    } as never);
+
+    expect(count).toBe(2);
+    expect(deleteManyTokens).toHaveBeenCalledWith({
+      where: { orderId: { in: ['ord-1', 'ord-2'] } },
+    });
+    expect(updateOrder).toHaveBeenCalledTimes(2);
+  });
 });

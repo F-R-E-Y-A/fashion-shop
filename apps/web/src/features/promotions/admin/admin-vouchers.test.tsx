@@ -609,10 +609,23 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       );
     });
 
-    it('Chi tiết voucher: xử lý xung đột đồng thời CAS 409 giữ draft và cho phép nạp lại dữ liệu máy chủ', async () => {
+    it('Chi tiết voucher: xử lý xung đột đồng thời CAS 409 giữ draft và nạp lại dữ liệu mới nhất từ máy chủ để lưu tiếp', async () => {
       const backend = setupBackend();
+      const newerUpdatedAt = '2026-06-05T08:00:00.000Z';
+      let conflictTriggered = false;
       backend.state.override = (r) => {
-        if (r.path === `/api/admin/vouchers/${sampleVoucher1.id}` && r.method === 'PATCH') {
+        if (
+          r.path === `/api/admin/vouchers/${sampleVoucher1.id}` &&
+          r.method === 'PATCH' &&
+          !conflictTriggered
+        ) {
+          conflictTriggered = true;
+          // Phiên khác đã sửa voucher trên máy chủ
+          backend.state.vouchers[0] = {
+            ...backend.state.vouchers[0]!,
+            discountValue: '25',
+            updatedAt: newerUpdatedAt,
+          };
           return failure(409, 'Dữ liệu đã được chỉnh sửa bởi phiên khác');
         }
         return undefined;
@@ -637,9 +650,59 @@ describe('UC-10.2 Quản trị Voucher (Admin Vouchers - Issue #86)', () => {
       // Bản thảo vẫn còn nguyên trên ô input
       expect(discountInput).toHaveValue('30');
 
-      // Nhấn tải lại bản mới từ máy chủ
+      // Nhấn tải lại: phải gọi GET mới nhất từ máy chủ và đồng bộ cả discountValue lẫn expectedUpdatedAt
       await user.click(reloadBtn);
-      expect(discountInput).toHaveValue('20');
+      await waitFor(() => {
+        expect(discountInput).toHaveValue('25');
+      });
+
+      await user.clear(discountInput);
+      await user.type(discountInput, '28');
+      await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+      await waitFor(() => {
+        expect(screen.getByText('Đã cập nhật mã giảm giá thành công.')).toBeInTheDocument();
+      });
+      const patches = backend.requests.filter(
+        (r) => r.path === `/api/admin/vouchers/${sampleVoucher1.id}` && r.method === 'PATCH',
+      );
+      expect((patches.at(-1)?.body as { expectedUpdatedAt?: string })?.expectedUpdatedAt).toBe(
+        newerUpdatedAt,
+      );
+    });
+
+    it('Chi tiết voucher: 409 trùng mã (VOUCHER_CODE_EXISTS) chỉ báo lỗi trùng mã, không mở banner xung đột CAS', async () => {
+      const backend = setupBackend();
+      backend.state.override = (r) => {
+        if (r.path === `/api/admin/vouchers/${sampleVoucher1.id}` && r.method === 'PATCH') {
+          return reply(
+            {
+              statusCode: 409,
+              code: 'VOUCHER_CODE_EXISTS',
+              message: 'Mã giảm giá "WELCOME50K" đã tồn tại.',
+              path: r.path,
+              timestamp: new Date().toISOString(),
+            },
+            409,
+          );
+        }
+        return undefined;
+      };
+
+      const user = userEvent.setup();
+      mountVouchers(`/admin/vouchers/${sampleVoucher1.id}`);
+
+      await screen.findByRole('heading', { name: 'SUMMER20' });
+      const codeInput = screen.getByLabelText(/Mã giảm giá/);
+      await user.clear(codeInput);
+      await user.type(codeInput, 'WELCOME50K');
+
+      await user.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+      expect(await screen.findByText('Mã giảm giá "WELCOME50K" đã tồn tại.')).toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Tải lại dữ liệu máy chủ' }),
+      ).not.toBeInTheDocument();
     });
 
     it('Regression P1 #1: Không sửa ngày thì giữ nguyên ISO gốc có ms; sửa trường khác không làm lệch giờ UTC+7', async () => {

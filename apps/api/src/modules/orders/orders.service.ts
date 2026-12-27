@@ -712,6 +712,12 @@ export class OrdersService {
       where: { userId },
       select: { id: true, shippingAddressSnapshot: true },
     });
+    if (rows.length > 0) {
+      // Thu hoi ma truy cap don khach cu (neu don tung duoc gan tu don khach) de go userId khong mo lai quyen doc.
+      await tx.guestOrderToken.deleteMany({
+        where: { orderId: { in: rows.map((row) => row.id) } },
+      });
+    }
     for (const row of rows) {
       await tx.order.update({
         where: { id: row.id },

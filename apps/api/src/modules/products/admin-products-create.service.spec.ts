@@ -528,4 +528,53 @@ describe('AdminProductsService — Tạo sản phẩm mới (Đợt 4, UC-04.2/A
       NotFoundException,
     );
   });
+
+  it('importProductsCsv cấp styleNumber tự tăng khi tạo sản phẩm mới', async () => {
+    const csvTx = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      $queryRaw: vi.fn().mockResolvedValue([{ next: 777 }]),
+      category: {
+        findUnique: vi
+          .fn()
+          .mockResolvedValueOnce({ id: categoryId, parentId: null })
+          .mockResolvedValueOnce({ id: categoryId, parentId: null, _count: { children: 0 } }),
+      },
+      product: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({ id: productId }),
+      },
+      productVariant: {
+        create: vi.fn().mockResolvedValue({ id: variantId }),
+      },
+      auditLog: {
+        create: vi.fn().mockResolvedValue({}),
+      },
+    };
+    const csvPrisma = {
+      $transaction: vi.fn(async (fn: (txClient: unknown) => unknown) => fn(csvTx)),
+      category: {
+        findMany: vi.fn().mockResolvedValue([{ id: categoryId, slug: 'ao-so-mi', parentId: null }]),
+      },
+      brand: { findMany: vi.fn().mockResolvedValue([]) },
+      color: { findMany: vi.fn().mockResolvedValue([{ id: colorId, code: 'den' }]) },
+      size: { findMany: vi.fn().mockResolvedValue([{ id: sizeId, code: 'M' }]) },
+      product: { findMany: vi.fn().mockResolvedValue([]) },
+      productVariant: { findMany: vi.fn().mockResolvedValue([]) },
+    };
+    const csvService = new AdminProductsService(csvPrisma as unknown as PrismaService);
+
+    const res = await csvService.importProductsCsv(actorId, {
+      csv: 'name,slug,category_slug,sku,color_code,size_code,list_price\nÁo CSV,ao-csv,ao-so-mi,CSV-SKU-1,den,M,250000',
+    });
+
+    expect(res.createdCount).toBe(1);
+    expect(csvTx.product.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          slug: 'ao-csv',
+          styleNumber: 777,
+        }),
+      }),
+    );
+  });
 });

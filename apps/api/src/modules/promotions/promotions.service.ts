@@ -538,6 +538,8 @@ export class PromotionsService {
         status: VoucherStatus.ACTIVE,
         // ADR-243: ma chao mung chi dung cho don dau tien, khong nhac toi moi khach.
         isWelcome: false,
+        // ADR-168: voucher hoan tien (HT-*) la ma rieng cho tung khach, khong phat thong bao chung.
+        refunds: { none: {} },
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         endsAt: { gt: now, lte: deadline },
       },
@@ -633,6 +635,7 @@ export class PromotionsService {
       where: {
         isWelcome: true,
         status: VoucherStatus.ACTIVE,
+        refunds: { none: {} },
         AND: [
           { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
           { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
@@ -955,7 +958,10 @@ export class PromotionsService {
         if (normalizedCode !== existing.code) {
           const dup = await tx.voucher.findUnique({ where: { code: normalizedCode } });
           if (dup) {
-            throw new ConflictException(`Mã giảm giá ${normalizedCode} đã tồn tại`);
+            throw new ConflictException({
+              error: 'VOUCHER_CODE_EXISTS',
+              message: `Mã giảm giá ${normalizedCode} đã tồn tại`,
+            });
           }
         }
       }

@@ -4,6 +4,7 @@ import {
   BadRequestException,
   Injectable,
   Logger,
+  NotFoundException,
   type OnModuleDestroy,
   type OnModuleInit,
   ServiceUnavailableException,
@@ -100,13 +101,14 @@ export class RefundAccountService implements OnModuleInit, OnModuleDestroy {
   async reveal(id: string, actor: string) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM refunds WHERE id=${id}::uuid FOR UPDATE`;
-      const refund = await tx.refund.findUniqueOrThrow({
+      const refund = await tx.refund.findUnique({
         where: { id },
         include: {
           returnRequest: { select: { status: true } },
           payment: { select: { order: { select: { orderCode: true } } } },
         },
       });
+      if (!refund) throw new NotFoundException('Không tìm thấy khoản hoàn tiền.');
       if (
         refund.channel !== 'BANK_TRANSFER' ||
         refund.status !== 'PENDING' ||

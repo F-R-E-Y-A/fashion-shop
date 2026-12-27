@@ -466,9 +466,11 @@ function AdminReturnDetail() {
                     <dd>
                       {awaitingGateway
                         ? 'Chờ đối soát lệnh hoàn qua cổng'
-                        : bank
-                          ? `Chuyển khoản thủ công${data.paymentGateway === 'COD' ? ' (đơn COD)' : ''}`
-                          : `Về ${GATEWAY_NAMES[data.paymentGateway ?? ''] ?? 'cổng đã thanh toán'}`}
+                        : data.refundMethod === 'VOUCHER'
+                          ? 'Mã giảm giá (Voucher)'
+                          : bank
+                            ? `Chuyển khoản thủ công${data.paymentGateway === 'COD' ? ' (đơn COD)' : ''}`
+                            : `Về ${GATEWAY_NAMES[data.paymentGateway ?? ''] ?? 'cổng đã thanh toán'}`}
                     </dd>
                   </div>
                   <div>

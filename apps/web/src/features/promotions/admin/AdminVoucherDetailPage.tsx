@@ -105,6 +105,7 @@ export function AdminVoucherDetailPage() {
   const scopedFormNotice = formNotice?.scope === sessionScope ? formNotice : null;
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [hasConflict, setHasConflict] = useState(false);
+  const [reloadingServer, setReloadingServer] = useState(false);
   const [rechecking, setRechecking] = useState(false);
 
   const formNoticeRef = useRef<HTMLDivElement>(null);
@@ -514,6 +515,16 @@ export function AdminVoucherDetailPage() {
       }
 
       if (err instanceof ApiError && err.body.statusCode === 409) {
+        const isDuplicateCode =
+          err.body.code === 'VOUCHER_CODE_EXISTS' || /đã tồn tại/i.test(err.message);
+        if (isDuplicateCode) {
+          setHasConflict(false);
+          setFormNotice({
+            text: err.message || 'Mã giảm giá đã tồn tại.',
+            error: true,
+          });
+          return;
+        }
         setHasConflict(true);
         setFormNotice({
           text: 'Mã giảm giá đã được cập nhật bởi quản trị viên khác. Dữ liệu mới nhất trên máy chủ đã thay đổi; bản thảo của bạn được giữ lại để đối chiếu.',
@@ -548,24 +559,38 @@ export function AdminVoucherDetailPage() {
     }
   }
 
-  function handleResetToServer() {
-    if (!voucher) return;
-    setBaseSnapshot(voucher);
-    setExpectedToken(voucher.updatedAt);
-    setCode(voucher.code);
-    setStatus(voucher.status);
-    setDiscountType(voucher.discountType);
-    setDiscountValue(voucher.discountValue);
-    setMaxDiscountAmount(voucher.maxDiscountAmount ?? '');
-    setMinOrderAmount(voucher.minOrderAmount ?? '');
-    setUsageLimit(voucher.usageLimit !== null ? String(voucher.usageLimit) : '');
-    setPerUserLimit(voucher.perUserLimit !== null ? String(voucher.perUserLimit) : '');
-    setIsWelcome(voucher.isWelcome ?? false);
-    setStartsAt(utcIsoToLocalDateTimeLocal(voucher.startsAt));
-    setEndsAt(utcIsoToLocalDateTimeLocal(voucher.endsAt));
-    setDirtyFields(new Set());
-    setHasConflict(false);
-    setFormNotice({ text: 'Đã nạp lại dữ liệu mới nhất từ máy chủ.' });
+  async function handleResetToServer() {
+    setReloadingServer(true);
+    try {
+      const refreshed = await result.refetch();
+      const latest = refreshed.data;
+      if (refreshed.isError || !latest) {
+        setFormNotice({
+          text: 'Không tải được dữ liệu mới nhất từ máy chủ. Vui lòng thử lại.',
+          error: true,
+        });
+        return;
+      }
+      setLastKnownVoucher(latest);
+      setBaseSnapshot(latest);
+      setExpectedToken(latest.updatedAt);
+      setCode(latest.code);
+      setStatus(latest.status);
+      setDiscountType(latest.discountType);
+      setDiscountValue(latest.discountValue);
+      setMaxDiscountAmount(latest.maxDiscountAmount ?? '');
+      setMinOrderAmount(latest.minOrderAmount ?? '');
+      setUsageLimit(latest.usageLimit !== null ? String(latest.usageLimit) : '');
+      setPerUserLimit(latest.perUserLimit !== null ? String(latest.perUserLimit) : '');
+      setIsWelcome(latest.isWelcome ?? false);
+      setStartsAt(utcIsoToLocalDateTimeLocal(latest.startsAt));
+      setEndsAt(utcIsoToLocalDateTimeLocal(latest.endsAt));
+      setDirtyFields(new Set());
+      setHasConflict(false);
+      setFormNotice({ text: 'Đã nạp lại dữ liệu mới nhất từ máy chủ.' });
+    } finally {
+      setReloadingServer(false);
+    }
   }
 
   const activeNotice =
@@ -682,8 +707,13 @@ export function AdminVoucherDetailPage() {
           <span>
             Máy chủ đã có phiên bản mới hơn. Bản thảo của bạn vẫn đang được giữ lại trên màn hình.
           </span>
-          <button type="button" className={styles.secondaryButton} onClick={handleResetToServer}>
-            Tải lại dữ liệu máy chủ
+          <button
+            type="button"
+            className={styles.secondaryButton}
+            onClick={() => void handleResetToServer()}
+            disabled={reloadingServer}
+          >
+            {reloadingServer ? 'Đang tải lại…' : 'Tải lại dữ liệu máy chủ'}
           </button>
         </div>
       )}

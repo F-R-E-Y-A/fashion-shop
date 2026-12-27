@@ -2188,6 +2188,7 @@ export class AdminProductsService {
                 brandId: primary.brandId,
                 name: primary.name,
                 slug,
+                styleNumber: await nextStyleNumber(tx),
                 description: primary.description,
                 material: primary.material,
                 careInstructions: primary.careInstructions,
