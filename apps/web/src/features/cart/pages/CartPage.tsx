@@ -28,6 +28,7 @@ import {
   switchCartItemVariant,
   updateCartItem,
 } from '../api/cart.api.js';
+import { useAddToCart } from '../api/useAddToCart.js';
 import { useCartMutation } from '../api/useCartMutation.js';
 import { useCartOffers } from '../api/useCartOffers.js';
 import { CartSuggestions } from '../components/CartSuggestions.js';
@@ -141,11 +142,15 @@ function VariantSwitch({
   item,
   pending,
   onConfirm,
+  onAdd,
+  onPreview,
   onCancel,
 }: {
   item: Cart['items'][number];
   pending: boolean;
   onConfirm: (toVariantId: string) => void;
+  onAdd: (variantId: string) => void;
+  onPreview: (imageUrl: string | null) => void;
   onCancel: () => void;
 }) {
   const product = useQuery({
@@ -179,6 +184,10 @@ function VariantSwitch({
       pending={pending}
       showStockBySize
       onConfirm={onConfirm}
+      onAdd={onAdd}
+      onColorChange={(code) =>
+        onPreview(product.data.images.find((image) => image.colorCode === code)?.url ?? null)
+      }
       onCancel={onCancel}
     />
   );
@@ -190,6 +199,7 @@ function CartItemRow({
   onRemove,
   onSelect,
   onSwitch,
+  onAddVariant,
   onAcceptPrice,
   editing,
   onEdit,
@@ -201,6 +211,7 @@ function CartItemRow({
   onRemove: (variantId: string) => void;
   onSelect: (variantId: string, selected: boolean) => void;
   onSwitch: (variantId: string, toVariantId: string) => void;
+  onAddVariant: (variantId: string) => void;
   onAcceptPrice: (variantId: string, price: string) => void;
   editing: boolean;
   onEdit: (variantId: string | null) => void;
@@ -208,7 +219,11 @@ function CartItemRow({
   busy: boolean;
 }) {
   const toggleRef = useRef<HTMLButtonElement>(null);
+  // Anh cua mau khach dang xem trong bang doi phan loai; dong bang thi ve anh cua mon trong gio.
+  const [preview, setPreview] = useState<string | null>(null);
+  const imageUrl = (editing && preview) || item.imageUrl;
   const close = () => {
+    setPreview(null);
     onEdit(null);
     toggleRef.current?.focus();
   };
@@ -223,8 +238,8 @@ function CartItemRow({
           onChange={(event) => onSelect(item.variantId, event.target.checked)}
         />
       </label>
-      {item.imageUrl ? (
-        <img src={item.imageUrl} alt={item.name} className={styles.image} />
+      {imageUrl ? (
+        <img src={imageUrl} alt={item.name} className={styles.image} />
       ) : (
         <span className={styles.image} aria-hidden="true" />
       )}
@@ -243,7 +258,11 @@ function CartItemRow({
           aria-expanded={editing}
           aria-label={`Phân loại ${item.variantLabel}, bấm để đổi màu hoặc cỡ`}
           disabled={busy && !editing}
-          onClick={() => (editing ? close() : onEdit(item.variantId))}
+          onClick={() => {
+            if (editing) return close();
+            setPreview(null);
+            onEdit(item.variantId);
+          }}
         >
           {item.variantLabel} <LineIcon d="m6 9 6 6 6-6" />
         </button>
@@ -252,6 +271,8 @@ function CartItemRow({
             item={item}
             pending={switching}
             onConfirm={(toVariantId) => onSwitch(item.variantId, toVariantId)}
+            onAdd={onAddVariant}
+            onPreview={setPreview}
             onCancel={close}
           />
         )}
@@ -385,6 +406,7 @@ export function CartPage() {
   const switchMut = useCartMutation(({ from, to }: { from: string; to: string }) =>
     switchCartItemVariant(from, to),
   );
+  const addVariantMut = useAddToCart();
   const selectAllMut = useCartMutation(selectAllCartItems);
   const removeManyMut = useCartMutation(removeCartItems);
   const acceptPriceMut = useCartMutation(
@@ -397,6 +419,7 @@ export function CartPage() {
     removeMut,
     clearMut,
     switchMut,
+    addVariantMut,
     selectAllMut,
     removeManyMut,
     acceptPriceMut,
@@ -468,10 +491,22 @@ export function CartPage() {
       busy={busy}
       editing={editing === item.variantId}
       onEdit={setEditing}
-      switching={switchMut.isPending}
+      switching={switchMut.isPending || addVariantMut.isPending}
       onSwitch={(from, to) => {
         clearMutationErrors();
         switchMut.mutate({ from, to }, { onSuccess: () => setEditing(null) });
+      }}
+      onAddVariant={(variantId) => {
+        clearMutationErrors();
+        addVariantMut.mutate(
+          { variantId },
+          {
+            onSuccess: () => {
+              setEditing(null);
+              setReorderNotice(`Đã thêm một phân loại khác của ${item.name} vào giỏ.`);
+            },
+          },
+        );
       }}
       onSelect={(variantId, selected) => {
         clearMutationErrors();
@@ -588,6 +623,17 @@ export function CartPage() {
             onChoose={offers.chooseVoucher}
             onReset={offers.resetVoucher}
           />
+          {!member && offers.voucher && (
+            // Trang thanh toan cua khach vang lai go ma (chi thanh vien dung duoc): bao truoc o day,
+            // khong de khach thay tong da giam roi sang buoc sau moi biet khong duoc giam.
+            <p className={styles.nudge} role="note">
+              Mã giảm giá cần{' '}
+              <Link to="/login" state={{ from: '/gio-hang' }}>
+                đăng nhập
+              </Link>
+              . Đặt không cần tài khoản thì tiền hàng là {formatPrice(cart.total)}.
+            </p>
+          )}
           {offers.error && (
             <p role="alert">
               Chưa tải được ưu đãi.{' '}

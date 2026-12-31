@@ -57,8 +57,8 @@ export function PromotionField({
           aria-label="Khuyến mãi"
           value={appliedName ?? ''}
           readOnly
-          disabled={!appliedName}
-          placeholder="Chưa áp dụng"
+          // Khong khoa o khi chua co ma: khach bam vao o truoc tien, o bi khoa thi khong mo duoc bang chon.
+          placeholder="Chọn hoặc nhập mã"
           onClick={() => setModalOpen(true)}
         />
         {manual && (

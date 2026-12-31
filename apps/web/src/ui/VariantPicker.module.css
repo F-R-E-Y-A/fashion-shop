@@ -78,6 +78,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -101,10 +102,21 @@
   background: var(--ink);
   color: var(--on-dark);
 }
+.cancel:disabled,
 .confirm:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .stock {
   display: block;
+}
+
+/* Man hinh hep: ba nut khong vua mot hang, xep doc rong het khung voi nut chinh o tren. */
+@media (max-width: 560px) {
+  .actions {
+    flex-direction: column-reverse;
+  }
+  .actions > button {
+    width: 100%;
+  }
 }

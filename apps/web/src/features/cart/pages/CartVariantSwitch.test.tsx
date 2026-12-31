@@ -32,7 +32,14 @@ const cartWith = (item: Cart['items'][number]): Cart => ({
 });
 const product = {
   slug: 'ao-thu',
-  colors: [{ code: 'den', name: 'Đen', hex: '#000' }],
+  colors: [
+    { code: 'den', name: 'Đen', hex: '#000' },
+    { code: 'do', name: 'Đỏ', hex: '#c00' },
+  ],
+  images: [
+    { url: 'https://cdn.test/den.webp', alt: null, colorCode: 'den' },
+    { url: 'https://cdn.test/do.webp', alt: null, colorCode: 'do' },
+  ],
   variants: [
     {
       id: 'v-m',
@@ -60,6 +67,15 @@ const product = {
       price: '449000',
       listPrice: null,
       availableQuantity: 0,
+    },
+    {
+      id: 'v-do-m',
+      sku: 'DO-M',
+      colorCode: 'do',
+      sizeCode: 'M',
+      price: '449000',
+      listPrice: null,
+      availableQuantity: 3,
     },
   ],
 };
@@ -90,6 +106,10 @@ function setup(patch: { status: number; body: unknown }) {
           requestedVoucher: null,
         }),
       );
+    }
+    if (options.method === 'POST' && String(url).endsWith('/cart/items')) {
+      cart = { ...cart, items: [...cart.items, line('v-do-m', 'Đỏ / M')] };
+      return { ok: true, status: 201, json: async () => cart } as Response;
     }
     if (options.method === 'PATCH') {
       if (patch.status === 200) cart = patch.body as Cart;
@@ -124,7 +144,7 @@ describe('PH-02 doi phan loai trong gio', () => {
     expect(screen.getByRole('button', { name: 'L' })).toHaveAccessibleDescription('Còn 4');
     expect(screen.getByRole('button', { name: 'M' })).toHaveAccessibleDescription('Còn 10');
     fireEvent.click(screen.getByRole('button', { name: 'L' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi món này' }));
 
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /Phân loại Đen \/ L/ })).toBeInTheDocument(),
@@ -144,7 +164,7 @@ describe('PH-02 doi phan loai trong gio', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: /Phân loại Đen \/ M/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'L' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi món này' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('chỉ còn 4 sản phẩm');
     expect(screen.getByRole('group', { name: 'Đổi phân loại' })).toBeInTheDocument();
@@ -157,5 +177,37 @@ describe('PH-02 doi phan loai trong gio', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Huỷ' }));
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(toggle).toHaveFocus();
+  });
+
+  it('bam mau khac thi anh mon hang doi theo ngay; huy thi ve anh cu', async () => {
+    setup({ status: 200, body: {} });
+    fireEvent.click(await screen.findByRole('button', { name: /Phân loại Đen \/ M/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Đỏ' }));
+    expect(screen.getByRole('img', { name: 'Áo thử' })).toHaveAttribute(
+      'src',
+      'https://cdn.test/do.webp',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }));
+    expect(screen.queryByRole('img', { name: 'Áo thử' })).not.toBeInTheDocument();
+  });
+
+  it('them phan loai khac thanh mon rieng, mon dang co van giu nguyen', async () => {
+    const request = setup({ status: 200, body: {} });
+    fireEvent.click(await screen.findByRole('button', { name: /Phân loại Đen \/ M/ }));
+    const add = await screen.findByRole('button', { name: 'Thêm món mới' });
+    expect(add).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Đỏ' }));
+    fireEvent.click(add);
+
+    expect(await screen.findByRole('button', { name: /Phân loại Đỏ \/ M/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Phân loại Đen \/ M/ })).toBeInTheDocument();
+    expect(screen.getByText('Đã thêm một phân loại khác của Áo thử vào giỏ.')).toBeInTheDocument();
+    const post = request.mock.calls.find(
+      ([, options]) => options?.method === 'POST' && String(options.body).includes('v-do-m'),
+    );
+    expect(JSON.parse(post?.[1]?.body as string)).toMatchObject({
+      variantId: 'v-do-m',
+      quantity: 1,
+    });
   });
 });

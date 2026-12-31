@@ -1,6 +1,6 @@
 ---
 title: UC-05 Giỏ hàng — đặc tả use case
-updated: 2026-12-21
+updated: 2026-12-31
 status: đang dùng
 owner: Duy
 ---
@@ -80,6 +80,9 @@ Là một **khách hàng**, tôi muốn **tăng, giảm số lượng hoặc xó
 - [x] **AC2** (thuận) `DELETE /api/cart/items/:variantId` xóa hoàn toàn dòng sản phẩm đó khỏi giỏ
 - [x] **AC3** (biên) Chọn tất cả chỉ chọn món đủ điều kiện. Xóa nhiều món chỉ xóa các dòng được yêu cầu trong giỏ hiện tại.
 - [x] **AC4** (âm) Khi đổi phân loại, khách xem tồn của từng cỡ theo màu đang chọn. Cỡ hết hàng bị khóa. Máy chủ kiểm lại tồn sau khi gộp số lượng và từ chối biến thể khác sản phẩm.
+- [x] **AC5** (thuận) Bấm một màu trong bảng đổi phân loại thì ảnh của dòng giỏ đổi ngay theo màu đó; bấm "Huỷ" thì về ảnh cũ, giỏ không đổi.
+- [x] **AC6** (thuận) "Thêm món mới" thêm phân loại đang chọn (số lượng 1) thành dòng riêng, dòng đang có giữ nguyên; phân loại đã có trong giỏ thì cộng dồn theo UC-05.2/AC2.
+- [x] **AC7** (âm) Khách chưa đăng nhập đang thấy mã giảm giá trong giỏ: giỏ nói rõ mã cần đăng nhập và tiền hàng khi đặt không có tài khoản, trước khi sang trang thanh toán.
 
 ---
 

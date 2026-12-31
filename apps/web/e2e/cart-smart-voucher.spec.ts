@@ -30,7 +30,7 @@ test('UC-07.2/AC7 UC-07.1/AC18 đổi tổ hợp và cỡ làm gỡ voucher, COD
   const size = first.getByRole('button', { name: cartOffers.alternativeSize, exact: true });
   await expect(size).toHaveAccessibleDescription('Còn 4');
   await size.click();
-  await first.getByRole('button', { name: 'Xác nhận', exact: true }).click();
+  await first.getByRole('button', { name: 'Đổi món này', exact: true }).click();
   await expect(page.getByText(`Đã gỡ mã ${cartOffers.code}.`, { exact: false })).toBeVisible();
   await expect(page.getByText(`Đã áp mã ${cartOffers.code},`, { exact: false })).toHaveCount(0);
   await extra.click();
