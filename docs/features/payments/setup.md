@@ -1,6 +1,6 @@
 ---
 title: Cấu hình VNPAY và MoMo qua HTTPS tunnel
-updated: 2026-10-18
+updated: 2026-12-31
 status: hướng dẫn; VNPAY ưu tiên, MoMo để sau
 owner: Bảo
 ---
@@ -88,6 +88,8 @@ Dừng API đang chạy rồi khởi động lại `npm run dev:api`. Với proc
 ## Nghiệm thu
 
 Mở **websiteUrl công khai và đăng nhập trên chính địa chỉ đó**. Login localhost không bảo đảm session khi return về domain tunnel. Có địa chỉ giao hàng và tồn kho hợp lệ theo [Checkout](../checkout/README.md#dữ-liệu-và-cấu-hình-cần-dùng); không tự nạp tồn giả vào DB ứng dụng.
+
+Khi `VNPAY_PAYMENT_URL` trỏ tới `sandbox.vnpayment.vn`, API trả `testMode` cho cổng VNPAY và trang thanh toán hiện thẻ nội địa mẫu do VNPAY công bố ([trang demo](https://sandbox.vnpayment.vn/apis/vnpay-demo/)); địa chỉ cổng khác thì không hiện ([vnpay.service.ts](../../../apps/api/src/modules/payments/vnpay.service.ts), [TestCardNote.tsx](../../../apps/web/src/features/checkout/TestCardNote.tsx)).
 
 Chọn sản phẩm → giỏ hàng → checkout → địa chỉ/ship → để trống khuyến mãi → chọn VNPAY hoặc MoMo → sang trang cổng → dùng phương tiện sandbox → quay về shop. IPN/query đã xác thực mới xác nhận tiền; return URL không tự xác nhận thanh toán ([settlement.service.ts:71](../../../apps/api/src/modules/checkout/settlement.service.ts#L71)).
 

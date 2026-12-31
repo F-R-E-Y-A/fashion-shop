@@ -1,6 +1,6 @@
 ---
 title: Tài khoản và xác thực — bản đồ
-updated: 2026-11-28
+updated: 2026-12-31
 status: đang làm
 owner: Tài
 ---
@@ -79,6 +79,11 @@ POST /auth/verify-email     -> đúng OTP thì User -> ACTIVE và ghi `emailVeri
 POST /auth/resend-verification -> luôn trả { accepted: true }, kể cả email không tồn tại/đã ACTIVE
 POST /auth/login            -> như cũ; PENDING_VERIFICATION + mật khẩu đúng -> lỗi EMAIL_NOT_VERIFIED
 ```
+
+Thư OTP, thư đặt lại mật khẩu và thư báo đổi mật khẩu viết có dấu, tiêu đề mở đầu `[F.R.E.Y.A.]`, mã chỉ nằm trong
+thân thư ([verification-email.ts](../../../apps/api/src/modules/auth/verification-email.ts),
+[password-reset-email.ts](../../../apps/api/src/modules/auth/password-reset-email.ts)). Gmail có thể xếp thư vào mục Quảng
+cáo, nên trang nhập mã nhắc khách xem mục Quảng cáo và Thư rác.
 
 Giao diện: đăng ký xong điều hướng sang `/xac-thuc-email` (không tự đăng nhập). Xác thực xong
 điều hướng người dùng sang `/login` bằng nút bấm, không tự động đăng nhập.

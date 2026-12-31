@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { type FormEvent, type ReactNode, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
 
 import { ApiError } from '@/core';
-import { ErrorNote, Loading } from '@/ui';
+import { Combobox, type ComboboxOption, ErrorNote, Loading } from '@/ui';
 
 import {
   type Address,
@@ -19,6 +19,19 @@ import {
   phoneError,
   recipientNameError,
 } from './address-rules.js';
+
+/** Go "phu nhuan" hay "p. phu nhuan" deu ra "Phường Phú Nhuận". Chuoi so khop da bo dau, chu thuong. */
+const AREA_PREFIX = /^(?:phuong|xa|thi tran|dac khu|tinh|thanh pho|tp\.?|p\.)\s*(?=\S)/;
+
+type AreaOption = { id: string; name: string };
+/** Dia chi cu co the thuoc tinh/xa khong con trong danh muc: van giu muc do de hien dung ten. */
+const areaOptions = (
+  areas: readonly AreaOption[] | undefined,
+  saved: AreaOption | null | undefined,
+): ComboboxOption[] =>
+  [...(saved && !areas?.some((area) => area.id === saved.id) ? [saved] : []), ...(areas ?? [])].map(
+    (area) => ({ value: area.id, label: area.name }),
+  );
 
 type FieldErrors = Partial<Record<AddressField, string>>;
 
@@ -72,6 +85,9 @@ export function AddressForm({
     return field && rejection instanceof Error ? { [field]: rejection.message } : {};
   });
   const idPrefix = useId();
+  const formRef = useRef<HTMLFormElement>(null);
+  const provinceInputId = `${idPrefix}-province`;
+  const communeInputId = `${idPrefix}-commune`;
   const errorId = (field: AddressField) => `${idPrefix}-${field}-error`;
   // ADR-239: loi nam duoi dung o, o do co aria-invalid va tro toi cau loi de trinh doc man hinh doc.
   const invalid = (field: AddressField) =>
@@ -102,6 +118,11 @@ export function AddressForm({
   const unchangedArea = Boolean(address && communeId === address.administrativeAreaId);
   const savedProvince = address?.administrativeArea.province;
   const savedCommune = address?.administrativeArea;
+  const provinceOptions = areaOptions(provinces.data, savedProvince);
+  const communeOptions = areaOptions(
+    communes.data,
+    provinceId === savedProvince?.id ? savedCommune : null,
+  );
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -121,14 +142,20 @@ export function AddressForm({
       !communeId ||
       (!unchangedArea && !communes.data?.some((area) => area.id === communeId))
     ) {
-      errors.area = ADDRESS_RULE_TEXT.area;
+      errors.area = provinceId ? ADDRESS_RULE_TEXT.commune : ADDRESS_RULE_TEXT.area;
     }
     const detailProblem = detailAddressError(detail);
     if (detailProblem) errors.detailAddress = detailProblem;
     if (postal && !/^[A-Za-z0-9 -]{1,10}$/.test(postal))
       errors.postalCode = ADDRESS_RULE_TEXT.postalCode;
     setFieldErrors(errors);
-    if (Object.keys(errors).length) return;
+    if (Object.keys(errors).length) {
+      // Nut luu nam cuoi bieu mau: dua khach ve dung o dau tien con thieu.
+      requestAnimationFrame(() =>
+        formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]:enabled')?.focus(),
+      );
+      return;
+    }
 
     try {
       const input = {
@@ -172,7 +199,12 @@ export function AddressForm({
         </p>
       )}
       {/* Tu kiem moi o bang cau tieng Viet duoi tung o (fieldErrors), khong dung popup cua trinh duyet. */}
-      <form className={styles.form} noValidate onSubmit={(event) => void onSubmit(event)}>
+      <form
+        ref={formRef}
+        className={styles.form}
+        noValidate
+        onSubmit={(event) => void onSubmit(event)}
+      >
         <div className={styles.formGrid}>
           <div className={styles.fieldGroup}>
             <label className={styles.label}>
@@ -212,65 +244,54 @@ export function AddressForm({
             </label>
             {fieldError('phone')}
           </div>
-          <label className={styles.label}>
-            Tỉnh / thành phố
-            <select
-              className={styles.input}
+          <div className={styles.fieldGroup}>
+            <label className={styles.label} htmlFor={provinceInputId}>
+              Tỉnh / thành phố
+            </label>
+            <Combobox
+              id={provinceInputId}
+              label="Tỉnh / thành phố"
+              options={provinceOptions}
               value={provinceId}
-              onChange={(event) => {
-                setProvinceId(event.target.value);
+              onChange={(next) => {
+                setProvinceId(next);
                 setCommuneId('');
                 clearField('area');
               }}
+              placeholder="Gõ hoặc chọn tỉnh / thành phố"
+              ignorePrefix={AREA_PREFIX}
               required
               disabled={provinces.isPending || provinces.isError || provinces.data?.length === 0}
-            >
-              <option value="">Chọn tỉnh / thành phố</option>
-              {savedProvince && !provinces.data?.some((area) => area.id === savedProvince.id) && (
-                <option value={savedProvince.id}>{savedProvince.name}</option>
-              )}
-              {provinces.data?.map((province) => (
-                <option value={province.id} key={province.id}>
-                  {province.name}
-                </option>
-              ))}
-            </select>
-          </label>
+              {...(provinceId ? {} : invalid('area'))}
+            />
+          </div>
           <div className={styles.fieldGroup}>
-            <label className={styles.label}>
+            <label className={styles.label} htmlFor={communeInputId}>
               Xã / phường
-              <select
-                className={styles.input}
-                value={communeId}
-                onChange={(event) => {
-                  setCommuneId(event.target.value);
-                  clearField('area');
-                }}
-                required
-                {...invalid('area')}
-                disabled={
-                  !provinceId || communes.isPending || communes.isError || !communes.data?.length
-                }
-              >
-                <option value="">
-                  {communes.isFetching
-                    ? 'Đang tải xã…'
-                    : provinceId
-                      ? 'Chọn xã / phường'
-                      : 'Chọn tỉnh / thành phố trước'}
-                </option>
-                {savedCommune &&
-                  provinceId === savedProvince?.id &&
-                  !communes.data?.some((area) => area.id === savedCommune.id) && (
-                    <option value={savedCommune.id}>{savedCommune.name}</option>
-                  )}
-                {communes.data?.map((commune) => (
-                  <option value={commune.id} key={commune.id}>
-                    {commune.name}
-                  </option>
-                ))}
-              </select>
             </label>
+            <Combobox
+              id={communeInputId}
+              label="Xã / phường"
+              options={communeOptions}
+              value={communeId}
+              onChange={(next) => {
+                setCommuneId(next);
+                clearField('area');
+              }}
+              placeholder={
+                communes.isFetching
+                  ? 'Đang tải xã…'
+                  : provinceId
+                    ? 'Gõ hoặc chọn xã / phường'
+                    : 'Chọn tỉnh / thành phố trước'
+              }
+              ignorePrefix={AREA_PREFIX}
+              required
+              disabled={
+                !provinceId || communes.isPending || communes.isError || !communes.data?.length
+              }
+              {...invalid('area')}
+            />
             {fieldError('area')}
           </div>
         </div>
@@ -335,9 +356,7 @@ export function AddressForm({
           <button
             type="submit"
             className={styles.save}
-            disabled={
-              isSaving || (!unchangedArea && (!provinces.data?.length || !communes.data?.length))
-            }
+            disabled={isSaving || (!unchangedArea && !provinces.data?.length)}
           >
             {isSaving ? 'Đang lưu…' : submitLabel}
           </button>

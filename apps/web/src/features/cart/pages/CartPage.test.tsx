@@ -215,7 +215,10 @@ describe('PH-11 Cart storefront', () => {
     expect(select).toBeChecked();
     const promo = screen.getByRole('textbox', { name: 'Khuyến mãi' });
     expect(promo).toHaveValue('');
-    expect(promo).toBeDisabled();
+    // Bam thang vao o khi chua co ma van mo bang chon ma.
+    fireEvent.click(promo);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Đóng hộp thoại' }));
     fireEvent.click(select);
     await waitFor(() => expect(select).not.toBeChecked());
     expect(screen.getByText('Tạm tính · 0 sản phẩm đã chọn')).toBeInTheDocument();
@@ -320,6 +323,16 @@ describe('PH-11 Cart storefront', () => {
     expect(await within(summary).findByText(/miễn phí giao hàng mọi đơn/u)).toBeInTheDocument();
     expect(within(summary).queryByText(/từ 0/u)).not.toBeInTheDocument();
     expect(view.request.mock.calls.some(([url]) => String(url).includes('/settings'))).toBe(false);
+  });
+
+  it('khách chưa đăng nhập được báo mã cần đăng nhập và tiền hàng khi không có mã', async () => {
+    const best = offer('BEST80', '80000');
+    setup(fixture(), () => ({ offers: [best], requestedVoucher: null }));
+    expect(await screen.findByText(/Đã áp mã BEST80/u)).toBeInTheDocument();
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('Mã giảm giá cần đăng nhập');
+    expect(note).toHaveTextContent(/tiền hàng là 898\.000/u);
+    expect(within(note).getByRole('link', { name: 'đăng nhập' })).toHaveAttribute('href', '/login');
   });
 
   it('UC-07.2/AC7 giữ mã chọn tay rồi gỡ và báo lý do khi thay món làm mất điều kiện', async () => {
@@ -547,7 +560,7 @@ describe('ADR-115 giỏ hàng khi lỗi đường truyền', () => {
     expect(screen.getByText('Đang tải phân loại…')).toBeInTheDocument();
     expect(screen.queryByText(/Không tải được phân loại/)).not.toBeInTheDocument();
     act(() => onlineManager.setOnline(true));
-    expect(await screen.findByRole('button', { name: 'Xác nhận' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Đổi món này' })).toBeInTheDocument();
   });
 
   it('không tải được giỏ: báo lỗi kèm nút thử lại, bấm thì hiện giỏ', async () => {

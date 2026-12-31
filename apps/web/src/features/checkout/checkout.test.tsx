@@ -1,5 +1,5 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createElement } from 'react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -1309,6 +1309,110 @@ describe('ADR-115 lỗi đường truyền ở trang thanh toán và trang đơn
     expect(await screen.findByText('Đã hủy / hết hạn')).toBeInTheDocument();
     expect(callsTo('/orders/o1/cancel')).toHaveLength(1);
     expect(screen.queryByText(UNKNOWN_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('shop đã xử lý đơn trước khi khách bấm hủy: báo lý do và màn hình chuyển ngay sang trạng thái mới', async () => {
+    let confirmed = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/orders/o1/cancel') {
+        confirmed = true;
+        throw new ApiError({
+          statusCode: 409,
+          code: 'CONFLICT',
+          message: 'Shop đã xử lý đơn, không thể hủy tại đây. Liên hệ shop kèm mã đơn.',
+          path: '/api/orders/o1/cancel',
+          timestamp: '',
+        });
+      }
+      return {
+        ...order(confirmed ? 'PROCESSING' : 'PENDING_CONFIRMATION'),
+        paymentDueAt: null,
+        payments: [
+          { id: 'c1', gateway: 'COD', reference: 'C1', status: 'PENDING', checkoutUrl: null },
+        ],
+      };
+    });
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shop đã xử lý đơn');
+    expect(await screen.findByText(/Đơn không còn hủy trực tuyến được/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hủy đơn' })).not.toBeInTheDocument();
+  });
+
+  it('đổi cách thanh toán: hỏi lại, hủy đơn chưa trả rồi về trang thanh toán', async () => {
+    let cancelled = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/preview') return quote;
+      if (path === '/orders/o1/cancel') cancelled = true;
+      return order(cancelled ? 'CANCELLED' : 'PENDING_PAYMENT');
+    });
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi cách thanh toán' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(callsTo('/orders/o1/cancel')).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn và chọn lại' }));
+    expect(await screen.findByRole('radio', { name: 'VNPAY' })).toBeInTheDocument();
+    expect(callsTo('/orders/o1/cancel')).toHaveLength(1);
+  });
+
+  it('đổi cách thanh toán: mã giảm giá của đơn cũ được áp lại cho lần đặt mới', async () => {
+    sessionStorage.setItem(
+      'freya_applied_promotion',
+      JSON.stringify({ kind: 'VOUCHER', id: 'v1', code: 'GIAM30K', name: 'Mã GIAM30K' }),
+    );
+    let cancelled = false;
+    request.mockImplementation(async (path: string) => {
+      if (path === '/checkout/preview') return quote;
+      if (path === '/orders/o1/cancel') cancelled = true;
+      return order(cancelled ? 'CANCELLED' : 'PENDING_PAYMENT');
+    });
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Xác nhận và sang VNPAY' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi cách thanh toán' }));
+    // Dat don xong thi ma roi khoi gio; chi quay lai khi khach huy don de dat lai.
+    expect(sessionStorage.getItem('freya_applied_promotion')).toBeNull();
+    request.mockClear();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn và chọn lại' }));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/checkout/preview', {
+        method: 'POST',
+        body: { addressId: 'a1', voucherCode: 'GIAM30K' },
+      }),
+    );
+  });
+
+  it('đổi cách thanh toán đúng lúc tiền đã về: ở lại trang đơn, không mời đặt lại', async () => {
+    request.mockImplementation(async (path: string) =>
+      order(path === '/orders/o1/cancel' ? 'PAYMENT_REVIEW' : 'PENDING_PAYMENT'),
+    );
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi cách thanh toán' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy đơn và chọn lại' }));
+    expect(await screen.findByText(/Không thanh toán lại/)).toBeInTheDocument();
+    expect(callsTo('/checkout/preview')).toHaveLength(0);
+  });
+
+  it('thẻ thử VNPAY chỉ hiện khi máy chủ báo cổng đang ở môi trường thử', async () => {
+    const withMode = (testMode?: boolean) => ({
+      ...quote,
+      gateways: [
+        { code: 'VNPAY', label: 'VNPAY', configured: true, ...(testMode && { testMode }) },
+      ],
+    });
+    request.mockResolvedValue(withMode(true));
+    show();
+    expect(await screen.findByRole('note', { name: 'Thẻ thử VNPAY' })).toHaveTextContent(
+      '9704198526191432198',
+    );
+    cleanup();
+    request.mockResolvedValue(withMode());
+    show();
+    expect(await screen.findByRole('radio', { name: 'VNPAY' })).toBeChecked();
+    expect(screen.queryByRole('note', { name: 'Thẻ thử VNPAY' })).not.toBeInTheDocument();
   });
 
   it('không tải được danh sách đơn: báo lỗi kèm nút thử lại, bấm thì hiện danh sách', async () => {

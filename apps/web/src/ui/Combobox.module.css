@@ -1,0 +1,68 @@
+/* O chon go de tim: cung khung voi o nhap cua cua hang, danh sach noi ngay duoi va tu cuon. */
+
+.root {
+  position: relative;
+  min-width: 0;
+}
+.input {
+  composes: field from './StoreKit.module.css';
+  width: 100%;
+  min-width: 0;
+  padding-right: 40px;
+  text-overflow: ellipsis;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 21px) 50%,
+    calc(100% - 16px) 50%;
+  background-size:
+    5px 5px,
+    5px 5px;
+  background-repeat: no-repeat;
+}
+.popup {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-layer);
+  background: var(--paper);
+  box-shadow: 0 12px 28px rgb(0 0 0 / 14%);
+}
+.list {
+  max-height: min(264px, 45vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.list:empty {
+  display: none;
+}
+.option {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.option:hover,
+.option[data-active='true'] {
+  background: var(--line);
+}
+.option[aria-selected='true'] {
+  font-weight: 600;
+}
+.empty {
+  margin: 0;
+  padding: 14px 16px;
+  color: var(--muted);
+  font-size: 0.94rem;
+}

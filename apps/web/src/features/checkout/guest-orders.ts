@@ -1,4 +1,7 @@
 import { apiRequest, type ApiRequestOptions } from '@/core';
+import type { AddressDraft } from '@/features/account';
+
+import type { OrderView } from './types.js';
 
 /**
  * Ma truy cap don cua khach vang lai (ADR-236). Chi giu trong sessionStorage cua tab: dong tab la mat,
@@ -104,4 +107,30 @@ export function guestOrderRequest(token: string) {
       ...options,
       headers: { ...options.headers, [ORDER_TOKEN_HEADER]: token },
     });
+}
+
+/**
+ * Email va dia chi cua don vua huy de "Đổi cách thanh toán", de trang thanh toan khach dien san. Chi di
+ * trong state cua router: khong them noi luu thong tin ca nhan nao ngoai ma truy cap don o tren.
+ */
+export interface GuestPrefill {
+  email: string;
+  address: AddressDraft;
+}
+
+export function guestPrefill(order: OrderView): GuestPrefill | undefined {
+  const { recipientName, phone, detailAddress, administrativeAreaId, postalCode } = order.address;
+  if (!administrativeAreaId) return undefined;
+  return {
+    email: guestOrderEmail(order.id),
+    // Ban chup dia chi cua don khong giu ma tinh; chi can khi khach bam "Sửa".
+    address: {
+      recipientName,
+      phone,
+      detailAddress,
+      administrativeAreaId,
+      provinceId: '',
+      ...(postalCode ? { postalCode } : {}),
+    },
+  };
 }

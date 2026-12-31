@@ -35,6 +35,8 @@ export class GatewayResponse {
   @ApiProperty() configured!: boolean;
   @ApiProperty({ required: false, description: 'Ly do COD bi tat cho don/khach nay (ADR-038)' })
   unavailableReason?: string;
+  @ApiProperty({ required: false, description: 'Cong dang o moi truong thu; web hien the mau' })
+  testMode?: boolean;
 }
 export class PendingOrderResponse {
   @ApiProperty() id!: string;

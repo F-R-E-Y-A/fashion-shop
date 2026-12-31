@@ -1,6 +1,6 @@
 ---
 title: Hồ sơ cá nhân và sổ địa chỉ
-updated: 2026-12-21
+updated: 2026-12-31
 status: đang làm
 owner: Tài
 ---
@@ -149,11 +149,15 @@ dùng mutex trong bộ nhớ tiến trình.
   ([AddressPage.tsx:29](../../../apps/web/src/features/account/pages/AddressPage.tsx#L29),
   [AddressPage.tsx:55](../../../apps/web/src/features/account/pages/AddressPage.tsx#L55)).
 - Form gọi `GET /api/administrative-areas` để lấy tỉnh và `GET /api/administrative-areas?parentId=<id tỉnh>`
-  để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo
-  địa chỉ; địa chỉ đã lưu vẫn có thể sửa các trường khác mà không gửi lại `administrativeAreaId`
-  ([AddressForm.tsx:55](../../../apps/web/src/features/account/components/AddressForm.tsx#L55),
-  [AddressForm.tsx:161](../../../apps/web/src/features/account/components/AddressForm.tsx#L161),
+  để lấy xã; đổi tỉnh sẽ bỏ lựa chọn xã cũ. Hai ô là ô chọn gõ để tìm: gõ không dấu, có hay không tiền tố
+  "phường/xã" đều khớp, danh sách mở ngay dưới ô và tự cuộn ([Combobox.tsx](../../../apps/web/src/ui/Combobox.tsx)).
+  Khi API trả danh sách tỉnh rỗng, giao diện báo rõ và không cho tạo địa chỉ; địa chỉ đã lưu vẫn có thể sửa các
+  trường khác mà không gửi lại `administrativeAreaId`
+  ([AddressForm.tsx:109](../../../apps/web/src/features/account/components/AddressForm.tsx#L109),
+  [AddressForm.tsx:251](../../../apps/web/src/features/account/components/AddressForm.tsx#L251),
   [AddressPage.tsx:38](../../../apps/web/src/features/account/pages/AddressPage.tsx#L38)).
+- Nút lưu chỉ khoá khi đang lưu hoặc chưa có danh mục tỉnh. Thiếu ô nào thì bấm lưu sẽ báo dưới đúng ô đó và đưa
+  con trỏ về ô đầu tiên còn thiếu, để khách không phải đoán vì sao nút không bấm được.
 - Lỗi nằm dưới đúng ô: kiểm tại chỗ theo cùng luật với API ([address-rules.ts](../../../apps/web/src/features/account/components/address-rules.ts)),
   và mã `ADDRESS_*_REJECTED` của API được đặt dưới ô số, ô xã hay ô địa chỉ chi tiết; ô có lỗi mang
   `aria-invalid` và trỏ tới câu lỗi ([AddressForm.tsx:77](../../../apps/web/src/features/account/components/AddressForm.tsx#L77),

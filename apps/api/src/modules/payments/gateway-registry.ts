@@ -53,6 +53,7 @@ export class GatewayRegistry {
       code: adapter.code,
       label: adapter.label,
       configured: adapter.configured(),
+      ...(adapter.testMode?.() ? { testMode: true } : {}),
     }));
   }
 }

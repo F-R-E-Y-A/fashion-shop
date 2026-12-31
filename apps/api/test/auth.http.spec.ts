@@ -627,7 +627,7 @@ describe('POST /api/auth (PH3 + PH3.1 Account, Authentication, Email Verificatio
       expect(otp).toMatchObject({ consumedAt: null, attemptCount: 0 });
       expect(otp?.codeHash).not.toMatch(/^\d{6}$/);
       const sent = t.mail.sent.find(
-        (message) => message.to === email && /dat lai mat khau/i.test(message.subject),
+        (message) => message.to === email && /đặt lại mật khẩu/i.test(message.subject),
       );
       expect(sent?.text).toMatch(/\b\d{6}\b/);
     });

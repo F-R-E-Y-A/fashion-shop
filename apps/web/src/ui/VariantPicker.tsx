@@ -26,6 +26,10 @@ interface VariantPickerProps {
   showStockBySize?: boolean;
   onConfirm(variantId: string): void;
   onCancel(): void;
+  /** Khach bam mot mau: noi dung bang doi anh theo mau do truoc khi xac nhan. */
+  onColorChange?(colorCode: string): void;
+  /** Co thi hien them nut giu mon dang co va them bien the dang chon thanh mon rieng. */
+  onAdd?(variantId: string): void;
 }
 
 const soldOut = (variant: PickerVariant | undefined) => !variant || variant.availableQuantity === 0;
@@ -43,6 +47,8 @@ export function VariantPicker({
   showStockBySize = false,
   onConfirm,
   onCancel,
+  onColorChange,
+  onAdd,
 }: VariantPickerProps) {
   const current = variants.find((variant) => variant.id === currentVariantId);
   const [colorCode, setColorCode] = useState(current?.colorCode ?? variants[0]?.colorCode ?? '');
@@ -70,6 +76,7 @@ export function VariantPicker({
 
   const chooseColor = (code: string) => {
     setColorCode(code);
+    onColorChange?.(code);
     // Giu co dang chon neu mau moi con co do; khong thi bo chon de khach chon lai.
     const sameSize = variants.find((v) => v.colorCode === code && v.sizeCode === sizeCode);
     if (soldOut(sameSize)) setSizeCode('');
@@ -155,13 +162,23 @@ export function VariantPicker({
         <button type="button" className={styles.cancel} onClick={onCancel}>
           Huỷ
         </button>
+        {onAdd && (
+          <button
+            type="button"
+            className={styles.cancel}
+            disabled={!canConfirm}
+            onClick={() => selected && onAdd(selected.id)}
+          >
+            Thêm món mới
+          </button>
+        )}
         <button
           type="button"
           className={styles.confirm}
           disabled={!canConfirm}
           onClick={() => selected && onConfirm(selected.id)}
         >
-          {pending ? 'Đang đổi…' : 'Xác nhận'}
+          {pending ? 'Đang đổi…' : onAdd ? 'Đổi món này' : 'Xác nhận'}
         </button>
       </div>
     </div>

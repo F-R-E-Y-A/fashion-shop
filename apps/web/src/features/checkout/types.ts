@@ -7,6 +7,8 @@ export interface GatewayOption {
   configured: boolean;
   /** COD bi tat cho don/khach nay (tran gia tri, tien su giao that bai) — ADR-038. */
   unavailableReason?: string;
+  /** Cong dang o moi truong thu cua nha cung cap: hien the mau. */
+  testMode?: boolean;
 }
 export interface AppliedDiscount {
   kind: 'VOUCHER' | 'PROMOTION';
@@ -24,6 +26,8 @@ export interface Quote {
     detailAddress: string;
     commune: string;
     province: string;
+    administrativeAreaId?: string;
+    postalCode?: string | null;
   };
   items: {
     variantId: string;

@@ -89,9 +89,7 @@
   width: auto;
 }
 
-.promotionInput:disabled {
-  background: var(--paper);
-  color: var(--muted);
+.promotionInput:read-only {
   cursor: pointer;
 }
 

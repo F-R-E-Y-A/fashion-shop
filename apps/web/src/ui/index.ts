@@ -7,6 +7,7 @@ export {
 } from './ActionFeedback.js';
 export { AdminIcon } from './AdminIcon.js';
 export { BackToTop } from './BackToTop.js';
+export { Combobox, type ComboboxOption } from './Combobox.js';
 export { ConfirmDialog } from './ConfirmDialog.js';
 export { Empty, ErrorNote, Loading } from './Feedback.js';
 export { SearchIcon } from './icons.js';

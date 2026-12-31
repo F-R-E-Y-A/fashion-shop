@@ -38,6 +38,8 @@ export interface PaymentGateway {
   readonly label: string;
   readonly queryIntervalMs: number;
   configured(): boolean;
+  /** Cong dang tro vao moi truong thu cua nha cung cap: web hien the mau, khong tru tien that. */
+  testMode?(): boolean;
   /** Chuan bi local trong transaction; null nghia la can goi mang sau commit. */
   prepare(input: PaymentInput): string | null;
   request?(input: PaymentInput): GatewayRequest;
