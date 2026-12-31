@@ -225,7 +225,7 @@ describe('PH-11 MoMo: HTTP gateway outside PostgreSQL transaction', () => {
     const quote = await preview().expect(201);
     expect(quote.body.gateways).toEqual(
       expect.arrayContaining([
-        { code: 'VNPAY', label: 'VNPAY', configured: true },
+        { code: 'VNPAY', label: 'VNPAY', configured: true, testMode: true },
         { code: 'MOMO', label: 'MoMo', configured: true },
       ]),
     );

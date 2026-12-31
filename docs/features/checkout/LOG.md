@@ -1,6 +1,6 @@
 ---
 title: Checkout — nhật ký
-updated: 2026-11-15
+updated: 2026-12-31
 status: đang dùng
 owner: Bảo
 ---
@@ -352,3 +352,40 @@ Có client thứ hai (ứng dụng di động) gọi tạo đơn, hoặc cần �
 
 ### Điều kiện xem lại
 Khách phàn nàn bước OTP, hoặc có kênh SMS để gửi mã ngắn hạn ngay trong tin.
+
+<a id="adr-248"></a>
+## 2026-12-31 · ADR-248 — "Đổi cách thanh toán" hủy đơn chưa trả rồi đặt lại, không đổi cổng trên đơn cũ
+
+**Loại:** quyết định · **Phạm vi:** `checkout` (Bảo), trang đơn và trang thanh toán của thành viên lẫn khách không tài khoản · **Trạng thái:** đề xuất · **Người quyết:** Bảo · **Commit:** (điền khi thi hành)
+
+### Hiện trạng
+- Thực nghiệm người dùng vòng 1 (30–31/12, 9 phiếu): một người bấm nhầm cổng và không tìm thấy chỗ đổi. Đơn chờ thanh toán chỉ có "Tiếp tục thanh toán" và "Hủy đơn"; thử lại dùng đúng cổng cũ ([checkout.service.ts](../../../apps/api/src/modules/checkout/checkout.service.ts), hàm `retry`).
+- Khách phải tự suy ra rằng hủy đơn rồi đặt lại thì chọn được cổng khác. Khách không tài khoản còn phải gõ lại email và địa chỉ.
+
+### Nền tảng thật
+- **Shopee:** cho đổi khi đơn chưa thanh toán xong ([Shopee Blog](https://shopee.vn/blog/cach-doi-phuong-thuc-thanh-toan-tren-shopee/), [Shopee Malaysia](https://help.shopee.com.my/portal/4/article/78774)); đơn đã trả hoặc đã đặt COD thì không đổi được (bản Malaysia). **Học:** đặt nút đổi ngay trên đơn chưa trả.
+- **ShopeeFood:** không đổi trực tiếp, phải hủy và đặt lại ([Sforum](https://cellphones.com.vn/sforum/cach-doi-phuong-thuc-thanh-toan-tren-shopee), nguồn thứ cấp). **Tránh:** để khách tự làm từng bước và nhập lại từ đầu.
+- **Cải tiến ở đây:** gộp hủy và quay lại trang thanh toán trong một nút, điền sẵn thông tin, và chặn đặt lại khi tiền vừa về.
+
+### Phương án
+| Phương án | Được gì | Mất gì | Đảo ngược được không |
+|---|---|---|---|
+| A. Đổi cổng ngay trên đơn | Giữ nguyên mã đơn | Một đơn có hai giao dịch ở hai cổng cùng sống: khách trả cả hai thì phải hoàn; phải tính lại điều kiện COD và hạn giữ hàng | Có, nhưng đơn đã lẫn cổng thì khó đối soát |
+| **B. Hủy đơn chưa trả bằng API có sẵn rồi về trang thanh toán (chọn)** | Không thêm API, migration hay trạng thái; luật hủy, nhả hàng và tiền về muộn giữ nguyên | Mã đơn mới; hàng nhả ra vài giây nên món cuối có thể bị người khác mua | Có |
+| Không làm gì | Không tốn công | Khách bấm nhầm cổng thì kẹt | — |
+
+**Chọn B.** Trade-off chấp nhận: mất chỗ món cuối trong lúc đổi; hộp xác nhận nói rõ đơn cũ bị hủy.
+
+### Phản biện
+| Bên | Nội dung | Kết cục |
+|---|---|---|
+| AI gợi ý | Claude Code (Opus 5.6) chọn B vì A cần khoá hai giao dịch trên một đơn | Chờ Bảo |
+| AI tự soát | Bản đầu đưa khách vãng lai về form trống; thấy khi chạy thử ở localhost | sửa: điền sẵn qua state của router, không thêm nơi lưu thông tin cá nhân |
+| AI tự soát | Trang thanh toán xoá mã giảm giá ngay khi tạo đơn, nên thành viên đổi cách trả thì mất mã | sửa: giữ mã theo đơn trong phiên trình duyệt, hủy để đổi thì áp lại |
+| Người phản biện | [TBD — hỏi Duy] | |
+
+**Kết luận:** chờ Bảo chốt.
+**Bằng chứng:** bốn bài "đổi cách thanh toán" ở [checkout.test.tsx](../../../apps/web/src/features/checkout/checkout.test.tsx) và [guest-checkout.test.tsx](../../../apps/web/src/features/checkout/guest-checkout.test.tsx).
+
+### Điều kiện xem lại
+Đơn bị hủy để đổi cổng chiếm tỷ lệ đáng kể, hoặc có hàng số lượng rất ít khiến việc nhả hàng gây mất đơn.

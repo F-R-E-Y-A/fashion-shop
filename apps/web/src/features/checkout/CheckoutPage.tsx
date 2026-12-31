@@ -19,10 +19,11 @@ import {
   useAuth,
 } from '@/features/account';
 import { type Cart, cartKeys } from '@/features/cart';
-import { useAppliedPromotion } from '@/features/promotions';
+import { holdAppliedPromotion, useAppliedPromotion } from '@/features/promotions';
 import { usePublicShopSettings } from '@/features/settings';
 
 import styles from './Checkout.module.css';
+import { TestCardNote } from './TestCardNote.js';
 import {
   ADDRESS_REJECTED,
   checkoutKey,
@@ -203,6 +204,7 @@ export function CheckoutPage() {
       return send();
     },
     onSuccess: (order) => {
+      if (activeApplied) holdAppliedPromotion(order.id, activeApplied);
       removePromotion(); // uu dai da dung cho don nay, khong mang sang don sau
       navigate(`/don-hang/${order.id}`, { replace: true });
       const url = order.payments.find((p) => p.checkoutUrl)?.checkoutUrl;
@@ -558,6 +560,7 @@ export function CheckoutPage() {
                   </label>
                 ))}
               </fieldset>
+              <TestCardNote gateway={selectedGateway} />
               <div className={styles.orderNote} role="note" aria-label="Lưu ý đặt hàng">
                 <p className={styles.orderNoteTitle}>Lưu ý đặt hàng &amp; giao nhận</p>
                 <p className={styles.orderNoteBody}>

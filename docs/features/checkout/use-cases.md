@@ -1,6 +1,6 @@
 ---
 title: UC-07 Đặt hàng và UC-12 Xử lý đơn — đặc tả use case
-updated: 2026-12-22
+updated: 2026-12-31
 status: đề xuất, chờ Bảo duyệt
 owner: Bảo
 ---
@@ -127,6 +127,7 @@ Là một **khách hàng**, tôi muốn **xem các đơn của mình và trạng
 - **AC13** (thuận) Tra cứu: mã đơn + email → OTP qua email → mã truy cập 60 phút, hết hạn thì 404; câu trả lời bước xin mã giống nhau dù đơn có hay không; sai 5 lần thì khoá mã; sai mã, hết hạn, hết lượt và cặp không có thật trả cùng một lỗi. Đang đăng nhập vẫn mở được đơn vừa tra cứu
 - **AC14** (thuận) Đơn khách cùng email vào lịch sử của tài khoản khi mở "Đơn hàng của tôi", chỉ khi email đã xác minh (chưa thì 403 `EMAIL_NOT_VERIFIED`); sau đó mã truy cập cũ không mở đơn nữa. Đơn khách không có đánh giá, đổi trả; trang mời lưu đơn vào tài khoản
 - **AC15** (thuận) Trang cảm ơn của đơn khách mời lưu đơn vào tài khoản: tiêu đề nêu đúng số tiền phí giao đơn này đã được miễn nếu là thành viên, không thì nêu mã chào mừng; email điền sẵn, một ô mật khẩu; "Để sau" ẩn khối ([quyền lợi thành viên](member-benefits.md))
+- **AC16** (thuận) Đơn khách không tài khoản đã giao: trang đơn chỉ rõ cách trả hàng (đăng ký hoặc đăng nhập bằng email đặt đơn, mở đơn trong "Đơn hàng của tôi"), còn nguyên sau khi bấm "Để sau" ở khối lưu đơn
 
 ---
 
@@ -150,6 +151,8 @@ Là một **khách hàng**, tôi muốn **hủy đơn khi shop chưa xử lý**,
 - **AC7** (thuận) Hủy phải qua hộp xác nhận; nút đóng hộp ghi "Giữ đơn" để không trùng chữ "Hủy" với nút xác nhận, bấm thì không gửi request (sửa 29/11 theo smoke)
 - **AC8** (biên) Hủy trùng lúc tiền về hoặc worker hết hạn: một kết cục, kho đúng; tiền về trước thì hủy đi nhánh hủy-và-hoàn, không 409
 - **AC9** (thuận) Khách không tài khoản tự hủy đơn COD bằng mã truy cập (`POST /api/guest-orders/:id/cancel`): lịch sử ghi người hủy trống, hàng về kho. Đơn đã trả qua cổng hoàn tự động: hủy xong ghi sổ hoàn được, người thực hiện để trống
+- **AC10** (thuận) Đơn chờ thanh toán có nút "Đổi cách thanh toán": hỏi lại, hủy đơn chưa trả rồi về trang thanh toán; thành viên giữ mã giảm giá đã dùng cho đơn cũ (máy chủ kiểm lại mã); khách không tài khoản được điền sẵn email và địa chỉ cũ, ô đồng ý dữ liệu không tick sẵn. Tiền về đúng lúc hủy (`PAYMENT_REVIEW`) thì ở lại trang đơn, không mời đặt lại ([ADR-248](LOG.md#adr-248))
+- **AC11** (biên) Shop xử lý đơn trong lúc khách đang mở trang: đơn COD chờ xử lý tự làm mới mỗi 15 giây; bấm hủy nhận 409 thì trang giữ câu lý do và chuyển ngay sang trạng thái mới, không còn nút hủy
 
 ---
 

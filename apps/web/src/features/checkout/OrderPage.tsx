@@ -12,13 +12,20 @@ import {
 } from '@/core';
 import { useAuth } from '@/features/account';
 import { addToCart, cartKeys } from '@/features/cart';
+import { restoreHeldPromotion } from '@/features/promotions';
 import { RefundOptions, ReturnOrderPrompt } from '@/features/returns';
 import { ReviewOrderPrompt } from '@/features/reviews';
 import { ConfirmDialog, Pager } from '@/ui';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
-import { guestOrderRequest, guestOrderToken, guestScope, lastGuestOrder } from './guest-orders.js';
+import {
+  guestOrderRequest,
+  guestOrderToken,
+  guestPrefill,
+  guestScope,
+  lastGuestOrder,
+} from './guest-orders.js';
 import { GuestSaveOrder } from './GuestSaveOrder.js';
 import { OrderTimeline } from './OrderTimeline.js';
 import { forgetCheckout, orderBadges, orderKeys, orderStatuses, type OrderView } from './types.js';
@@ -131,8 +138,10 @@ function OrderDetail({
   const client = useQueryClient();
   const [now, setNow] = useState(() => Date.now());
   const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const [confirmingRepay, setConfirmingRepay] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
+  const repayButton = useRef<HTMLButtonElement>(null);
   const reconciledReturn = useRef('');
   const key = orderKeys.detail(scope, id || reference || '');
   const result = useQuery({
@@ -142,7 +151,16 @@ function OrderDetail({
         id ? `${base}/${id}` : `${base}/by-payment/${encodeURIComponent(reference!)}`,
       ),
     enabled: !!id || !!reference,
-    refetchInterval: (query) => (query.state.data?.status === 'PENDING_PAYMENT' ? 5000 : false),
+    // Don COD cho shop xac nhan cung phai tu cap nhat: de nguyen thi khach con thay nut "Hủy đơn" cua
+    // don shop da xu ly, bam vao thi bi tu choi.
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === 'PENDING_PAYMENT'
+        ? 5000
+        : status === 'PENDING_CONFIRMATION'
+          ? 15_000
+          : false;
+    },
     gcTime: 0,
   });
   const order = result.data;
@@ -161,6 +179,10 @@ function OrderDetail({
         ...(input.name === 'payments' ? { body: { idempotencyKey: crypto.randomUUID() } } : {}),
       }),
     onSuccess: applyOrder,
+    // 409: don da doi trang thai o noi khac; doc lai de man hinh khop voi cau bao loi.
+    onError: (error) => {
+      if (error instanceof ApiError && error.body.statusCode === 409) void result.refetch();
+    },
   });
   // BUG-078: doi soat ngam tach khoi thao tac cua khach; loi cua no chi con nghia khi don con cho.
   const reconcile = useMutation({
@@ -382,7 +404,7 @@ function OrderDetail({
               {(order.status === 'PROCESSING' || order.status === 'SHIPPED') && (
                 <p className={styles.statusText}>
                   {isCod
-                    ? `Shop đã xác nhận và đang giao. Chuẩn bị ${formatPrice(order.totalAmount)} tiền mặt khi nhận hàng.`
+                    ? `Shop đã xác nhận và đang giao. Chuẩn bị ${formatPrice(order.totalAmount)} tiền mặt khi nhận hàng. Đơn không còn hủy trực tuyến được; cần hủy thì liên hệ shop kèm mã đơn.`
                     : 'Shop đang đóng gói và giao hàng. Đơn không còn hủy trực tuyến được; cần hỗ trợ thì liên hệ shop kèm mã đơn.'}
                 </p>
               )}
@@ -407,6 +429,14 @@ function OrderDetail({
                   order.status === 'REFUNDED') && (
                   <ReturnOrderPrompt orderId={order.id} orderCode={order.orderCode} />
                 )}
+              {guest && ['DELIVERED', 'PARTIALLY_REFUNDED'].includes(order.status) && (
+                <p className={styles.notice} role="note">
+                  <strong>Muốn trả hàng?</strong> Tạo tài khoản hoặc đăng nhập bằng đúng email đặt
+                  đơn. Xác minh email xong, đơn tự vào{' '}
+                  <Link to="/tai-khoan/don-hang">Đơn hàng của tôi</Link>; mở đơn và bấm “Yêu cầu trả
+                  hàng”.
+                </p>
+              )}
               {guest && saveOrder && <GuestSaveOrder order={order} />}
               {order.refundPending && (
                 <p className={styles.notice} role="status">
@@ -709,6 +739,17 @@ function OrderDetail({
                   {reorder.isPending ? 'Đang thêm vào giỏ…' : 'Mua lại'}
                 </button>
               )}
+              {pending && canCancel && (
+                <button
+                  ref={repayButton}
+                  type="button"
+                  className={styles.textButton}
+                  disabled={busy}
+                  onClick={() => setConfirmingRepay(true)}
+                >
+                  Đổi cách thanh toán
+                </button>
+              )}
               {canCancel && (
                 <button
                   ref={cancelButton}
@@ -724,6 +765,42 @@ function OrderDetail({
                 </button>
               )}
             </div>
+            {confirmingRepay && (
+              <ConfirmDialog
+                open
+                title="Đổi cách thanh toán?"
+                subject={`Đơn ${order.orderCode} chưa thanh toán`}
+                impacts={[
+                  'Đơn này được hủy. Sản phẩm vẫn ở giỏ để bạn chọn cách thanh toán khác rồi đặt lại.',
+                  `Nếu đã trả tiền trên ${gatewayLabel} thì đừng đổi, hãy chờ hệ thống xác nhận.`,
+                ]}
+                confirmLabel="Hủy đơn và chọn lại"
+                cancelLabel="Giữ đơn"
+                pendingLabel="Đang hủy…"
+                tone="danger"
+                pending={action.isPending && action.variables?.name === 'cancel'}
+                onConfirm={() =>
+                  action.mutate(
+                    { name: 'cancel' },
+                    {
+                      onSuccess: (data) => {
+                        // Tien ve dung luc huy thi don sang can doi soat: o lai trang don de khach biet.
+                        if (data.status !== 'CANCELLED') return;
+                        if (data.checkoutFingerprint)
+                          forgetCheckout(scope, data.checkoutFingerprint);
+                        if (!guest) restoreHeldPromotion(data.id);
+                        navigate('/thanh-toan', {
+                          state: guest ? { guestPrefill: guestPrefill(data) } : null,
+                        });
+                      },
+                      onSettled: () => setConfirmingRepay(false),
+                    },
+                  )
+                }
+                onClose={() => setConfirmingRepay(false)}
+                returnFocusRef={repayButton}
+              />
+            )}
             {confirmingCancel && (
               <ConfirmDialog
                 open

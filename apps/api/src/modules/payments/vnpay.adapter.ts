@@ -17,6 +17,9 @@ export class VnpayAdapter implements PaymentGateway {
   configured() {
     return this.service.configured();
   }
+  testMode() {
+    return this.service.sandbox();
+  }
   prepare(input: PaymentInput) {
     return this.service.create(input.reference, input.amount, input.expiresAt, input.ip);
   }

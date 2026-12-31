@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import {
   ApiError,
@@ -17,7 +17,14 @@ import { useAppliedPromotion } from '@/features/promotions';
 
 import styles from './Checkout.module.css';
 import { CheckoutSteps } from './CheckoutPage.js';
-import { guestOrderToken, guestScope, readGuestToken, rememberGuestOrder } from './guest-orders.js';
+import {
+  guestOrderToken,
+  type GuestPrefill,
+  guestScope,
+  readGuestToken,
+  rememberGuestOrder,
+} from './guest-orders.js';
+import { TestCardNote } from './TestCardNote.js';
 import {
   ADDRESS_REJECTED,
   checkoutKey,
@@ -46,9 +53,11 @@ export function GuestCheckoutPage() {
   const client = useQueryClient();
   const ids = useId();
   const guestToken = readGuestToken();
-  const [email, setEmail] = useState('');
-  const [committedEmail, setCommittedEmail] = useState('');
-  const [draft, setDraft] = useState<AddressDraft | null>(null);
+  // Vua huy don de doi cach thanh toan: dien san email va dia chi cua don do.
+  const prefill = (useLocation().state as { guestPrefill?: GuestPrefill } | null)?.guestPrefill;
+  const [email, setEmail] = useState(prefill?.email ?? '');
+  const [committedEmail, setCommittedEmail] = useState(prefill?.email ?? '');
+  const [draft, setDraft] = useState<AddressDraft | null>(prefill?.address ?? null);
   // Dang sua: giu dia chi da nhap de dien san bieu mau, kem ly do don vi van chuyen tu choi (neu co).
   const [editing, setEditing] = useState<{ rejection: Error | null } | null>(null);
   const address = useMemo(() => {
@@ -378,6 +387,7 @@ export function GuestCheckoutPage() {
                   </label>
                 ))}
               </fieldset>
+              <TestCardNote gateway={selectedGateway} />
             </section>
           )}
         </div>

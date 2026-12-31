@@ -18,6 +18,8 @@ import {
   type VnpParams,
 } from './vnpay-signature.js';
 
+const DEFAULT_PAYMENT_URL = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+
 @Injectable()
 export class VnpayService {
   private readonly logger = new Logger(VnpayService.name);
@@ -27,6 +29,12 @@ export class VnpayService {
     return (
       !!this.config.get<string>('VNPAY_TMN_CODE') && !!this.config.get<string>('VNPAY_HASH_SECRET')
     );
+  }
+
+  /** Trang thanh toan dang la sandbox cua VNPAY; URL sai cau hinh thi coi nhu khong phai. */
+  sandbox() {
+    const url = this.config.get<string>('VNPAY_PAYMENT_URL') || DEFAULT_PAYMENT_URL;
+    return URL.canParse(url) && new URL(url).hostname === 'sandbox.vnpayment.vn';
   }
 
   private credentials() {
@@ -76,7 +84,7 @@ export class VnpayService {
       vnp_ExpireDate: vnpDate(expiresAt),
     };
     const data = queryString(params);
-    return `${this.gatewayUrl('VNPAY_PAYMENT_URL', 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')}?${data}&vnp_SecureHash=${hmac(secret, data)}`;
+    return `${this.gatewayUrl('VNPAY_PAYMENT_URL', DEFAULT_PAYMENT_URL)}?${data}&vnp_SecureHash=${hmac(secret, data)}`;
   }
 
   verifyIpn(raw: Record<string, unknown>): VnpParams | null {

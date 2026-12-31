@@ -53,6 +53,13 @@ describe('PH-11 VNPAY adapter', () => {
       ),
     ).toBe(false);
   });
+  it('bao moi truong thu chi khi trang thanh toan la sandbox cua VNPAY', () => {
+    expect(gateway().sandbox()).toBe(true);
+    expect(gateway({ VNPAY_PAYMENT_URL: 'https://pay.vnpay.vn/vpcpay.html' }).sandbox()).toBe(
+      false,
+    );
+    expect(gateway({ VNPAY_PAYMENT_URL: 'khong-phai-url' }).sandbox()).toBe(false);
+  });
   it('UC-08.1/AC2 refuses local/custom gateway outside tests and never provides mock fallback without keys', () => {
     expect(() =>
       gateway({ NODE_ENV: 'development', VNPAY_PAYMENT_URL: 'http://127.0.0.1:1234/pay' }).create(

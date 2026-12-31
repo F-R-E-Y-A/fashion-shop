@@ -44,6 +44,29 @@ export function clearAppliedPromotion(): void {
   saveToStorage(null);
 }
 
+const heldKey = (orderId: string) => `${STORAGE_KEY}:${orderId}`;
+
+/** Dat don xong thi uu dai roi khoi gio; giu ban sao theo don de khach doi cach thanh toan khong mat ma. */
+export function holdAppliedPromotion(orderId: string, applied: AppliedPromotionState): void {
+  try {
+    sessionStorage.setItem(heldKey(orderId), JSON.stringify(applied));
+  } catch {
+    // sessionStorage disabled or unavailable
+  }
+}
+
+/** Don chua tra da huy de dat lai: dat uu dai cu ve gio. May chu van kiem lai ma khi tinh don moi. */
+export function restoreHeldPromotion(orderId: string): void {
+  try {
+    const raw = sessionStorage.getItem(heldKey(orderId));
+    if (!raw) return;
+    sessionStorage.removeItem(heldKey(orderId));
+    saveToStorage(JSON.parse(raw) as AppliedPromotionState);
+  } catch {
+    // sessionStorage disabled or unavailable
+  }
+}
+
 /** Chi giu uu dai khi khop tai khoan hien tai; khac tai khoan (hoac khach sau khi da dang nhap) thi xoa. */
 export function clearAppliedPromotionForOtherUser(userId: string | null): void {
   const current = loadFromStorage();

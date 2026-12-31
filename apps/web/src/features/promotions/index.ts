@@ -27,6 +27,8 @@ export {
   type AppliedPromotionState,
   clearAppliedPromotion,
   clearAppliedPromotionForOtherUser,
+  holdAppliedPromotion,
+  restoreHeldPromotion,
   useAppliedPromotion,
 } from './hooks/useAppliedPromotion.js';
 export { useWelcomeOffer } from './hooks/useWelcomeOffer.js';

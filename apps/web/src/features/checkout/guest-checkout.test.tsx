@@ -466,6 +466,66 @@ describe('ADR-236 thanh toán không cần tài khoản', () => {
     expect(screen.queryByText('return-prompt')).not.toBeInTheDocument();
   });
 
+  it('đơn khách đã giao: chỉ rõ cách trả hàng, còn nguyên sau khi bấm "Để sau"', async () => {
+    rememberGuestOrder('o1', 'T'.repeat(43));
+    dismissGuestSave('o1');
+    apiRequest.mockResolvedValue(order('DELIVERED'));
+    show('/don-hang/o1');
+    expect(await screen.findByText('Muốn trả hàng?')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Đơn hàng của tôi' })).toHaveAttribute(
+      'href',
+      '/tai-khoan/don-hang',
+    );
+    expect(screen.queryByTestId('guest-save-order')).not.toBeInTheDocument();
+  });
+
+  it('đổi cách thanh toán: hủy đơn chưa trả, trang thanh toán điền sẵn email và địa chỉ cũ', async () => {
+    const proto = HTMLDialogElement.prototype;
+    proto.showModal ??= function showModal(this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto.close ??= function close(this: HTMLDialogElement) {
+      this.removeAttribute('open');
+    };
+    rememberGuestOrder('o1', 'T'.repeat(43), null, 'khach@example.com');
+    const unpaid = (status: string) => ({
+      ...order(status),
+      checkoutFingerprint: quote.fingerprint,
+      paymentDueAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      address: { ...order().address, administrativeAreaId: 'area-1' },
+      payments: [
+        { id: 'p1', gateway: 'VNPAY', reference: 'R1', status: 'PENDING', checkoutUrl: null },
+      ],
+    });
+    apiRequest.mockImplementation(async (path: string) =>
+      unpaid(path.endsWith('/cancel') ? 'CANCELLED' : 'PENDING_PAYMENT'),
+    );
+    apiPost.mockResolvedValue(quote);
+    show('/don-hang/o1');
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi cách thanh toán' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Hủy đơn và chọn lại' }));
+
+    expect(await screen.findByTestId('guest-address')).toHaveTextContent('12 Đường Thử');
+    expect(screen.getByLabelText('Email nhận xác nhận đơn')).toHaveValue('khach@example.com');
+    await waitFor(() =>
+      expect(apiPost).toHaveBeenCalledWith(
+        '/checkout/guest/preview',
+        {
+          email: 'khach@example.com',
+          address: {
+            recipientName: 'Khách',
+            phone: '0901234567',
+            detailAddress: '12 Đường Thử',
+            administrativeAreaId: 'area-1',
+          },
+        },
+        { 'x-guest-token': 'guest-cart-1' },
+      ),
+    );
+    // Dong y xu ly du lieu la cua tung don: khong tick san ho khach.
+    expect(screen.getByRole('checkbox', { name: /Tôi đồng ý/ })).not.toBeChecked();
+  });
+
   it('UC-07.3/AC15 trang cảm ơn: đơn đủ ngưỡng thành viên thì tiêu đề nêu phí giao lẽ ra được miễn', async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     rememberGuestOrder('o1', 'T'.repeat(43), null, 'khach@fixture.test');
