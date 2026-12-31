@@ -1,6 +1,6 @@
 ---
 title: Chuẩn giao diện chung
-updated: 2026-12-24
+updated: 2026-12-31
 status: đang dùng, cửa hàng theo chuẩn V2.1 (đề xuất, ADR-215); khu quản trị theo chuẩn đồng nhất (đề xuất, ADR-247)
 owner: Bảo
 ---
@@ -62,6 +62,7 @@ Ba điều kỹ thuật cần biết khi viết kiểu cho cửa hàng:
 |---|---|---|
 | `Loading`, `ErrorNote`, `Empty` | [ui/Feedback.tsx](../../apps/web/src/ui/Feedback.tsx) | Ba trạng thái của mọi trang tải dữ liệu |
 | `Pager` | [ui/Pager.tsx](../../apps/web/src/ui/Pager.tsx) | Mọi danh sách có phân trang |
+| `Combobox` | [ui/Combobox.tsx](../../apps/web/src/ui/Combobox.tsx) | Chọn một mục trong danh sách dài (tỉnh, xã): gõ không dấu để lọc, danh sách mở dưới ô và tự cuộn. Danh sách ngắn thì dùng `<select>` |
 | `ConfirmDialog` | [ui/ConfirmDialog.tsx](../../apps/web/src/ui/ConfirmDialog.tsx) | Thao tác khó đảo ngược cần xác nhận (khóa tài khoản, hoàn tiền) |
 | `classifyRequestError`, `shouldRetryRequest`, `requestErrorText` | [core/request-errors.ts](../../apps/web/src/core/request-errors.ts) | Chọn câu báo theo nhóm lỗi thay vì in `error.message`; POST lỗi 5xx là "chưa xác định kết quả". `requestErrorText` đổi lỗi đường truyền (mất mạng, hết giờ chờ, không tới được máy chủ) thành câu tiếng Việt, giữ nguyên câu của máy chủ ([LOG#adr-115](../LOG.md#adr-115)) |
 | `OfflineNotice` | [ui/OfflineNotice.tsx](../../apps/web/src/ui/OfflineNotice.tsx) | Băng báo mất mạng, đặt một lần ở `StoreLayout`; trang không tự dựng lại |

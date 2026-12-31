@@ -15,10 +15,11 @@ const CONTROL_CHARACTER = /[\p{Cc}]/u;
 export const ADDRESS_RULE_TEXT = {
   recipientName: 'Tên người nhận phải có 1–100 ký tự và không chứa ký tự điều khiển.',
   phone: 'Nhập số di động 10 số, bắt đầu bằng 03, 05, 07, 08 hoặc 09.',
-  area: 'Vui lòng chọn tỉnh và xã giao hàng hợp lệ.',
+  area: 'Chọn tỉnh / thành phố và xã / phường giao hàng.',
+  commune: 'Chọn xã / phường giao hàng.',
   detailAddress: 'Ghi rõ số nhà, tên đường hoặc thôn, ấp (5–255 ký tự).',
   postalCode: 'Mã bưu chính tối đa 10 ký tự: chữ, số, dấu cách hoặc dấu gạch ngang.',
-} as const satisfies Record<AddressField, string>;
+} as const satisfies Record<AddressField | 'commune', string>;
 
 export function recipientNameError(name: string): string | null {
   return !name || name.length > 100 || CONTROL_CHARACTER.test(name)

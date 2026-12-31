@@ -313,12 +313,14 @@ describe('UC-01.6 Sổ địa chỉ trên web', () => {
 
     await screen.findByText('Bạn chưa có địa chỉ nào.');
     await actor.click(screen.getByRole('button', { name: 'Thêm địa chỉ' }));
-    await screen.findByRole('option', { name: 'Tỉnh Kiểm Thử' });
+    await waitFor(() => expect(screen.getByLabelText('Tỉnh / thành phố')).toBeEnabled());
     await actor.type(screen.getByLabelText('Tên người nhận'), 'Nguyễn Văn An');
     await actor.type(screen.getByLabelText('Số điện thoại'), '0901234567');
-    await actor.selectOptions(screen.getByLabelText('Tỉnh / thành phố'), province.id);
-    await screen.findByRole('option', { name: 'Xã Kiểm Thử' });
-    await actor.selectOptions(screen.getByLabelText('Xã / phường'), commune.id);
+    await actor.click(screen.getByLabelText('Tỉnh / thành phố'));
+    await actor.click(await screen.findByRole('option', { name: 'Tỉnh Kiểm Thử' }));
+    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toBeEnabled());
+    await actor.click(screen.getByLabelText('Xã / phường'));
+    await actor.click(await screen.findByRole('option', { name: 'Xã Kiểm Thử' }));
     await actor.type(screen.getByLabelText('Địa chỉ chi tiết'), '12 Nguyễn Huệ');
     await actor.click(screen.getByRole('button', { name: 'Lưu địa chỉ' }));
 
@@ -345,7 +347,7 @@ describe('UC-01.6 Sổ địa chỉ trên web', () => {
 
     const cards = await screen.findAllByRole('article');
     await actor.click(within(cards[1]).getByRole('button', { name: 'Sửa' }));
-    await screen.findByRole('option', { name: 'Xã Kiểm Thử' });
+    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toHaveValue('Xã Kiểm Thử'));
     await actor.clear(screen.getByLabelText('Địa chỉ chi tiết'));
     await actor.type(screen.getByLabelText('Địa chỉ chi tiết'), '34 Lê Lợi');
     await actor.click(screen.getByRole('button', { name: 'Lưu địa chỉ' }));

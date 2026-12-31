@@ -34,8 +34,13 @@ test('E2E-11 UC-07.1/AC23 UC-07.3/AC12 UC-07.3/AC13 UC-07.4/AC9 khách không t�
   await shopper.getByLabel('Tên người nhận').fill('Khách Vãng Lai');
   const phoneBox = shopper.getByRole('textbox', { name: 'Số điện thoại' });
   await phoneBox.fill('0000000000');
-  await shopper.getByLabel(/^Tỉnh \/ thành phố/u).selectOption({ label: 'Tỉnh E2E' });
-  await shopper.getByLabel(/^Xã \/ phường/u).selectOption({ label: 'Phường E2E' });
+  // Go khong dau, chon muc khop trong danh sach.
+  const province = shopper.getByRole('combobox', { name: 'Tỉnh / thành phố' });
+  const commune = shopper.getByRole('combobox', { name: 'Xã / phường' });
+  await province.fill('tinh e2e');
+  await shopper.getByRole('option', { name: 'Tỉnh E2E', exact: true }).click();
+  await commune.fill('e2e');
+  await shopper.getByRole('option', { name: 'Phường E2E', exact: true }).click();
   await shopper.getByLabel('Địa chỉ chi tiết').fill('1 Đường Kiểm Thử');
   await shopper.getByRole('button', { name: 'Dùng địa chỉ này' }).click();
   await expect(phoneBox).toHaveAttribute('aria-invalid', 'true');
@@ -46,9 +51,7 @@ test('E2E-11 UC-07.1/AC23 UC-07.3/AC12 UC-07.3/AC13 UC-07.4/AC9 khách không t�
   // 3. Bam Sua: form mo lai con nguyen du lieu vua nhap.
   await shopper.getByRole('button', { name: 'Sửa', exact: true }).click();
   await expect(phoneBox).toHaveValue(phone);
-  await expect(shopper.getByLabel(/^Xã \/ phường/u).locator('option:checked')).toHaveText(
-    'Phường E2E',
-  );
+  await expect(commune).toHaveValue('Phường E2E');
   await shopper.getByRole('button', { name: 'Dùng địa chỉ này' }).click();
 
   // 4. O dong y khong tick san va bat buoc.

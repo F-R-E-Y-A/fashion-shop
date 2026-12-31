@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/core';
@@ -47,14 +47,20 @@ function renderForm(onSave = vi.fn().mockResolvedValue(undefined), rejection?: u
   return onSave;
 }
 
+/** Go khong dau vao o chon roi bam muc khop, nhu khach that. */
+async function pickArea(user: UserEvent, label: string, typed: string, option: string) {
+  const box = screen.getByRole('combobox', { name: label });
+  await waitFor(() => expect(box).toBeEnabled());
+  await user.type(box, typed);
+  await user.click(await screen.findByRole('option', { name: option }));
+}
+
 async function fill(phone: string, detail: string) {
   const user = userEvent.setup();
   await user.type(screen.getByLabelText('Tên người nhận'), 'Nguyễn Văn An');
   await user.type(screen.getByLabelText('Số điện thoại'), phone);
-  await waitFor(() => expect(screen.getByRole('option', { name: province.name })).toBeTruthy());
-  await user.selectOptions(screen.getByLabelText('Tỉnh / thành phố'), province.id);
-  await waitFor(() => expect(screen.getByRole('option', { name: commune.name })).toBeTruthy());
-  await user.selectOptions(screen.getByLabelText('Xã / phường'), commune.id);
+  await pickArea(user, 'Tỉnh / thành phố', 'kiem thu', province.name);
+  await pickArea(user, 'Xã / phường', 'xa kiem', commune.name);
   await user.type(screen.getByLabelText('Địa chỉ chi tiết'), detail);
   return user;
 }
@@ -136,8 +142,8 @@ describe('ADR-239 AddressForm báo lỗi dưới đúng ô', () => {
       </QueryClientProvider>,
     );
     const user = userEvent.setup();
-    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toHaveValue(commune.id));
-    expect(screen.getByLabelText('Tỉnh / thành phố')).toHaveValue(province.id);
+    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toHaveValue(commune.name));
+    expect(screen.getByLabelText('Tỉnh / thành phố')).toHaveValue(province.name);
     expect(screen.getByLabelText('Tên người nhận')).toHaveValue(draft.recipientName);
     expect(screen.getByLabelText('Địa chỉ chi tiết')).toHaveValue(draft.detailAddress);
     const phone = screen.getByLabelText('Số điện thoại');
@@ -164,5 +170,23 @@ describe('ADR-239 AddressForm báo lỗi dưới đúng ô', () => {
     expect(document.getElementById(phone.getAttribute('aria-describedby')!)?.textContent).toBe(
       message,
     );
+  });
+
+  it('nút lưu bấm được khi chưa chọn xã: báo đúng ô còn thiếu và đưa con trỏ về ô đầu tiên', async () => {
+    const onSave = renderForm();
+    const user = userEvent.setup();
+    const save = screen.getByRole('button', { name: 'Lưu địa chỉ' });
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.type(screen.getByLabelText('Tên người nhận'), 'Nguyễn Văn An');
+    await user.type(screen.getByLabelText('Số điện thoại'), '0901234567');
+    await user.click(save);
+    expect(screen.getByText('Chọn tỉnh / thành phố và xã / phường giao hàng.')).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText('Tỉnh / thành phố')).toHaveFocus());
+
+    await pickArea(user, 'Tỉnh / thành phố', 'kiem thu', province.name);
+    await waitFor(() => expect(screen.getByLabelText('Xã / phường')).toBeEnabled());
+    await user.click(save);
+    expect(screen.getByText('Chọn xã / phường giao hàng.')).toBeVisible();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
