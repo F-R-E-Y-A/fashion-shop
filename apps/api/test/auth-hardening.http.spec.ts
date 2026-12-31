@@ -375,7 +375,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
         expect(
           await t.prisma.otpCode.count({ where: { email, purpose: OtpPurpose.PASSWORD_RESET } }),
         ).toBe(1);
-        expect(emailsFor(email, /dat lai mat khau/i)).toHaveLength(1);
+        expect(emailsFor(email, /đặt lại mật khẩu/i)).toHaveLength(1);
       }
     });
 
@@ -390,7 +390,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       expect(
         await t.prisma.otpCode.count({ where: { email, purpose: OtpPurpose.PASSWORD_RESET } }),
       ).toBe(1);
-      expect(emailsFor(email, /dat lai mat khau/i)).toHaveLength(1);
+      expect(emailsFor(email, /đặt lại mật khẩu/i)).toHaveLength(1);
     });
 
     it('two simultaneous resend-verification requests with no active code issue exactly one', async () => {
@@ -398,7 +398,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
         const email = `otp-resend-fresh-${round}@example.com`;
         await flows.registerPending(email);
         await t.prisma.otpCode.deleteMany({ where: { email } }); // no code at all: the first-issue race
-        const sentBefore = emailsFor(email, /xac thuc/i).length;
+        const sentBefore = emailsFor(email, /xác minh/i).length;
 
         await Promise.all([
           t.http.post('/api/auth/resend-verification').send({ email }).expect(200),
@@ -410,7 +410,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
             where: { email, purpose: OtpPurpose.EMAIL_VERIFICATION },
           }),
         ).toBe(1);
-        expect(emailsFor(email, /xac thuc/i).length - sentBefore).toBe(1);
+        expect(emailsFor(email, /xác minh/i).length - sentBefore).toBe(1);
       }
     });
 
@@ -421,7 +421,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
         where: { email },
         data: { createdAt: new Date(Date.now() - 61_000) },
       });
-      const sentBefore = emailsFor(email, /xac thuc/i).length;
+      const sentBefore = emailsFor(email, /xác minh/i).length;
 
       await Promise.all([
         t.http.post('/api/auth/resend-verification').send({ email }).expect(200),
@@ -435,7 +435,7 @@ describe('PH3.4 security hardening (real Postgres + real Redis)', () => {
       expect(rows).toHaveLength(2);
       expect(rows[0]!.consumedAt).not.toBeNull();
       expect(rows.filter((row) => row.consumedAt === null)).toHaveLength(1);
-      expect(emailsFor(email, /xac thuc/i).length - sentBefore).toBe(1);
+      expect(emailsFor(email, /xác minh/i).length - sentBefore).toBe(1);
 
       await t.http.post('/api/auth/verify-email').send({ email, code: oldCode }).expect(400);
     });

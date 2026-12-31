@@ -121,7 +121,7 @@ describe('Three-Step Password Recovery HTTP & Concurrency Regressions', () => {
 
       // Check notification email was sent
       const notification = t.mail.sent.find(
-        (m) => m.to === email && m.subject.includes('Mat khau tai khoan cua ban da duoc thay doi'),
+        (m) => m.to === email && m.subject.includes('Mật khẩu tài khoản của bạn đã được thay đổi'),
       );
       expect(notification).toBeDefined();
 
@@ -472,7 +472,7 @@ describe('Three-Step Password Recovery HTTP & Concurrency Regressions', () => {
 
       const originalSend = t.mail.send.bind(t.mail);
       t.mail.send = async (msg) => {
-        if (msg.subject.includes('Mat khau')) {
+        if (msg.subject.includes('Mật khẩu')) {
           await new Promise((resolve) => setTimeout(resolve, 4000));
         }
         return originalSend(msg);

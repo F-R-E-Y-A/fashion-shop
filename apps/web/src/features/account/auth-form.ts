@@ -16,7 +16,7 @@ export const AUTH_MESSAGES = {
   otpRequired: 'Vui lòng nhập mã xác thực.',
   otpFormat: 'Nhập mã gồm 6 chữ số.',
   accepted:
-    'Yêu cầu đã được tiếp nhận. Nếu email đủ điều kiện, bạn sẽ nhận được mã. Hãy kiểm tra hộp thư và thư rác. Nếu nhận được mã mới, hãy thay mã đang nhập bằng mã trong email mới nhất.',
+    'Yêu cầu đã được tiếp nhận. Nếu email đủ điều kiện, bạn sẽ nhận được mã. Hãy kiểm tra hộp thư, mục Quảng cáo và Thư rác. Nếu nhận được mã mới, hãy thay mã đang nhập bằng mã trong email mới nhất.',
 };
 
 export function normalizeEmail(email: string): string {

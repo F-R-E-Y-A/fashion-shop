@@ -440,7 +440,7 @@ export function ResetPasswordPage() {
       </form>
 
       <div className={styles.resend}>
-        <p>Chưa nhận được mã? Kiểm tra thư rác hoặc gửi lại yêu cầu.</p>
+        <p>Chưa nhận được mã? Kiểm tra mục Quảng cáo và Thư rác, hoặc gửi lại yêu cầu.</p>
         <button
           type="button"
           className={styles.secondary}
